@@ -1,5 +1,5 @@
 // input: Test-only receiver process, real native foreground and paste controller.
-// output: Actual text/cancellation and native-publication-refusal checks.
+// output: Actual text/cancellation plus native publication refusal and bounded recovery checks.
 // pos: Windows system-clipboard integration; invoked only by explicit opt-in.
 // update: Keep tests/windows/README.md and tools/windows/verify.ps1 in sync.
 #include "PasteFocusSmoke.h"
@@ -220,8 +220,7 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
             record("locked-publish-before",{});
             const bool accepted=paste.setClipboard(item);
             record("locked-publish-returned",{{"returned",accepted},{"fingerprintEmpty",paste.lastPastedFingerprint().isEmpty()}});
-            // Exercise the same bool gate used by the widget entry points. A regression
-            // can send only into this explicitly consented controlled receiver.
+            // Preserve P01d's single-attempt gate independently of P01e recovery.
             if(accepted) paste.pasteToTarget(WId(target));
             const auto blockedRead=command("read");
             const bool empty=PasteReadbackProtocol::readbackVerified(lastRequest,blockedRead,QString(),
@@ -249,8 +248,90 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
             system.insert(QStringLiteral("prerequisite"),QStringLiteral("controlled panel did not obtain native foreground"));
             check(QStringLiteral("round-%1-panel-foreground-prerequisite").arg(round),false); return false;
         }
+        if (round==1) {
+            // Dedicated recovery scenarios precede (and cannot replace) the original ten rounds.
+            using Result=ClipboardPasteController::PublicationResult;
+            const auto restorePanel=[&]() {
+                if (!command("prepare").value("commandAccepted").toBool()
+                    || !QTest::qWaitFor(ownedForeground,3000)
+                    || !command("grant").value("commandAccepted").toBool()) return false;
+                panel.show(); panel.raise(); panel.activateWindow();
+                SetForegroundWindow(reinterpret_cast<HWND>(panel.winId()));
+                return QTest::qWaitFor([&](){return fg()==quintptr(panel.winId());},3000);
+            };
+            for (const QString &scenario : {QStringLiteral("persistent"),QStringLiteral("focus-cancel"),QStringLiteral("short")}) {
+                const auto lock=command(scenario=="short" ? "hold-clipboard-short" : "hold-clipboard");
+                if (!check("recovery-"+scenario+"-lock",lock.value("commandAccepted").toBool()
+                    && lock.value("clipboardLockHeld").toBool())) return false;
+                if (scenario=="focus-cancel" && !check("recovery-cancel-grant",AllowSetForegroundWindow(process))) return false;
+                QObject requestLifetime;
+                QJsonArray attempts;
+                QObject::connect(&paste,&ClipboardPasteController::publicationAttemptFinished,&requestLifetime,
+                    [&](quint64 requestId,int attempt,bool confirmed,qint64 nativeMs) {
+                        attempts.append(QJsonObject{{"requestId",QString::number(requestId)},
+                            {"attempt",attempt},{"confirmed",confirmed},{"nativeMs",nativeMs}});
+                    });
+                bool done=false;
+                Result result=Result::Failed;
+                const int startsBefore=started.size(), finishesBefore=finished.size(), failuresBefore=failed.size();
+                paste.requestClipboard(roundItem,false,WId(target),&requestLifetime,[&](quint64,Result value) {
+                    result=value; done=true;
+                    if(value==Result::Published) { panel.hide(); paste.pasteToTarget(WId(target)); }
+                });
+                if(scenario=="focus-cancel") {
+                    // Let the request make one held attempt, then change actual native foreground.
+                    QTest::qWait(25);
+                    DWORD_PTR activation=0;
+                    const bool processed=SendMessageTimeoutW(reinterpret_cast<HWND>(decoy),
+                        PasteFocusDiagnostics::activateDecoyMessage,GetCurrentProcessId(),0,
+                        SMTO_BLOCK|SMTO_ABORTIFHUNG,3000,&activation)!=0;
+                    if (!check("recovery-cancel-decoy-foreground",processed && (activation&2) && fg()==decoy)) {
+                        paste.cancelPublication(); return false;
+                    }
+                }
+                const bool completed=QTest::qWaitFor([&](){return done;},1800);
+                if (!completed) paste.cancelPublication();
+                QJsonObject read;
+                bool verified=false;
+                if (scenario=="short") {
+                    const bool refusedBeforeRecovery=attempts.size()>1 && !attempts.first().toObject().value("confirmed").toBool();
+                    const bool sent=completed && refusedBeforeRecovery && result==Result::Published
+                        && QTest::qWaitFor([&](){return finished.size()>finishesBefore;},4000)
+                        && failed.size()==failuresBefore && started.size()==startsBefore+1;
+                    verified=sent && QTest::qWaitFor([&]() {
+                        read=command("read");
+                        return PasteReadbackProtocol::readbackVerified(lastRequest,read,expected,
+                            socket->state()==QLocalSocket::ConnectedState);
+                    },4000);
+                } else {
+                    read=command("read");
+                    verified=completed && result==(scenario=="persistent" ? Result::Failed : Result::Cancelled)
+                        && started.size()==startsBefore && !paste.isPasting()
+                        && paste.lastPastedFingerprint().isEmpty() && read.value("clipboardLockHeld").toBool()
+                        && PasteReadbackProtocol::readbackVerified(lastRequest,read,QString(),
+                            socket->state()==QLocalSocket::ConnectedState);
+                }
+                const auto release=command("release-clipboard");
+                system.insert("publicationRecovery-"+scenario,QJsonObject{{"verified",verified},
+                    {"result",int(result)},{"sessionStarts",started.size()-startsBefore},
+                    {"attempts",attempts},{"readback",read},{"release",release}});
+                record("recovery-"+scenario,system.value("publicationRecovery-"+scenario).toObject());
+                if (!check("recovery-"+scenario,verified && release.value("commandAccepted").toBool()
+                    && !release.value("clipboardLockHeld").toBool())) return false;
+                if (!check("recovery-"+scenario+"-restore",restorePanel())) return false;
+            }
+        }
         record("publish-before",{{"expectedSummary",PasteFocusDiagnostics::textSummary(expected)}});
-        const bool exported=paste.setClipboard(roundItem);
+        QObject publicationLifetime;
+        bool publicationDone=false;
+        auto publicationResult=ClipboardPasteController::PublicationResult::Failed;
+        paste.requestClipboard(roundItem,false,WId(target),&publicationLifetime,
+            [&](quint64,ClipboardPasteController::PublicationResult result) {
+                publicationDone=true; publicationResult=result;
+            });
+        const bool exported=QTest::qWaitFor([&](){return publicationDone;},1500)
+            && publicationResult==ClipboardPasteController::PublicationResult::Published;
+        if (!publicationDone) paste.cancelPublication();
         record("publish-returned",{{"returned",exported}});
         if (!check(QStringLiteral("round-%1-export").arg(round),exported)) return false;
         const int before=finished.size(), beforeFailure=failed.size();

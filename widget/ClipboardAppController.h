@@ -9,6 +9,7 @@
 #include <qwindowdefs.h>
 
 #include "data/ClipboardItem.h"
+#include "ClipboardPasteController.h"
 
 class QDialog;
 class ClipboardMonitor;
@@ -43,6 +44,9 @@ public:
     void clearCopiedWhenHide() { copiedWhenHide_ = false; }
 
     bool setClipboard(const ClipboardItem &item, bool plainText = false);
+    void requestClipboard(const ClipboardItem &item, bool plainText, WId target,
+                          QObject *context, std::function<void()> onPublished);
+    void cancelPublication();
     void pasteToTarget(WId targetWindow);
     void primeCurrentClipboard();
 
@@ -55,9 +59,9 @@ public:
     void connectBoardSignals(ScrollItemsWidget *boardWidget);
 
 signals:
-    /// Emitted when a board action wants to paste (MPasteWidget connects
-    /// this to hideAndPaste).
-    void pasteRequested();
+    /// Board intent; the widget captures the target and waits for confirmed publication.
+    void pasteRequested(const ClipboardItem &item, bool plainText, ScrollItemsWidget *reorderBoard);
+    void publicationFailed();
 
     /// OCR result ready — manual trigger only; auto-OCR is silent.
     void ocrCompleted(const QString &text);

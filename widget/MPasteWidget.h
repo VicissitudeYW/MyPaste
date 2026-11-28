@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 对外提供 MPasteWidget 的声明接口。
+// output: 提供面板与等待发布完成后粘贴、复制的界面入口。
 // pos: widget 层中的 MPasteWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Added theme application hooks for dark mode, multi-select count handling, and a manual page-number selector for board browsing.
@@ -73,11 +73,13 @@ signals:
 
 private slots:
     void updateItemCount(int itemCount);
-    void hideAndPaste();
+    void hideAndPaste(WId target);
     void debugKeyState();
     void dumpMemoryStats();
 
 private:
+    void requestItemPaste(const ClipboardItem &item, bool plainText, ScrollItemsWidget *reorderBoard,
+                          QWidget *source = nullptr, bool quickStack = false);
     QPointer<OnboardingDialog> onboarding_;
 
 private:

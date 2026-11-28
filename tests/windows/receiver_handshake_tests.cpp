@@ -112,6 +112,9 @@ private slots:
         const auto response=request("hold-clipboard");
         QCOMPARE(response.value("commandAccepted"),QJsonValue(false));
         QCOMPARE(response.value("clipboardLockHeld"),QJsonValue(false));
+        const auto shortLease=request("hold-clipboard-short");
+        QCOMPARE(shortLease.value("commandAccepted"),QJsonValue(false));
+        QCOMPARE(shortLease.value("clipboardLockHeld"),QJsonValue(false));
     }
     void staleOrMalformedResponseCannotPass() {
         const auto req=PasteReadbackProtocol::request("run-a",3,12,"read");

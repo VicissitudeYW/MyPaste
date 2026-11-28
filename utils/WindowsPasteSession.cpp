@@ -109,8 +109,11 @@ WindowsPasteSession::WindowsPasteSession(std::unique_ptr<Backend> backend, QObje
     connect(&timer_, &QTimer::timeout, this, &WindowsPasteSession::tick);
 }
 void WindowsPasteSession::start(quintptr window, MPasteSettings::PasteShortcutMode mode) {
+    start(backend_ ? backend_->identify(window) : Target{}, mode);
+}
+void WindowsPasteSession::start(const Target &target, MPasteSettings::PasteShortcutMode mode) {
     cancel();
-    target_ = backend_ ? backend_->identify(window) : Target{};
+    target_ = target;
     mode_ = mode;
     origin_ = backend_ ? backend_->foreground() : 0;
     targetSeen_ = false;

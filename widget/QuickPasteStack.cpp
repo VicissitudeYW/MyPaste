@@ -1,5 +1,5 @@
 // input: Depends on QuickPasteStack.h, ClipboardBoardService, PlatformRelated, theme and blur helpers.
-// output: Paints and drives the quick paste stack (number keys paste, Tab opens the panel).
+// output: Drives the quick stack; the receiver hides it only after confirmed publication.
 // pos: Widget-layer second activation layout implementation.
 // update: If I change, update this header block and widget/README.md.
 #include "QuickPasteStack.h"
@@ -270,7 +270,9 @@ void QuickPasteStack::paste(int visibleIndex, bool plainText) {
     // selection is only accepted while one of our surfaces has keyboard focus.
     const ClipboardItem item = entries_.at(visible_.at(visibleIndex)).item;
     emit pasteRequested(item, plainText);
+#ifndef Q_OS_WIN
     hide();
+#endif
 }
 
 void QuickPasteStack::handleThumbnail(const QString &name, const QPixmap &thumbnail) {

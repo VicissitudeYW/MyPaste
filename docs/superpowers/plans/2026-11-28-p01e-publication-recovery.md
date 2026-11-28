@@ -1,6 +1,6 @@
-# P01e 剪贴板发布兼容与有界恢复方案（待批准）
+# P01e 剪贴板发布兼容与有界恢复方案（已批准）
 
-> 实施方式：沿用当前会话直接执行，使用 executing-plans；完成后一次独立只读审查。本文件是可审批方案，本轮只写文档。
+> 用户已批准实施，并允许桌面验收后续由其手动启动。沿用当前会话执行，使用 executing-plans；完成后一次独立只读审查。以下保留原审批方案，实施证据与验收状态见 [P01e验证记录](../../verification/p01e-publication-recovery.md)。
 
 **Goal:** 短暂占用解除后，原请求能完成一次有效发布及粘贴；持续占用、用户取消或目标变化时明确失败且不发送。
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** 当前C++17、Qt6.11.2/MinGW13.1、Qt定时器、已有WindowsPasteSession和隔离fixture。
 
-**Spec / Evidence:** [P01d占用与Qt缺陷调查](../../verification/p01d-windows-clipboard-contention.md)、[已批准P01d边界](2026-11-28-p01d-clipboard-publication-failure.md)。P01d的单次失败保护和回归保留；本方案批准后才新增发布恢复行为。
+**Spec / Evidence:** [P01d占用与Qt缺陷调查](../../verification/p01d-windows-clipboard-contention.md)、[已批准P01d边界](2026-11-28-p01d-clipboard-publication-failure.md)。P01d的单次失败保护和回归保留；新增恢复已获用户批准。
 
 ## 方案比较与建议
 
@@ -49,7 +49,7 @@ Qt公开setMimeData返回void，不暴露原始HRESULT。因此恢复触发条�
 - 既有P01d单次拒绝测试保留，新增恢复测试独立计数。十轮中的任何最终失败仍令整体验收失败；应用内有限恢复不能变成外层脚本自动重跑。
 - 涉及 `hideAndPaste` 的目标必须在请求发起时保存，禁止在异步完成后再读取可能变化的 `previousActiveWindow`。发布完成先使请求终结，再触发成功隐藏，避免自身hide事件将成功路径误取消。
 - 短租约恢复和发布后目标校验仍无法构成跨进程剪贴板/输入原子事务；保留这个限制。默认测试必须保持系统剪贴板隔离；真实测试只使用合成内容。
-- 当前仅完成方案，不改业务代码/第三方SDK、不执行系统验证。P01d完整验收受P01e阻挡，继续保持未勾选；本方案获批后先实施P01e，再用同一版本完成P01d/P01e联合验收，P02继续等待。
+- 批准后先实施P01e，默认回归和独立审查完成再准备桌面验收；按用户最新安排本轮不执行系统验证。P01d/P01e联合桌面证据未齐前继续保持未勾选，P02等待。
 
 ## 自审关注点
 

@@ -7,9 +7,9 @@ update: 修改本目录文件时，同步更新本 README。
 
 # widget
 
-P01d 的Windows发布使用窄 `PublicationBackend`：正常实现仍检查RuntimeProfile许可，调用原 `QClipboard::setMimeData` 后确认 `ownsClipboard()` 和同一存活MIME对象，void返回不再代表成功。失败立即返回false、恢复monitor、清除本次成功指纹和self-paste guard，不进入既有UI的hideAndPaste/历史重排门禁；未增加自动重发。测试构造函数只注入内存发布边界，默认profile的正常控制器仍拒绝系统写入。Linux发布路径保持原样。
+P01d 的Windows单次发布仍通过 `PublicationBackend` 检查RuntimeProfile许可、`QClipboard::ownsClipboard()` 和同一存活MIME对象；Qt的void返回不代表成功。失败false/清fingerprint与guard/恢复monitor的契约保留。P01e在其上增加 `requestClipboard`：稳定导出快照，每次克隆MIME；最多4次尝试、50/100/200ms间隔、600ms调度预算，原生调用超预算返回后不得发送。无HRESULT时只把失败称为“未确认发布”。
 
-双击列表仅发出条目快照；`ClipboardAppController` 在发布成功后才按提前保存的名称更新该板块顺序/时间，发布失败不再由列表无条件重排。快照避免同步信号中的成功重排清空模型缓存后引用失效。
+双击、Enter/数字快捷键、纯文本、详情/预览、链接变体、快速粘贴和OCR入口通过完成回调决定隐藏、发送及按已保存名称重排；复制入口不发送。Windows预览/详情/快速粘贴等待成功再隐藏，耗尽通过现有托盘渠道提示，取消静默。请求发起时固定目标和原生前台HWND/PID/TID，等待期间切窗、关闭、Esc、上下文销毁、新请求或剪贴板序号外部变化即取消。成功先终结请求再隐藏；监听重连定时器按代次隔离。Linux仍同步完成发布。
 
 P01b 的 `ClipboardPasteController` 在 Windows 上持有独立粘贴会话，重复请求先取消旧会话；所有结束路径恢复 `isPasting` 并发出 `pastingFinished`，拒绝/失败另发 `pastingFailed(reason)`。实际发送不再读取恢复时可能变化的全局 previousWindow，也不以固定 100ms 延迟替代原生前台校验。Linux 仍走原有激活/快捷键流程，MIME 导出和敏感过滤保持原样。
 

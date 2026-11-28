@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem, QMimeData, and platform paste helpers.
-// output: Provides clipboard export, injectable publication boundary and Windows paste lifecycle.
+// output: Provides single-attempt export and cancellable Windows publication/paste lifecycles.
 // pos: Widget-layer helper owned by MPasteWidget.
 // update: If I change, update this header block.
 #ifndef CLIPBOARDPASTECONTROLLER_H
@@ -9,11 +9,15 @@
 #include <QMimeData>
 #include <QWindow>   // for WId
 #include <memory>
+#include <functional>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QTimer>
 #include "data/ClipboardItem.h"
 
 class ClipboardMonitor;
 #ifdef Q_OS_WIN
-class WindowsPasteSession;
+#include "utils/WindowsPasteSession.h"
 #endif
 
 class ClipboardPasteController : public QObject {
@@ -26,12 +30,22 @@ public:
         virtual ~PublicationBackend() = default;
         virtual bool enabled() const = 0;
         virtual bool publish(QMimeData *mimeData) = 0;
+        virtual WindowsPasteSession::Target identify(WId window) const;
+        virtual WId foreground() const;
+        virtual quint32 clipboardSequence() const;
+        virtual bool escapePressed() const;
     };
     ClipboardPasteController(ClipboardMonitor *monitor, std::unique_ptr<PublicationBackend> publication,
                              QObject *parent = nullptr);
 #endif
+    enum class PublicationResult { Published, Failed, Cancelled };
+    using PublicationCompletion = std::function<void(quint64, PublicationResult)>;
+    // Completion means publication was confirmed, never merely queued. target=0 is copy only.
+    quint64 requestClipboard(const ClipboardItem &item, bool plainText, WId target,
+                             QObject *context, PublicationCompletion completion);
+    void cancelPublication();
     explicit ClipboardPasteController(ClipboardMonitor *monitor, QObject *parent = nullptr);
-    ~ClipboardPasteController() override = default;
+    ~ClipboardPasteController() override;
 
     /// Write the item's data to the system clipboard.  Returns true on success.
     bool setClipboard(const ClipboardItem &item, bool plainText = false);
@@ -44,13 +58,17 @@ public:
     void clearLastPastedFingerprint() { lastPastedFingerprint_.clear(); }
 
 signals:
+    // Metadata only; observers can diagnose whether recovery actually made multiple attempts.
+    void publicationAttemptFinished(quint64 requestId, int attempt, bool confirmed, qint64 nativeMs);
     void pastingStarted();
     void pastingFinished();
     void pastingFailed(const QString &reason);
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    QMimeData *createPublicationMimeData(const ClipboardItem &item, bool plainText) const;
     QMimeData *createPlainTextMimeData(const ClipboardItem &item) const;
-    void handleUrlsClipboard(QMimeData *mimeData, const ClipboardItem &item);
+    void handleUrlsClipboard(QMimeData *mimeData, const ClipboardItem &item) const;
 
     ClipboardMonitor *monitor_ = nullptr;
     bool isPasting_ = false;
@@ -58,6 +76,28 @@ private:
 #ifdef Q_OS_WIN
     WindowsPasteSession *windowsPaste_ = nullptr;
     std::unique_ptr<PublicationBackend> publication_;
+    struct PublicationRequest {
+        quint64 id = 0;
+        std::unique_ptr<QMimeData> payload;
+        QByteArray fingerprint;
+        WindowsPasteSession::Target target, origin;
+        quint32 sequence = 0;
+        int attempts = 0;
+        qint64 nextAttemptMs = 0;
+        QElapsedTimer elapsed;
+        QPointer<QObject> context;
+        PublicationCompletion completion;
+    };
+    std::unique_ptr<PublicationRequest> pendingPublication_;
+    QTimer publicationTimer_;
+    quint64 nextRequestId_ = 0;
+    quint64 monitorGeneration_ = 0;
+    bool publishing_ = false;
+    WindowsPasteSession::Target publishedTarget_;
+    bool publishMimeData(QMimeData *mimeData, QByteArray fingerprint);
+    void advancePublication();
+    void finishPublication(PublicationResult result);
+    bool publicationContextValid() const;
 #endif
 };
 

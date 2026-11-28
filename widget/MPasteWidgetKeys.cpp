@@ -1,4 +1,4 @@
-// output: Handles keyboard input; isolated test profiles never install the global keyboard hook.
+// output: Handles keyboard input and cancellable publication requests; isolated profiles omit the global hook.
 // MPasteWidgetKeys.cpp — Keyboard handling, event filter, and focus management.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -156,6 +156,7 @@ void MPasteWidget::handleTabKey() {
 }
 
 void MPasteWidget::handleEscapeKey() {
+    controller_->cancelPublication();
     if (ui_.searchExpanded || !ui_.ui->searchEdit->text().isEmpty()) {
         ui_.ui->searchEdit->clear();
         setFocusOnSearch(false);
@@ -171,10 +172,7 @@ void MPasteWidget::handleEnterKey(bool plainText) {
 
     auto *board = currItemsWidget();
     const ClipboardItem *selectedItem = board->selectedByEnter();
-    if (selectedItem && controller_->setClipboard(*selectedItem, plainText)) {
-        hideAndPaste();
-        board->moveSelectedToFirst();
-    }
+    if (selectedItem) requestItemPaste(*selectedItem, plainText, board);
 }
 
 void MPasteWidget::handlePreviewKey() {
@@ -203,16 +201,14 @@ bool MPasteWidget::triggerShortcutPaste(int shortcutIndex, bool plainText) {
 
     auto *board = currItemsWidget();
     const ClipboardItem *selectedItem = board->selectedByShortcut(shortcutIndex);
-    if (!selectedItem || !controller_->setClipboard(*selectedItem, plainText)) {
+    if (!selectedItem) {
         return false;
     }
 
     const QString itemName = selectedItem->getName();
     qInfo().noquote() << QStringLiteral("[shortcut-paste] index=%1 itemName=%2")
         .arg(shortcutIndex).arg(itemName);
-    hideAndPaste();
-    board->moveItemByNameToFirst(itemName);
-    currItemsWidget()->cleanShortCutInfo();
+    requestItemPaste(*selectedItem, plainText, board);
     return true;
 }
 

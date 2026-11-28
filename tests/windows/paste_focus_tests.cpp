@@ -85,6 +85,15 @@ private slots:
         session.start(101, MPasteSettings::CtrlVShortcut); b->identity.process=88;
         QVERIFY(done.wait(400)); QCOMPARE(done[0][0].value<Session::Result>(), Session::Result::TargetChanged); QCOMPARE(b->sent,0);
     }
+    void preservesIdentityCapturedBeforePublication() {
+        auto native=std::make_unique<FakeBackend>(); auto *b=native.get();
+        const auto captured=b->identity;
+        b->identity.process=88;
+        Session session(std::move(native),nullptr,70,5); QSignalSpy done(&session,&Session::completed);
+        session.start(captured,MPasteSettings::CtrlVShortcut);
+        QVERIFY(done.wait(400)); QCOMPARE(done[0][0].value<Session::Result>(),Session::Result::TargetChanged);
+        QCOMPARE(b->sent,0);
+    }
     void stopsAfterFocusTimeout() {
         auto native=std::make_unique<FakeBackend>(); auto *b=native.get(); b->allowActivate=false;
         Session session(std::move(native), nullptr,70,5); QSignalSpy done(&session,&Session::completed);

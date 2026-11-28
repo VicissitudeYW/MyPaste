@@ -418,6 +418,11 @@ int runFixtureSmoke(QApplication &app) {
         if (!check(QStringLiteral("export-%1").arg(fixture.name), matchesExport(fixture, exported.get(), &detail), detail)) return finish();
     }
 
+#ifdef Q_OS_WIN
+    // Run the bounded controller contract before any panel startup/layout work.
+    // The exact four-attempt case needs an otherwise idle event loop; UI gates are tested below.
+    if (!systemMode && !runPublicationContract(checks)) { passed=false; return finish(); }
+#endif
     if (!systemMode && !runFullTextSearchSmoke(checks)) { passed = false; return finish(); }
 
     // In opt-in mode seed before any monitor is constructed; never inspect or back up the user's clipboard.
@@ -444,7 +449,6 @@ int runFixtureSmoke(QApplication &app) {
                    QString::number(model->rowCount()))) return finish();
         if (!systemMode && !check(QStringLiteral("clipboard-write-blocked"), !paste->setClipboard(fixtures.first().item))) return finish();
 #ifdef Q_OS_WIN
-        if (!systemMode && !runPublicationContract(checks)) { passed=false; return finish(); }
         if (!systemMode) {
             // Exercise the real double-click route with publication disabled.
             // Rejected paste must not update order or the persisted timestamp.
@@ -455,15 +459,28 @@ int runFixtureSmoke(QApplication &app) {
             QFile selectedFile(QDir(historyDir).filePath(second.data(ClipboardBoardModel::NameRole).toString()+".mpaste"));
             if(!check("p01d-double-click-file",selectedFile.open(QIODevice::ReadOnly))) return finish();
             const QByteArray beforeBytes=selectedFile.readAll(); selectedFile.close();
-            QSignalSpy requested(panel.findChild<ClipboardAppController*>(),&ClipboardAppController::pasteRequested);
+            QSignalSpy requested(paste,&ClipboardPasteController::pastingStarted);
+            QSignalSpy refused(panel.findChild<ClipboardAppController*>(),&ClipboardAppController::publicationFailed);
+            const bool previousAutoPaste=settings->isAutoPaste();
+            settings->setAutoPaste(false); // Copy-only must reach publication even with no tracked target.
             if(!check("p01d-double-click-route",QMetaObject::invokeMethod(board,"handleActivatedIndex",
                 Qt::DirectConnection,Q_ARG(QModelIndex,second)))) return finish();
+            if(!check("p01e-copy-only-completion-is-asynchronous",refused.isEmpty())) return finish();
+            if(!check("p01e-double-click-refusal-completed",QTest::qWaitFor([&](){return !refused.isEmpty();},1000))) return finish();
+            settings->setAutoPaste(previousAutoPaste);
             QStringList afterOrder;
             for(int row=0;row<list->model()->rowCount();++row)
                 afterOrder.append(list->model()->index(row,0).data(ClipboardBoardModel::NameRole).toString());
             const bool diskUnchanged=selectedFile.open(QIODevice::ReadOnly) && selectedFile.readAll()==beforeBytes;
-            check("p01d-double-click-refused-no-request",requested.isEmpty());
+            check("p01d-double-click-refused-no-request",requested.isEmpty() && panel.isVisible());
             if(!check("p01d-double-click-refused-history-unchanged",beforeOrder==afterOrder && diskUnchanged)) return finish();
+            // Keep missing-target rejection separate from asynchronous copy-only refusal.
+            refused.clear();
+            settings->setAutoPaste(true);
+            if(!check("p01e-no-target-route",QMetaObject::invokeMethod(board,"handleActivatedIndex",
+                Qt::DirectConnection,Q_ARG(QModelIndex,second)))) return finish();
+            check("p01e-no-target-refused",refused.size()==1 && requested.isEmpty() && panel.isVisible());
+            settings->setAutoPaste(previousAutoPaste);
         }
 #endif
 

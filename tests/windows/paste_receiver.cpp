@@ -202,15 +202,17 @@ int main(int argc, char **argv) {
                       && (sameRound || (activeRound.isEmpty() && command.value("round").toInt()==0
                           && (runId.isEmpty() || sameRun)))) {
                 accepted=true;
-            } else if(action==QStringLiteral("hold-clipboard") && ownParent && valid && sameRound
+            } else if((action==QStringLiteral("hold-clipboard") || action==QStringLiteral("hold-clipboard-short"))
+                      && ownParent && valid && sameRound
                       && handshakeComplete && !clipboardLockHeld) {
                 // Do not empty, read or change clipboard data. A lease prevents
                 // abandoned test commands from leaving an unbounded lock.
                 SetLastError(ERROR_SUCCESS);
                 clipboardLockHeld=OpenClipboard(targetWindow);
+                const int leaseMs=action==QStringLiteral("hold-clipboard-short") ? 180 : 3000;
                 operation={{"opened",clipboardLockHeld},{"error",clipboardLockHeld ? 0 : int(GetLastError())},
-                    {"leaseMs",3000}};
-                if(clipboardLockHeld) clipboardLease.start(3000);
+                    {"leaseMs",leaseMs}};
+                if(clipboardLockHeld) clipboardLease.start(leaseMs);
                 accepted=clipboardLockHeld;
             } else if(action==QStringLiteral("release-clipboard") && ownParent && valid && sameRound && handshakeComplete) {
                 accepted=releaseClipboard();

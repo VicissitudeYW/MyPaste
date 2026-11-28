@@ -1,5 +1,5 @@
 // input: Boards, clipboard controllers, runtime profile and background services.
-// output: App orchestration; double-click reorder requires publication success.
+// output: App orchestration; all Windows paste intents wait for confirmed publication.
 // pos: Widget-layer application controller.
 // update: Keep widget/README.md in sync.
 #include "ClipboardAppController.h"
@@ -92,6 +92,7 @@ ClipboardAppController::ClipboardAppController(
 }
 
 ClipboardAppController::~ClipboardAppController() {
+    delete pasteController_; // Its pending publication cleanup still needs the monitor.
     delete monitor_;
 }
 
@@ -153,18 +154,12 @@ void ClipboardAppController::setupSyncWatcher() {
 void ClipboardAppController::connectBoardSignals(ScrollItemsWidget *boardWidget) {
     connect(boardWidget, &ScrollItemsWidget::doubleClicked,
             this, [this, boardWidget](const ClipboardItem &item) {
-        const QString itemName = item.getName();
-        if (pasteController_->setClipboard(item)) {
-            emit pasteRequested();
-            boardWidget->moveItemByNameToFirst(itemName);
-        }
+        emit pasteRequested(item, false, boardWidget);
     });
 
     connect(boardWidget, &ScrollItemsWidget::plainTextPasteRequested,
             this, [this](const ClipboardItem &item) {
-        if (pasteController_->setClipboard(item, true)) {
-            emit pasteRequested();
-        }
+        emit pasteRequested(item, true, nullptr);
     });
 
     connect(boardWidget, &ScrollItemsWidget::ocrRequested,
@@ -360,6 +355,22 @@ void ClipboardAppController::onWidgetShown() {
 bool ClipboardAppController::setClipboard(const ClipboardItem &item, bool plainText) {
     return pasteController_->setClipboard(item, plainText);
 }
+
+void ClipboardAppController::requestClipboard(const ClipboardItem &item, bool plainText, WId target,
+        QObject *context, std::function<void()> onPublished) {
+    const QPointer<ClipboardAppController> owner(this);
+    pasteController_->requestClipboard(item, plainText, target, context,
+        [owner, onPublished=std::move(onPublished)](quint64, ClipboardPasteController::PublicationResult result) {
+            if (!owner) return;
+            if (result == ClipboardPasteController::PublicationResult::Published) {
+                if (onPublished) onPublished();
+            } else if (result == ClipboardPasteController::PublicationResult::Failed) {
+                emit owner->publicationFailed();
+            }
+        });
+}
+
+void ClipboardAppController::cancelPublication() { pasteController_->cancelPublication(); }
 
 void ClipboardAppController::pasteToTarget(WId targetWindow) {
     pasteController_->pasteToTarget(targetWindow);

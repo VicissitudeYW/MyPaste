@@ -1,5 +1,5 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Main panel with platform show/hide support and isolated-profile copy guards.
+// output: Main panel with publication-completion paste/copy gates and isolated-profile guards.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
@@ -199,14 +199,35 @@ bool MPasteWidget::isQuickStackVisible() const {
 }
 
 void MPasteWidget::pasteItem(const ClipboardItem &item, bool plainText) {
-    const WId previousWId = PlatformRelated::previousActiveWindow();
-    // Publish the selection before the stack's surface loses focus (see setClipboard).
-    if (!controller_->setClipboard(item, plainText)) return;
-    hideQuickStack();
-    qInfo().noquote() << QStringLiteral("[quick-paste] itemName=%1 plainText=%2 previousWId=%3")
-        .arg(item.getName()).arg(plainText).arg(reinterpret_cast<quintptr>(previousWId));
-    controller_->pasteToTarget(previousWId);
-    ui_.clipboardWidget->moveItemByNameToFirst(item.getName());
+    requestItemPaste(item, plainText, ui_.clipboardWidget, quickStack_, true);
+}
+
+void MPasteWidget::requestItemPaste(const ClipboardItem &item, bool plainText,
+        ScrollItemsWidget *reorderBoard, QWidget *source, bool quickStack) {
+    const bool autoPaste = MPasteSettings::getInst()->isAutoPaste();
+    const WId target = autoPaste ? PlatformRelated::previousActiveWindow() : WId(0);
+#ifdef Q_OS_WIN
+    controller_->cancelPublication();
+    if (autoPaste && !target) { emit controller_->publicationFailed(); return; }
+#endif
+    const QString itemName = item.getName();
+    QPointer<ScrollItemsWidget> board(reorderBoard);
+    QPointer<QWidget> surface(source ? source : this);
+    controller_->requestClipboard(item, plainText, target, surface,
+        [this, target, itemName, board, surface, quickStack]() {
+            if (surface && surface != this) {
+                if (surface->testAttribute(Qt::WA_DeleteOnClose)) surface->close();
+                else surface->hide();
+            }
+            if (quickStack) {
+                hideQuickStack();
+                controller_->pasteToTarget(target);
+            } else {
+                hideAndPaste(target);
+            }
+            if (board) board->moveItemByNameToFirst(itemName);
+            if (auto *current = currItemsWidget()) current->cleanShortCutInfo();
+        });
 }
 
 void MPasteWidget::initializeWidget() {
@@ -218,7 +239,16 @@ void MPasteWidget::initializeWidget() {
     initUI();
     qInfo().noquote() << QStringLiteral("[startup] initUI done elapsedMs=%1").arg(misc_.startupPerfTimer.elapsed());
     controller_ = new ClipboardAppController(ui_.boardWidgetMap, ui_.clipboardWidget, ui_.staredWidget, this, this);
-    connect(controller_, &ClipboardAppController::pasteRequested, this, &MPasteWidget::hideAndPaste);
+    connect(controller_, &ClipboardAppController::pasteRequested, this,
+        [this](const ClipboardItem &item, bool plainText, ScrollItemsWidget *board) {
+            requestItemPaste(item, plainText, board);
+        });
+    connect(controller_, &ClipboardAppController::publicationFailed, this, [this]() {
+        if (ui_.trayIcon) ui_.trayIcon->showMessage(QStringLiteral("MyPaste"),
+            BoardHelpers::prefersChineseUi() ? QStringLiteral("剪贴板暂时不可用，请重试")
+                                            : QStringLiteral("Clipboard temporarily unavailable. Please try again."),
+            QSystemTrayIcon::Warning, 3000);
+    });
     connect(controller_, &ClipboardAppController::boardItemCountChanged,
             this, [this](const QString &category, int count) {
         if (ui_.buttonGroup->checkedButton()->property("category").toString() == category) {
@@ -343,14 +373,13 @@ AboutWidget *MPasteWidget::ensureAboutWidget() {
 // the board carries them out, the same way for both.
 template <typename Dialog>
 void MPasteWidget::wireItemActions(Dialog *dialog) {
-    connect(dialog, &Dialog::pasteRequested, this, [this](const ClipboardItem &item) {
-        if (controller_->setClipboard(item, false)) {
-            hideAndPaste();
-            currItemsWidget()->moveItemByNameToFirst(item.getName());
-        }
+    connect(dialog, &Dialog::pasteRequested, this, [this, dialog](const ClipboardItem &item) {
+        requestItemPaste(item, false, currItemsWidget(), dialog);
     });
-    connect(dialog, &Dialog::copyRequested, this, [this](const ClipboardItem &item) {
-        controller_->setClipboard(item, false);
+    connect(dialog, &Dialog::copyRequested, this, [this, dialog](const ClipboardItem &item) {
+        controller_->requestClipboard(item, false, 0, dialog, [dialog]() {
+            if (qobject_cast<ClipboardItemPreviewDialog *>(dialog)) dialog->hide();
+        });
     });
     connect(dialog, &Dialog::ocrRequested, this, [this](const ClipboardItem &item) {
         if (auto *board = currItemsWidget()) {
@@ -387,12 +416,11 @@ ClipboardItemPreviewDialog *MPasteWidget::ensurePreviewDialog() {
             return ClipboardItem(QPixmap(), &mimeData);
         };
         connect(ui_.previewDialog, &ClipboardItemPreviewDialog::pasteTextRequested, this, [this, textItem](const QString &text) {
-            if (controller_->setClipboard(textItem(text), true)) {
-                hideAndPaste();
-            }
+            requestItemPaste(textItem(text), true, nullptr, ui_.previewDialog);
         });
         connect(ui_.previewDialog, &ClipboardItemPreviewDialog::copyTextRequested, this, [this, textItem](const QString &text) {
-            controller_->setClipboard(textItem(text), true);
+            auto *dialog = ui_.previewDialog;
+            controller_->requestClipboard(textItem(text), true, 0, dialog, [dialog]() { dialog->hide(); });
         });
         ui_.previewDialog->hide();
     }
@@ -545,8 +573,7 @@ ScrollItemsWidget *MPasteWidget::currItemsWidget() {
     return ui_.clipboardWidget;
 }
 
-void MPasteWidget::hideAndPaste() {
-    WId previousWId = PlatformRelated::previousActiveWindow();
+void MPasteWidget::hideAndPaste(WId previousWId) {
     qInfo().noquote() << QStringLiteral("[hide-and-paste] enter previousWId=%1 isVisible=%2")
         .arg(reinterpret_cast<quintptr>(previousWId))
         .arg(isVisible());
@@ -781,6 +808,7 @@ void MPasteWidget::showEvent(QShowEvent *event) {
 }
 
 void MPasteWidget::hideEvent(QHideEvent *event) {
+    if (controller_) controller_->cancelPublication();
     QWidget::hideEvent(event);
 #ifdef Q_OS_WIN
     removeAltDigitHook();
@@ -1024,14 +1052,16 @@ void MPasteWidget::showOcrResultDialog(const QString &text) {
     auto *copyBtn = new QPushButton(zh ? QStringLiteral("复制") : tr("Copy to Clipboard"), dialog);
     copyBtn->setObjectName(QStringLiteral("auroraSecondary"));
     copyBtn->setCursor(Qt::PointingHandCursor);
-    connect(copyBtn, &QPushButton::clicked, dialog, [dialog, textEdit, copyBtn, zh]() {
-        if (!RuntimeProfile::systemClipboardEnabled()) return;
-        QGuiApplication::clipboard()->setText(textEdit->toPlainText());
-        copyBtn->setText(zh ? QStringLiteral("已复制") : QStringLiteral("Copied"));
-        QTimer::singleShot(1200, copyBtn, [copyBtn, zh]() {
-            copyBtn->setText(zh ? QStringLiteral("复制") : QStringLiteral("Copy"));
+    connect(copyBtn, &QPushButton::clicked, dialog, [this, dialog, textEdit, copyBtn, zh]() {
+        QMimeData mime;
+        mime.setText(textEdit->toPlainText());
+        const ClipboardItem item(QPixmap(), &mime);
+        controller_->requestClipboard(item, true, 0, dialog, [copyBtn, zh]() {
+            copyBtn->setText(zh ? QStringLiteral("已复制") : QStringLiteral("Copied"));
+            QTimer::singleShot(1200, copyBtn, [copyBtn, zh]() {
+                copyBtn->setText(zh ? QStringLiteral("复制") : QStringLiteral("Copy"));
+            });
         });
-        Q_UNUSED(dialog);
     });
     footer->addWidget(copyBtn);
     auto *pasteBtn = new QPushButton(zh ? QStringLiteral("粘贴文字") : QStringLiteral("Paste text"), dialog);
@@ -1043,10 +1073,7 @@ void MPasteWidget::showOcrResultDialog(const QString &text) {
         mime->setText(edited);
         const ClipboardItem item(QPixmap(), mime);
         delete mime;
-        dialog->close();
-        if (controller_->setClipboard(item, true)) {
-            hideAndPaste();
-        }
+        requestItemPaste(item, true, nullptr, dialog);
     });
     footer->addWidget(pasteBtn);
     layout->addLayout(footer);

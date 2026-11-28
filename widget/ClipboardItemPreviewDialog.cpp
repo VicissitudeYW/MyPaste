@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered 980x760 previews (links on their own page, LinkPreviewPane) with an independent compositor identity and capability-aware frosted surface.
+// output: Screen-centered previews; Windows copy/paste retains the surface until publication completes.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
 // update: If I change, update this header block and my folder README.md (tuned preview font size + hidden caret/focus).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
@@ -506,12 +506,16 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
     };
     addAction(uiText(QStringLiteral("Paste"), QStringLiteral("粘贴")), true, [this]() {
         const ClipboardItem item = currentItem_;
+#ifndef Q_OS_WIN
         reject();
+#endif
         emit pasteRequested(item);
     });
     addAction(uiText(QStringLiteral("Copy"), QStringLiteral("复制")), false, [this]() {
         const ClipboardItem item = currentItem_;
+#ifndef Q_OS_WIN
         reject();
+#endif
         emit copyRequested(item);
     });
     ui_.openButton = addAction(uiText(QStringLiteral("Open in Browser"), QStringLiteral("在浏览器中打开")), false, [this]() {
@@ -563,7 +567,9 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
 
     ui_.linkPane = new LinkPreviewPane(this);
     connect(ui_.linkPane, &LinkPreviewPane::copyTextRequested, this, [this](const QString &text) {
+#ifndef Q_OS_WIN
         reject();
+#endif
         emit copyTextRequested(text);
     });
 
@@ -1131,7 +1137,9 @@ void ClipboardItemPreviewDialog::keyPressEvent(QKeyEvent *event) {
         const bool plain = event->modifiers() == Qt::NoModifier;
         if (shift && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
             const QString text = ui_.linkPane->markdown();
+#ifndef Q_OS_WIN
             reject();
+#endif
             emit pasteTextRequested(text);
             event->accept();
             return;
@@ -1145,7 +1153,9 @@ void ClipboardItemPreviewDialog::keyPressEvent(QKeyEvent *event) {
         }
         if (plain && event->key() == Qt::Key_C && ui_.linkPane->hasTrackingParameters()) {
             const QString text = ui_.linkPane->cleanAddress();
+#ifndef Q_OS_WIN
             reject();
+#endif
             emit copyTextRequested(text);
             event->accept();
             return;
@@ -1153,7 +1163,9 @@ void ClipboardItemPreviewDialog::keyPressEvent(QKeyEvent *event) {
     }
     if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
         const ClipboardItem item = currentItem_;
+#ifndef Q_OS_WIN
         reject();
+#endif
         emit pasteRequested(item);
         event->accept();
         return;

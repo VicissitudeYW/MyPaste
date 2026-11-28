@@ -39,6 +39,7 @@ public:
     explicit WindowsPasteSession(std::unique_ptr<Backend> backend, QObject *parent = nullptr,
                                  int timeoutMs = 1500, int intervalMs = 15);
     void start(quintptr window, MPasteSettings::PasteShortcutMode mode);
+    void start(const Target &target, MPasteSettings::PasteShortcutMode mode);
     void cancel();
     bool active() const { return active_; }
     struct KeyStroke { quint16 key; bool up; };

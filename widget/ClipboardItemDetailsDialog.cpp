@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItemDetailsDialog.h, ZoomableImageView, Aurora chrome and ClipboardItem accessors.
-// output: The details dialog with system-copy actions guarded for isolated profiles.
+// output: Details dialog; Windows paste stays open until publication is confirmed.
 // pos: Widget-layer details dialog implementation for understanding and debugging clipboard items.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItemDetailsDialog.h"
@@ -426,7 +426,9 @@ ClipboardItemDetailsDialog::ClipboardItemDetailsDialog(QWidget *parent)
     };
     ui_.pasteButton = addAction(uiText(QStringLiteral("Paste"), zh(u"粘贴")), true, [this]() {
         const ClipboardItem item = currentItem_;
+#ifndef Q_OS_WIN
         reject();
+#endif
         emit pasteRequested(item);
     });
     addAction(uiText(QStringLiteral("Copy"), zh(u"复制")), false, [this]() {
