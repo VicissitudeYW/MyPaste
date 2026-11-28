@@ -7,6 +7,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 # utils
 
+P01e手动入口扩展 `RuntimeProfile`：只有Windows测试构建能接受 `--test-interactive`，同时要求绝对profile路径及 `--test-system-clipboard`，并拒绝与fixture/纯准备混用。`desktopIntegrationEnabled()`仅普通运行或显式手工模式为true；独立INI/history/logs/IPC、路径防逃逸、禁外部同步等隔离不变。
+
 P01e使 `WindowsPasteSession::start(Target, mode)` 接受发布等待之前捕获的完整身份，避免在发布完成后重新接受重用的HWND。既有 `start(window, mode)` 仍供单次契约和平台入口使用；发送前的原生身份/前台/按键复核不变。
 
 P01d 保持 `ClipboardMonitor` 的采集/隐私实现不变，将既有connect/disconnect及self-paste guard三个方法作为可替换的生命周期边界，用于默认fixture验证控制器在发布拒绝时立即恢复监听、清掉本次失败guard。真实失败清理复用 `setSelfPasteGuardFromMimeData(nullptr)`，不读取或恢复原剪贴板；没有新增平台采集分支。

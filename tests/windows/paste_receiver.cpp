@@ -1,5 +1,5 @@
 // input: Explicit system-enabled test profile, parent PID and private per-run socket.
-// output: Click handshake, diagnostics/readback and bounded clipboard-lock regression.
+// output: Explicit profile rejection, click handshake, diagnostics/readback and bounded clipboard-lock regression.
 // pos: Test-only receiver; never opened by a normal MPaste build.
 // update: Keep tests/windows/README.md and PasteFocusSmoke.cpp in sync.
 #include <QApplication>
@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <functional>
+#include <iostream>
 #include "PasteFocusDiagnostics.h"
 #include "PasteReadbackProtocol.h"
 #include "ControlledPasteEditor.h"
@@ -54,8 +55,11 @@ protected:
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QString error;
-    if (!RuntimeProfile::configure(app.arguments(), &error) || !RuntimeProfile::isTest()
-        || !RuntimeProfile::systemClipboardEnabled()) return 2;
+    if (!RuntimeProfile::configure(app.arguments(), &error)) {
+        std::cerr << error.toStdString() << std::endl;
+        return 2;
+    }
+    if (!RuntimeProfile::isTest() || !RuntimeProfile::systemClipboardEnabled()) return 2;
     const int serverArg=app.arguments().indexOf(QStringLiteral("--server"));
     const QString serverName=app.arguments().value(serverArg+1);
     const int parentArg=app.arguments().indexOf(QStringLiteral("--parent-process"));

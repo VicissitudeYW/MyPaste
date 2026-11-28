@@ -8,6 +8,8 @@ Windows parity work is tracked in [the approved design](docs/superpowers/specs/2
 
 Windows readback diagnostics correlate unique synthetic text with each run/round/request, observe key and MIME consumption stages, and keep bounded metadata journals. Negative protocol and local Qt editor tests run in the existing receiver test target without injecting system input; clipboard observation there is metadata only. A controller enqueue result never substitutes for exact receiver text.
 
+For manual Windows acceptance, run `./tools/windows/manual.ps1` from PowerShell 7 after building with `-WithTests`. It creates four synthetic samples and isolated settings/history/logs, enables **Ctrl+Alt+P** and a test tray exit, and replaces the shared clipboard with a synthetic startup value before capture begins. `-PrepareOnly` prepares files offscreen without desktop integration or system clipboard access. The extra `--test-interactive` permission is available only in Windows test builds; automatic profiles keep desktop integration disabled. See the [manual steps and acceptance limits](docs/verification/p01e-publication-recovery.md).
+
 ![MPaste on GNOME, dark theme, Still cards](./screenshot/panel-still-dark.png)
 
 <table>

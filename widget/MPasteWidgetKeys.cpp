@@ -1,4 +1,4 @@
-// output: Handles keyboard input and cancellable publication requests; isolated profiles omit the global hook.
+// output: Handles keyboard input and cancellable publication requests; only explicit manual test profiles enable the global hook.
 // MPasteWidgetKeys.cpp — Keyboard handling, event filter, and focus management.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -84,7 +84,7 @@ static LRESULT CALLBACK altDigitLLProc(int nCode, WPARAM wParam, LPARAM lParam) 
 }
 
 void MPasteWidget::installAltDigitHook() {
-    if (RuntimeProfile::isTest()) return;
+    if (!RuntimeProfile::desktopIntegrationEnabled()) return;
     if (!s_altDigitHook) {
         s_altDigitWidget = this;
         memset(s_digitDown, 0, sizeof(s_digitDown));

@@ -1,5 +1,5 @@
 // input: RuntimeProfile, real settings INI files, actual IPC and child processes.
-// output: Regression coverage for settings and IPC isolation without daily settings.
+// output: Settings/IPC isolation and preparation refusal without waking an active profile.
 // pos: Windows-capable app-less Qt Test entry point for P01 profile behavior.
 // update: Keep tests/windows/README and the P01 verification record in sync.
 #include <QtTest>
@@ -57,6 +57,10 @@ int ipcProbe(QCoreApplication &app) {
     std::fflush(stdout);
     if (arguments.value(3) != QStringLiteral("hold")) return 0;
     if (!instance.isPrimaryInstance()) return 52;
+    QObject::connect(&instance, &SingleApplication::messageReceived, &app, [](const QString &) {
+        std::fputs("message-received\n", stdout);
+        std::fflush(stdout);
+    });
     QTimer::singleShot(15000, &app, &QCoreApplication::quit);
     return app.exec();
 }
@@ -79,6 +83,8 @@ private slots:
         QString error;
         QVERIFY(RuntimeProfile::configure({QStringLiteral("profile-tests")}, &error));
         QVERIFY(!RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::isInteractive());
+        QVERIFY(RuntimeProfile::desktopIntegrationEnabled());
         QVERIFY(RuntimeProfile::systemClipboardEnabled());
         QCOMPARE(RuntimeProfile::instanceId(), QStringLiteral("com.mpaste.app"));
         QVERIFY(RuntimeProfile::settingsFile().isEmpty());
@@ -96,6 +102,9 @@ private slots:
         QTest::newRow("equals-profile") << QStringList{"app", "--test-profile=C:/isolated"};
         QTest::newRow("equals-clipboard") << QStringList{"app", "--test-system-clipboard=true"};
         QTest::newRow("unknown-test-option") << QStringList{"app", "--test-profiel", "C:/isolated"};
+        QTest::newRow("interactive-without-profile") << QStringList{"app", "--test-interactive", "--test-system-clipboard"};
+        QTest::newRow("interactive-without-clipboard") << QStringList{"app", "--test-profile", "C:/isolated", "--test-interactive"};
+        QTest::newRow("interactive-and-fixture") << QStringList{"app", "--test-profile", "C:/isolated", "--test-interactive", "--test-system-clipboard", "--fixture-smoke"};
     }
 
     void rejectsInvalidArguments() {
@@ -103,6 +112,32 @@ private slots:
         QString error;
         QVERIFY(!RuntimeProfile::configure(arguments, &error));
         QVERIFY(!error.isEmpty());
+    }
+
+    void explicitInteractiveProfileKeepsDataIsolation() {
+#ifdef Q_OS_WIN
+        QTemporaryDir temporary;
+        temporary.setAutoRemove(false);
+        QVERIFY(temporary.isValid());
+        auto args=profileArgs(QDir(temporary.path()).filePath("manual"));
+        args << "--test-system-clipboard" << "--test-interactive";
+        QString error;
+        QVERIFY2(RuntimeProfile::configure(args,&error),qPrintable(error));
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(RuntimeProfile::isInteractive());
+        QVERIFY(RuntimeProfile::desktopIntegrationEnabled());
+        QVERIFY(RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(RuntimeProfile::instanceId()!=QStringLiteral("com.mpaste.app"));
+        QCOMPARE(RuntimeProfile::dataDir(),QDir(temporary.path()).filePath("manual/history"));
+        auto duplicate=args; duplicate << "--test-interactive";
+        QVERIFY(!RuntimeProfile::configure(duplicate,&error));
+        QVERIFY(RuntimeProfile::configure(profileArgs(QDir(temporary.path()).filePath("automatic")),&error));
+        QVERIFY(!RuntimeProfile::isInteractive());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+#else
+        QSKIP("Interactive manual entry is Windows-only");
+#endif
     }
 
     void refusesDailyDataAndDriveRootsWithoutCreatingFiles() {
@@ -135,6 +170,7 @@ private slots:
         QVERIFY2(RuntimeProfile::configure(profileArgs(first), &error), qPrintable(error));
         QVERIFY(RuntimeProfile::isTest());
         QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
         QCOMPARE(RuntimeProfile::dataDir(), QDir(first).filePath("history"));
         QCOMPARE(RuntimeProfile::logDir(), QDir(first).filePath("logs"));
         QCOMPARE(RuntimeProfile::settingsFile(), QDir(first).filePath("settings.ini"));
@@ -280,6 +316,37 @@ private slots:
 #endif
         verifyRole(second, "primary");
         QCOMPARE(holder.state(), QProcess::Running);
+    }
+
+    void preparationRejectsActiveProfileWithoutSendingUiMessage() {
+#ifdef Q_OS_WIN
+        QTemporaryDir temporary;
+        temporary.setAutoRemove(false);
+        QVERIFY(temporary.isValid());
+        const QString profile = QDir(temporary.path()).filePath("active manual profile");
+        OwnedProcess holder;
+        holder.start(QCoreApplication::applicationFilePath(), {"--ipc-probe", profile, "hold"});
+        QVERIFY(holder.waitForReadyRead(5000));
+        QCOMPARE(holder.readAllStandardOutput().trimmed(), QByteArray("primary"));
+
+        OwnedProcess preparation;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        preparation.setProcessEnvironment(environment);
+        preparation.start(QDir(QCoreApplication::applicationDirPath()).filePath("MPaste.exe"),
+                          {"--test-profile", profile, "--prepare-manual-profile"});
+        QVERIFY(preparation.waitForFinished(10000));
+        QCOMPARE(preparation.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(preparation.exitCode(), 2);
+        QVERIFY(preparation.readAllStandardError().contains("Manual profile is already in use"));
+        QVERIFY(!holder.waitForReadyRead(300));
+        QVERIFY(holder.readAllStandardOutput().isEmpty());
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("manual-profile.json")));
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("settings.ini")));
+        QCOMPARE(holder.state(), QProcess::Running);
+#else
+        QSKIP("Manual preparation is Windows-only");
+#endif
     }
 };
 

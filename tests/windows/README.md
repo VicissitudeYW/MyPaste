@@ -1,5 +1,13 @@
 # Windows 隔离回归
 
+P01e手工验收设施：`ManualPasteProfile`仅编入Windows测试应用。`--prepare-manual-profile --test-profile <绝对目录>` 在主题/设置单例和监控器之前创建4个合成条目及Ctrl+Alt+P设置，然后退出；脚本用offscreen平台运行，完全不需要真实桌面或系统剪贴板。已有手工标记只校验并复用，不恢复用户删除的样本；无手工标记但已有INI或历史则拒绝覆盖。
+
+同profile已有进程时，纯准备明确退出2，不向现有实例发送show/toggle。app-less QtTest持有真实IPC并记录收到的消息，离屏运行准备入口，断言拒绝诊断、零唤起消息、无新增INI/手工标记；不使用真实桌面。接收器也输出RuntimeProfile拒绝原因，verify要求具体“Windows test build”诊断，避免缺server/parent参数的相同退出码掩盖宏隔离缺陷。
+
+`--test-interactive`必须同时携带profile和系统剪贴板许可，不能与fixture/准备模式混用；它显式开放全局热键、窗口追踪、Alt数字钩子和托盘退出。实际手工启动先写合成剪贴板种子并确认Qt所有权/同一MIME存活，失败即在创建监控器前退出。热键注册失败也退出；路径、外部同步和自启动限制仍保留。普通自动profile不受影响。
+
+`profile_tests`覆盖手工/自动模式开关与参数隔离；`verify.ps1`新增实际应用非法组合、无测试宏的RuntimeProfile拒绝手工模式、离屏准备与重复准备文件哈希不变。`manual.ps1 -PrepareOnly`验证脚本的真实子进程环境及4样本/设置。以上均不能替代真实桌面验收，手工指南见 [P01e](../../docs/verification/p01e-publication-recovery.md)。
+
 P01d `PublicationContract.h` 在默认fixture中运行真实 `ClipboardPasteController` 和MIME导出，仅将发布及monitor生命周期替换为内存边界；正常控制器的 `clipboard-write-blocked` 断言仍在。覆盖发布拒绝返回false、旧成功标记/失败guard清理、立即重连、成功/纯文本MIME和禁用不调用发布，不访问系统剪贴板。该边界回归与显式系统模式的真实Qt发布结果分别汇报。
 
 默认fixture还通过真实board双击slot和应用控制器，在禁止系统发布时等待失败完成，验证零pastingStarted、面板仍可见、列表顺序及所选合成文件完整字节不变。`pasteRequested` 现在表示意图，不能作为发布成功。

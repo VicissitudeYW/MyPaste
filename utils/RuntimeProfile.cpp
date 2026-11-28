@@ -1,5 +1,5 @@
 // input: RuntimeProfile.h and explicit startup arguments.
-// output: Startup-profile selection, validated isolated paths and IPC identity.
+// output: Validated profile paths, explicit test-only interactive permission and IPC identity.
 // pos: QtCore startup boundary; no clipboard, registry or GUI access.
 // update: Keep utils/README.md and profile regression coverage in sync.
 #include "RuntimeProfile.h"
@@ -20,6 +20,7 @@ const QString markerName = QStringLiteral(".mypaste-test-profile");
 struct Profile {
     QString root;
     bool clipboard = true;
+    bool interactive = false;
 };
 Profile current;
 
@@ -142,6 +143,7 @@ bool configure(const QStringList &arguments, QString *error) {
     QString root;
     bool specified = false;
     bool clipboard = false;
+    bool interactive = false;
     for (int i = 1; i < arguments.size(); ++i) {
         const QString &argument = arguments.at(i);
         if (argument == QStringLiteral("--test-profile")) {
@@ -154,9 +156,20 @@ bool configure(const QStringList &arguments, QString *error) {
         } else if (argument == QStringLiteral("--test-system-clipboard")) {
             if (clipboard) return fail(error, QStringLiteral("--test-system-clipboard can only be specified once"));
             clipboard = true;
+        } else if (argument == QStringLiteral("--test-interactive")) {
+#if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
+            if (interactive) return fail(error, QStringLiteral("--test-interactive can only be specified once"));
+            interactive = true;
+#else
+            return fail(error, QStringLiteral("Interactive profiles require a Windows test build"));
+#endif
         } else if (argument.startsWith(QStringLiteral("--test-"))) {
             return fail(error, QStringLiteral("Unknown test option: %1; use --test-profile <absolute-directory>").arg(argument));
         }
+    }
+    if (interactive && (!specified || !clipboard || arguments.contains(QStringLiteral("--fixture-smoke"))
+        || arguments.contains(QStringLiteral("--prepare-manual-profile")))) {
+        return fail(error, QStringLiteral("--test-interactive requires --test-profile and --test-system-clipboard, without fixture/preparation mode"));
     }
     if (!specified) {
         if (clipboard) return fail(error, QStringLiteral("--test-system-clipboard requires --test-profile"));
@@ -191,11 +204,13 @@ bool configure(const QStringList &arguments, QString *error) {
         return fail(error, QStringLiteral("Refusing a filesystem root, home or daily MPaste data directory"));
     }
     if (!prepareRoot(root, error)) return false;
-    current = {root, clipboard};
+    current = {root, clipboard, interactive};
     return true;
 }
 
 bool isTest() { return !current.root.isEmpty(); }
+bool isInteractive() { return current.interactive; }
+bool desktopIntegrationEnabled() { return !isTest() || isInteractive(); }
 bool systemClipboardEnabled() { return current.clipboard; }
 QString rootDir() { return current.root; }
 QString dataDir() { return isTest() ? QDir(current.root).filePath(QStringLiteral("history")) : QString(); }

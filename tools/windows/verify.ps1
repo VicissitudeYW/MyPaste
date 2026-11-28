@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Profile/fixture, paste/readback and native publication-refusal checks; retains profiles.
+# output: Profile/manual preparation/fixture, paste/readback and publication-refusal checks; retains profiles.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
@@ -141,6 +141,36 @@ try {
     Invoke-Checked $binary @('--fixture-smoke') (Join-Path $reportRoot 'missing-profile.txt') 2
     Invoke-Checked $binary @('--test-system-clipboard') (Join-Path $reportRoot 'missing-clipboard-profile.txt') 2
     Invoke-Checked $binary @('--test-profile=invalid') (Join-Path $reportRoot 'invalid-test-option.txt') 2
+    Invoke-Checked $binary @('--test-interactive') (Join-Path $reportRoot 'interactive-no-profile.txt') 2
+    Invoke-Checked $binary @('--prepare-manual-profile') (Join-Path $reportRoot 'prepare-no-profile.txt') 2
+    $manualProfile = Join-Path $runRoot 'manual preparation'
+    Invoke-Checked $binary @('--test-profile', $manualProfile, '--test-interactive') (Join-Path $reportRoot 'interactive-no-clipboard.txt') 2
+    Invoke-Checked $binary @('--test-profile', $manualProfile, '--prepare-manual-profile', '--test-system-clipboard') (Join-Path $reportRoot 'prepare-with-clipboard.txt') 2
+    Invoke-Checked $binary @('--test-profile', $manualProfile, '--test-interactive', '--test-system-clipboard', '--prepare-manual-profile') (Join-Path $reportRoot 'interactive-with-prepare.txt') 2
+    # This target compiles RuntimeProfile without MPASTE_BUILD_TESTS: the opt-in
+    # is rejected before receiver initialization, even with all required flags.
+    Invoke-Checked (Join-Path $buildRoot 'paste_receiver.exe') @('--test-profile', $manualProfile, '--test-interactive', '--test-system-clipboard') (Join-Path $reportRoot 'interactive-without-test-build.txt') 2
+    if ([string](Get-Content -LiteralPath (Join-Path $reportRoot 'interactive-without-test-build.txt') -Raw) -notmatch
+        'Interactive profiles require a Windows test build') { throw 'Missing explicit non-test-build interactive rejection' }
+    try {
+        $env:QT_QPA_PLATFORM = 'offscreen'
+        Invoke-Checked $binary @('--test-profile', $manualProfile, '--prepare-manual-profile') (Join-Path $reportRoot 'manual-prepare.txt')
+        $marker = Get-Content -LiteralPath (Join-Path $manualProfile 'manual-profile.json') -Raw | ConvertFrom-Json
+        $samples = @(Get-ChildItem -LiteralPath (Join-Path $manualProfile 'history\Clipboard') -Filter '*.mpaste' -File)
+        $settings = [string](Get-Content -LiteralPath (Join-Path $manualProfile 'settings.ini') -Raw)
+        if ($marker.kind -ne 'mypaste-manual' -or $marker.schemaVersion -ne 1 -or $samples.Count -ne 4 -or
+            $settings -notmatch '(?m)^shortcut=Ctrl\+Alt\+P\s*$') { throw 'Manual preparation contract failed' }
+        $manualBefore = @{}
+        foreach ($path in @($samples.FullName) + @((Join-Path $manualProfile 'settings.ini'), (Join-Path $manualProfile 'manual-profile.json'))) {
+            $manualBefore[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        }
+        Invoke-Checked $binary @('--test-profile', $manualProfile, '--prepare-manual-profile') (Join-Path $reportRoot 'manual-prepare-again.txt')
+        foreach ($path in $manualBefore.Keys) {
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $manualBefore[$path]) { throw "Manual preparation overwrote existing data: $path" }
+        }
+        $validationState.manualPreparationVerified = $true
+        $validationState.manualDesktopAcceptance = 'not_run'
+    } finally { $env:QT_QPA_PLATFORM = 'windows' }
 
     # Unicode and spaces exercise the real pre-QApplication Windows argument path.
     $fixtureRoot = Join-Path $runRoot '隔离 fixture'

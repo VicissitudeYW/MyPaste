@@ -1,5 +1,5 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: 提供启动、独立测试 profile、单实例、--show 入口与平台初始化。
+// output: 提供启动、独立自动/手工测试profile、单实例与平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
 // update: 修改本文件时，同步更新文件头注释与根目录 README.md。
 #include <QApplication>
@@ -36,6 +36,9 @@
 #include "utils/RuntimeProfile.h"
 #ifdef MPASTE_BUILD_TESTS
 #include "tests/windows/FixtureSmoke.h"
+#ifdef Q_OS_WIN
+#include "tests/windows/ManualPasteProfile.h"
+#endif
 #endif
 
 QScreen* getScreenForWindow(WId windowId) {
@@ -213,6 +216,18 @@ int main(int argc, char* argv[]) {
         return 2;
     }
     const bool fixtureSmoke = startupArguments.contains(QStringLiteral("--fixture-smoke"));
+    const bool prepareManual = startupArguments.contains(QStringLiteral("--prepare-manual-profile"));
+    if (prepareManual) {
+#if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
+        if (!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled() || fixtureSmoke) {
+            std::cerr << "Preparation requires only --test-profile, without clipboard/fixture mode" << std::endl;
+            return 2;
+        }
+#else
+        std::cerr << "Manual profile preparation requires a Windows test build" << std::endl;
+        return 2;
+#endif
+    }
     if (fixtureSmoke) {
 #ifndef MPASTE_BUILD_TESTS
         std::cerr << "Fixture runner requires MPASTE_BUILD_TESTS=ON" << std::endl;
@@ -287,23 +302,36 @@ int main(int argc, char* argv[]) {
             qWarning() << "Failed to load translation for" << locale;
         }
 
-        ThemeManager::instance()->initialize();
+#if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
+        // Prepare before ThemeManager creates settings.ini, so a fresh profile
+        // is distinguishable from an existing profile that must not be seeded.
+        if (prepareManual || RuntimeProfile::isInteractive()) {
+            QString error;
+            if (!ManualPasteProfile::prepare(&error)) { qCritical().noquote() << error; return 2; }
+            if (prepareManual) return 0;
+            if (!ManualPasteProfile::publishStartupSeed(&error)) { qCritical().noquote() << error; return 2; }
+        }
+#endif
 
+        ThemeManager::instance()->initialize();
 #ifdef MPASTE_BUILD_TESTS
         if (fixtureSmoke) return runFixtureSmoke(app);
 #endif
 
         MPasteWidget widget;
-        widget.setWindowTitle("MPaste");
+        widget.setWindowTitle(RuntimeProfile::isInteractive() ? QStringLiteral("MyPaste 手动验收") : QStringLiteral("MPaste"));
         widget.setFixedWidth(QApplication::primaryScreen()->geometry().width());
 
-        if (!RuntimeProfile::isTest()) PlatformRelated::startWindowTracking();
+        if (RuntimeProfile::desktopIntegrationEnabled()) PlatformRelated::startWindowTracking();
 
         HotkeyManager hotkeyManager;
         QString shortcutStr = MPasteSettings::getInst()->getShortcutStr();
-        if (!RuntimeProfile::isTest() && !hotkeyManager.registerHotkey(QKeySequence(shortcutStr))) {
+        if (RuntimeProfile::desktopIntegrationEnabled() && !hotkeyManager.registerHotkey(QKeySequence(shortcutStr))) {
             qWarning() << "Failed to register global hotkey" << shortcutStr;
+            if (RuntimeProfile::isInteractive()) return 3;
         }
+        qInfo() << "[startup] interactive" << RuntimeProfile::isInteractive()
+                << "desktopIntegration" << RuntimeProfile::desktopIntegrationEnabled();
 
         bool isShowingWidget = false;
 
@@ -423,7 +451,7 @@ int main(int argc, char* argv[]) {
                          [showWidget]() { showWidget(false); });
         QObject::connect(&widget, &MPasteWidget::shortcutChanged,
             [&hotkeyManager, &widget, &shortcutStr](const QString &newShortcut) {
-                if (RuntimeProfile::isTest()) { shortcutStr = newShortcut; return; }
+                if (!RuntimeProfile::desktopIntegrationEnabled()) { shortcutStr = newShortcut; return; }
                 hotkeyManager.unregisterHotkey();
                 if (!hotkeyManager.registerHotkey(QKeySequence(newShortcut))) {
                     hotkeyManager.registerHotkey(QKeySequence(shortcutStr));
@@ -478,6 +506,10 @@ int main(int argc, char* argv[]) {
 #endif
         return app.exec();
     } else {
+        if (prepareManual) {
+            std::cerr << "Manual profile is already in use; preparation did not run" << std::endl;
+            return 2;
+        }
         singleApp.sendMessage(app.arguments().contains(QStringLiteral("--toggle")) ? "toggle" : "show");
         return 0;
     }
