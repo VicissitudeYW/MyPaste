@@ -72,12 +72,60 @@ git diff --check
 11. 构建 `./tools/windows/build.ps1 -WithTests -Parallel 6`，跑默认 `verify.ps1`；原生诊断确认可行后再做受控系统模式验收，按同一卡点三轮上限执行。
 12. 同步 CSV、MEMORY、验证记录及 README，跑两项 Git 差异检查后本地提交；过程文件暂留，验收完整通过前不勾选 P01b。
 
+## 本会话接管：显式握手与现场诊断（18:18–18:54）
+
+用户明确要求先诊断原生前台、建立接收窗口内“开始验证”握手，保持原断言并保留过程文件。本轮沿已批准 P01b 范围修改测试设施、CMake 注册、验证脚本与说明，未修改业务会话/控制器，也未执行原版系统入口。无 `update_plan` 工具，以根目录 `P01b 前台握手 TO DO list.csv` 和 `build/p01b-work/handshake-progress.md` 跟踪；旧 CSV/profile/报告保留。
+
+### 已建立的诊断与握手
+
+- 只读探针 `build/p01b-work/handshake-native-probe.{ps1,json}`：当前 session 1，线程/输入桌面均 Default，无测试进程残留；这是当前快照，不证明旧失败原因。
+- `PasteFocusDiagnostics.h` 保存父/receiver 的会话、桌面、HWND/PID/TID、可见/启用/最小化状态、线程 active/focus 和全局 foreground；`prepare`/`grant` 保存 API 返回值。`SetForegroundWindow` 的 LastError 仅作诊断，不能单凭它解释拒绝。
+- receiver 内加入“开始验证”按钮和状态文本。父进程 arm 后实时输出 `P01B_WAIT_START`，等待 120 秒；socket 命令和自动激活不能代替点击。点击时检查窗口内鼠标释放事件、目标原生前台、正文焦点和具体父 PID 授权，再发送本轮随机 nonce；父进程复核 HWND/PID/TID、nonce 和实际前台后才进入十轮。`startHandshakeVerified` 独立汇总。
+- `verify.ps1` 不再将输出缓冲到结束，日志逐行写盘并实时显示焦点测试提示；系统模式外层超时 210 秒。未点击、断开或前台/授权不符仍明确失败，不调用粘贴。
+- 诊断实时写入 profile 的 `artifacts/paste-focus-diagnostics.json`，结束后复制到报告；`systemClipboard.focusDiagnostics` 也保留同一组事件。新增受控 editor 按键元数据、正文长度/SHA-256 和剪贴板序号，用于区分输入/消费阶段；不读取第三方窗口标题、正文或原剪贴板，不改变事件分发、正文精确比较和 decoy 空内容断言。
+
+本轮 Context7 已成功取得微软 `SetForegroundWindow`、`AllowSetForegroundWindow` 和 `GetForegroundWindow` 文档；两篇微软 API 页面 HTTP 200。官方限定搜索仍返回验证页，未绕过。后续同步查询 `fetch failed`；直接读取上文 OldNewThing 官方说明，确认同输入队列激活同步、跨队列异步，没有声称搜索验证成功。
+
+### 实际结果（不可合并为整体通过）
+
+| 报告 runId 后缀 | 握手 | 正文读回 | 结果 |
+| --- | --- | --- | --- |
+| `dda5f279fb2542b6ad85cc682c9ac160` | 未收到点击 | 0/10，未发送 | 120 秒握手等待超时；用户随后说明忘记看 |
+| `8475487b8ad24bb986f1f1442f0d75f4` | 人工点击、原生复核通过 | 2/10 | 第三轮 `Sent` 后精确读回失败，decoy 空；读回现场前台仍为目标。该轮未保存输入事件/正文摘要，原因未定，不能归因抢焦点 |
+| `8ccf373c16f2452091209ad2427d0c44` | 人工点击、原生复核通过 | **10/10，逐轮 decoy 空** | 末尾旧跨队列 decoy 激活和 WM_NULL 均返回 true，但实际前台仍 target；`decoy-native-foreground` 失败，整体不通过 |
+| `45936ca9db714289b81d50286912bb9a` | 未收到点击 | 0/10，未发送 | 最新同步 decoy 版本等待 120 秒超时；未触及末尾修正，不证明修正有效或无效 |
+
+首轮 CUA 已定位 AX 中的按钮，但点击返回 `coordinate input geometry is unavailable`，随后截图与绑定目标不一致，立即停止自动输入；没有将 AX active/focus 或该截图解释为原生成功，也未按不可靠坐标继续。两次成功握手来自用户实际点击。`dda5f279` 的准备现场还明确保存：receiver 线程 active/focus 指向目标，而全局 foreground 属于其他 PID，证明两者不能互相替代。
+
+`8ccf373c` 每轮受控 editor 观察到 Ctrl/V 按下，正文从 0 变为 28 字符，并与预期精确相等；末尾失败发生在原生 decoy 前提，尚未进入 `ForegroundChanged` 判定。此前 `8475487b` 的第三轮失败证据仍保留，后一次 10/10 不能解释其根因或证明任意运行稳定。
+
+### 末尾同步切换修正与待验证项
+
+旧跨队列激活的双成功返回值没有建立实际 decoy 前台。当前测试改为：父进程在面板原生前台时仅授权具体 receiver PID；在 `pasteToTarget` 请求开始后，以 `SendMessageTimeoutW` 的 `SMTO_BLOCK | SMTO_ABORTIFHUNG`（3 秒上限）发送测试专用原生消息，让 decoy 所在线程在自己的输入队列调用 `SetForegroundWindow(decoy)`。receiver 仅在握手完成且请求 PID 为本轮父进程时接受；返回激活和实际前台两个标志，父进程再独立核对全局 foreground。等待期间不分发父进程粘贴定时器，随后仍须真实控制器报告 `ForegroundChanged` 且两个正文均为空。未使用 `AttachThreadInput`、模拟物理键解锁、全局授权或系统前台超时设置。
+
+该修正已经构建、默认回归和独立静态审查；最新系统轮未点击，**修正后的完整末尾取消仍待真实桌面验收**。本轮不继续追加系统重试，P01b 保持 `[ ]`、P02 不开始。再次执行时使用当前已构建的新握手入口：
+
+```powershell
+./tools/windows/verify.ps1 -SystemClipboard
+```
+
+看到 `P01B_WAIT_START` 后点击 **MyPaste P01b synthetic paste target** 内的 **开始验证**，等待测试结束；完整通过仍要求 `startHandshakeVerified=true`、`pasteRounds=10`、`targetReadbackVerified=true`、`foregroundChangeRejected=true`，以及所有原断言通过。若再现正文失败，先看对应 `rounds.inputEvents/targetSummary` 和 native 事件，不原样重试；若 decoy 前提失败，先看 `foregroundChangeSetup` 和 `decoy-activation` 双端记录。
+
+### 构建、隔离检查与审查
+
+- RED：`handshake-red-tests.txt` 三项协议失败；实现后 `handshake-green-tests.txt` 为 5 passed / 0 failed（含 init/cleanup），覆盖命令/prepare 不能代替点击、错误父 PID 不能 arm。
+- 新增 CTest `windows_receiver_handshake` 不注入真实按键、不读取系统剪贴板。独立审查发现其依赖已有 `p01b-work` 父目录，已改为自行创建并检查；在新的独立 exe 目录 `build/p01b-work/handshake-clean-ce2eca90c49f4bf888d54b48d26d3b8c/` 实际运行 5/0，目录及 profile 保留。
+- 构建日志：`handshake-build.log`、`handshake-reviewed-build.log`、`handshake-decoy-build.log`；已有 `MPasteWidget.moc` AutoMoc 警告保留，未改该业务文件。
+- 默认回归 `704b4b6b`、`46ce3d4d`、最终 `3703a1d2` 均通过三项 CTest、首次 71 项/重启 59 项 fixture，20 个根运行文件哈希不变；默认模式不访问系统剪贴板。
+- 独立审查的父目录 P2 已修；握手/事件观测和末尾同步切换增量复核均未发现 P0–P2。静态审查不能替代末尾真实桌面结果。
+- 命令层曾因单独运行缺少 `QT_PLUGIN_PATH` 和 PowerShell 的 `-o` 参数解析失败，均已按正确环境/参数验证通过；详情和失败产物保留在过程记录中，不当作系统粘贴证据。
+
 ## 边界与后续
 
 发送前的前台检查不能原子绑定 Windows 全局输入队列；完整入队也不证明目标控件已消费，必须使用独立接收进程正文读回作验收。若出现部分入队，只补发本批未配对键的 key-up，避免遗留按下状态，不重试粘贴。
 
 系统模式已准备 10 轮面板/目标前台交替、正文与 decoy 空内容校验，以及切到 decoy 后的拒绝断言；单元边界的成功不能替代这些系统读回。管理员窗口/UIPI、所有终端/MIME、任意第三方编辑器和 Linux 桌面均不在当前已执行结果中。
 
-后续接管以最新用户复测为准：历史轮正文 10 次已读回，最新轮仍卡初始前台，修正后的末尾 decoy 检查未触及。下一步按上述调查建议建立可观察的前台握手，保留原生前台断言，复用已实现会话及报告。不要继续无依据重试、放宽断言或将 `SendInput` 入队解释成粘贴成功。当前 `prerequisite` 字段保存具体前提失败，外层 fixture 将整体 `systemClipboard.status` 归为 `failed`；不应期望内层临时 `prerequisite_failed` 值出现在最终 JSON。
+后续以本会话接管节为准：显式点击/原生前台握手两次实际通过，最新有内容轮正文 10/10，但末尾 decoy 前提失败；接收线程同步切换修正尚未取得桌面结果。此前 2/10 正文失败也未被后次成功解释。保留这些阶段差异，不继续无依据重试、放宽断言或将 `SendInput` 入队解释成粘贴成功。当前 `prerequisite` 字段保存具体前提失败，外层 fixture 将整体 `systemClipboard.status` 归为 `failed`；不应期望内层临时 `prerequisite_failed` 值出现在最终 JSON。
 
 保留所有 CSV、`build/p01b-work/`、报告及专属标记的测试 profile，整体完成后统一提供清理文件；不删除真实历史、配置、根运行包或复用工具链。

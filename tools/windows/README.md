@@ -31,7 +31,11 @@
 ./tools/windows/verify.ps1 -SystemClipboard
 ```
 
-P01b 起，此模式要求独立 `paste_receiver.exe` 的 10 轮实际正文读回及前台切换拒绝均通过；同时汇总 `pasteRounds=10` 和 `foregroundChangeRejected=true`。测试须在已解锁、可交互的桌面运行，前台前提失败不会被记为成功。默认模式仅运行不注入真实按键的 CTest 与历史/UI fixture；正常构建不包含接收进程或测试入口。
+P01b 起，此模式要求独立 `paste_receiver.exe` 的 10 轮实际正文读回及前台切换拒绝均通过；同时汇总 `pasteRounds=10` 和 `foregroundChangeRejected=true`。终端实时显示 `[paste-focus-smoke]` 进度；看到 `P01B_WAIT_START` 后，在 **MyPaste P01b synthetic paste target** 窗口内点击 **开始验证**，随后等待结束且勿切换窗口。等待点击最多 120 秒，只有点击、原生前台/固定窗口身份、正文焦点及具体父 PID 授权通过才进入十轮，并记录 `startHandshakeVerified=true`；未收到点击不会自动粘贴。测试须在可交互的桌面运行，前台前提失败不会被记为成功。默认模式运行三项不注入真实按键的 CTest（profile、paste focus、receiver handshake）与历史/UI fixture；正常构建不包含接收进程或测试入口。
+
+系统子进程超时为 210 秒，为人工握手留出时间；超时仍失败，不改变原生前台、正文精确读回、decoy 空内容和取消断言。日志在进程运行时逐行写盘，`system-clipboard/paste-focus-diagnostics.json` 记录各阶段会话/桌面/窗口元数据、激活/授权返回值，以及受控 editor 的按键、正文长度/摘要，便于区分前台前提与发送后读回失败。
+
+末尾 decoy 干扰由本轮 receiver 的窗口线程同步执行；父进程只授予具体 receiver PID，阻塞等待有 3 秒上限且不分发粘贴定时器。receiver 与父进程两边都须读到 decoy 原生前台，再由真实控制器验证取消和两个正文为空。
 
 即使测试进程失败，汇总也保留已完成的 `pasteRounds`、`targetReadbackVerified`、`failedSystemChecks` 及 `systemPrerequisite`，终端会显示已读回轮数和失败检查。完成 10 轮后仍须前台切换拒绝通过，才会得到整体 `passed=true`。
 

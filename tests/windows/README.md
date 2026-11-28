@@ -2,9 +2,13 @@
 
 P01b 新增 `paste_focus_tests.cpp`（CTest `windows_paste_focus`）：用真实会话和可控原生边界验证无效/重用目标、恢复超时、物理键等待、前台变化、发送失败、五种快捷键/终端映射及替换/取消收尾；不发送真实系统按键。`paste_receiver.cpp` 是测试构建专用的独立接收进程，只接受显式系统启用的 test profile 和本轮私有 local socket，在两个受控窗口读回合成正文。`PasteFocusSmoke.cpp` 在系统模式中执行 10 轮面板隐藏→目标恢复→正文读回，检查 decoy 为空，并在请求后切换到 decoy 验证拒绝发送。报告 `pasteRounds`、逐轮 `rounds` 和 `foregroundChangeRejected`；`Sent` 不代替正文读回。
 
-系统测试必须先让受控接收窗口取得原生前台，再由该进程临时授权本轮父测试进程恢复测试面板；此授权仅针对具体进程，不改 OS 安全设置，且不用于生产发送路径。前提失败在 `prerequisite` 单独记录，外层 fixture 将整体状态归为 `failed`，0 轮不能当作通过；应在可交互桌面诊断原生前台，必要时点击合成接收窗口。辅助进程退出后不保留后台服务。
+系统测试先在 receiver 内显示明确的“开始验证”按钮。父进程显示 `P01B_WAIT_START` 后，须在 120 秒内点击该按钮；只有本窗口鼠标释放事件、`GetForegroundWindow`、HWND/PID/TID、每轮随机 nonce、正文控件焦点及本轮具体父 PID 的 `AllowSetForegroundWindow` 授权均通过，父进程复核后才进入十轮。`startHandshakeVerified=true` 独立于正文读回；未点击、前台不符或授权失败时不发送粘贴。Qt active/focus 和 API 激活返回值都不能替代原生前台断言。此授权仅针对具体进程，不改 OS 安全设置，且不用于生产发送路径。前提失败在 `prerequisite` 单独记录，外层 fixture 将整体状态归为 `failed`，0 轮不能当作通过。辅助进程退出后不保留后台服务。
 
-前台变化用例在请求开始后切换到 decoy，并用有界 `SendMessageTimeoutW(WM_NULL)` 等待接收进程处理异步激活；等待时以 `SMTO_BLOCK` 避免父进程先分发粘贴定时器。仍须实际 `GetForegroundWindow` 等于 decoy，随后由真实会话取消并读回两个输入区均为空，不把激活函数返回值当作成功。`foregroundChangeSetup` 记录激活返回值及实际前台；`targetReadbackVerified` 在 10 轮成功后即记录，后续检查失败不会抹去正文读回证据。
+新增 CTest `windows_receiver_handshake`：offscreen receiver 验证命令不能代替点击、prepare 不能绕过握手及错误父 PID 不能 arm，不注入系统按键或读取系统剪贴板。测试自行创建 `build/p01b-work/`，保留带 RuntimeProfile 标记的 `handshake-contract-*` profile。
+
+`PasteFocusDiagnostics.h` 记录父/接收进程会话、线程桌面、输入桌面及窗口 HWND/PID/TID、可见/启用状态、线程 focus 和原生 foreground；`prepare` 与 `grant` 保存激活/授权结果。`SetForegroundWindow` 的 LastError 仅作诊断，不能作为拒绝原因。诊断实时保存于系统 profile 的 `artifacts/paste-focus-diagnostics.json`，结束时复制至验证报告，同时进入 `systemClipboard.focusDiagnostics`。受控 editor 保存每轮按键元数据、正文长度/SHA-256 和剪贴板序号，不保存第三方窗口标题/正文或原剪贴板；不改变按键分发及正文精确比较。轮数、`rounds` 与失败阶段均保留。
+
+前台变化用例先由原生前台中的父进程定向授权 receiver，然后在粘贴请求开始后，通过有界 `SendMessageTimeoutW` 调用 receiver 的测试专用原生消息，让 decoy 所属线程在自己的输入队列同步激活 decoy。消息仅在握手完成且请求 PID 为本轮父进程时接受；等待时以 `SMTO_BLOCK | SMTO_ABORTIFHUNG` 避免父进程先分发粘贴定时器。仍须 receiver 和父进程均确认实际 `GetForegroundWindow` 等于 decoy，随后由真实会话取消并读回两个输入区均为空，不把激活函数返回值当作成功。`foregroundChangeSetup` 记录激活/同步返回值、接收线程确认及实际前台；`targetReadbackVerified` 在 10 轮成功后即记录，后续检查失败不会抹去正文读回证据。旧的父线程跨队列激活加 `WM_NULL` 在 `8ccf373c` 中双返回成功但前台仍为 target，证据保留，未将其记为通过。
 
 `profile_tests.cpp` 使用 Qt Test 验证 `RuntimeProfile` 参数、目录标记、INI 和进程重启隔离。由 `MPASTE_BUILD_TESTS=ON` 启用；构建和执行入口见 `tools/windows/README.md`。
 

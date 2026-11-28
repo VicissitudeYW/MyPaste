@@ -41,7 +41,8 @@ function Assert-NoClipboardManager {
     if ($others.Count) { throw ('System clipboard regression requires closing other clipboard managers manually: ' + (($others.ProcessName | Sort-Object -Unique) -join ', ')) }
 }
 
-function Invoke-Checked([string]$Executable, [string[]]$Arguments, [string]$OutputPath, [int]$ExpectedExit = 0) {
+function Invoke-Checked([string]$Executable, [string[]]$Arguments, [string]$OutputPath, [int]$ExpectedExit = 0,
+                        [int]$TimeoutMilliseconds = 90000, [switch]$StreamOutput) {
     # The fixtures have an internal timeout. A hung process is killed by its exact PID.
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $Executable
@@ -51,23 +52,42 @@ function Invoke-Checked([string]$Executable, [string[]]$Arguments, [string]$Outp
     $start.RedirectStandardError = $true
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     $process = [Diagnostics.Process]::Start($start)
-    $stdout = $process.StandardOutput.ReadToEndAsync()
-    $stderr = $process.StandardError.ReadToEndAsync()
-    if (-not $process.WaitForExit(90000)) {
-        $process.Kill($true)
+    $writer = [IO.StreamWriter]::new($OutputPath, $false, [Text.UTF8Encoding]::new($false))
+    $writer.AutoFlush = $true
+    $readers = @($process.StandardOutput, $process.StandardError)
+    $reading = @{}
+    foreach ($index in 0,1) { $reading[$index] = $readers[$index].ReadLineAsync() }
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        while ($reading.Count -or -not $process.HasExited) {
+            foreach ($index in @($reading.Keys)) {
+                if (-not $reading[$index].IsCompleted) { continue }
+                $line = $reading[$index].GetAwaiter().GetResult()
+                if ($null -eq $line) { $reading.Remove($index); continue }
+                $writer.WriteLine($line)
+                if ($StreamOutput -and $line -match '\[paste-focus-smoke\]') { Write-Host $line }
+                $reading[$index] = $readers[$index].ReadLineAsync()
+            }
+            if ($elapsed.ElapsedMilliseconds -gt $TimeoutMilliseconds) {
+                if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+                throw "Timed out: $Executable; see $OutputPath"
+            }
+            if ($reading.Count -or -not $process.HasExited) { Start-Sleep -Milliseconds 25 }
+        }
         $process.WaitForExit()
-        throw "Timed out: $Executable"
+        if ($process.ExitCode -ne $ExpectedExit) { throw "Unexpected exit $($process.ExitCode) from $Executable; see $OutputPath" }
+    } finally {
+        $writer.Dispose()
+        $process.Dispose()
     }
-    ($stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()) | Set-Content -LiteralPath $OutputPath -Encoding utf8
-    if ($process.ExitCode -ne $ExpectedExit) { throw "Unexpected exit $($process.ExitCode) from $Executable; see $OutputPath" }
-    $process.Dispose()
 }
 
 function Invoke-Fixture([string]$Profile, [string]$Label, [switch]$UseSystemClipboard) {
     $fixtureArguments = @('--test-profile', $Profile, '--fixture-smoke')
     if ($UseSystemClipboard) { $fixtureArguments += '--test-system-clipboard' }
     try {
-        Invoke-Checked $binary $fixtureArguments (Join-Path $reportRoot "$Label.txt")
+        $timeout = if ($UseSystemClipboard) { 210000 } else { 90000 }
+        Invoke-Checked $binary $fixtureArguments (Join-Path $reportRoot "$Label.txt") -TimeoutMilliseconds $timeout -StreamOutput:$UseSystemClipboard
     } finally {
         # Copy evidence into the report folder even when the fixture fails.
         $source = Join-Path $Profile 'artifacts'
@@ -139,6 +159,7 @@ try {
     if ($SystemClipboard) {
         Assert-NoClipboardManager
         Write-Host 'Testing synthetic system clipboard data and paste into a controlled receiver window.'
+        Write-Host 'Wait for P01B_WAIT_START, then click 开始验证 inside MyPaste P01b synthetic paste target. No paste starts before the native foreground handshake.'
         $clipboardRoot = Join-Path $runRoot 'clipboard-fixture'
         $clipboardReportPath = Join-Path $reportRoot 'system-clipboard\fixture-report.json'
         try {
@@ -149,6 +170,7 @@ try {
                 $clipboardResult = Get-Content -LiteralPath $clipboardReportPath -Raw | ConvertFrom-Json
                 $validationState.systemCaptureVerified = [bool]$clipboardResult.systemClipboard.captureVerified
                 $validationState.targetReadbackVerified = [bool]$clipboardResult.systemClipboard.targetReadbackVerified
+                $validationState.startHandshakeVerified = [bool]$clipboardResult.systemClipboard.startHandshakeVerified
                 $validationState.pasteRounds = [int]$clipboardResult.systemClipboard.pasteRounds
                 $validationState.foregroundChangeRejected = [bool]$clipboardResult.systemClipboard.foregroundChangeRejected
                 $validationState.systemPrerequisite = $clipboardResult.systemClipboard.prerequisite
@@ -160,6 +182,7 @@ try {
         }
         if (-not $clipboardResult.passed -or -not $clipboardResult.systemClipboard.captureVerified -or
             -not $clipboardResult.systemClipboard.targetReadbackVerified -or
+            -not $clipboardResult.systemClipboard.startHandshakeVerified -or
             $clipboardResult.systemClipboard.pasteRounds -ne 10 -or
             -not $clipboardResult.systemClipboard.foregroundChangeRejected) { throw 'System clipboard readback did not pass ten rounds and foreground-change rejection' }
     }
