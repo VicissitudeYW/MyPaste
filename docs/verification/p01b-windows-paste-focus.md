@@ -120,12 +120,37 @@ git diff --check
 - 独立审查的父目录 P2 已修；握手/事件观测和末尾同步切换增量复核均未发现 P0–P2。静态审查不能替代末尾真实桌面结果。
 - 命令层曾因单独运行缺少 `QT_PLUGIN_PATH` 和 PowerShell 的 `-o` 参数解析失败，均已按正确环境/参数验证通过；详情和失败产物保留在过程记录中，不当作系统粘贴证据。
 
+## 当前版本桌面验证与失败原因调查（19:05，最新）
+
+用户明确选择“现在可以，启动验证”，在接收窗口点击“开始验证”。本轮没有修改业务代码、测试实现、断言或等待上限，直接验证提交 `b4c3cbd` 的当前二进制：
+
+- 报告：`build/p01-verification/p01-run-7e462f92777f4ba09686efdedd0fa779/`，整体 `passed=true`，失败检查为空。
+- 用户点击/原生前台握手通过；十轮正文精确比较及逐轮 decoy 为空通过，每轮正文 28 字符、完整 Ctrl/V 事件和相同 SHA-256 均保存。
+- 最新同步切换已实际触及并通过：`activationAccepted=true`、`activationProcessed=true`、`receiverConfirmed=true`，父进程 `actualWindow=expectedWindow=5377476`。
+- 真实控制器报告 `ForegroundChanged`，`rejected-paste-left-both-targets-empty` 通过；`foregroundChangeRejected=true`。这次是实际取消/读回证据，不仅是前台准备成功。
+- 三项 CTest、两次默认 fixture（71/59 项）、108 项系统 fixture 检查及 20 个原运行文件哈希全部通过；profile、诊断、日志和所有 CSV 保留。无测试进程残留。
+
+对既存失败的调查结论：
+
+| 现象 | 已证实的阶段/机制 | 尚不能推断 |
+| --- | --- | --- |
+| `dda5f279`、`45936ca9` 0/10 | 120 秒未收到点击，发生在 `pasteToTarget` 前；是握手超时 | 不能表述为粘贴发送或正文失败 |
+| 旧首轮 foreground 失败 | receiver 线程 active/focus 与全局原生 foreground 不一致；Windows 限制后台抢前台，当前明确点击+原生复核已成功 | 旧报告缺激活现场，不能确定当时拒绝的具体系统条件，更不能归因锁屏 |
+| `8ccf373c` 10/10 后 decoy 失败 | 旧父线程跨输入队列激活/WM_NULL 双返回成功，实际 foreground 仍 target；切换前提时序不可靠。微软说明跨队列异步、同队列同步；当前 receiver 线程同步版本的前台及真实取消已验证通过 | 旧快照不足以还原具体哪一个排队的激活动作覆盖另一个，不宣称查明全部原生消息顺序 |
+| `8475487b` 第三轮正文失败 | `Sent`、原生前台仍目标、decoy 为空，但精确正文不匹配；当时没有按键/正文摘要/全局 owner 现场。本轮带诊断十轮未复现 | 不能认定输入法截获、剪贴板争用或正文为空；没有证据证明历史异常已修复 |
+
+补查 [Qt 6.11.2 Windows 官方实现](https://code.qt.io/cgit/qt/qtbase.git/plain/src/plugins/platforms/windows/qwindowsclipboard.cpp?h=v6.11.2)：写入采用 `OleSetClipboard`，遇 `CLIPBRD_E_CANT_OPEN` 最多三次重试，失败打印警告；读取 `OleGetClipboard` 也有限重试。业务 `setClipboard` 在 Qt void 调用返回后返回 true，`Sent` 也只证明完整入队，因此保留精确正文读回是必要的。旧失败日志没有上述 Qt 警告，不能据此认定剪贴板 API 失败。[QClipboard 文档](https://doc.qt.io/qt-6/qclipboard.html) 中 event loop 的告诫位于 X11 说明，未误作此 Windows 异常的定因依据。
+
+本轮 Context7 的 Win32/Qt 解析和重试查询 `fetch failed`；直接取得微软官方前台资料、Qt 文档及 v6.11.2 源码。官方限定搜索仍返回验证页，未绕过，也未声称 Context7 或搜索交叉验证成功。公共资料本地副本、调查结论及用户操作说明保存于 `build/p01b-work/failure-investigation/`。
+
+当前版本的本轮桌面契约已完整通过，用户无需再次提供截图或日志，也无需原样连跑。P01b 暂不整体勾选，以保留历史第三轮正文异常未定位的事实；后续在复现或获得新证据时，先看对应 `inputEvents`、`targetSummary`、原生前台和阶段时间，再决定是否需要定点诊断或业务修复，不从单次成功宣称任意运行稳定。
+
 ## 边界与后续
 
 发送前的前台检查不能原子绑定 Windows 全局输入队列；完整入队也不证明目标控件已消费，必须使用独立接收进程正文读回作验收。若出现部分入队，只补发本批未配对键的 key-up，避免遗留按下状态，不重试粘贴。
 
 系统模式已准备 10 轮面板/目标前台交替、正文与 decoy 空内容校验，以及切到 decoy 后的拒绝断言；单元边界的成功不能替代这些系统读回。管理员窗口/UIPI、所有终端/MIME、任意第三方编辑器和 Linux 桌面均不在当前已执行结果中。
 
-后续以本会话接管节为准：显式点击/原生前台握手两次实际通过，最新有内容轮正文 10/10，但末尾 decoy 前提失败；接收线程同步切换修正尚未取得桌面结果。此前 2/10 正文失败也未被后次成功解释。保留这些阶段差异，不继续无依据重试、放宽断言或将 `SendInput` 入队解释成粘贴成功。当前 `prerequisite` 字段保存具体前提失败，外层 fixture 将整体 `systemClipboard.status` 归为 `failed`；不应期望内层临时 `prerequisite_failed` 值出现在最终 JSON。
+后续以19:05节为准：当前接收线程同步切换版本 `7e462f92` 的完整桌面契约已通过；历史 2/10 正文异常尚未定因，保留观察，不据后次成功解释其原因。保留这些阶段差异，不继续无依据重试、放宽断言或将 `SendInput` 入队解释成粘贴成功。失败时 `prerequisite` 字段保存具体前提，外层 fixture 将整体 `systemClipboard.status` 归为 `failed`；不应期望内层临时 `prerequisite_failed` 值出现在最终 JSON。
 
 保留所有 CSV、`build/p01b-work/`、报告及专属标记的测试 profile，整体完成后统一提供清理文件；不删除真实历史、配置、根运行包或复用工具链。
