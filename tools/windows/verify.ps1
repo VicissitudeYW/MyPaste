@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Repeatable profile/fixture reports; retains owned profiles for final project cleanup by default.
+# output: Profile/fixture and opt-in ten-round native paste reports; retains owned profiles by default.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
@@ -143,9 +143,13 @@ try {
         Invoke-Fixture $clipboardRoot 'system-clipboard' -UseSystemClipboard
         $clipboardResult = Get-Content -LiteralPath (Join-Path $reportRoot 'system-clipboard\fixture-report.json') -Raw | ConvertFrom-Json
         if (-not $clipboardResult.passed -or -not $clipboardResult.systemClipboard.captureVerified -or
-            -not $clipboardResult.systemClipboard.targetReadbackVerified) { throw 'System clipboard readback did not pass' }
+            -not $clipboardResult.systemClipboard.targetReadbackVerified -or
+            $clipboardResult.systemClipboard.pasteRounds -ne 10 -or
+            -not $clipboardResult.systemClipboard.foregroundChangeRejected) { throw 'System clipboard readback did not pass ten rounds and foreground-change rejection' }
         $validationState.systemCaptureVerified = [bool]$clipboardResult.systemClipboard.captureVerified
         $validationState.targetReadbackVerified = [bool]$clipboardResult.systemClipboard.targetReadbackVerified
+        $validationState.pasteRounds = [int]$clipboardResult.systemClipboard.pasteRounds
+        $validationState.foregroundChangeRejected = [bool]$clipboardResult.systemClipboard.foregroundChangeRejected
     }
     foreach ($path in $runtimePaths) {
         if ((Get-FileHash -LiteralPath (Join-Path $repoRoot $path.Substring(1)) -Algorithm SHA256).Hash -ne $runtimeBefore[$path]) {

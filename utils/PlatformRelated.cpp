@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: Windows/X11 平台操作，以及 GNOME Wayland 来源图标、焦点、窗口和粘贴桥接。
+// output: Windows 固定目标粘贴会话入口、X11 操作和 GNOME Wayland 图标/焦点/粘贴桥接。
 // pos: utils 层中的 PlatformRelated 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -255,6 +255,7 @@ bool PlatformRelated::revealInFileManager(const QList<QUrl> &urls) {
 }
 
 #elif defined(_WIN32)
+#include "WindowsPasteSession.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -433,146 +434,10 @@ void WinUtils::activeWindowWin32(HWND hwnd) {
     SetActiveWindow(hwnd);
 }
 
-void WinUtils::simulateKeyPress(WORD key, bool ctrl, bool shift, bool alt) {
-    INPUT inputs[8] = {};
-    int inputCount = 0;
-
-    // 获取扫描码
-    WORD scanCode = MapVirtualKey(key, MAPVK_VK_TO_VSC);
-    WORD ctrlScan = MapVirtualKey(VK_CONTROL, MAPVK_VK_TO_VSC);
-    WORD shiftScan = MapVirtualKey(VK_SHIFT, MAPVK_VK_TO_VSC);
-    WORD altScan = MapVirtualKey(VK_MENU, MAPVK_VK_TO_VSC);
-
-    // Press modifier keys
-    if (ctrl) {
-        inputs[inputCount].type = INPUT_KEYBOARD;
-        inputs[inputCount].ki.wVk = VK_CONTROL;
-        inputs[inputCount].ki.wScan = ctrlScan;
-        inputs[inputCount].ki.dwFlags = KEYEVENTF_SCANCODE;
-        inputCount++;
-    }
-    if (shift) {
-        inputs[inputCount].type = INPUT_KEYBOARD;
-        inputs[inputCount].ki.wVk = VK_SHIFT;
-        inputs[inputCount].ki.wScan = shiftScan;
-        inputs[inputCount].ki.dwFlags = KEYEVENTF_SCANCODE;
-        inputCount++;
-    }
-    if (alt) {
-        inputs[inputCount].type = INPUT_KEYBOARD;
-        inputs[inputCount].ki.wVk = VK_MENU;
-        inputs[inputCount].ki.wScan = altScan;
-        inputs[inputCount].ki.dwFlags = KEYEVENTF_SCANCODE;
-        inputCount++;
-    }
-
-    // Press the key
-    inputs[inputCount].type = INPUT_KEYBOARD;
-    inputs[inputCount].ki.wVk = key;
-    inputs[inputCount].ki.wScan = scanCode;
-    inputs[inputCount].ki.dwFlags = KEYEVENTF_SCANCODE;
-    inputCount++;
-
-    // Release the key
-    inputs[inputCount].type = INPUT_KEYBOARD;
-    inputs[inputCount].ki.wVk = key;
-    inputs[inputCount].ki.wScan = scanCode;
-    inputs[inputCount].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_SCANCODE;
-    inputCount++;
-
-    // Release modifier keys in reverse order
-    if (alt) {
-        inputs[inputCount].type = INPUT_KEYBOARD;
-        inputs[inputCount].ki.wVk = VK_MENU;
-        inputs[inputCount].ki.wScan = altScan;
-        inputs[inputCount].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_SCANCODE;
-        inputCount++;
-    }
-    if (shift) {
-        inputs[inputCount].type = INPUT_KEYBOARD;
-        inputs[inputCount].ki.wVk = VK_SHIFT;
-        inputs[inputCount].ki.wScan = shiftScan;
-        inputs[inputCount].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_SCANCODE;
-        inputCount++;
-    }
-    if (ctrl) {
-        inputs[inputCount].type = INPUT_KEYBOARD;
-        inputs[inputCount].ki.wVk = VK_CONTROL;
-        inputs[inputCount].ki.wScan = ctrlScan;
-        inputs[inputCount].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_SCANCODE;
-        inputCount++;
-    }
-
-    // 统一发送构造好的按键事件
-    SendInput(inputCount, inputs, sizeof(INPUT));
-}
-
 void WinUtils::triggerPasteShortcut(HWND hwnd, MPasteSettings::PasteShortcutMode mode) {
-    char className[256];
-    GetClassNameA(hwnd, className, 256);
-
-    const bool isTerminal = strcmp(className, "ConsoleWindowClass") == 0
-        || strstr(className, "WindowsTerminal") != nullptr;
-
-    // If the user is still physically holding Alt when we get here (common
-    // on laptops where the key release lags past the 500ms poll window in
-    // ClipboardPasteController::pasteToTarget), the OS will merge our
-    // synthetic Ctrl+V with the held Alt into Ctrl+Alt+V, which most apps
-    // don't treat as paste. Synthesize a key-up for VK_MENU first so the
-    // OS sees Alt as released, then after the paste re-assert key-down so
-    // the OS state matches the user's physical state. Otherwise, when the
-    // user finally releases Alt we'd leave the OS with a "stray Alt up",
-    // which Windows treats as a solo Alt tap and activates the foreground
-    // window's menu bar — producing a sticky/swallowed-key feeling on the
-    // next keystrokes. Skip for Alt+Insert mode, which intentionally uses
-    // Alt as a modifier.
-    const bool altWasHeld = (mode != MPasteSettings::AltInsertShortcut)
-        && ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0);
-    if (altWasHeld) {
-        INPUT altUp = {};
-        altUp.type = INPUT_KEYBOARD;
-        altUp.ki.wVk = VK_MENU;
-        altUp.ki.wScan = MapVirtualKey(VK_MENU, MAPVK_VK_TO_VSC);
-        altUp.ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_SCANCODE;
-        SendInput(1, &altUp, sizeof(INPUT));
-    }
-
-    switch (mode) {
-        case MPasteSettings::AutoPasteShortcut:
-            if (isTerminal) {
-                simulateKeyPress('V', true, true, false);
-            } else {
-                simulateKeyPress('V', true, false, false);
-            }
-            break;
-        case MPasteSettings::CtrlVShortcut:
-            simulateKeyPress('V', true, false, false);
-            break;
-        case MPasteSettings::ShiftInsertShortcut:
-            simulateKeyPress(VK_INSERT, false, true, false);
-            break;
-        case MPasteSettings::CtrlShiftVShortcut:
-            simulateKeyPress('V', true, true, false);
-            break;
-        case MPasteSettings::AltInsertShortcut:
-        default:
-            simulateKeyPress(VK_INSERT, false, false, true);
-            break;
-    }
-
-    // Re-assert Alt key-down to match the user's physical state, so their
-    // eventual physical release becomes a normal paired key-up rather than
-    // a stray solo Alt tap that would activate the foreground window's menu.
-    if (altWasHeld) {
-        INPUT altDown = {};
-        altDown.type = INPUT_KEYBOARD;
-        altDown.ki.wVk = VK_MENU;
-        altDown.ki.wScan = MapVirtualKey(VK_MENU, MAPVK_VK_TO_VSC);
-        altDown.ki.dwFlags = KEYEVENTF_SCANCODE;
-        SendInput(1, &altDown, sizeof(INPUT));
-    }
+    if (!WindowsPasteSession::sendToForeground(reinterpret_cast<quintptr>(hwnd), mode))
+        qWarning() << "[platform-win] refused unchecked paste shortcut";
 }
-
 HWND WinUtils::currentWinId() {
     return GetForegroundWindow();
 }
@@ -762,10 +627,14 @@ WId PlatformRelated::currActiveWindow() {
 
 void PlatformRelated::triggerPasteShortcut(MPasteSettings::PasteShortcutMode mode) {
     HWND target = WinUtils::getPreviousWindow();
-    if (!target) {
-        target = WinUtils::currentWinId();
-    }
+    // Legacy immediate callers must also have an explicit tracked target.
+    // ClipboardPasteController uses its owned asynchronous session instead.
+    if (!target) return;
     WinUtils::triggerPasteShortcut(target, mode);
+}
+
+WindowsPasteSession *PlatformRelated::createWindowsPasteSession(QObject *parent) {
+    return new WindowsPasteSession(parent);
 }
 
 void PlatformRelated::startWindowTracking() {

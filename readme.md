@@ -4,7 +4,7 @@ A modern clipboard manager for Windows and Linux, inspired by [Paste](https://pa
 
 > MPaste has no affiliation with Paste for Mac. It is a Qt implementation inspired by that workflow and visual style.
 
-Windows parity work is tracked in [the approved design](docs/superpowers/specs/2026-11-28-paste-windows-design.md). For a separate source build and synthetic regression environment, see [Windows development tools](tools/windows/README.md). Test builds support an explicit `--test-profile <absolute-directory>` with independent settings, history, logs and instance identity; system clipboard access requires the additional `--test-system-clipboard` flag. Daily startup retains its existing data and settings paths. The opt-in CMake `MPASTE_BUILD_TESTS` target enables profile tests and the synthetic fixture runner.
+Windows parity work is tracked in [the approved design](docs/superpowers/specs/2026-11-28-paste-windows-design.md). For a separate source build and synthetic regression environment, see [Windows development tools](tools/windows/README.md). Test builds support an explicit `--test-profile <absolute-directory>` with independent settings, history, logs and instance identity; system clipboard access requires the additional `--test-system-clipboard` flag. Daily startup retains its existing data and settings paths. The opt-in CMake `MPASTE_BUILD_TESTS` option enables profile tests, Windows paste-session tests, the synthetic fixture runner and a separate controlled paste receiver.
 
 ![MPaste on GNOME, dark theme, Still cards](./screenshot/panel-still-dark.png)
 

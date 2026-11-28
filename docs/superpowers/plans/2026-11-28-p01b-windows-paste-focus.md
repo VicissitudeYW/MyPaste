@@ -1,4 +1,4 @@
-# P01b Windows 粘贴焦点可靠性方案（待批准）
+# P01b Windows 粘贴焦点可靠性方案（2026-11-28 已批准）
 
 1. 仅修复 P01 留下的 Windows 焦点/输入不稳定；区分受控目标没有取得原生前台的测试前提失败，以及产品恢复目标/粘贴读回失败。
 2. 沿 `MPasteWidget::hideAndPaste`、`ClipboardPasteController::pasteToTarget`、`PlatformRelated` 核对调用链；当前恢复后固定等 100ms，平台发送又读取全局 previousWindow，需统一目标。

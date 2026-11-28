@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 提供 Qt 6 构建图及可选隔离回归目标；构建时不改写翻译源文件。
+# output: 提供 Qt 6 构建图、隔离回归及 Windows 焦点/接收进程目标；构建时不改写翻译源文件。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -188,6 +188,16 @@ if(MPASTE_BUILD_TESTS)
     target_include_directories(profile_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(profile_tests PRIVATE Qt6::Test Qt6::Gui Qt6::Network)
     add_test(NAME runtime_profile COMMAND profile_tests)
+    if(WIN32)
+        target_sources(${BIN_NAME} PRIVATE tests/windows/PasteFocusSmoke.cpp tests/windows/PasteFocusSmoke.h)
+        add_executable(paste_receiver tests/windows/paste_receiver.cpp utils/RuntimeProfile.cpp)
+        target_include_directories(paste_receiver PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+        target_link_libraries(paste_receiver PRIVATE Qt6::Widgets Qt6::Network)
+        add_executable(paste_focus_tests tests/windows/paste_focus_tests.cpp utils/WindowsPasteSession.cpp)
+        target_include_directories(paste_focus_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+        target_link_libraries(paste_focus_tests PRIVATE Qt6::Test Qt6::Gui Qt6::Network)
+        add_test(NAME windows_paste_focus COMMAND paste_focus_tests)
+    endif()
 endif()
 
 # Text recognition on Linux: mpaste-ocr, a helper MPaste starts for each

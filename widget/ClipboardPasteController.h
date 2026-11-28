@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem, QMimeData, and platform paste helpers.
-// output: Provides clipboard paste orchestration (set clipboard, trigger paste).
+// output: Provides clipboard export and owned Windows paste lifecycle/failure signals.
 // pos: Widget-layer helper owned by MPasteWidget.
 // update: If I change, update this header block.
 #ifndef CLIPBOARDPASTECONTROLLER_H
@@ -11,6 +11,9 @@
 #include "data/ClipboardItem.h"
 
 class ClipboardMonitor;
+#ifdef Q_OS_WIN
+class WindowsPasteSession;
+#endif
 
 class ClipboardPasteController : public QObject {
     Q_OBJECT
@@ -32,6 +35,7 @@ public:
 signals:
     void pastingStarted();
     void pastingFinished();
+    void pastingFailed(const QString &reason);
 
 private:
     QMimeData *createPlainTextMimeData(const ClipboardItem &item) const;
@@ -40,6 +44,9 @@ private:
     ClipboardMonitor *monitor_ = nullptr;
     bool isPasting_ = false;
     QByteArray lastPastedFingerprint_;
+#ifdef Q_OS_WIN
+    WindowsPasteSession *windowsPaste_ = nullptr;
+#endif
 };
 
 #endif // CLIPBOARDPASTECONTROLLER_H

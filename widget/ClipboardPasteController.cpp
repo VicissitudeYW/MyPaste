@@ -1,5 +1,5 @@
 // input: Depends on ClipboardPasteController.h, ClipboardExportService, ClipboardMonitor, PlatformRelated, MPasteSettings.
-// output: Publishes clipboard data and restores focus; blocks system writes in isolated fixtures.
+// output: Publishes clipboard data, owns checked Windows paste sessions, and blocks isolated fixture writes.
 // pos: Widget-layer helper implementation.
 // update: If I change, update this header block.
 #include "ClipboardPasteController.h"
@@ -19,6 +19,8 @@
 #include <QDebug>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include "utils/WindowsPasteSession.h"
+#include <QMetaEnum>
 #endif
 
 namespace {
@@ -50,6 +52,17 @@ ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor, QO
     : QObject(parent)
     , monitor_(monitor)
 {
+#ifdef Q_OS_WIN
+    windowsPaste_ = PlatformRelated::createWindowsPasteSession(this);
+    connect(windowsPaste_, &WindowsPasteSession::completed, this, [this](WindowsPasteSession::Result result) {
+        isPasting_ = false;
+        const QString reason = QString::fromLatin1(QMetaEnum::fromType<WindowsPasteSession::Result>().valueToKey(int(result)));
+        qInfo() << "[paste-controller] Windows paste completed" << reason;
+        if (result != WindowsPasteSession::Result::Sent && result != WindowsPasteSession::Result::Cancelled)
+            emit pastingFailed(reason);
+        emit pastingFinished();
+    });
+#endif
 }
 
 QMimeData *ClipboardPasteController::createPlainTextMimeData(const ClipboardItem &item) const {
@@ -218,6 +231,9 @@ void ClipboardPasteController::handleUrlsClipboard(QMimeData *mimeData, const Cl
 }
 
 void ClipboardPasteController::pasteToTarget(WId targetWindow) {
+#ifdef Q_OS_WIN
+    windowsPaste_->cancel();
+#endif
     if (!RuntimeProfile::systemClipboardEnabled()) return;
     qInfo().noquote() << QStringLiteral("[paste-controller] pasteToTarget targetWindow=%1 isAutoPaste=%2")
         .arg(quintptr(targetWindow))
@@ -229,6 +245,10 @@ void ClipboardPasteController::pasteToTarget(WId targetWindow) {
 
     isPasting_ = true;
     emit pastingStarted();
+
+#ifdef Q_OS_WIN
+    windowsPaste_->start(quintptr(targetWindow), MPasteSettings::getInst()->getPasteShortcutMode());
+#else
 
     auto finishPaste = [this]() {
         qInfo() << "[paste-controller] finishPaste -> triggerPasteShortcut";
@@ -251,26 +271,6 @@ void ClipboardPasteController::pasteToTarget(WId targetWindow) {
         QTimer::singleShot(0, this, finishPaste);
     };
 
-#ifdef Q_OS_WIN
-    auto *altReleaseTimer = new QTimer(this);
-    int pollCount = 0;
-    altReleaseTimer->setInterval(10);
-    connect(altReleaseTimer, &QTimer::timeout, this, [altReleaseTimer, pollCount, restoreFocusAndPaste]() mutable {
-        const bool altReleased = (GetAsyncKeyState(VK_MENU) & 0x8000) == 0;
-        const bool timedOut = pollCount >= 50;
-        if (altReleased || timedOut) {
-            qInfo().noquote() << QStringLiteral("[paste-controller] alt poll done released=%1 timedOut=%2 polls=%3")
-                .arg(altReleased).arg(timedOut).arg(pollCount);
-            altReleaseTimer->stop();
-            altReleaseTimer->deleteLater();
-            restoreFocusAndPaste();
-            return;
-        }
-
-        ++pollCount;
-    });
-    altReleaseTimer->start();
-#else
     restoreFocusAndPaste();
 #endif
 }

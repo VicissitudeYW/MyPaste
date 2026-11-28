@@ -31,4 +31,6 @@
 ./tools/windows/verify.ps1 -SystemClipboard
 ```
 
+P01b 起，此模式要求独立 `paste_receiver.exe` 的 10 轮实际正文读回及前台切换拒绝均通过；同时汇总 `pasteRounds=10` 和 `foregroundChangeRejected=true`。测试须在已解锁、可交互的桌面运行，前台前提失败不会被记为成功。默认模式仅运行不注入真实按键的 CTest 与历史/UI fixture；正常构建不包含接收进程或测试入口。
+
 脚本检测常见剪贴板管理器进程并在存在时终止验证，需使用者手动处理；此检查不保证识别所有第三方监听器，也不禁用 Windows 自身的剪贴板历史。运行前应确认当前会话可供测试，不会自动退出其他程序。原系统剪贴板不会被读取或备份，测试结束保留合成内容。仅受控窗口通过不代表任意编辑器、管理员窗口、所有 MIME 格式或视觉复刻已经验收。详见 [P01 验证记录](../../docs/verification/p01-windows-isolation.md)。

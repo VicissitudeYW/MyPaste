@@ -7,6 +7,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 # widget
 
+P01b 的 `ClipboardPasteController` 在 Windows 上持有独立粘贴会话，重复请求先取消旧会话；所有结束路径恢复 `isPasting` 并发出 `pastingFinished`，拒绝/失败另发 `pastingFailed(reason)`。实际发送不再读取恢复时可能变化的全局 previousWindow，也不以固定 100ms 延迟替代原生前台校验。Linux 仍走原有激活/快捷键流程，MIME 导出和敏感过滤保持原样。
+
 P01a 全文搜索从 `ClipboardBoardService` 的完整索引建立 Text/RichText 磁盘候选，不再依赖已经筛选的当前页模型；磁盘检查仍由服务后台执行。索引就绪后重试当前关键词，关键词切换、清空和重新加载均以 token 拒绝旧结果；异步结果保留索引中的 OCR 匹配。分页与连续模式共用匹配集合，类型过滤和当前页内置顶顺序保持现有规则。
 
 P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接复制，关闭外部同步 watcher、全局 Alt 数字钩子及托盘显示。设置页不读写开机启动注册表，独立 INI 无法把历史路径改出 profile。`--test-system-clipboard` 仅开放剪贴板与目标窗口粘贴验证，全局快捷键/钩子仍关闭；普通模式沿用原有行为。

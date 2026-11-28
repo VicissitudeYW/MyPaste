@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 对外提供 PlatformRelated 的声明接口。
+// output: 对外提供平台接口及 Windows 固定目标粘贴会话工厂。
 // pos: utils 层中的 PlatformRelated 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -14,6 +14,9 @@
 #include <QPixmap>
 #include <QUrl>
 #include "MPasteSettings.h"
+#ifdef Q_OS_WIN
+class WindowsPasteSession;
+#endif
 
 class PlatformRelated {
 
@@ -30,6 +33,9 @@ public:
     // (no Win32 caret, or Linux, where the GNOME companion places windows itself).
     static QRect caretRect();
     static bool revealInFileManager(const QList<QUrl> &urls);
+#ifdef Q_OS_WIN
+    static WindowsPasteSession *createWindowsPasteSession(QObject *parent);
+#endif
 };
 
 #if defined(__linux__)
@@ -75,7 +81,6 @@ public:
     static bool revealInExplorer(const QList<QUrl> &urls);
 
 private:
-    static void simulateKeyPress(WORD key, bool ctrl = false, bool shift = false, bool alt = false);
     static void CALLBACK winEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
                                       LONG idObject, LONG idChild, DWORD eventThread, DWORD eventTime);
 };

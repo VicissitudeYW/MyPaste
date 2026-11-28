@@ -1,5 +1,5 @@
 // input: Real ClipboardItem/LocalSaver, Widgets, model and export services.
-// output: Synthetic fixture/restart/preview/export evidence and cross-page full-text regressions in a test profile.
+// output: Synthetic history/UI evidence; explicit Windows mode uses an external ten-round paste receiver.
 // pos: Optional Windows integration regression; no system clipboard in default mode.
 // update: Keep tests/windows/README.md and tools/windows/verify.ps1 in sync.
 #include "FixtureSmoke.h"
@@ -28,6 +28,7 @@
 #include <memory>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include "PasteFocusSmoke.h"
 #endif
 
 #include "data/ClipboardItem.h"
@@ -522,6 +523,11 @@ int runFixtureSmoke(QApplication &app) {
                 system.insert(QStringLiteral("status"), QStringLiteral("failed"));
                 return finish();
             }
+            settings->setAutoPaste(true);
+            settings->setPasteShortcutMode(MPasteSettings::CtrlVShortcut);
+#ifdef Q_OS_WIN
+            if (!runWindowsPasteSmoke(panel,*paste,fixtures[0].item,checks,system)) { passed=false; return finish(); }
+#else
             panel.hide();
             QTextEdit receiver;
             receiver.setWindowTitle(QStringLiteral("MyPaste P01 synthetic paste receiver"));
@@ -548,6 +554,7 @@ int runFixtureSmoke(QApplication &app) {
             if (!check(QStringLiteral("sendinput-target-readback"), readback)) return finish();
             if (!check(QStringLiteral("paste-controller-finished"),
                        QTest::qWaitFor([&]() { return !paste->isPasting(); }, 3000))) return finish();
+#endif
         }
         historyCount = QDir(historyDir).entryList({QStringLiteral("*.mpaste")}, QDir::Files).size();
         check(QStringLiteral("history-count-after-ui"), systemMode ? historyCount >= 7 : historyCount == 7,
