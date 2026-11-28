@@ -1,12 +1,13 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Repeatable profile/fixture reports under build/p01-verification; removes owned disposable profiles.
+# output: Repeatable profile/fixture reports; retains owned profiles for final project cleanup by default.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
 [CmdletBinding()]
 param(
     [string]$ToolchainRoot = (Join-Path $env:LOCALAPPDATA 'MyPasteDev\toolchains'),
-    [switch]$SystemClipboard
+    [switch]$SystemClipboard,
+    [switch]$CleanupProfiles
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
@@ -28,6 +29,7 @@ $validationState = @{
     systemClipboardRequested = [bool]$SystemClipboard
     startedAt = [DateTimeOffset]::Now.ToString('o')
     cleaned = $false
+    profileRetained = $false
     fullLongTextSearchVerified = $false
     knownIssues = @()
 }
@@ -67,7 +69,7 @@ function Invoke-Fixture([string]$Profile, [string]$Label, [switch]$UseSystemClip
     try {
         Invoke-Checked $binary $fixtureArguments (Join-Path $reportRoot "$Label.txt")
     } finally {
-        # Preserve a failing fixture's JSON and screenshots before disposing its profile.
+        # Copy evidence into the report folder even when the fixture fails.
         $source = Join-Path $Profile 'artifacts'
         if (Test-Path -LiteralPath $source) {
             $destination = Join-Path $reportRoot $Label
@@ -165,8 +167,10 @@ try {
     $env:QT_PLUGIN_PATH = $previousPluginPath
     $env:QT_QPA_PLATFORM = $previousPlatform
     try {
-        if (Test-Path -LiteralPath $runRoot) { Remove-OwnedRun }
-        $validationState.cleaned = $true
+        if (Test-Path -LiteralPath $runRoot) {
+            if ($CleanupProfiles) { Remove-OwnedRun; $validationState.cleaned = $true }
+            else { $validationState.profileRetained = $true; $validationState.profilePath = $runRoot }
+        } else { $validationState.cleaned = $true }
     } catch {
         $validationState.passed = $false
         $validationState.status = 'cleanup-failed'

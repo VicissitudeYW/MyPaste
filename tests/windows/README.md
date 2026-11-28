@@ -8,8 +8,10 @@
 
 产物保存在 `<profile>/artifacts/`：`fixture-report.json`、`fixture-panel.png`、`fixture-preview.png`。JSON 的 `scope=p01-environment-baseline`，`passed` 仅汇总 P01 环境基线 `checks`；`seedCreated` 区分首次与重启，`historyCount` 可检查重复；`systemClipboard.status=not_run` 表示没有执行系统采集或目标粘贴，不能视为真实桌面粘贴成功。
 
-长文本尾部仍执行真实 UI 检索探针，并直接用 `LocalSaver::mimeSectionContainsKeyword` 检查磁盘 MIME 中的尾部。当前默认分页模式存在已复现的全文搜索缺陷：候选模型先按 512 字符索引过滤，尾部命中条目没有进入深搜候选；独立切片 `P01a` 修复。报告在 `observations` 记录 `search-full-long-text` 的 `uiMatched` 和 `payloadMatched`，失败时 `knownGaps` 明确记录 `uiMatched=false`，且 `outcome=baseline_passed_with_known_gaps`。它不会伪装成全文检索通过；P01 环境通过不代表此产品缺陷已修复。
+长文本尾部检索已在 P01a 提升为必须通过的 UI 断言；同时用 `LocalSaver::mimeSectionContainsKeyword` 检查磁盘 MIME 中的尾部。`observations` 保留 `search-full-long-text` 的 `uiMatched` 和 `payloadMatched`，UI 漏检会令 `checks`/`passed` 失败，不再作为可通过的已知缺口。
+
+默认 fixture 还在隔离数据目录的 `P01aSearch` 板块保存 55 条合成历史，并以 `fixtures/p01a-search-seed.json` 标记首次种入。重复启动只回读，不重新写入。这些样本独立于原 7 条剪贴板历史；尾部关键词超过索引前 512 字符，Text 和 HTML 目标均在默认第二页。两种浏览模式覆盖索引完成前搜索、跨页尾部命中、别名、快速切词、搜索过程中切换类型、过滤计数/页内置顶以及清空后旧结果不得改变页码。断言追加到同一报告的 `p01a-*` 检查中；跨页置顶排序属于后续 P07。
 
 显式 `--test-system-clipboard` 会改写共享的 Windows 剪贴板，只能在确认没有日常剪贴板监听实例后执行；使用另一个独立 profile，不能复用默认 fixture profile。它在创建监控器前直接写合成种子，不读取或备份原内容，再验证真实监控落盘，以及 `pasteToTarget`/SendInput 向受控 `QTextEdit` 粘贴后的正文读回。报告单独记录 `captureVerified` 和 `targetReadbackVerified`。测试结束时系统剪贴板保留合成文本，截图也只包含合成内容。
 
-清理仅删除验证入口创建且带专属标记的临时 profile；需保留报告与截图时先导出产物。不要清理用户 `.MPaste`、生产 INI、根目录运行包或可复用工具链。Linux/GNOME 专用回归不能在 Windows 上替代执行。
+`verify.ps1` 默认保留本轮 profile、报告与截图，等待项目结束时统一提供清理文件。显式 `-CleanupProfiles` 只删除验证入口创建且带专属标记的本轮 profile，报告仍在 `build/p01-verification/`。不要清理用户 `.MPaste`、生产 INI、根目录运行包或可复用工具链。Linux/GNOME 专用回归不能在 Windows 上替代执行。

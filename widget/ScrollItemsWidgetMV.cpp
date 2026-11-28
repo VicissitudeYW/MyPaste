@@ -1,5 +1,5 @@
 // input: Depends on ScrollItemsWidget.h, ClipboardBoardService, Qt model/view APIs, and delegate-based card painting.
-// output: Implements board loading and interaction, including consistent styles for all hover tools.
+// output: Implements board loading, index-wide async full-text filtering, and interaction/hover tools.
 // pos: Widget-layer board implementation driving clipboard and favorites history lists.
 // update: If I change, update this header block and my folder README.md (arrow navigation no longer forces center + hover action bar + main-card save/export + multi-select batch actions + data-layer preview kind + board paint FPS logging + hidden-stage light prewarm).
 // note: Context menu methods in BoardContextMenu.cpp, hover action bar in BoardHoverActions.cpp, pagination in BoardPagination.cpp, widget classes in BoardViewWidgets.h.
@@ -236,6 +236,16 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
     connect(boardService_, &ClipboardBoardService::pendingItemReady, this, &ScrollItemsWidget::handlePendingItemReady);
     connect(boardService_, &ClipboardBoardService::thumbnailReady, this, &ScrollItemsWidget::handleThumbnailReady);
     connect(boardService_, &ClipboardBoardService::keywordMatched, this, &ScrollItemsWidget::handleKeywordMatched);
+    connect(boardService_, &ClipboardBoardService::indexReady, this, [this]() {
+        if (currentKeyword_.isEmpty()) {
+            return;
+        }
+        // A query entered during loading must search the completed index.
+        ++keywordSearchToken_;
+        asyncKeywordMatchedNames_.clear();
+        applyFilters();
+        startAsyncKeywordSearch();
+    });
     connect(boardService_, &ClipboardBoardService::totalItemCountChanged, this, &ScrollItemsWidget::handleTotalItemCountChanged);
     connect(boardService_, &ClipboardBoardService::deferredLoadCompleted, this, &ScrollItemsWidget::handleDeferredLoadCompleted);
     connect(boardService_, &ClipboardBoardService::localPersistenceChanged, this, [this]() {
@@ -782,7 +792,8 @@ void ScrollItemsWidget::handleKeywordMatched(const QSet<QString> &matchedNames, 
     if (token != keywordSearchToken_) {
         return;
     }
-    asyncKeywordMatchedNames_ = matchedNames;
+    // Keep direct indexed matches (including OCR) alongside the disk results.
+    asyncKeywordMatchedNames_.unite(matchedNames);
     applyFilters();
 }
 
@@ -899,6 +910,7 @@ void ScrollItemsWidget::prepareLoadFromSaveDir() {
 
     boardModel_->clear();
     selectedItemCache_ = ClipboardItem();
+    ++keywordSearchToken_;
     asyncKeywordMatchedNames_.clear();
     missingThumbnailNames_.clear();
     currentPage_ = 0;
@@ -1097,7 +1109,7 @@ void ScrollItemsWidget::updateEdgeFadeOverlays() {
 }
 
 void ScrollItemsWidget::startAsyncKeywordSearch() {
-    if (currentKeyword_.isEmpty() || !boardService_) {
+    if (currentKeyword_.isEmpty() || !boardService_ || !boardService_->isIndexReady()) {
         return;
     }
 
@@ -1106,27 +1118,19 @@ void ScrollItemsWidget::startAsyncKeywordSearch() {
     // reading MIME data from disk.
     const QString lowerKeyword = currentKeyword_.toLower();
     const auto &indexedMeta = boardService_->indexedItemsMeta();
+    QList<QPair<QString, quint64>> candidates;
     for (const auto &meta : indexedMeta) {
         if (meta.contentType == Image || meta.contentType == Office) {
             if (meta.searchableText.contains(lowerKeyword)) {
                 asyncKeywordMatchedNames_.insert(meta.name);
             }
         }
-    }
-
-    QList<QPair<QString, quint64>> candidates;
-    const QList<ClipboardItem> items = boardModel_->items();
-    for (const ClipboardItem &item : items) {
-        if (item.isMimeDataLoaded() || item.sourceFilePath().isEmpty() || item.contains(currentKeyword_)) {
-            continue;
+        // The current page may already be empty after prefix filtering. Use
+        // the complete index, independent of the page and active type filter.
+        if ((meta.contentType == Text || meta.contentType == RichText)
+            && !meta.filePath.isEmpty() && !meta.searchableText.contains(lowerKeyword)) {
+            candidates.append(qMakePair(meta.filePath, meta.mimeDataOffset));
         }
-
-        const ContentType type = item.getContentType();
-        if (type != Text && type != RichText) {
-            continue;
-        }
-
-        candidates.append(qMakePair(item.sourceFilePath(), item.mimeDataFileOffset()));
     }
 
     if (candidates.isEmpty()) {
@@ -1237,7 +1241,8 @@ void ScrollItemsWidget::filterByKeyword(const QString &keyword) {
     ++keywordSearchToken_;
     asyncKeywordMatchedNames_.clear();
     applyFilters();
-    startAsyncKeywordSearch();    updateEmptyState();
+    startAsyncKeywordSearch();
+    updateEmptyState();
 }
 
 void ScrollItemsWidget::filterByType(ContentType type) {
@@ -1530,6 +1535,7 @@ QScrollBar *ScrollItemsWidget::horizontalScrollbar() const {
 }
 
 void ScrollItemsWidget::setAllItemVisible() {
+    ++keywordSearchToken_;
     currentKeyword_.clear();
     currentTypeFilter_ = All;
     asyncKeywordMatchedNames_.clear();

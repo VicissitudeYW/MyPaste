@@ -1,5 +1,5 @@
 // input: Real ClipboardItem/LocalSaver, Widgets, model and export services.
-// output: Synthetic fixture/restart/search/preview/export evidence in a test profile.
+// output: Synthetic fixture/restart/preview/export evidence and cross-page full-text regressions in a test profile.
 // pos: Optional Windows integration regression; no system clipboard in default mode.
 // update: Keep tests/windows/README.md and tools/windows/verify.ps1 in sync.
 #include "FixtureSmoke.h"
@@ -20,6 +20,7 @@
 #include <QListView>
 #include <QPainter>
 #include <QSaveFile>
+#include <QSignalSpy>
 #include <QTextBrowser>
 #include <QTextEdit>
 #include <QtTest/QTest>
@@ -171,6 +172,139 @@ bool matchesExport(const Fixture &fixture, const QMimeData *mime, QString *detai
     }
     return true;
 }
+bool runFullTextSearchSmoke(QJsonArray &checks) {
+    bool passed = true;
+    auto check = [&](const QString &name, bool ok) {
+        checks.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("p01a-") + name},
+                                  {QStringLiteral("passed"), ok}});
+        qInfo().noquote() << "[fulltext-smoke]" << name << (ok ? "PASS" : "FAIL");
+        passed = passed && ok;
+        return ok;
+    };
+    const QString category = QStringLiteral("P01aSearch");
+    const QString directory = QDir(RuntimeProfile::dataDir()).filePath(category);
+    const QString marker = QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("fixtures/p01a-search-seed.json"));
+    const auto nameFor = [](int i) { return QStringLiteral("p01a-%1").arg(i, 2, 10, QLatin1Char('0')); };
+    const QString sharedTail = QStringLiteral("P01A-SHARED-TAIL");
+    const QString textTail = QStringLiteral("P01A-TEXT-TAIL");
+    const QString htmlTail = QStringLiteral("P01A-HTML-TAIL");
+    LocalSaver saver;
+    if (!QFileInfo::exists(marker)) {
+        if (!check(QStringLiteral("new-search-board-empty"),
+                   QDir(directory).entryList({QStringLiteral("*.mpaste")}, QDir::Files).isEmpty()
+                   && QDir().mkpath(directory))) return false;
+        bool seeded = true;
+        for (int i = 0; i < 55; ++i) {
+            const QString text = QStringLiteral("P01a synthetic body %1. 中文长文本。\n").arg(i).repeated(100)
+                + sharedTail + (i == 53 ? textTail : (i == 54 ? htmlTail : QString()));
+            QMimeData mime;
+            mime.setText(text);
+            if (i == 54) mime.setHtml(QStringLiteral("<html><body><p><b>%1</b></p></body></html>").arg(text));
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName(nameFor(i));
+            item.setTime(QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00Z"), Qt::ISODate).addSecs(-i));
+            item.setPinned(i == 2);
+            if (i == 0) item.setAlias(QStringLiteral("P01A-ALIAS"));
+            seeded = saver.saveToFile(item, QDir(directory).filePath(item.getName() + QStringLiteral(".mpaste"))) && seeded;
+        }
+        if (!check(QStringLiteral("seed-search-board"), seeded && writeJson(marker, {{QStringLiteral("count"), 55}}))) return false;
+    }
+    if (!check(QStringLiteral("search-board-restart-count"),
+               QDir(directory).entryList({QStringLiteral("*.mpaste")}, QDir::Files).size() == 55)) return false;
+
+    auto *settings = MPasteSettings::getInst();
+    const auto originalMode = settings->getHistoryViewMode();
+    for (const auto mode : {MPasteSettings::ViewModePaged, MPasteSettings::ViewModeContinuous}) {
+        settings->setHistoryViewMode(mode);
+        const QString prefix = mode == MPasteSettings::ViewModePaged ? QStringLiteral("paged-") : QStringLiteral("continuous-");
+        ScrollItemsWidget board(category, QStringLiteral("#2563eb"));
+        auto *service = board.boardServiceRef();
+        auto *list = board.findChild<QListView*>(QStringLiteral("boardListView"));
+        QSignalSpy results(service, &ClipboardBoardService::keywordMatched);
+        const auto visibleNames = [&]() {
+            QStringList names;
+            for (int row = 0; row < list->model()->rowCount(); ++row)
+                names.append(list->model()->index(row, 0).data(ClipboardBoardModel::NameRole).toString());
+            return names;
+        };
+        const auto search = [&](const QString &keyword, const QStringList &names) {
+            const int before = results.size();
+            board.filterByKeyword(keyword);
+            // Every query in this corpus has disk candidates. Drain its one
+            // result even when an alias is already visible from the index,
+            // so the next scenario starts without older requests in flight.
+            return QTest::qWaitFor([&]() {
+                return results.size() == before + 1 && visibleNames() == names;
+            }, 5000);
+        };
+        board.loadFromSaveDir();
+        // No event dispatch has occurred: the index callback has not run yet.
+        board.filterByKeyword(textTail);
+        const bool ready = QTest::qWaitFor([&]() { return service->isIndexReady() && !board.boardIsLoading(); }, 5000);
+        check(prefix + QStringLiteral("index-ready"), ready);
+        if (!ready) continue;
+        // Drain the startup query too: continuous loading can make its text
+        // visible before the separate disk-search worker answers.
+        check(prefix + QStringLiteral("search-during-index-startup"), QTest::qWaitFor([&]() {
+            return results.size() == 1 && visibleNames() == QStringList{nameFor(53)};
+        }, 5000));
+        board.setAllItemVisible();
+        if (mode == MPasteSettings::ViewModePaged) {
+            check(prefix + QStringLiteral("two-pages-target-outside-first"), board.totalPageCount() == 2
+                  && list->model()->rowCount() == 50 && !visibleNames().contains(nameFor(53))
+                  && !visibleNames().contains(nameFor(54)) && visibleNames().first() == nameFor(2));
+        }
+        bool genuineTails = true;
+        for (const auto &meta : service->indexedItemsMeta()) {
+            if (meta.name == nameFor(53) || meta.name == nameFor(54)) {
+                const QString keyword = meta.name == nameFor(53) ? textTail : htmlTail;
+                genuineTails = genuineTails && !meta.searchableText.contains(keyword, Qt::CaseInsensitive)
+                    && LocalSaver::mimeSectionContainsKeyword(meta.filePath, meta.mimeDataOffset, keyword);
+            }
+        }
+        check(prefix + QStringLiteral("tails-beyond-index-prefix"), genuineTails);
+        check(prefix + QStringLiteral("off-page-text-tail"), search(textTail, {nameFor(53)}));
+        check(prefix + QStringLiteral("off-page-html-tail"), search(htmlTail, {nameFor(54)}));
+        check(prefix + QStringLiteral("alias-search"), search(QStringLiteral("P01A-ALIAS"), {nameFor(0)}));
+
+        const int beforeSwitch = results.size();
+        board.filterByKeyword(textTail);
+        board.filterByKeyword(htmlTail);
+        check(prefix + QStringLiteral("rapid-keyword-switch"),
+              QTest::qWaitFor([&]() { return results.size() >= beforeSwitch + 2; }, 5000)
+              && visibleNames() == QStringList{nameFor(54)});
+
+        const int beforeType = results.size();
+        board.filterByKeyword(sharedTail);
+        board.filterByType(RichText);
+        check(prefix + QStringLiteral("type-switch-in-flight"),
+              QTest::qWaitFor([&]() { return results.size() > beforeType; }, 5000)
+              && visibleNames() == QStringList{nameFor(54)} && board.getItemCount() == 1);
+        board.filterByType(Text);
+        check(prefix + QStringLiteral("type-switch-reuses-matches"),
+              board.getItemCount() == 54 && !visibleNames().contains(nameFor(54)));
+        board.filterByType(All);
+        check(prefix + QStringLiteral("filtered-count-and-pin-order"), board.getItemCount() == 55
+              && visibleNames().first() == nameFor(2)
+              && (mode != MPasteSettings::ViewModePaged || board.totalPageCount() == 2));
+
+        const int beforeClear = results.size();
+        board.filterByKeyword(textTail);
+        board.setAllItemVisible();
+        if (mode == MPasteSettings::ViewModePaged) board.setCurrentPageNumber(2);
+        check(prefix + QStringLiteral("clear-rejects-old-result"),
+              QTest::qWaitFor([&]() { return results.size() > beforeClear; }, 5000)
+              && board.getItemCount() == 55
+              && (mode != MPasteSettings::ViewModePaged || board.currentPageNumber() == 2));
+        const int beforeEmpty = results.size();
+        board.filterByKeyword(textTail);
+        board.filterByKeyword(QString());
+        check(prefix + QStringLiteral("empty-keyword-restores-count"),
+              QTest::qWaitFor([&]() { return results.size() > beforeEmpty; }, 5000) && board.getItemCount() == 55);
+    }
+    settings->setHistoryViewMode(originalMode);
+    return passed;
+}
 } // namespace
 
 int runFixtureSmoke(QApplication &app) {
@@ -281,6 +415,8 @@ int runFixtureSmoke(QApplication &app) {
         if (!check(QStringLiteral("export-%1").arg(fixture.name), matchesExport(fixture, exported.get(), &detail), detail)) return finish();
     }
 
+    if (!systemMode && !runFullTextSearchSmoke(checks)) { passed = false; return finish(); }
+
     // In opt-in mode seed before any monitor is constructed; never inspect or back up the user's clipboard.
     if (systemMode) app.clipboard()->setText(QStringLiteral("P01-SYSTEM-STARTUP synthetic clipboard seed"));
     {
@@ -326,21 +462,14 @@ int runFixtureSmoke(QApplication &app) {
         if (!check(QStringLiteral("search-chinese"), searchFor(QStringLiteral("P01-ZH-NEEDLE"), fixtures[0].name))) return finish();
         if (!check(QStringLiteral("search-long-text-prefix"), searchFor(QStringLiteral("P01 long text line."), fixtures[1].name))) return finish();
         const bool longUiMatched = searchFor(longTail, fixtures[1].name);
-        const QString longTailDetail = QStringLiteral("P01a: paged UI search filters the model using the 512-character index before building deep-search candidates; the saved MIME payload contains the tail. Full-text UI search is not accepted by P01.");
         observations.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("search-full-long-text")},
             {QStringLiteral("expectedUiMatched"), true}, {QStringLiteral("uiMatched"), longUiMatched},
             {QStringLiteral("payloadMatched"), longPayloadMatched},
-            {QStringLiteral("status"), longUiMatched ? QStringLiteral("matched") : QStringLiteral("known_gap")},
+            {QStringLiteral("status"), longUiMatched ? QStringLiteral("matched") : QStringLiteral("failed")},
             {QStringLiteral("task"), QStringLiteral("P01a")},
-            {QStringLiteral("detail"), longUiMatched ? QStringLiteral("Long-tail UI probe matched") : longTailDetail}});
-        if (!longUiMatched) {
-            knownGaps.append(QJsonObject{{QStringLiteral("task"), QStringLiteral("P01a")},
-                {QStringLiteral("name"), QStringLiteral("search-full-long-text")},
-                {QStringLiteral("uiMatched"), false}, {QStringLiteral("detail"), longTailDetail}});
-            qWarning().noquote() << "[fixture-smoke] search-full-long-text KNOWN_GAP uiMatched=false" << longTailDetail;
-        } else {
-            qInfo() << "[fixture-smoke] search-full-long-text observed uiMatched=true";
-        }
+            {QStringLiteral("detail"), QStringLiteral("Required real paged UI search of the saved long-text tail")}});
+        if (!check(QStringLiteral("search-full-long-text"), longUiMatched,
+                   QStringLiteral("P01a requires the real paged UI to find the saved tail"))) return finish();
         if (!check(QStringLiteral("search-html"), searchFor(QStringLiteral("P01-HTML-NEEDLE"), fixtures[2].name))) return finish();
         search->clear();
         if (!check(QStringLiteral("clear-search-restores-history"), QTest::qWaitFor([&]() {

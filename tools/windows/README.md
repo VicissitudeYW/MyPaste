@@ -21,7 +21,7 @@
 ./tools/windows/verify.ps1
 ```
 
-`verify.ps1` 跑路径/INI 契约、无效启动参数与两次真实面板 fixture 回归，使用带空格及中文的临时 profile。每轮结果、合成截图和日志保存于 `build/p01-verification/<runId>/`，`latest.json` 指向最新一轮状态。临时 profile 在退出时按所有权标记和路径边界清理；复用的构建和工具链保留。每轮开始写入 running 状态，成功且清理完成才报告通过，失败不会沿用旧的通过结论。
+`verify.ps1` 跑路径/INI 契约、无效启动参数与两次真实面板 fixture 回归，使用带空格及中文的隔离 profile；默认还覆盖 55 条历史的分页/连续全文搜索。每轮结果、合成截图和日志保存于 `build/p01-verification/<runId>/`，`latest.json` 指向最新一轮状态。按当前项目约定，profile 默认保留，报告以 `profileRetained=true` 和 `profilePath` 标明，`cleaned=false` 不代表失败；待项目完成后统一提供清理文件。仅显式 `-CleanupProfiles` 才按所有权标记、路径边界和无链接检查删除本轮 profile，构建、工具链和报告仍保留。每轮开始写入 running 状态，失败不会沿用旧的通过结论。
 
 默认自动回归不访问系统剪贴板，应用采集和显式复制/粘贴入口被阻断；不注册全局热键、窗口追踪或 Alt 数字钩子，不显示托盘或首轮引导，不接外部同步。profile 是开发隔离入口，普通 Qt 文本控件仍有系统复制/粘贴能力，不能把它当作任意手动交互的剪贴板沙箱。
 
