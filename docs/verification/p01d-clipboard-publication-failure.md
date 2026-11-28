@@ -1,5 +1,7 @@
 # P01d Windows 剪贴板发布失败返回与阻止发送
 
+后续调查已核实 Windows 独占打开机制，以及 Qt 6.11.2 MinGW 将未锁定状态误判为锁定、进而跳过忙重试的兼容缺陷；源码、实际DLL和本机WTS证据见[占用与Qt状态调查](p01d-windows-clipboard-contention.md)。此结论补充以下原始记录，不将失败改记为通过。
+
 2026-11-28，基线 `1fd405d`，用户已批准[本片方案](../superpowers/plans/2026-11-28-p01d-clipboard-publication-failure.md)。只修复发布失败被误报成功并继续发送的机制，P02未开始。全部过程文件、CSV、profile、原失败报告保留。
 
 ## 问题与改动
