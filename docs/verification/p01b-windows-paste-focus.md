@@ -30,12 +30,27 @@ git diff --check
 - 尝试 CUA 点击当前合成接收窗口时，工具报告 `foreground window did not report a process id`；没有输入成功证据。console 会话 Active，未发现可见 LockApp 窗口，不能据进程存在断言机器已经锁屏。随后用户确认桌面可正常操作，第三轮 `p01-run-412044c1595f42b0ad680760cd128eb8` 仍在同一前提处失败，采集落盘通过、粘贴 0/10；已按仓库三轮规则停止重试，**不能归因于锁屏，不能标记 P01b 完成**。
 - 独立只读审查没有发现 P0–P2 产品缺陷；P3 隐藏窗口测试覆盖表述已更正。尚未独立覆盖 own-PID 拒绝、同一 PID/TID 内 HWND 再生，以及完成信号重入时重新发起请求；没有据此宣称测试完整覆盖所有 Windows 行为。
 
+## 用户前台复测及测试同步修正（随后更新）
+
+用户从前台 PowerShell 运行 `p01-run-b59c67e4effe4255af266f3403768ef6`：合成采集落盘、10 轮目标正文读回以及每轮 decoy 空内容全部通过；失败项只有 `decoy-native-foreground`。这轮已越过此前初始前台卡点，不能再表述为本轮粘贴 0/10，也不能据此认为前台变化拒绝已通过。
+
+测试末尾跨进程 `SetForegroundWindow(decoy)` 后立即检查 `GetForegroundWindow`，未等待接收线程处理激活。微软 [异步激活说明](https://devblogs.microsoft.com/oldnewthing/20161118-00/?p=94745) 明确给出 `WM_NULL` 同步方式；按 [SendMessageTimeoutW 文档](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw) 增加 3 秒上限及 `SMTO_BLOCK | SMTO_ABORTIFHUNG`，等待期间不先分发父进程的粘贴定时器。仍要求实际原生前台等于 decoy，随后真实控制器报告 `ForegroundChanged` 且两窗口正文均为空。记录 `foregroundChangeSetup` 的激活返回值及实际前台，若 OS 拒绝激活仍按前提失败处理，不放宽断言。
+
+`targetReadbackVerified` 在 10 轮通过后即保存；PowerShell 入口即使遇到子进程退出码 1，也在 `finally` 汇总已完成轮数、`failedSystemChecks` 和 `systemPrerequisite` 并输出阶段结果，整体 `passed` 仍保持失败。业务粘贴会话与控制器未修改。
+
+本次 Context7 两次解析及一次查询均因 `fetch failed` 不可用；Bing 搜索返回验证页，未绕过。直接读取微软 API、`AllowSetForegroundWindow` 和上述官方说明作为本次依据，未声称搜索结果或 Context7 已成功。
+
+- `build/p01b-work/decoy-build.log`：Debug 测试构建通过，保留原有 `MPasteWidget.moc` AutoMoc 警告，本次未改该文件。
+- 默认轮 `p01-run-eaeb33d258b0498491285dde38b1e7ea`：两项 CTest、首次 71 项/重启 59 项检查全部通过，20 个原运行文件哈希未变；未访问系统剪贴板。
+- PowerShell 语法检查与失败分支重放通过：执行真实脚本的系统模式块，代替子进程抛出退出错误，读取原 `b59c67e4` 报告，确认保留原错误、10 轮及唯一失败项；这仅核验报告读取，不代表系统粘贴复测。
+- **修正后的系统模式尚待用户前台复测，P01b 保持未完成**。Agent 没有重新尝试此前已三轮失败的初始前台路径；用户执行相同命令即可使用已更新构建。
+
 ## 边界与后续
 
 发送前的前台检查不能原子绑定 Windows 全局输入队列；完整入队也不证明目标控件已消费，必须使用独立接收进程正文读回作验收。若出现部分入队，只补发本批未配对键的 key-up，避免遗留按下状态，不重试粘贴。
 
 系统模式已准备 10 轮面板/目标前台交替、正文与 decoy 空内容校验，以及切到 decoy 后的拒绝断言；单元边界的成功不能替代这些系统读回。管理员窗口/UIPI、所有终端/MIME、任意第三方编辑器和 Linux 桌面均不在当前已执行结果中。
 
-新会话接管先诊断测试进程与输入桌面/foreground 状态，保留原生前台断言，复用已实现会话及报告。不要继续无依据重试、放宽断言或将 `SendInput` 入队解释成粘贴成功。当前 `prerequisite` 字段保存具体前提失败，外层 fixture 将整体 `systemClipboard.status` 归为 `failed`；不应期望内层临时 `prerequisite_failed` 值出现在最终 JSON。
+后续接管以最新用户复测为准：正文 10 轮已读回，异步激活等待修正后的 decoy 检查待前台复测。若仍卡初始前台，再诊断测试进程与输入桌面/foreground 状态，保留原生前台断言，复用已实现会话及报告。不要继续无依据重试、放宽断言或将 `SendInput` 入队解释成粘贴成功。当前 `prerequisite` 字段保存具体前提失败，外层 fixture 将整体 `systemClipboard.status` 归为 `failed`；不应期望内层临时 `prerequisite_failed` 值出现在最终 JSON。
 
 保留所有 CSV、`build/p01b-work/`、报告及专属标记的测试 profile，整体完成后统一提供清理文件；不删除真实历史、配置、根运行包或复用工具链。

@@ -140,16 +140,28 @@ try {
         Assert-NoClipboardManager
         Write-Host 'Testing synthetic system clipboard data and paste into a controlled receiver window.'
         $clipboardRoot = Join-Path $runRoot 'clipboard-fixture'
-        Invoke-Fixture $clipboardRoot 'system-clipboard' -UseSystemClipboard
-        $clipboardResult = Get-Content -LiteralPath (Join-Path $reportRoot 'system-clipboard\fixture-report.json') -Raw | ConvertFrom-Json
+        $clipboardReportPath = Join-Path $reportRoot 'system-clipboard\fixture-report.json'
+        try {
+            Invoke-Fixture $clipboardRoot 'system-clipboard' -UseSystemClipboard
+        } finally {
+            # Keep partial evidence when the test process exits on a later check.
+            if (Test-Path -LiteralPath $clipboardReportPath) {
+                $clipboardResult = Get-Content -LiteralPath $clipboardReportPath -Raw | ConvertFrom-Json
+                $validationState.systemCaptureVerified = [bool]$clipboardResult.systemClipboard.captureVerified
+                $validationState.targetReadbackVerified = [bool]$clipboardResult.systemClipboard.targetReadbackVerified
+                $validationState.pasteRounds = [int]$clipboardResult.systemClipboard.pasteRounds
+                $validationState.foregroundChangeRejected = [bool]$clipboardResult.systemClipboard.foregroundChangeRejected
+                $validationState.systemPrerequisite = $clipboardResult.systemClipboard.prerequisite
+                $validationState.failedSystemChecks = @($clipboardResult.checks | Where-Object { -not $_.passed } | ForEach-Object { $_.name })
+                Write-Host ("System clipboard: readback {0}/10; foreground change rejected: {1}; failed checks: {2}" -f
+                    $validationState.pasteRounds, $validationState.foregroundChangeRejected,
+                    ($validationState.failedSystemChecks -join ', '))
+            }
+        }
         if (-not $clipboardResult.passed -or -not $clipboardResult.systemClipboard.captureVerified -or
             -not $clipboardResult.systemClipboard.targetReadbackVerified -or
             $clipboardResult.systemClipboard.pasteRounds -ne 10 -or
             -not $clipboardResult.systemClipboard.foregroundChangeRejected) { throw 'System clipboard readback did not pass ten rounds and foreground-change rejection' }
-        $validationState.systemCaptureVerified = [bool]$clipboardResult.systemClipboard.captureVerified
-        $validationState.targetReadbackVerified = [bool]$clipboardResult.systemClipboard.targetReadbackVerified
-        $validationState.pasteRounds = [int]$clipboardResult.systemClipboard.pasteRounds
-        $validationState.foregroundChangeRejected = [bool]$clipboardResult.systemClipboard.foregroundChangeRejected
     }
     foreach ($path in $runtimePaths) {
         if ((Get-FileHash -LiteralPath (Join-Path $repoRoot $path.Substring(1)) -Algorithm SHA256).Hash -ne $runtimeBefore[$path]) {

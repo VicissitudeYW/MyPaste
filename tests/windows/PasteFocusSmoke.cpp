@@ -120,20 +120,38 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
         if (!check(QStringLiteral("round-%1-target-readback").arg(round),received && decoyEmpty)) return false;
         system.insert(QStringLiteral("pasteRounds"),round);
     }
+    system.insert(QStringLiteral("targetReadbackVerified"),true);
     command(QStringLiteral("prepare")); command(QStringLiteral("grant"));
     panel.show(); panel.activateWindow(); SetForegroundWindow(reinterpret_cast<HWND>(panel.winId()));
     if (!check(QStringLiteral("decoy-panel-foreground"),QTest::qWaitFor([&](){return fg()==quintptr(panel.winId());},3000))) return false;
     const int beforeFailure=failed.size(), beforeFinished=finished.size();
     panel.hide(); paste.pasteToTarget(WId(target));
-    SetForegroundWindow(reinterpret_cast<HWND>(decoy));
-    if (!check(QStringLiteral("decoy-native-foreground"),fg()==decoy)) return false;
+    const HWND decoyWindow=reinterpret_cast<HWND>(decoy);
+    const bool activationAccepted=SetForegroundWindow(decoyWindow);
+    // Cross-thread activation is asynchronous. Let the receiver process its
+    // activation before checking foreground, without dispatching the parent's
+    // paste timer in the meantime. WM_NULL has no effect on either editor.
+    DWORD_PTR ignored=0;
+    const bool activationProcessed=SendMessageTimeoutW(decoyWindow,WM_NULL,0,0,
+        SMTO_BLOCK | SMTO_ABORTIFHUNG,3000,&ignored)!=0;
+    const quintptr foreground=fg();
+    system.insert(QStringLiteral("foregroundChangeSetup"),QJsonObject{
+        {QStringLiteral("activationAccepted"),activationAccepted},
+        {QStringLiteral("activationProcessed"),activationProcessed},
+        {QStringLiteral("expectedWindow"),QString::number(decoy)},
+        {QStringLiteral("actualWindow"),QString::number(foreground)}});
+    if (!activationProcessed || foreground!=decoy) {
+        system.insert(QStringLiteral("status"),QStringLiteral("prerequisite_failed"));
+        system.insert(QStringLiteral("prerequisite"),QStringLiteral("controlled decoy did not obtain native foreground"));
+        check(QStringLiteral("decoy-native-foreground"),false); return false;
+    }
+    check(QStringLiteral("decoy-native-foreground"),true);
     if (!check(QStringLiteral("foreground-change-rejected"),QTest::qWaitFor([&](){return finished.size()>beforeFinished;},4000)
         && failed.size()==beforeFailure+1 && failed.last()[0].toString()==QStringLiteral("ForegroundChanged") && !paste.isPasting())) return false;
     const auto rejected=command(QStringLiteral("read"));
     if (!check(QStringLiteral("rejected-paste-left-both-targets-empty"),!rejected.isEmpty()
         && rejected.value(QStringLiteral("targetText")).toString().isEmpty()
         && rejected.value(QStringLiteral("decoyText")).toString().isEmpty())) return false;
-    system.insert(QStringLiteral("targetReadbackVerified"),true);
     system.insert(QStringLiteral("foregroundChangeRejected"),true);
     system.insert(QStringLiteral("status"),QStringLiteral("passed"));
     command(QStringLiteral("quit"));

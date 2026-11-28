@@ -4,6 +4,8 @@ P01b 新增 `paste_focus_tests.cpp`（CTest `windows_paste_focus`）：用真实
 
 系统测试必须先让受控接收窗口取得原生前台，再由该进程临时授权本轮父测试进程恢复测试面板；此授权仅针对具体进程，不改 OS 安全设置，且不用于生产发送路径。前提失败在 `prerequisite` 单独记录，外层 fixture 将整体状态归为 `failed`，0 轮不能当作通过；应在可交互桌面诊断原生前台，必要时点击合成接收窗口。辅助进程退出后不保留后台服务。
 
+前台变化用例在请求开始后切换到 decoy，并用有界 `SendMessageTimeoutW(WM_NULL)` 等待接收进程处理异步激活；等待时以 `SMTO_BLOCK` 避免父进程先分发粘贴定时器。仍须实际 `GetForegroundWindow` 等于 decoy，随后由真实会话取消并读回两个输入区均为空，不把激活函数返回值当作成功。`foregroundChangeSetup` 记录激活返回值及实际前台；`targetReadbackVerified` 在 10 轮成功后即记录，后续检查失败不会抹去正文读回证据。
+
 `profile_tests.cpp` 使用 Qt Test 验证 `RuntimeProfile` 参数、目录标记、INI 和进程重启隔离。由 `MPASTE_BUILD_TESTS=ON` 启用；构建和执行入口见 `tools/windows/README.md`。
 
 `FixtureSmoke.cpp` 提供测试构建专用的 `--fixture-smoke`。它必须和 `--test-profile <绝对目录>` 一起使用，运行真实 `ClipboardItem`、`LocalSaver`、`MPasteWidget`、板块服务、列表模型与预览对话框。默认模式通过内存 MIME 验证导出，并验证粘贴控制器拒绝写入系统剪贴板。
