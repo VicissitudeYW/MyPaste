@@ -1,5 +1,5 @@
 // input: Depends on ScrollItemsWidget.h, ClipboardBoardService, Qt model/view APIs, and delegate-based card painting.
-// output: Implements board loading, index-wide async full-text filtering, and interaction/hover tools.
+// output: Implements board loading/filtering and activation requests; controller gates paste reorder.
 // pos: Widget-layer board implementation driving clipboard and favorites history lists.
 // update: If I change, update this header block and my folder README.md (arrow navigation no longer forces center + hover action bar + main-card save/export + multi-select batch actions + data-layer preview kind + board paint FPS logging + hidden-stage light prewarm).
 // note: Context menu methods in BoardContextMenu.cpp, hover action bar in BoardHoverActions.cpp, pagination in BoardPagination.cpp, widget classes in BoardViewWidgets.h.
@@ -657,13 +657,11 @@ void ScrollItemsWidget::executeLinkPreviewFetch(const QModelIndex &proxyIndex) {
 
 void ScrollItemsWidget::handleActivatedIndex(const QModelIndex &index) {
     setCurrentProxyIndex(index);
-    const int sourceRow = sourceRowForProxyIndex(index);
     const ClipboardItem *selectedItem = selectedByEnter();
     if (selectedItem) {
-        // Emit first so the handler can read the item before moveItemToFirst
-        // (which reloads the model in evict mode and clears the cache).
-        emit doubleClicked(*selectedItem);
-        moveItemToFirst(sourceRow);
+        // A successful handler can reload the model and clear its item cache.
+        const ClipboardItem item = *selectedItem;
+        emit doubleClicked(item);
     }
 }
 

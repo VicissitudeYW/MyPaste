@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 提供系统剪贴板监听与 GNOME Wayland MIME 快照接收接口。
+// output: 提供监听生命周期、轻量self-paste guard及GNOME MIME快照接收接口。
 // pos: utils 层中的 ClipboardMonitor 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -29,15 +29,15 @@ class ClipboardMonitor : public QObject {
 public:
     ClipboardMonitor();
 
-    void disconnectMonitor();
-    void connectMonitor();
+    virtual void disconnectMonitor();
+    virtual void connectMonitor();
     void primeCurrentClipboard();
 
     /// Set a self-paste echo guard.  While active, captureClipboard()
     /// skips OleFlushClipboard and the full capture if the clipboard
     /// content fingerprint matches, preventing the infinite
     /// Flush→WM_CLIPBOARDUPDATE→Flush loop after pasting.
-    void setSelfPasteGuardFromMimeData(const QMimeData *mimeData);
+    virtual void setSelfPasteGuardFromMimeData(const QMimeData *mimeData);
 
     /// Compute a lightweight echo signature from a QMimeData.
     /// Uses only text/html/urls — never reads heavy formats (RTF/OLE).

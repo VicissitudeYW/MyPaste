@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem, QMimeData, and platform paste helpers.
-// output: Provides clipboard export and owned Windows paste lifecycle/failure signals.
+// output: Provides clipboard export, injectable publication boundary and Windows paste lifecycle.
 // pos: Widget-layer helper owned by MPasteWidget.
 // update: If I change, update this header block.
 #ifndef CLIPBOARDPASTECONTROLLER_H
@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QMimeData>
 #include <QWindow>   // for WId
+#include <memory>
 #include "data/ClipboardItem.h"
 
 class ClipboardMonitor;
@@ -19,6 +20,16 @@ class ClipboardPasteController : public QObject {
     Q_OBJECT
 
 public:
+#ifdef Q_OS_WIN
+    // Takes ownership of mimeData on both outcomes, like QClipboard::setMimeData.
+    struct PublicationBackend {
+        virtual ~PublicationBackend() = default;
+        virtual bool enabled() const = 0;
+        virtual bool publish(QMimeData *mimeData) = 0;
+    };
+    ClipboardPasteController(ClipboardMonitor *monitor, std::unique_ptr<PublicationBackend> publication,
+                             QObject *parent = nullptr);
+#endif
     explicit ClipboardPasteController(ClipboardMonitor *monitor, QObject *parent = nullptr);
     ~ClipboardPasteController() override = default;
 
@@ -46,6 +57,7 @@ private:
     QByteArray lastPastedFingerprint_;
 #ifdef Q_OS_WIN
     WindowsPasteSession *windowsPaste_ = nullptr;
+    std::unique_ptr<PublicationBackend> publication_;
 #endif
 };
 

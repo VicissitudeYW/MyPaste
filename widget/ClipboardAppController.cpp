@@ -1,5 +1,5 @@
 // input: Boards, clipboard controllers, runtime profile and background services.
-// output: App orchestration; test profiles do not attach external sync watchers.
+// output: App orchestration; double-click reorder requires publication success.
 // pos: Widget-layer application controller.
 // update: Keep widget/README.md in sync.
 #include "ClipboardAppController.h"
@@ -152,9 +152,11 @@ void ClipboardAppController::setupSyncWatcher() {
 
 void ClipboardAppController::connectBoardSignals(ScrollItemsWidget *boardWidget) {
     connect(boardWidget, &ScrollItemsWidget::doubleClicked,
-            this, [this](const ClipboardItem &item) {
+            this, [this, boardWidget](const ClipboardItem &item) {
+        const QString itemName = item.getName();
         if (pasteController_->setClipboard(item)) {
             emit pasteRequested();
+            boardWidget->moveItemByNameToFirst(itemName);
         }
     });
 

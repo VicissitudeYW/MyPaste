@@ -1,5 +1,5 @@
 // input: Test-only receiver process, real native foreground and paste controller.
-// output: Actual receiver text checks, separate from SendInput enqueue results.
+// output: Actual text/cancellation and native-publication-refusal checks.
 // pos: Windows system-clipboard integration; invoked only by explicit opt-in.
 // update: Keep tests/windows/README.md and tools/windows/verify.ps1 in sync.
 #include "PasteFocusSmoke.h"
@@ -187,9 +187,10 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
     }
     check("receiver-start-native-handshake",true);
     system.insert("startHandshakeVerified",true);
-    qInfo()<<"[paste-focus-smoke] P01B_START_CONFIRMED: native foreground and click verified; starting ten rounds";
+    qInfo()<<"[paste-focus-smoke] P01B_START_CONFIRMED: native foreground and click verified; starting publication-refusal check and ten rounds";
     QSignalSpy finished(&paste,&ClipboardPasteController::pastingFinished);
     QSignalSpy failed(&paste,&ClipboardPasteController::pastingFailed);
+    QSignalSpy started(&paste,&ClipboardPasteController::pastingStarted);
     for(int round=1;round<=10;++round) {
         roundIndex=round;
         const QString expected=item.getText()+QStringLiteral(" | P01c %1 round %2").arg(runId).arg(round);
@@ -205,6 +206,37 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
             system.insert(QStringLiteral("status"),QStringLiteral("prerequisite_failed"));
             system.insert(QStringLiteral("prerequisite"),QStringLiteral("controlled receiver did not obtain native foreground"));
             check(QStringLiteral("round-%1-native-foreground-prerequisite").arg(round),false); return false;
+        }
+        if(round==1) {
+            // Real publication rejection is separate from the ten successful rounds.
+            // Keep the lock on the other process/thread; the parent never reads any
+            // pre-existing clipboard payload and never sends after a false return.
+            if(!check("publication-refusal-target-foreground",QTest::qWaitFor(ownedForeground,3000))) return false;
+            const auto locked=command("hold-clipboard");
+            const bool held=locked.value("commandAccepted").toBool() && locked.value("clipboardLockHeld").toBool()
+                && locked.value("clipboard").toObject().value("openWindow").toObject().value("hwnd").toString()==QString::number(target);
+            if(!check("publication-refusal-native-lock",held)) return false;
+            const int beforeStart=started.size(), beforeComplete=finished.size();
+            record("locked-publish-before",{});
+            const bool accepted=paste.setClipboard(item);
+            record("locked-publish-returned",{{"returned",accepted},{"fingerprintEmpty",paste.lastPastedFingerprint().isEmpty()}});
+            // Exercise the same bool gate used by the widget entry points. A regression
+            // can send only into this explicitly consented controlled receiver.
+            if(accepted) paste.pasteToTarget(WId(target));
+            const auto blockedRead=command("read");
+            const bool empty=PasteReadbackProtocol::readbackVerified(lastRequest,blockedRead,QString(),
+                socket->state()==QLocalSocket::ConnectedState);
+            const bool lockStillHeld=blockedRead.value("clipboardLockHeld").toBool();
+            const auto unlocked=command("release-clipboard");
+            const bool refused=!accepted && lockStillHeld && empty && paste.lastPastedFingerprint().isEmpty()
+                && started.size()==beforeStart && finished.size()==beforeComplete && !paste.isPasting();
+            system.insert("publicationRefusal",QJsonObject{{"verified",refused},{"returned",accepted},
+                {"lockHeldDuringRead",lockStillHeld},{"bothEmpty",empty},{"sessionStarts",started.size()-beforeStart},
+                {"lockReleased",unlocked.value("commandAccepted")}});
+            if(!check("publication-refusal-lock-released",unlocked.value("commandAccepted").toBool()
+                && !unlocked.value("clipboardLockHeld").toBool())) return false;
+            if(!check("publication-refusal-no-send-both-empty",refused)) return false;
+            system.insert("publicationRefusalVerified",true);
         }
         if (!check(QStringLiteral("round-%1-grant-parent").arg(round),command(QStringLiteral("grant")).value("commandAccepted").toBool())) return false;
         panel.show(); panel.raise(); panel.activateWindow();

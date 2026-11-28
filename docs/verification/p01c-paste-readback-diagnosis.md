@@ -62,3 +62,5 @@ parent保存169事件、0丢弃/0写失败，最大已完成写盘27,903µs；re
 Qt6.11.2官方Windows源码的 `setMimeData` 在OLE失败后 `releaseIData()` 并返回，`ownsClipboard()` 通过 `m_data && OleIsCurrentClipboard(m_data)==S_OK` 判定；可采用公开 `QClipboard::ownsClipboard()` 校验本进程发布结果，不能凭void返回、owner PID或sequence认定成功。具体产品改动须按[P01d方案](../superpowers/plans/2026-11-28-p01d-clipboard-publication-failure.md)批准后实施。
 
 官方QClipboard页面已直接核对；追加Context7查询失败、官方限定搜索不相关，限制如实保留。独立审查未判定的原生输入来源、旧异常根因、产品修复及Linux行为均维持未验证/本片范围外；没有将其默认为通过。
+
+后续用户已批准并实施P01d：Windows发布失败现在返回false并停止发送，真实受控锁拒绝已通过；当前版本完整十轮仍因自然发布拒绝未通过。详见[P01d验证与最新交接](p01d-clipboard-publication-failure.md)，本页原失败证据保留。

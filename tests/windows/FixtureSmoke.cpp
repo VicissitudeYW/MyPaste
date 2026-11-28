@@ -29,6 +29,7 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include "PasteFocusSmoke.h"
+#include "PublicationContract.h"
 #endif
 
 #include "data/ClipboardItem.h"
@@ -39,6 +40,7 @@
 #include "utils/RuntimeProfile.h"
 #include "widget/ClipboardBoardModel.h"
 #include "widget/ClipboardItemPreviewDialog.h"
+#include "widget/ClipboardAppController.h"
 #include "widget/ClipboardPasteController.h"
 #include "widget/MPasteWidget.h"
 #include "widget/ScrollItemsWidget.h"
@@ -441,6 +443,29 @@ int runFixtureSmoke(QApplication &app) {
         if (!check(QStringLiteral("model-history-count"), systemMode ? model->rowCount() >= 7 : model->rowCount() == 7,
                    QString::number(model->rowCount()))) return finish();
         if (!systemMode && !check(QStringLiteral("clipboard-write-blocked"), !paste->setClipboard(fixtures.first().item))) return finish();
+#ifdef Q_OS_WIN
+        if (!systemMode && !runPublicationContract(checks)) { passed=false; return finish(); }
+        if (!systemMode) {
+            // Exercise the real double-click route with publication disabled.
+            // Rejected paste must not update order or the persisted timestamp.
+            QStringList beforeOrder;
+            for(int row=0;row<list->model()->rowCount();++row)
+                beforeOrder.append(list->model()->index(row,0).data(ClipboardBoardModel::NameRole).toString());
+            const QModelIndex second=list->model()->index(1,0);
+            QFile selectedFile(QDir(historyDir).filePath(second.data(ClipboardBoardModel::NameRole).toString()+".mpaste"));
+            if(!check("p01d-double-click-file",selectedFile.open(QIODevice::ReadOnly))) return finish();
+            const QByteArray beforeBytes=selectedFile.readAll(); selectedFile.close();
+            QSignalSpy requested(panel.findChild<ClipboardAppController*>(),&ClipboardAppController::pasteRequested);
+            if(!check("p01d-double-click-route",QMetaObject::invokeMethod(board,"handleActivatedIndex",
+                Qt::DirectConnection,Q_ARG(QModelIndex,second)))) return finish();
+            QStringList afterOrder;
+            for(int row=0;row<list->model()->rowCount();++row)
+                afterOrder.append(list->model()->index(row,0).data(ClipboardBoardModel::NameRole).toString());
+            const bool diskUnchanged=selectedFile.open(QIODevice::ReadOnly) && selectedFile.readAll()==beforeBytes;
+            check("p01d-double-click-refused-no-request",requested.isEmpty());
+            if(!check("p01d-double-click-refused-history-unchanged",beforeOrder==afterOrder && diskUnchanged)) return finish();
+        }
+#endif
 
         const QString longTail = QStringLiteral("P01-LONG-TAIL-NEEDLE");
         bool longPayloadMatched = false;

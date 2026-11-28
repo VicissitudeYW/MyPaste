@@ -1,5 +1,5 @@
 // input: Depends on ClipboardPasteController.h, ClipboardExportService, ClipboardMonitor, PlatformRelated, MPasteSettings.
-// output: Publishes clipboard data, owns checked Windows paste sessions, and blocks isolated fixture writes.
+// output: Publishes MIME through a Windows ownership boundary and owns checked paste sessions.
 // pos: Widget-layer helper implementation.
 // update: If I change, update this header block.
 #include "ClipboardPasteController.h"
@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QDebug>
+#include <QPointer>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include "utils/WindowsPasteSession.h"
@@ -48,9 +49,29 @@ QString itemSummary(const ClipboardItem &item) {
 
 } // anonymous namespace
 
+#ifdef Q_OS_WIN
+namespace {
+class QtPublicationBackend : public ClipboardPasteController::PublicationBackend {
+public:
+    bool enabled() const override { return RuntimeProfile::systemClipboardEnabled(); }
+    bool publish(QMimeData *mimeData) override {
+        auto *clipboard=QGuiApplication::clipboard();
+        const QPointer<QMimeData> expected(mimeData);
+        clipboard->setMimeData(mimeData);
+        return expected && clipboard->ownsClipboard() && clipboard->mimeData()==expected.data();
+    }
+};
+}
+ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor, QObject *parent)
+    : ClipboardPasteController(monitor,std::make_unique<QtPublicationBackend>(),parent) {}
+ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor,
+    std::unique_ptr<PublicationBackend> publication, QObject *parent)
+    : QObject(parent), monitor_(monitor), publication_(std::move(publication))
+#else
 ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor, QObject *parent)
     : QObject(parent)
     , monitor_(monitor)
+#endif
 {
 #ifdef Q_OS_WIN
     windowsPaste_ = PlatformRelated::createWindowsPasteSession(this);
@@ -111,7 +132,13 @@ QMimeData *ClipboardPasteController::createPlainTextMimeData(const ClipboardItem
 }
 
 bool ClipboardPasteController::setClipboard(const ClipboardItem &item, bool plainText) {
+#ifdef Q_OS_WIN
+    // Every new attempt invalidates the previous attempt's success marker.
+    lastPastedFingerprint_.clear();
+    if (!publication_ || !publication_->enabled()) return false;
+#else
     if (!RuntimeProfile::systemClipboardEnabled()) return false;
+#endif
     qInfo().noquote() << QStringLiteral("[clipboard-widget] setClipboard begin plainText=%1 %2")
         .arg(plainText)
         .arg(itemSummary(item));
@@ -167,6 +194,9 @@ bool ClipboardPasteController::setClipboard(const ClipboardItem &item, bool plai
     }
     if (!mimeData) {
         qInfo() << "[clipboard-widget] setClipboard aborted: no mimeData";
+#ifdef Q_OS_WIN
+        monitor_->setSelfPasteGuardFromMimeData(nullptr);
+#endif
         monitor_->connectMonitor();
         return false;
     }
@@ -175,13 +205,27 @@ bool ClipboardPasteController::setClipboard(const ClipboardItem &item, bool plai
         handleUrlsClipboard(mimeData, item);
     }
 
+#ifndef Q_OS_WIN
     lastPastedFingerprint_ = item.fingerprint();
+#endif
     // Arm the self-paste echo guard on the ACTUAL mimeData we're about
     // to write.  Both sides use computeEchoSignature() on live
     // QMimeData, guaranteeing the signature matches when the monitor
     // sees the echo.
     monitor_->setSelfPasteGuardFromMimeData(mimeData);
+#ifdef Q_OS_WIN
+    // Qt owns (and may destroy) mimeData even if OleSetClipboard fails.
+    // Never access it after publish; only the ownership result is observable.
+    if (!publication_->publish(mimeData)) {
+        monitor_->setSelfPasteGuardFromMimeData(nullptr);
+        monitor_->connectMonitor();
+        qWarning() << "[clipboard-widget] setClipboard failed: Windows clipboard publication not owned";
+        return false;
+    }
+    lastPastedFingerprint_ = item.fingerprint();
+#else
     QGuiApplication::clipboard()->setMimeData(mimeData);
+#endif
 #ifdef Q_OS_LINUX
     if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")))
         QGuiApplication::sync(); // Publish selection before hiding the focused surface.

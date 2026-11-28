@@ -1,5 +1,5 @@
 // input: Explicit system-enabled test profile, parent PID and private per-run socket.
-// output: Click/native-foreground handshake, diagnostics and controlled text readback.
+// output: Click handshake, diagnostics/readback and bounded clipboard-lock regression.
 // pos: Test-only receiver; never opened by a normal MPaste build.
 // update: Keep tests/windows/README.md and PasteFocusSmoke.cpp in sync.
 #include <QApplication>
@@ -79,6 +79,17 @@ int main(int argc, char **argv) {
     const HWND targetWindow=reinterpret_cast<HWND>(target.winId());
     const HWND decoyWindow=reinterpret_cast<HWND>(decoy.winId());
     bool armed=false,handshakeComplete=false;
+    bool clipboardLockHeld=false;
+    QTimer clipboardLease; clipboardLease.setSingleShot(true);
+    const auto releaseClipboard=[&]() {
+        if(!clipboardLockHeld) return true;
+        const bool closed=CloseClipboard();
+        if(closed) clipboardLockHeld=false;
+        clipboardLease.stop();
+        return closed;
+    };
+    QObject::connect(&clipboardLease,&QTimer::timeout,&app,[&]() {releaseClipboard();});
+    QObject::connect(&app,&QApplication::aboutToQuit,&app,[&]() {releaseClipboard();});
     QString nonce;
     QString runId;
     QJsonObject activeRound;
@@ -106,6 +117,7 @@ int main(int argc, char **argv) {
         message.insert("activeRound",activeRound);
         message.insert("replyAt",PasteFocusDiagnostics::stamp());
         message.insert("clipboard",PasteFocusDiagnostics::clipboard());
+        message.insert("clipboardLockHeld",clipboardLockHeld);
         socket.write(QJsonDocument(message).toJson(QJsonDocument::Compact)+'\n'); socket.flush();
     };
     decoy.activateForParent=[&](DWORD requestedParent)->qintptr {
@@ -190,6 +202,18 @@ int main(int argc, char **argv) {
                       && (sameRound || (activeRound.isEmpty() && command.value("round").toInt()==0
                           && (runId.isEmpty() || sameRun)))) {
                 accepted=true;
+            } else if(action==QStringLiteral("hold-clipboard") && ownParent && valid && sameRound
+                      && handshakeComplete && !clipboardLockHeld) {
+                // Do not empty, read or change clipboard data. A lease prevents
+                // abandoned test commands from leaving an unbounded lock.
+                SetLastError(ERROR_SUCCESS);
+                clipboardLockHeld=OpenClipboard(targetWindow);
+                operation={{"opened",clipboardLockHeld},{"error",clipboardLockHeld ? 0 : int(GetLastError())},
+                    {"leaseMs",3000}};
+                if(clipboardLockHeld) clipboardLease.start(3000);
+                accepted=clipboardLockHeld;
+            } else if(action==QStringLiteral("release-clipboard") && ownParent && valid && sameRound && handshakeComplete) {
+                accepted=releaseClipboard();
             } else if(action==QStringLiteral("quit") && ownParent) {
                 accepted=true; app.quit();
             }

@@ -37,6 +37,8 @@ P01b 起，此模式要求独立 `paste_receiver.exe` 的 10 轮实际正文读�
 
 P01c增加每轮唯一合成正文和协议v3身份关联；`readbackRunId`、`rounds.readRequest/readReply/activeRound` 用于核对轮次。阶段覆盖发布前后、粘贴请求、控制器结束、按键、MIME消费、正文变化和读回；`Sent`仍只表示控制器完成，不能代替正文。`receiver-diagnostics.json` 为接收进程独立保存的元数据，父进程失败也尝试复制；读回不存在、轮次不符或进程退出均失败。
 
+P01d默认fixture额外验证真实控制器的发布拒绝/状态收尾和MIME兼容，发布边界仅用内存，不改写系统剪贴板。显式系统模式在第1轮发送前验证receiver有界持锁时真实Qt发布返回false、不发送及双正文空，再关闭锁并继续原十轮及ForegroundChanged/双正文空，报告 `publicationRefusalVerified=true`。十轮自然发布失败仍整体失败，不重试、不放宽正文断言；受控锁不识别或修改第三方数据。
+
 诊断容量/丢弃数与写盘耗时显式报告；按键处理内不写盘，receiver返回事件循环后和IPC边界保存。默认测试新增Qt本地控件消费/负向协议用例，只观察剪贴板owner/sequence等元数据，不读取或写入系统剪贴板正文、不注入系统按键。序号可能因延迟渲染变化，不能单凭owner/序号解释外部争用，详见[测试说明](../../tests/windows/README.md)。
 
 末尾 decoy 干扰由本轮 receiver 的窗口线程同步执行；父进程只授予具体 receiver PID，阻塞等待有 3 秒上限且不分发粘贴定时器。receiver 与父进程两边都须读到 decoy 原生前台，再由真实控制器验证取消和两个正文为空。

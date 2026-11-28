@@ -108,6 +108,11 @@ private slots:
         const auto response=request("read",QString::number(QCoreApplication::applicationPid()+1));
         QCOMPARE(response.value("commandAccepted"),QJsonValue(false));
     }
+    void commandCannotLockBeforeHandshake() {
+        const auto response=request("hold-clipboard");
+        QCOMPARE(response.value("commandAccepted"),QJsonValue(false));
+        QCOMPARE(response.value("clipboardLockHeld"),QJsonValue(false));
+    }
     void staleOrMalformedResponseCannotPass() {
         const auto req=PasteReadbackProtocol::request("run-a",3,12,"read");
         auto response=req;

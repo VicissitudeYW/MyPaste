@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Profile/fixture, correlated paste/receiver diagnostics; retains owned profiles by default.
+# output: Profile/fixture, paste/readback and native publication-refusal checks; retains profiles.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
@@ -177,10 +177,12 @@ try {
                 $validationState.startHandshakeVerified = [bool]$clipboardResult.systemClipboard.startHandshakeVerified
                 $validationState.pasteRounds = [int]$clipboardResult.systemClipboard.pasteRounds
                 $validationState.foregroundChangeRejected = [bool]$clipboardResult.systemClipboard.foregroundChangeRejected
+                $validationState.publicationRefusalVerified = [bool]$clipboardResult.systemClipboard.publicationRefusalVerified
                 $validationState.systemPrerequisite = $clipboardResult.systemClipboard.prerequisite
                 $validationState.failedSystemChecks = @($clipboardResult.checks | Where-Object { -not $_.passed } | ForEach-Object { $_.name })
-                Write-Host ("System clipboard: readback {0}/10; foreground change rejected: {1}; failed checks: {2}" -f
+                Write-Host ("System clipboard: readback {0}/10; foreground change rejected: {1}; publication refusal verified: {2}; failed checks: {3}" -f
                     $validationState.pasteRounds, $validationState.foregroundChangeRejected,
+                    $validationState.publicationRefusalVerified,
                     ($validationState.failedSystemChecks -join ', '))
             }
         }
@@ -188,7 +190,8 @@ try {
             -not $clipboardResult.systemClipboard.targetReadbackVerified -or
             -not $clipboardResult.systemClipboard.startHandshakeVerified -or
             $clipboardResult.systemClipboard.pasteRounds -ne 10 -or
-            -not $clipboardResult.systemClipboard.foregroundChangeRejected) { throw 'System clipboard readback did not pass ten rounds and foreground-change rejection' }
+            -not $clipboardResult.systemClipboard.foregroundChangeRejected -or
+            -not $clipboardResult.systemClipboard.publicationRefusalVerified) { throw 'System clipboard validation requires ten rounds, foreground-change rejection and native publication refusal' }
     }
     foreach ($path in $runtimePaths) {
         if ((Get-FileHash -LiteralPath (Join-Path $repoRoot $path.Substring(1)) -Algorithm SHA256).Hash -ne $runtimeBefore[$path]) {
