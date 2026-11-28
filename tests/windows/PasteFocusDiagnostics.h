@@ -1,15 +1,76 @@
 // input: Native handles belonging to the controlled test processes.
 // output: Metadata-only Windows foreground/session/desktop snapshots.
-// pos: Test diagnostics; never reads window titles, editor text or clipboard.
+// pos: Test diagnostics; never reads window titles or system clipboard payloads.
 // update: Keep tests/windows/README.md in sync.
 #ifndef MPASTE_PASTE_FOCUS_DIAGNOSTICS_H
 #define MPASTE_PASTE_FOCUS_DIAGNOSTICS_H
 #include <QDateTime>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <qt_windows.h>
 namespace PasteFocusDiagnostics {
 inline constexpr UINT activateDecoyMessage=WM_APP+0x41;
 inline QString handle(HWND window) { return QString::number(reinterpret_cast<quintptr>(window)); }
+inline QJsonObject stamp() {
+    return {{"at",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+            {"tickMs",QString::number(GetTickCount64())}};
+}
+inline QJsonObject textSummary(const QString &text) {
+    return {{"length",text.size()},
+        {"sha256",QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(),QCryptographicHash::Sha256).toHex())}};
+}
+inline QJsonObject clipboard() {
+    const DWORD before=GetClipboardSequenceNumber();
+    const auto owner=GetClipboardOwner();
+    const auto open=GetOpenClipboardWindow();
+    const auto identity=[](HWND value) {
+        DWORD process=0;
+        const DWORD thread=value ? GetWindowThreadProcessId(value,&process) : 0;
+        return QJsonObject{{"hwnd",handle(value)},{"process",QString::number(process)},{"thread",QString::number(thread)}};
+    };
+    const DWORD after=GetClipboardSequenceNumber();
+    return {{"sequence",QString::number(before)},{"sequenceAfter",QString::number(after)},
+        {"stableDuringSnapshot",before==after},{"owner",identity(owner)},{"openWindow",identity(open)}};
+}
+// No writes occur in append(). Editor event handlers only append bounded metadata.
+class Journal {
+public:
+    explicit Journal(int limit=512) : capacity(limit) {}
+    QJsonArray events;
+    int dropped=0;
+    void append(const QString &phase, QJsonObject details={}) {
+        if(events.size()>=capacity) { ++dropped; return; }
+        auto event=stamp(); event.insert("phase",phase); event.insert("details",details); events.append(event);
+    }
+    QJsonObject stats() const {
+        return {{"capacity",capacity},{"dropped",dropped},{"completedSaves",saves},
+            {"writeFailures",writeFailures},{"lastWriteMicros",QString::number(lastWriteMicros)},
+            {"maxWriteMicros",QString::number(maxWriteMicros)}};
+    }
+    bool save(const QString &path, QJsonObject document={}) {
+        QElapsedTimer timer; timer.start();
+        document.insert("events",events);
+        // The current write's cost is observable in the next snapshot/report.
+        document.insert("ioThroughPreviousSave",stats());
+        QSaveFile file(path);
+        bool ok=file.open(QIODevice::WriteOnly);
+        if(ok) {
+            const auto bytes=QJsonDocument(document).toJson();
+            ok=file.write(bytes)==bytes.size() && file.commit();
+        }
+        lastWriteMicros=timer.nsecsElapsed()/1000;
+        maxWriteMicros=qMax(maxWriteMicros,lastWriteMicros);
+        ++saves; if(!ok) ++writeFailures;
+        return ok;
+    }
+private:
+    int capacity, saves=0, writeFailures=0;
+    qint64 lastWriteMicros=0, maxWriteMicros=0;
+};
 inline QJsonObject desktop(HDESK value) {
     if(!value) return {{"available",false},{"error",int(GetLastError())}};
     wchar_t name[256]{};

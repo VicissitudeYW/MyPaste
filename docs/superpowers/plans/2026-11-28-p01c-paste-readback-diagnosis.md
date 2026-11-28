@@ -1,4 +1,4 @@
-# P01c 偶发正文读回失败诊断实施方案（待批准）
+# P01c 偶发正文读回失败诊断实施方案（已批准，诊断完成）
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use executing-plans to implement this plan task-by-task after user approval. Only P01c is active; P01d requires its own evidence and plan.
 
@@ -46,9 +46,11 @@
 
 ## 实施任务及接口边界
 
-- [ ] **轮次协议与负向回归**：修改 `PasteFocusSmoke.cpp`、`paste_receiver.cpp`、`receiver_handshake_tests.cpp`。prepare/read响应携带与请求一致的run/round/requestId；父端只采纳完全匹配的响应。先验证旧receiver/旧匹配规则不能通过新增针对性用例，再实施最小协议扩展。
-- [ ] **发布到消费的证据链**：修改 `PasteFocusDiagnostics.h` 与上述两端；扩展现有JSON，保留旧字段语义。发送端各阶段与receiver按键/正文事件输出一致的轮次身份，正文只保留合成值的长度/摘要；所有事件仍调用原父类处理。
-- [ ] **有界定位与交接**：同步 `tests/windows/README.md`、`tools/windows/README.md`、对应验证文档和MEMORY，按12行方案执行构建、默认与系统验证。若需要新增测试目标，才修改 `CMakeLists.txt` 并同步根readme。
+- [x] **轮次协议与负向回归**：修改 `PasteFocusSmoke.cpp`、`paste_receiver.cpp`、`receiver_handshake_tests.cpp`。prepare/read响应携带与请求一致的run/round/requestId；父端只采纳完全匹配的响应。先验证旧receiver/旧匹配规则不能通过新增针对性用例，再实施最小协议扩展。
+- [x] **发布到消费的证据链**：修改 `PasteFocusDiagnostics.h` 与上述两端；扩展现有JSON，保留旧字段语义。发送端各阶段与receiver按键/正文事件输出一致的轮次身份，正文只保留合成值的长度/摘要；所有事件仍调用原父类处理。
+- [x] **有界定位与交接**：同步 `tests/windows/README.md`、`tools/windows/README.md`、对应验证文档和MEMORY，按12行方案执行构建、默认与系统验证。若需要新增测试目标，才修改 `CMakeLists.txt` 并同步根readme。
+
+实施记录：新增两个测试共享头，现有receiver测试目标链接Widgets以覆盖真实Qt控件处理，没有新增CTest目标。独立审查1P2报告问题已RED→GREEN修正；默认隔离全部通过，系统 `e5a56d40` 的发布失败链作为诊断成果保留，产品修复移P01d，详见 [验证记录](../../verification/p01c-paste-readback-diagnosis.md)。
 
 ## 完成与移交条件
 

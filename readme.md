@@ -6,6 +6,8 @@ A modern clipboard manager for Windows and Linux, inspired by [Paste](https://pa
 
 Windows parity work is tracked in [the approved design](docs/superpowers/specs/2026-11-28-paste-windows-design.md). For a separate source build and synthetic regression environment, see [Windows development tools](tools/windows/README.md). Test builds support an explicit `--test-profile <absolute-directory>` with independent settings, history, logs and instance identity; system clipboard access requires the additional `--test-system-clipboard` flag. Daily startup retains its existing data and settings paths. The opt-in CMake `MPASTE_BUILD_TESTS` option enables profile tests, Windows paste-session and receiver-handshake tests, the synthetic fixture runner and a separate controlled paste receiver. The system test requires clicking **开始验证** inside that receiver and confirming native foreground before its ten paste rounds; diagnostics and profiles are retained.
 
+Windows readback diagnostics correlate unique synthetic text with each run/round/request, observe key and MIME consumption stages, and keep bounded metadata journals. Negative protocol and local Qt editor tests run in the existing receiver test target without injecting system input; clipboard observation there is metadata only. A controller enqueue result never substitutes for exact receiver text.
+
 ![MPaste on GNOME, dark theme, Still cards](./screenshot/panel-still-dark.png)
 
 <table>

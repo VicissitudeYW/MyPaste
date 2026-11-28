@@ -3,6 +3,8 @@
 // pos: Test-only receiver; never opened by a normal MPaste build.
 // update: Keep tests/windows/README.md and PasteFocusSmoke.cpp in sync.
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QKeyEvent>
@@ -17,6 +19,8 @@
 #include <QVBoxLayout>
 #include <functional>
 #include "PasteFocusDiagnostics.h"
+#include "PasteReadbackProtocol.h"
+#include "ControlledPasteEditor.h"
 #include "utils/RuntimeProfile.h"
 
 // Only an in-window mouse release can produce the start event. A socket
@@ -30,29 +34,6 @@ protected:
         mouseRelease=event->button()==Qt::LeftButton && event->spontaneous();
         QPushButton::mouseReleaseEvent(event);
         mouseRelease=false;
-    }
-};
-
-class ReceiverEditor : public QTextEdit {
-public:
-    QJsonArray inputEvents;
-    void observe(QKeyEvent *event, const QString &phase) {
-        if(inputEvents.size()>=64) return;
-        inputEvents.append(QJsonObject{{"at",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-            {"phase",phase},{"key",event->key()},{"modifiers",int(event->modifiers())},
-            {"nativeVirtualKey",int(event->nativeVirtualKey())},{"spontaneous",event->spontaneous()},
-            {"editorFocused",hasFocus()},{"foreground",PasteFocusDiagnostics::handle(GetForegroundWindow())},
-            {"textLength",toPlainText().size()},{"clipboardSequence",QString::number(GetClipboardSequenceNumber())}});
-    }
-protected:
-    void keyPressEvent(QKeyEvent *event) override {
-        observe(event,"key-press-before");
-        QTextEdit::keyPressEvent(event);
-        observe(event,"key-press-after");
-    }
-    void keyReleaseEvent(QKeyEvent *event) override {
-        observe(event,"key-release");
-        QTextEdit::keyReleaseEvent(event);
     }
 };
 
@@ -70,11 +51,6 @@ protected:
     }
 };
 
-QJsonObject textSummary(const QString &text) {
-    return {{"length",text.size()},
-            {"sha256",QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(),QCryptographicHash::Sha256).toHex())}};
-}
-
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QString error;
@@ -87,7 +63,7 @@ int main(int argc, char **argv) {
     if(serverArg<0 || !serverName.startsWith(QStringLiteral("mypaste-p01b-")) || parentArg<0 || !parent) return 2;
     app.setQuitOnLastWindowClosed(false);
     QWidget target;
-    ReceiverEditor editor;
+    ControlledPasteEditor editor;
     DecoyEditor decoy;
     QLabel status(QStringLiteral("等待测试进程就绪；请勿向窗口输入私人内容。"));
     status.setWordWrap(true);
@@ -104,11 +80,32 @@ int main(int argc, char **argv) {
     const HWND decoyWindow=reinterpret_cast<HWND>(decoy.winId());
     bool armed=false,handshakeComplete=false;
     QString nonce;
+    QString runId;
+    QJsonObject activeRound;
     QLocalSocket socket;
+    PasteFocusDiagnostics::Journal journal{256};
+    const QString evidence=QDir(RuntimeProfile::rootDir()).filePath("artifacts/paste-receiver-diagnostics.json");
+    QDir().mkpath(QFileInfo(evidence).absolutePath());
+    const auto saveEvidence=[&]() {
+        if(!journal.save(evidence,{{"runId",runId},{"activeRound",activeRound},
+            {"handshakeComplete",handshakeComplete},{"socketState",int(socket.state())},
+            {"targetSummary",PasteFocusDiagnostics::textSummary(editor.toPlainText())},
+            {"decoySummary",PasteFocusDiagnostics::textSummary(decoy.toPlainText())},
+            {"receiverEvents",editor.trace.events},{"receiverTrace",editor.trace.stats()},
+            {"native",PasteFocusDiagnostics::snapshot(targetWindow,decoyWindow)},
+            {"clipboard",PasteFocusDiagnostics::clipboard()}})) qWarning()<<"Could not save receiver diagnostics";
+    };
+    QTimer saveTimer; saveTimer.setSingleShot(true);
+    QObject::connect(&saveTimer,&QTimer::timeout,&app,saveEvidence);
+    editor.changed=[&]() { if(!saveTimer.isActive()) saveTimer.start(0); };
+    QObject::connect(&app,&QApplication::aboutToQuit,&app,saveEvidence);
     const auto reply=[&](QJsonObject message) {
         message.insert("foreground",PasteFocusDiagnostics::handle(GetForegroundWindow()));
         message.insert("native",PasteFocusDiagnostics::snapshot(targetWindow,decoyWindow));
         message.insert("handshakeComplete",handshakeComplete);
+        message.insert("activeRound",activeRound);
+        message.insert("replyAt",PasteFocusDiagnostics::stamp());
+        message.insert("clipboard",PasteFocusDiagnostics::clipboard());
         socket.write(QJsonDocument(message).toJson(QJsonDocument::Compact)+'\n'); socket.flush();
     };
     decoy.activateForParent=[&](DWORD requestedParent)->qintptr {
@@ -145,7 +142,7 @@ int main(int argc, char **argv) {
                    {"accepted",granted},{"error",int(grantError)}}}});
     });
     QObject::connect(&socket,&QLocalSocket::connected,&app,[&]() {
-        reply({{"type","ready"},{"protocolVersion",2},
+        reply({{"type","ready"},{"protocolVersion",3},
                {"target",QString::number(quintptr(target.winId()))},
                {"decoy",QString::number(quintptr(decoy.winId()))}});
     });
@@ -157,16 +154,22 @@ int main(int argc, char **argv) {
             const auto command=QJsonDocument::fromJson(pending.left(end)).object(); pending.remove(0,end+1);
             const QString action=command.value("action").toString();
             const bool ownParent=command.value("process").toString().toULong()==parent;
+            const bool valid=PasteReadbackProtocol::valid(command);
+            const bool sameRun=command.value("runId").toString()==runId && command.value("nonce").toString()==nonce;
+            const bool sameRound=sameRun && command.value("round")==activeRound.value("round")
+                && command.value("pasteRequestId")==activeRound.value("pasteRequestId");
             bool accepted=false;
             QJsonObject operation;
-            if(action==QStringLiteral("arm") && ownParent && !armed && !handshakeComplete
+            if(action==QStringLiteral("arm") && ownParent && valid && command.value("round").toInt()==0 && !armed && !handshakeComplete
                && command.value("nonce").toString().size()>=16) {
-                nonce=command.value("nonce").toString(); armed=true; accepted=true;
-                editor.clear(); decoy.clear(); editor.inputEvents={};
+                nonce=command.value("nonce").toString(); runId=command.value("runId").toString(); armed=true; accepted=true;
+                editor.clear(); decoy.clear();
                 status.setText(QStringLiteral("请在本窗口点击“开始验证”。确认原生前台后才会开始十轮粘贴。"));
                 start.setEnabled(true);
-            } else if(action==QStringLiteral("prepare") && ownParent && handshakeComplete) {
-                editor.clear(); decoy.clear(); editor.inputEvents={};
+            } else if(action==QStringLiteral("prepare") && ownParent && valid && sameRun && handshakeComplete
+                      && command.value("round").toInt()==activeRound.value("round").toInt()+1) {
+                activeRound=PasteReadbackProtocol::identity(command);
+                editor.prepare(activeRound); decoy.clear();
                 operation.insert("before",PasteFocusDiagnostics::snapshot(targetWindow,decoyWindow));
                 target.show(); target.raise(); editor.setFocus(); target.activateWindow();
                 SetLastError(ERROR_SUCCESS);
@@ -176,22 +179,31 @@ int main(int argc, char **argv) {
                 // SetForegroundWindow does not document GetLastError as a reason.
                 operation.insert("lastErrorDiagnosticOnly",int(activationError));
                 accepted=true;
-            } else if(action==QStringLiteral("grant") && ownParent && handshakeComplete) {
+            } else if(action==QStringLiteral("grant") && ownParent && valid && sameRound && handshakeComplete) {
                 const bool foreground=GetForegroundWindow()==targetWindow;
                 SetLastError(ERROR_SUCCESS);
                 const bool granted=foreground && AllowSetForegroundWindow(parent);
                 const DWORD grantError=granted ? ERROR_SUCCESS : GetLastError();
                 operation={{"foregroundMatches",foreground},{"grantAccepted",granted},{"grantError",int(grantError)}};
                 accepted=granted;
-            } else if(action==QStringLiteral("read")) {
+            } else if(action==QStringLiteral("read") && ownParent && valid
+                      && (sameRound || (activeRound.isEmpty() && command.value("round").toInt()==0
+                          && (runId.isEmpty() || sameRun)))) {
                 accepted=true;
             } else if(action==QStringLiteral("quit") && ownParent) {
                 accepted=true; app.quit();
             }
-            reply({{"id",command.value("id")},{"commandAccepted",accepted},{"operation",operation},
-                   {"inputEvents",editor.inputEvents},{"editorFocused",editor.hasFocus()},
-                   {"targetSummary",textSummary(editor.toPlainText())},{"decoySummary",textSummary(decoy.toPlainText())},
-                   {"targetText",editor.toPlainText()},{"decoyText",decoy.toPlainText()}});
+            auto response=PasteReadbackProtocol::identity(command);
+            response.insert("commandAccepted",accepted); response.insert("operation",operation);
+            response.insert("inputEvents",editor.inputEvents()); response.insert("editorFocused",editor.hasFocus());
+            response.insert("receiverEvents",editor.trace.events); response.insert("receiverTrace",editor.trace.stats());
+            response.insert("targetSummary",PasteFocusDiagnostics::textSummary(editor.toPlainText()));
+            response.insert("decoySummary",PasteFocusDiagnostics::textSummary(decoy.toPlainText()));
+            response.insert("targetText",editor.toPlainText()); response.insert("decoyText",decoy.toPlainText());
+            journal.append("command-"+action,{{"identity",PasteReadbackProtocol::identity(command)},{"accepted",accepted}});
+            reply(response);
+            // Phase-boundary writes, never inside key/MIME handlers.
+            saveEvidence();
         }
     });
     QObject::connect(&socket,&QLocalSocket::disconnected,&app,&QApplication::quit);

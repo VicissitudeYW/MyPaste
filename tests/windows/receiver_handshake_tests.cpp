@@ -11,6 +11,9 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QMimeData>
+#include "PasteReadbackProtocol.h"
+#include "ControlledPasteEditor.h"
 
 class ReceiverHandshakeTests : public QObject {
     Q_OBJECT
@@ -20,6 +23,7 @@ class ReceiverHandshakeTests : public QObject {
     QByteArray pending;
     QList<QJsonObject> messages;
     int sequence=0;
+    QJsonObject lastRequest;
     void collect() {
         pending+=socket->readAll();
         while (pending.contains('\n')) {
@@ -31,8 +35,10 @@ class ReceiverHandshakeTests : public QObject {
     QJsonObject request(const QString &action, QString process={}) {
         const int id=++sequence;
         if(process.isEmpty()) process=QString::number(QCoreApplication::applicationPid());
-        socket->write(QJsonDocument(QJsonObject{{"id",id},{"action",action},{"process",process},
-            {"nonce",QStringLiteral("contract-handshake-nonce")}}).toJson(QJsonDocument::Compact)+'\n');
+        lastRequest=QJsonObject{{"id",id},{"requestId",id},{"runId","contract-run"},
+            {"round",0},{"pasteRequestId","contract-run:0"},{"action",action},{"process",process},
+            {"nonce",QStringLiteral("contract-handshake-nonce")}};
+        socket->write(QJsonDocument(lastRequest).toJson(QJsonDocument::Compact)+'\n');
         socket->flush();
         QJsonObject response;
         const bool replied=QTest::qWaitFor([&](){
@@ -90,13 +96,119 @@ private slots:
         QCOMPARE(response.value("commandAccepted"),QJsonValue(false));
         QCOMPARE(response.value("handshakeComplete"),QJsonValue(false));
     }
+    void responseCarriesRequestIdentity() {
+        const auto response=request("read");
+        QCOMPARE(response.value("runId"),QJsonValue("contract-run"));
+        QCOMPARE(response.value("round"),QJsonValue(0));
+        QCOMPARE(response.value("requestId"),QJsonValue(sequence));
+        QCOMPARE(response.value("pasteRequestId"),QJsonValue("contract-run:0"));
+        QCOMPARE(response.value("action"),QJsonValue("read"));
+    }
+    void wrongParentCannotRead() {
+        const auto response=request("read",QString::number(QCoreApplication::applicationPid()+1));
+        QCOMPARE(response.value("commandAccepted"),QJsonValue(false));
+    }
+    void staleOrMalformedResponseCannotPass() {
+        const auto req=PasteReadbackProtocol::request("run-a",3,12,"read");
+        auto response=req;
+        response.insert("activeRound",PasteReadbackProtocol::request("run-a",3,9,"prepare"));
+        response.insert("commandAccepted",true); response.insert("targetText","round-three"); response.insert("decoyText","");
+        QVERIFY(PasteReadbackProtocol::readbackVerified(req,response,"round-three",true));
+        for(const auto key : {"runId","round","requestId","id","action","pasteRequestId"}) {
+            auto stale=response;
+            stale.insert(key,key==QStringLiteral("round") || key==QStringLiteral("requestId") || key==QStringLiteral("id")
+                ? QJsonValue(1) : QJsonValue("old"));
+            QVERIFY2(!PasteReadbackProtocol::readbackVerified(req,stale,"round-three",true),key);
+        }
+        auto stale=response; auto active=stale.value("activeRound").toObject(); active.insert("round",2);
+        stale.insert("activeRound",active);
+        QVERIFY(!PasteReadbackProtocol::readbackVerified(req,stale,"round-three",true));
+        for(const auto key : {"targetText","decoyText","activeRound","commandAccepted"}) {
+            auto incomplete=response; incomplete.remove(key);
+            QVERIFY2(!PasteReadbackProtocol::readbackVerified(req,incomplete,"round-three",true),key);
+        }
+    }
+    void enqueueWithoutExactConsumptionCannotPass() {
+        const auto req=PasteReadbackProtocol::request("run-a",3,12,"read");
+        auto response=req;
+        response.insert("activeRound",PasteReadbackProtocol::request("run-a",3,9,"prepare"));
+        response.insert("commandAccepted",true); response.insert("controllerResult","Sent"); response.insert("decoyText","");
+        for(const auto &actual : {QString(),QStringLiteral("round-two"),QStringLiteral("round-three\n")}) {
+            response.insert("targetText",actual);
+            QVERIFY(!PasteReadbackProtocol::readbackVerified(req,response,"round-three",true));
+        }
+        response.insert("targetText","round-three"); response.insert("decoyText","unexpected");
+        QVERIFY(!PasteReadbackProtocol::readbackVerified(req,response,"round-three",true));
+    }
+    void missingDecoyIsNotObservedEmpty() {
+        QVERIFY(!PasteReadbackProtocol::decoyEmptyObserved({}));
+        QVERIFY(!PasteReadbackProtocol::decoyEmptyObserved({{"decoyText",QJsonValue::Null}}));
+        QVERIFY(!PasteReadbackProtocol::decoyEmptyObserved({{"decoyText",true}}));
+        QVERIFY(!PasteReadbackProtocol::decoyEmptyObserved({{"decoyText","unexpected"}}));
+        QVERIFY(PasteReadbackProtocol::decoyEmptyObserved({{"decoyText",""}}));
+    }
+    void receiverExitCannotUseCachedReadback() {
+        auto cached=request("read");
+        QVERIFY(!cached.isEmpty());
+        const auto req=lastRequest;
+        // An otherwise valid cached reply must fail solely because IPC exited.
+        cached.insert("activeRound",req);
+        QVERIFY(PasteReadbackProtocol::readbackVerified(req,cached,QString(),true));
+        receiver.kill(); QVERIFY(receiver.waitForFinished(3000));
+        QVERIFY(QTest::qWaitFor([&](){return socket->state()!=QLocalSocket::ConnectedState;},1000));
+        QVERIFY(!PasteReadbackProtocol::readbackVerified(req,cached,QString(),socket->state()==QLocalSocket::ConnectedState));
+    }
+    void editorPreservesKeysAndRecordsConsumption() {
+        class Editor : public ControlledPasteEditor { public: using ControlledPasteEditor::insertFromMimeData; } editor;
+        const auto identity=PasteReadbackProtocol::request("editor-run",2,7,"prepare");
+        editor.prepare(identity);
+        QTest::keyClick(&editor,Qt::Key_A);
+        QCOMPARE(editor.toPlainText(),QStringLiteral("a"));
+        QCOMPARE(editor.inputEvents().size(),3);
+        QMimeData mime; mime.setText("-synthetic-consumed");
+        editor.insertFromMimeData(&mime);
+        QCOMPARE(editor.toPlainText(),QStringLiteral("a-synthetic-consumed"));
+        QStringList phases;
+        for(const auto &value : editor.trace.events) {
+            const auto event=value.toObject(); phases.append(event.value("phase").toString());
+            const auto details=event.value("details").toObject();
+            QCOMPARE(details.value("runId"),identity.value("runId"));
+            QCOMPARE(details.value("requestId"),identity.value("requestId"));
+            QCOMPARE(details.value("round"),identity.value("round"));
+            QVERIFY(details.value("summary").toObject().contains("sha256"));
+            QVERIFY(details.value("clipboard").toObject().contains("owner"));
+        }
+        QVERIFY(phases.indexOf("mime-consume-before")<phases.lastIndexOf("text-changed"));
+        QVERIFY(phases.lastIndexOf("text-changed")<phases.indexOf("mime-consume-after"));
+        for(int i=0;i<60;++i) QTest::keyClick(&editor,Qt::Key_A);
+        QCOMPARE(editor.trace.events.size(),128);
+        QVERIFY(editor.trace.dropped>0);
+        QVERIFY(editor.toPlainText().endsWith(QString(60,'a')));
+    }
+    void boundedJournalPreservesEvidenceOnSave() {
+        PasteFocusDiagnostics::Journal journal(2);
+        for(int i=0;i<4;++i) journal.append("stage",{{"round",i}});
+        QCOMPARE(journal.events.size(),2); QCOMPARE(journal.dropped,2);
+        const QString work=QCoreApplication::applicationDirPath()+"/p01c-work";
+        QVERIFY(QDir().mkpath(work));
+        QTemporaryDir dir(work+"/journal-XXXXXX"); QVERIFY(dir.isValid()); dir.setAutoRemove(false);
+        const QString path=dir.filePath("bounded-diagnostics.json");
+        QVERIFY(journal.save(path,{{"failedRound",3}}));
+        QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto saved=QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(saved.value("failedRound"),QJsonValue(3));
+        QCOMPARE(saved.value("events").toArray().size(),2);
+        QCOMPARE(saved.value("ioThroughPreviousSave").toObject().value("dropped"),QJsonValue(2));
+        QCOMPARE(journal.stats().value("completedSaves"),QJsonValue(1));
+        QVERIFY(journal.stats().value("lastWriteMicros").toString().toLongLong()>=0);
+    }
     void cleanup() {
-        if(socket) request("quit");
+        if(socket && socket->state()==QLocalSocket::ConnectedState) request("quit");
         if(receiver.state()!=QProcess::NotRunning && !receiver.waitForFinished(3000)) {
             receiver.kill(); receiver.waitForFinished(3000);
         }
         socket.reset(); server.close(); pending.clear(); messages.clear();
     }
 };
-QTEST_GUILESS_MAIN(ReceiverHandshakeTests)
+QTEST_MAIN(ReceiverHandshakeTests)
 #include "receiver_handshake_tests.moc"

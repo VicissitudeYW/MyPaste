@@ -17,6 +17,7 @@
 #include <QtTest/QTest>
 #include <qt_windows.h>
 #include "PasteFocusDiagnostics.h"
+#include "PasteReadbackProtocol.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/ClipboardPasteController.h"
 #include "widget/MPasteWidget.h"
@@ -34,15 +35,31 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
                           QJsonArray &checks, QJsonObject &system) {
     system.insert(QStringLiteral("pasteRounds"),0);
     system.insert(QStringLiteral("startHandshakeVerified"),false);
-    QJsonArray diagnostics;
+    const QString runId=QUuid::createUuid().toString(QUuid::Id128);
+    int roundIndex=0;
+    QJsonArray rounds;
+    QJsonObject currentRound;
+    PasteFocusDiagnostics::Journal journal;
+    system.insert("readbackRunId",runId);
+    const auto syncRound=[&]() {
+        if(!currentRound.isEmpty()) {
+            if(rounds.size()<roundIndex) rounds.append(currentRound);
+            else rounds[roundIndex-1]=currentRound;
+        }
+        system.insert("rounds",rounds);
+    };
     const auto record=[&](const QString &phase, const QJsonObject &details) {
-        diagnostics.append(QJsonObject{{"phase",phase},{"details",details}});
-        system.insert("focusDiagnostics",diagnostics);
-        QSaveFile file(QDir(RuntimeProfile::rootDir()).filePath("artifacts/paste-focus-diagnostics.json"));
-        if(file.open(QIODevice::WriteOnly)) {
-            file.write(QJsonDocument(QJsonObject{{"events",diagnostics}}).toJson());
-            if(!file.commit()) qWarning()<<"[paste-focus-smoke] could not save diagnostics";
-        } else qWarning()<<"[paste-focus-smoke] could not open diagnostics";
+        auto correlated=details;
+        correlated.insert("runId",runId); correlated.insert("round",roundIndex);
+        correlated.insert("pasteRequestId",runId+":"+QString::number(roundIndex));
+        correlated.insert("clipboard",PasteFocusDiagnostics::clipboard());
+        journal.append(phase,correlated);
+        syncRound();
+        if(!journal.save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/paste-focus-diagnostics.json"),
+                        {{"runId",runId},{"rounds",rounds},{"pasteRounds",system.value("pasteRounds")}}))
+            qWarning()<<"[paste-focus-smoke] could not save diagnostics";
+        system.insert("focusDiagnostics",journal.events);
+        system.insert("diagnosticIo",journal.stats());
     };
     record("before-receiver",PasteFocusDiagnostics::snapshot());
     const auto check = [&](const QString &name,bool ok) {
@@ -77,7 +94,7 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
     const auto hello=messages.takeFirst();
     record("receiver-ready",hello);
     if(!check("receiver-handshake-protocol",hello.value("type").toString()==QStringLiteral("ready")
-        && hello.value("protocolVersion").toInt()==2)) return false;
+        && hello.value("protocolVersion").toInt()==3)) return false;
     const quintptr target=hello.value(QStringLiteral("target")).toString().toULongLong();
     const quintptr decoy=hello.value(QStringLiteral("decoy")).toString().toULongLong();
     DWORD process=0,decoyProcess=0;
@@ -88,26 +105,47 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
         && IsWindow(reinterpret_cast<HWND>(decoy)))) return false;
     const QString nonce=QUuid::createUuid().toString(QUuid::Id128);
     int commandId=0;
+    QJsonObject lastRequest;
+    QObject::connect(&receiver.process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&server,
+        [&](int exitCode,QProcess::ExitStatus status) {
+            system.insert("receiverExit",QJsonObject{{"code",exitCode},{"status",int(status)}});
+            record("receiver-exit",system.value("receiverExit").toObject());
+        });
     const auto command = [&](const QString &action) {
         const int id=++commandId;
-        QJsonObject request{{QStringLiteral("action"),action},{QStringLiteral("id"),id},
-                            {QStringLiteral("nonce"),nonce},
-                            {QStringLiteral("process"),QString::number(GetCurrentProcessId())}};
-        socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact)+'\n'); socket->flush();
+        auto request=PasteReadbackProtocol::request(runId,roundIndex,id,action);
+        request.insert("nonce",nonce); request.insert("process",QString::number(GetCurrentProcessId()));
+        lastRequest=request;
+        record("request-"+action,{{"identity",PasteReadbackProtocol::identity(request)},
+            {"socketState",int(socket->state())}});
+        const bool writeAccepted=socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact)+'\n')>=0;
+        socket->flush();
         QJsonObject response;
         const bool replied=QTest::qWaitFor([&](){
             collect();
-            for(int i=0;i<messages.size();++i) if(messages[i].value(QStringLiteral("id")).toInt()==id) {
-                response=messages.takeAt(i);return true;
+            for(int i=0;i<messages.size();) {
+                const auto candidate=messages[i];
+                if(PasteReadbackProtocol::matches(request,candidate)) {
+                    response=messages.takeAt(i);return true;
+                }
+                if(candidate.contains("requestId") || candidate.contains("id")) {
+                    record("rejected-response",{{"identity",PasteReadbackProtocol::identity(messages.takeAt(i))}});
+                } else ++i;
             }
-            return false;
-        },3000);
-        if (!replied) qWarning() << "[paste-focus-smoke] receiver command timed out" << action << id;
-        record("receiver-"+action,QJsonObject{{"replied",replied},{"native",response.value("native")},
+            return !writeAccepted || socket->state()!=QLocalSocket::ConnectedState || receiver.process.state()==QProcess::NotRunning;
+        },3000) && !response.isEmpty();
+        if (!replied) qWarning() << "[paste-focus-smoke] receiver command failed" << action << id;
+        system.insert("receiverIpc",QJsonObject{{"replied",replied},{"socketState",int(socket->state())},
+            {"processState",int(receiver.process.state())},{"error",socket->errorString()}});
+        record("receiver-"+action,QJsonObject{{"identity",PasteReadbackProtocol::identity(request)},
+            {"replied",replied},{"ipc",system.value("receiverIpc")},{"native",response.value("native")},
             {"operation",response.value("operation")},{"commandAccepted",response.value("commandAccepted")},
             {"editorFocused",response.value("editorFocused")},
             {"inputEvents",response.value("inputEvents")},{"targetSummary",response.value("targetSummary")},
             {"decoySummary",response.value("decoySummary")},
+            {"receiverClipboard",response.value("clipboard")},{"replyAt",response.value("replyAt")},
+            {"activeRound",response.value("activeRound")},{"receiverEvents",response.value("receiverEvents")},
+            {"receiverTrace",response.value("receiverTrace")},
             {"handshakeComplete",response.value("handshakeComplete")}});
         return response;
     };
@@ -152,8 +190,14 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
     qInfo()<<"[paste-focus-smoke] P01B_START_CONFIRMED: native foreground and click verified; starting ten rounds";
     QSignalSpy finished(&paste,&ClipboardPasteController::pastingFinished);
     QSignalSpy failed(&paste,&ClipboardPasteController::pastingFailed);
-    QJsonArray rounds;
     for(int round=1;round<=10;++round) {
+        roundIndex=round;
+        const QString expected=item.getText()+QStringLiteral(" | P01c %1 round %2").arg(runId).arg(round);
+        QMimeData roundMime; roundMime.setText(expected);
+        const ClipboardItem roundItem(QPixmap(),&roundMime);
+        currentRound={{"runId",runId},{"round",round},{"pasteRequestId",runId+":"+QString::number(round)},
+            {"expectedSummary",PasteFocusDiagnostics::textSummary(expected)},{"readback",false}};
+        record("round-begin",currentRound);
         if (!check(QStringLiteral("round-%1-prepare").arg(round),command(QStringLiteral("prepare")).value("commandAccepted").toBool())) return false;
         qInfo() << "[paste-focus-smoke] waiting for owned native receiver foreground, round" << round;
         if (!QTest::qWaitFor([&](){return fg()==target;},30000)) {
@@ -173,27 +217,40 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
             system.insert(QStringLiteral("prerequisite"),QStringLiteral("controlled panel did not obtain native foreground"));
             check(QStringLiteral("round-%1-panel-foreground-prerequisite").arg(round),false); return false;
         }
-        if (!check(QStringLiteral("round-%1-export").arg(round),paste.setClipboard(item))) return false;
+        record("publish-before",{{"expectedSummary",PasteFocusDiagnostics::textSummary(expected)}});
+        const bool exported=paste.setClipboard(roundItem);
+        record("publish-returned",{{"returned",exported}});
+        if (!check(QStringLiteral("round-%1-export").arg(round),exported)) return false;
         const int before=finished.size(), beforeFailure=failed.size();
-        panel.hide(); paste.pasteToTarget(WId(target));
-        if (!check(QStringLiteral("round-%1-controller-finished").arg(round),QTest::qWaitFor([&](){return finished.size()>before;},4000)
-            && !paste.isPasting() && failed.size()==beforeFailure)) return false;
+        panel.hide();
+        record("paste-request-before",PasteFocusDiagnostics::snapshot(reinterpret_cast<HWND>(target),reinterpret_cast<HWND>(decoy)));
+        paste.pasteToTarget(WId(target));
+        const bool controllerFinished=QTest::qWaitFor([&](){return finished.size()>before;},4000)
+            && !paste.isPasting() && failed.size()==beforeFailure;
+        currentRound.insert("controllerFinished",controllerFinished);
+        record("controller-returned",{{"finished",controllerFinished},
+            {"failure",failed.size()>beforeFailure ? failed.last()[0].toString() : QString()}});
+        if (!check(QStringLiteral("round-%1-controller-finished").arg(round),controllerFinished)) return false;
         QJsonObject readback;
         const bool received=QTest::qWaitFor([&](){
             readback=command(QStringLiteral("read"));
-            return readback.value(QStringLiteral("targetText")).toString()==item.getText();
+            const bool connected=socket->state()==QLocalSocket::ConnectedState && receiver.process.state()!=QProcess::NotRunning;
+            return PasteReadbackProtocol::readbackVerified(lastRequest,readback,expected,connected) || !connected;
         },4000);
-        const bool decoyEmpty=readback.value(QStringLiteral("decoyText")).toString().isEmpty();
-        rounds.append(QJsonObject{{QStringLiteral("round"),round},{QStringLiteral("readback"),received},
-                                  {QStringLiteral("decoyEmpty"),decoyEmpty},
-                                  {"targetSummary",readback.value("targetSummary")},
-                                  {"decoySummary",readback.value("decoySummary")},
-                                  {"inputEvents",readback.value("inputEvents")}});
-        system.insert(QStringLiteral("rounds"),rounds);
-        if (!check(QStringLiteral("round-%1-target-readback").arg(round),received && decoyEmpty)) return false;
+        const bool exact=received && PasteReadbackProtocol::readbackVerified(lastRequest,readback,expected,
+            socket->state()==QLocalSocket::ConnectedState && receiver.process.state()!=QProcess::NotRunning);
+        const bool decoyEmpty=PasteReadbackProtocol::decoyEmptyObserved(readback);
+        currentRound.insert("readback",exact); currentRound.insert("decoyEmpty",decoyEmpty);
+        for(const auto key : {"targetSummary","decoySummary","inputEvents","receiverEvents","receiverTrace","activeRound"})
+            currentRound.insert(key,readback.value(key));
+        currentRound.insert("readRequest",PasteReadbackProtocol::identity(lastRequest));
+        currentRound.insert("readReply",PasteReadbackProtocol::identity(readback));
+        record("readback-complete",currentRound);
+        if (!check(QStringLiteral("round-%1-target-readback").arg(round),exact && decoyEmpty)) return false;
         system.insert(QStringLiteral("pasteRounds"),round);
     }
     system.insert(QStringLiteral("targetReadbackVerified"),true);
+    currentRound={}; roundIndex=11;
     if(!check("decoy-prepare",command("prepare").value("commandAccepted").toBool())) return false;
     if(!check("decoy-target-foreground",QTest::qWaitFor(ownedForeground,3000))) return false;
     if(!check("decoy-grant-parent",command("grant").value("commandAccepted").toBool())) return false;
@@ -237,9 +294,8 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
     if (!check(QStringLiteral("foreground-change-rejected"),QTest::qWaitFor([&](){return finished.size()>beforeFinished;},4000)
         && failed.size()==beforeFailure+1 && failed.last()[0].toString()==QStringLiteral("ForegroundChanged") && !paste.isPasting())) return false;
     const auto rejected=command(QStringLiteral("read"));
-    if (!check(QStringLiteral("rejected-paste-left-both-targets-empty"),!rejected.isEmpty()
-        && rejected.value(QStringLiteral("targetText")).toString().isEmpty()
-        && rejected.value(QStringLiteral("decoyText")).toString().isEmpty())) return false;
+    if (!check(QStringLiteral("rejected-paste-left-both-targets-empty"),
+        PasteReadbackProtocol::readbackVerified(lastRequest,rejected,QString(),socket->state()==QLocalSocket::ConnectedState))) return false;
     system.insert(QStringLiteral("foregroundChangeRejected"),true);
     system.insert(QStringLiteral("status"),QStringLiteral("passed"));
     command(QStringLiteral("quit"));

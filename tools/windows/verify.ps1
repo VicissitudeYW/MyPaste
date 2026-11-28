@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Profile/fixture and opt-in ten-round native paste reports; retains owned profiles by default.
+# output: Profile/fixture, correlated paste/receiver diagnostics; retains owned profiles by default.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
@@ -95,6 +95,10 @@ function Invoke-Fixture([string]$Profile, [string]$Label, [switch]$UseSystemClip
             $destination = Join-Path $reportRoot $Label
             New-Item -ItemType Directory -Path $destination -Force | Out-Null
             Copy-Item -Path (Join-Path $source '*') -Destination $destination -Recurse -Force
+            $receiverEvidence = Join-Path $Profile 'receiver-profile\artifacts\paste-receiver-diagnostics.json'
+            if (Test-Path -LiteralPath $receiverEvidence -PathType Leaf) {
+                Copy-Item -LiteralPath $receiverEvidence -Destination (Join-Path $destination 'receiver-diagnostics.json') -Force
+            }
         }
     }
 }

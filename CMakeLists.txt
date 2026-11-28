@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 提供 Qt 6 构建图、隔离回归及 Windows 焦点/接收握手测试目标；构建时不改写翻译源文件。
+# output: 提供 Qt 6 构建图、隔离回归及 Windows 焦点/接收握手与正文诊断测试；构建时不改写翻译源文件。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -194,7 +194,7 @@ if(MPASTE_BUILD_TESTS)
         target_include_directories(paste_receiver PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
         target_link_libraries(paste_receiver PRIVATE Qt6::Widgets Qt6::Network)
         add_executable(receiver_handshake_tests tests/windows/receiver_handshake_tests.cpp)
-        target_link_libraries(receiver_handshake_tests PRIVATE Qt6::Test Qt6::Network)
+        target_link_libraries(receiver_handshake_tests PRIVATE Qt6::Test Qt6::Network Qt6::Widgets)
         add_dependencies(receiver_handshake_tests paste_receiver)
         add_test(NAME windows_receiver_handshake COMMAND receiver_handshake_tests)
         add_executable(paste_focus_tests tests/windows/paste_focus_tests.cpp utils/WindowsPasteSession.cpp)
