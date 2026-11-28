@@ -1,8 +1,9 @@
 // input: Depends on OnboardingDialog.h, AuroraChrome, MPasteSettings, OcrService and ThemeManager.
-// output: The first-run guide: welcome, GNOME extension, hotkey, practice, finding, last check.
+// output: The first-run guide with system-copy commands guarded for isolated profiles.
 // pos: Widget-layer dialog MPasteWidget shows on first run and from Settings → About.
 // update: If I change, update this header block and my folder README.md.
 #include "OnboardingDialog.h"
+#include "utils/RuntimeProfile.h"
 
 #include "AuroraChrome.h"
 #include "BoardInternalHelpers.h"
@@ -702,6 +703,7 @@ QWidget *OnboardingDialog::readyPage() {
     ocrCopy_ = new QPushButton(uiText("Copy the command", QStringLiteral("复制安装命令")));
     ocrCopy_->hide();
     connect(ocrCopy_, &QPushButton::clicked, this, [this]() {
+        if (!RuntimeProfile::systemClipboardEnabled()) return;
         QGuiApplication::clipboard()->setText(OcrService::runtimeInstallCommand());
         ocrCopy_->setText(uiText("Copied", QStringLiteral("已复制")));
     });

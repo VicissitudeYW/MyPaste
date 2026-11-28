@@ -1,9 +1,10 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Main panel with native Wayland frosted backdrop, opaque fallback and platform show/hide support.
+// output: Main panel with platform show/hide support and isolated-profile copy guards.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
 #include <QScrollBar>
+#include "utils/RuntimeProfile.h"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QResizeEvent>
@@ -1024,6 +1025,7 @@ void MPasteWidget::showOcrResultDialog(const QString &text) {
     copyBtn->setObjectName(QStringLiteral("auroraSecondary"));
     copyBtn->setCursor(Qt::PointingHandCursor);
     connect(copyBtn, &QPushButton::clicked, dialog, [dialog, textEdit, copyBtn, zh]() {
+        if (!RuntimeProfile::systemClipboardEnabled()) return;
         QGuiApplication::clipboard()->setText(textEdit->toPlainText());
         copyBtn->setText(zh ? QStringLiteral("已复制") : QStringLiteral("Copied"));
         QTimer::singleShot(1200, copyBtn, [copyBtn, zh]() {

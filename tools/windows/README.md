@@ -1,0 +1,34 @@
+# Windows 开发与验证工具
+
+- `bootstrap.ps1`：下载并校验发布工作流同源的 Qt 6.11.2、MinGW 13.1，以及官方便携版 CMake 3.31.6。默认安装到 `%LOCALAPPDATA%\MyPasteDev\toolchains`，不修改系统 PATH、不覆盖仓库根运行包；需要已有的 `7z` 兼容解压器（如 NanaZip）。Qt 归档按官方 `.sha1` 校验，并在本地 manifest 记录 SHA-256；CMake 使用固定 SHA-256。
+- `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。
+
+使用 PowerShell 7，在仓库根执行：
+
+```powershell
+./tools/windows/bootstrap.ps1
+./tools/windows/build.ps1
+```
+
+可用 `-ToolchainRoot` 指定其他独立安装目录，两份脚本需使用相同目录。bootstrap 完成后保留可复用工具链与 `mypaste-toolchain.json`，删除本次下载缓存；下载失败时缓存保留供重试，修复后成功运行会清理。缓存带 `.mypaste-owned-cache` 标记，脚本拒绝占用没有该标记的既有 `downloads/` 目录，也不递归清理链接目录。`-KeepDownloads` 仅用于需要排障的情况。
+
+这些脚本不启动 MPaste。Debug 运行时还需要 Qt/MinGW 的 DLL 搜索路径；使用 P01 的隔离验证入口，不直接启动根目录旧包或以默认配置启动新包。成功构建只说明源代码可编译，不能替代剪贴板、焦点、粘贴和真实桌面回归。
+
+## 隔离验证
+
+```powershell
+./tools/windows/build.ps1 -WithTests
+./tools/windows/verify.ps1
+```
+
+`verify.ps1` 跑路径/INI 契约、无效启动参数与两次真实面板 fixture 回归，使用带空格及中文的临时 profile。每轮结果、合成截图和日志保存于 `build/p01-verification/<runId>/`，`latest.json` 指向最新一轮状态。临时 profile 在退出时按所有权标记和路径边界清理；复用的构建和工具链保留。每轮开始写入 running 状态，成功且清理完成才报告通过，失败不会沿用旧的通过结论。
+
+默认自动回归不访问系统剪贴板，应用采集和显式复制/粘贴入口被阻断；不注册全局热键、窗口追踪或 Alt 数字钩子，不显示托盘或首轮引导，不接外部同步。profile 是开发隔离入口，普通 Qt 文本控件仍有系统复制/粘贴能力，不能把它当作任意手动交互的剪贴板沙箱。
+
+真实系统剪贴板回归是显式选项，会替换当前剪贴板为合成内容并在受控接收窗口内验证粘贴读回：
+
+```powershell
+./tools/windows/verify.ps1 -SystemClipboard
+```
+
+脚本检测常见剪贴板管理器进程并在存在时终止验证，需使用者手动处理；此检查不保证识别所有第三方监听器，也不禁用 Windows 自身的剪贴板历史。运行前应确认当前会话可供测试，不会自动退出其他程序。原系统剪贴板不会被读取或备份，测试结束保留合成内容。仅受控窗口通过不代表任意编辑器、管理员窗口、所有 MIME 格式或视觉复刻已经验收。详见 [P01 验证记录](../../docs/verification/p01-windows-isolation.md)。

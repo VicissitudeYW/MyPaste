@@ -1,3 +1,7 @@
+// input: Boards, clipboard controllers, runtime profile and background services.
+// output: App orchestration; test profiles do not attach external sync watchers.
+// pos: Widget-layer application controller.
+// update: Keep widget/README.md in sync.
 #include "ClipboardAppController.h"
 
 #include <QDateTime>
@@ -15,6 +19,7 @@
 #include "data/LocalSaver.h"
 #include "utils/ClipboardMonitor.h"
 #include "utils/MPasteSettings.h"
+#include "utils/RuntimeProfile.h"
 #include "utils/OcrService.h"
 
 // OcrResultDialog class moved to MPasteWidget.cpp — the controller
@@ -113,6 +118,7 @@ void ClipboardAppController::initSound() {
 }
 
 void ClipboardAppController::setupSyncWatcher() {
+    if (RuntimeProfile::isTest()) return;
     const QString rootDir = QDir::cleanPath(MPasteSettings::getInst()->getSaveDir());
     if (rootDir.isEmpty()) {
         return;

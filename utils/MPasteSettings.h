@@ -1,5 +1,5 @@
-// input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 对外提供 MPasteSettings 的声明接口。
+// input: Qt settings values and the selected startup profile.
+// output: Settings API with an immutable per-instance test storage boundary.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -127,6 +127,8 @@ private:
 
     QStringList terminalNames;
 
+    const QString profileSettingsFile;
+    const QString profileSaveDir;
     QString saveDir;
     int maxSize;
     int historyRetentionValue;

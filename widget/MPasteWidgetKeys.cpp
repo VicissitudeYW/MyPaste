@@ -1,4 +1,4 @@
-// output: Handles keyboard input and keeps tab backgrounds rounded at their actual layout size.
+// output: Handles keyboard input; isolated test profiles never install the global keyboard hook.
 // MPasteWidgetKeys.cpp — Keyboard handling, event filter, and focus management.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -19,6 +19,7 @@
 #include "MPasteWidget.h"
 #include "ui_MPasteWidget.h"
 #include "utils/MPasteSettings.h"
+#include "utils/RuntimeProfile.h"
 #include "ScrollItemsWidget.h"
 #include "ClipboardItemPreviewDialog.h"
 #include "ClipboardAppController.h"
@@ -83,6 +84,7 @@ static LRESULT CALLBACK altDigitLLProc(int nCode, WPARAM wParam, LPARAM lParam) 
 }
 
 void MPasteWidget::installAltDigitHook() {
+    if (RuntimeProfile::isTest()) return;
     if (!s_altDigitHook) {
         s_altDigitWidget = this;
         memset(s_digitDown, 0, sizeof(s_digitDown));

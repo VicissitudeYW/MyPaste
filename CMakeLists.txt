@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 提供 Qt 6 构建图；Linux 使用 D-Bus 桥接，构建时不改写翻译源文件。
+# output: 提供 Qt 6 构建图及可选隔离回归目标；构建时不改写翻译源文件。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -17,6 +17,7 @@ elseif(NOT Qt6_DIR AND EXISTS "C:/Qt/6.8.0/mingw_64/lib/cmake/Qt6")
 endif()
 
 option(MPASTE_ENABLE_WINDOWS_DEPLOY "Enable post-build Windows deployment packaging" ON)
+option(MPASTE_BUILD_TESTS "Build isolated profile tests and synthetic fixture runner" OFF)
 set(MPASTE_MINGW_BIN_DIR "" CACHE PATH "Optional MinGW runtime bin directory used by Windows deployment")
 
 #set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -175,6 +176,19 @@ else()
 endif()
 
 target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_VERSION="${VERSION}")
+
+if(MPASTE_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h)
+    target_link_libraries(${BIN_NAME} PRIVATE Qt6::Test)
+    target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_BUILD_TESTS)
+    add_executable(profile_tests tests/windows/profile_tests.cpp
+        utils/RuntimeProfile.cpp utils/MPasteSettings.cpp utils/SingleApplication.cpp)
+    target_include_directories(profile_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(profile_tests PRIVATE Qt6::Test Qt6::Gui Qt6::Network)
+    add_test(NAME runtime_profile COMMAND profile_tests)
+endif()
 
 # Text recognition on Linux: mpaste-ocr, a helper MPaste starts for each
 # recognition, reading pictures with PaddleOCR's PP-OCRv6 tiny models. It

@@ -1,5 +1,5 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: 提供启动、单实例、--show 入口、鼠标所在屏幕呼出，以及 GNOME Wayland 桥接缺失提示。
+// output: 提供启动、独立测试 profile、单实例、--show 入口与平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
 // update: 修改本文件时，同步更新文件头注释与根目录 README.md。
 #include <QApplication>
@@ -16,6 +16,10 @@
 #include <QMutex>
 #include <QTextStream>
 #include <QMessageBox>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shellapi.h>
+#endif
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -29,6 +33,10 @@
 #include "utils/PlatformRelated.h"
 #include "utils/HotKeyManager.h"
 #include "utils/ThemeManager.h"
+#include "utils/RuntimeProfile.h"
+#ifdef MPASTE_BUILD_TESTS
+#include "tests/windows/FixtureSmoke.h"
+#endif
 
 QScreen* getScreenForWindow(WId windowId) {
     if (windowId) {
@@ -133,8 +141,9 @@ void mpasteMessageHandler(QtMsgType type, const QMessageLogContext &context, con
 }
 
 void installFileLogger() {
-    const QString dirPath = qEnvironmentVariable("MPASTE_LOG_DIR",
-        QDir::homePath() + QDir::separator() + QStringLiteral(".MPaste"));
+    const QString dirPath = RuntimeProfile::isTest() ? RuntimeProfile::logDir()
+        : qEnvironmentVariable("MPASTE_LOG_DIR",
+            QDir::homePath() + QDir::separator() + QStringLiteral(".MPaste"));
     QDir().mkpath(dirPath);
     const QString logPath = dirPath + QDir::separator() + QStringLiteral("MPaste.log");
 
@@ -186,6 +195,35 @@ void configureOpenGLBackend() {
 }
 
 int main(int argc, char* argv[]) {
+    // Validate before the logger, QApplication, settings singleton or IPC can
+    // touch daily state. Test arguments deliberately require an explicit root.
+    QStringList startupArguments;
+#ifdef Q_OS_WIN
+    int wideArgc = 0;
+    LPWSTR *wideArgv = CommandLineToArgvW(GetCommandLineW(), &wideArgc);
+    if (!wideArgv) return 2;
+    for (int i = 0; i < wideArgc; ++i) startupArguments << QString::fromWCharArray(wideArgv[i]);
+    LocalFree(wideArgv);
+#else
+    for (int i = 0; i < argc; ++i) startupArguments << QString::fromLocal8Bit(argv[i]);
+#endif
+    QString profileError;
+    if (!RuntimeProfile::configure(startupArguments, &profileError)) {
+        std::cerr << profileError.toStdString() << std::endl;
+        return 2;
+    }
+    const bool fixtureSmoke = startupArguments.contains(QStringLiteral("--fixture-smoke"));
+    if (fixtureSmoke) {
+#ifndef MPASTE_BUILD_TESTS
+        std::cerr << "Fixture runner requires MPASTE_BUILD_TESTS=ON" << std::endl;
+        return 2;
+#else
+        if (!RuntimeProfile::isTest()) {
+            std::cerr << "--fixture-smoke requires --test-profile" << std::endl;
+            return 2;
+        }
+#endif
+    }
 #ifdef __GLIBC__
     // glibc serves a big block (a decoded screenshot, a card picture) from the
     // heap once one of that size has been freed, and that heap then stays
@@ -216,7 +254,7 @@ int main(int argc, char* argv[]) {
     // while the panel is hidden must not quit it.
     app.setQuitOnLastWindowClosed(false);
     configureApplicationFont(app);
-    SingleApplication singleApp("com.mpaste.app");
+    SingleApplication singleApp(RuntimeProfile::instanceId());
 
     if (singleApp.isPrimaryInstance()) {
         app.setApplicationName("MPaste");
@@ -251,15 +289,19 @@ int main(int argc, char* argv[]) {
 
         ThemeManager::instance()->initialize();
 
+#ifdef MPASTE_BUILD_TESTS
+        if (fixtureSmoke) return runFixtureSmoke(app);
+#endif
+
         MPasteWidget widget;
         widget.setWindowTitle("MPaste");
         widget.setFixedWidth(QApplication::primaryScreen()->geometry().width());
 
-        PlatformRelated::startWindowTracking();
+        if (!RuntimeProfile::isTest()) PlatformRelated::startWindowTracking();
 
         HotkeyManager hotkeyManager;
         QString shortcutStr = MPasteSettings::getInst()->getShortcutStr();
-        if (!hotkeyManager.registerHotkey(QKeySequence(shortcutStr))) {
+        if (!RuntimeProfile::isTest() && !hotkeyManager.registerHotkey(QKeySequence(shortcutStr))) {
             qWarning() << "Failed to register global hotkey" << shortcutStr;
         }
 
@@ -381,6 +423,7 @@ int main(int argc, char* argv[]) {
                          [showWidget]() { showWidget(false); });
         QObject::connect(&widget, &MPasteWidget::shortcutChanged,
             [&hotkeyManager, &widget, &shortcutStr](const QString &newShortcut) {
+                if (RuntimeProfile::isTest()) { shortcutStr = newShortcut; return; }
                 hotkeyManager.unregisterHotkey();
                 if (!hotkeyManager.registerHotkey(QKeySequence(newShortcut))) {
                     hotkeyManager.registerHotkey(QKeySequence(shortcutStr));
@@ -413,7 +456,7 @@ int main(int argc, char* argv[]) {
         }
 #endif
         const bool firstRun = MPasteSettings::getInst()->getOnboardingVersion() < 1;
-        if (firstRun) {
+        if (firstRun && !RuntimeProfile::isTest()) {
             QTimer::singleShot(600, &widget, [&widget, needsExtension]() { widget.showOnboarding(needsExtension); });
         }
 #ifdef Q_OS_LINUX

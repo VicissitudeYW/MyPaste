@@ -1,4 +1,4 @@
-// output: Builds the panel UI with native Wayland flags and size-aware rounded tab backgrounds.
+// output: Builds the panel UI; test profiles keep the tray icon hidden.
 // MPasteWidgetUI.cpp — UI initialisation, theming, and page-selector logic.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -8,6 +8,7 @@
 #include <QPainterPath>
 #include <QAction>
 #include <QApplication>
+#include "utils/RuntimeProfile.h"
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyledItemDelegate>
@@ -404,7 +405,7 @@ void MPasteWidget::initSystemTray() {
     ui_.trayIcon = new QSystemTrayIcon(this);
     ui_.trayIcon->setIcon(QIcon(":/resources/resources/mpaste.svg"));
     ui_.trayIcon->setContextMenu(ui_.trayMenu ? ui_.trayMenu : ui_.menu);
-    ui_.trayIcon->show();
+    if (!RuntimeProfile::isTest()) ui_.trayIcon->show();
 }
 
 void MPasteWidget::initSearchAnimations() {

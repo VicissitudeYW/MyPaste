@@ -1,8 +1,9 @@
 // input: Depends on ClipboardItemDetailsDialog.h, ZoomableImageView, Aurora chrome and ClipboardItem accessors.
-// output: The details dialog: tabs across the top, the content on the left, what it is on the right.
+// output: The details dialog with system-copy actions guarded for isolated profiles.
 // pos: Widget-layer details dialog implementation for understanding and debugging clipboard items.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItemDetailsDialog.h"
+#include "utils/RuntimeProfile.h"
 
 #include "AuroraChrome.h"
 #include "BoardInternalHelpers.h"
@@ -580,6 +581,7 @@ ClipboardItemDetailsDialog::ClipboardItemDetailsDialog(QWidget *parent)
     copyFingerprint->setCursor(Qt::PointingHandCursor);
     copyFingerprint->setFocusPolicy(Qt::NoFocus);
     connect(copyFingerprint, &QPushButton::clicked, this, [this]() {
+        if (!RuntimeProfile::systemClipboardEnabled()) return;
         QGuiApplication::clipboard()->setText(fingerprintHex_);
     });
     fingerprintRow->addWidget(copyFingerprint);

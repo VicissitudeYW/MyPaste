@@ -1,9 +1,10 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 提供设置界面及单组快捷键编辑、GNOME 说明和注册失败回退。
+// output: 提供设置界面及快捷键编辑；隔离 profile 阻断系统复制命令。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
 #include "MPasteSettingsWidget.h"
+#include "utils/RuntimeProfile.h"
 #include "ui_MPasteSettingsWidget.h"
 #include "utils/MPasteSettings.h"
 #include "utils/ThemeManager.h"
@@ -932,6 +933,8 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         syncChangeButton_ = new QPushButton(uiText("Change", QStringLiteral("修改")), this);
         syncChangeButton_->setMinimumSize(QSize(76, 36));
         syncChangeButton_->setMaximumHeight(36);
+        syncPathEdit_->setEnabled(!RuntimeProfile::isTest());
+        syncChangeButton_->setEnabled(!RuntimeProfile::isTest());
         syncButtonsLayout->addWidget(syncChangeButton_);
 
         grid->addWidget(syncButtonsRow, 15, 1, Qt::AlignRight | Qt::AlignVCenter);
@@ -939,6 +942,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         // WebDAV sync UI intentionally omitted; external sync tools are recommended.
 
         connect(syncChangeButton_, &QPushButton::clicked, this, [this]() {
+            if (RuntimeProfile::isTest()) return;
             const QString currentDir = syncPathEdit_ ? syncPathEdit_->text() : QString();
             const QString selected = QFileDialog::getExistingDirectory(
                 this,
@@ -1291,6 +1295,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             copy->setObjectName(QStringLiteral("auroraSecondary"));
             copy->setCursor(Qt::PointingHandCursor);
             connect(copy, &QPushButton::clicked, this, [copy, this]() {
+                if (!RuntimeProfile::systemClipboardEnabled()) return;
                 QGuiApplication::clipboard()->setText(OcrService::runtimeInstallCommand());
                 copy->setText(uiText("Copied", QStringLiteral("已复制")));
             });
@@ -1577,9 +1582,14 @@ void MPasteSettingsWidget::loadSettings()
     applyTheme(ThemeManager::instance()->isDark());
 
 #ifdef Q_OS_WIN
-    QSettings reg("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                  QSettings::NativeFormat);
-    autoStartSwitch_->setChecked(reg.contains("MPaste"));
+    if (RuntimeProfile::isTest()) {
+        autoStartSwitch_->setChecked(false);
+        autoStartSwitch_->setEnabled(false);
+    } else {
+        QSettings reg("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                      QSettings::NativeFormat);
+        autoStartSwitch_->setChecked(reg.contains("MPaste"));
+    }
 #else
     autoStartSwitch_->setChecked(false);
 #endif
@@ -1645,7 +1655,7 @@ void MPasteSettingsWidget::saveAllSettings()
         }
     }
 
-    if (syncPathEdit_) {
+    if (syncPathEdit_ && !RuntimeProfile::isTest()) {
         const QString newDir = QDir::cleanPath(syncPathEdit_->text().trimmed());
         if (!newDir.isEmpty() && newDir != settings->getSaveDir()) {
             QDir dir(newDir);
@@ -1685,13 +1695,15 @@ void MPasteSettingsWidget::saveAllSettings()
     }
 
 #ifdef Q_OS_WIN
-    QSettings reg("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                  QSettings::NativeFormat);
-    if (autoStartSwitch_->isChecked()) {
-        const QString exePath = QDir::toNativeSeparators(qApp->applicationFilePath());
-        reg.setValue("MPaste", QStringLiteral("\"%1\"").arg(exePath));
-    } else {
-        reg.remove("MPaste");
+    if (!RuntimeProfile::isTest()) {
+        QSettings reg("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                      QSettings::NativeFormat);
+        if (autoStartSwitch_->isChecked()) {
+            const QString exePath = QDir::toNativeSeparators(qApp->applicationFilePath());
+            reg.setValue("MPaste", QStringLiteral("\"%1\"").arg(exePath));
+        } else {
+            reg.remove("MPaste");
+        }
     }
 #endif
 

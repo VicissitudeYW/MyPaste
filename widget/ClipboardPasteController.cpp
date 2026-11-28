@@ -1,5 +1,5 @@
 // input: Depends on ClipboardPasteController.h, ClipboardExportService, ClipboardMonitor, PlatformRelated, MPasteSettings.
-// output: Publishes clipboard data before Wayland focus loss, then restores focus and pastes.
+// output: Publishes clipboard data and restores focus; blocks system writes in isolated fixtures.
 // pos: Widget-layer helper implementation.
 // update: If I change, update this header block.
 #include "ClipboardPasteController.h"
@@ -7,6 +7,7 @@
 #include "utils/ClipboardExportService.h"
 #include "utils/MPasteSettings.h"
 #include "utils/PlatformRelated.h"
+#include "utils/RuntimeProfile.h"
 #include "data/LocalSaver.h"
 
 #include <QGuiApplication>
@@ -97,6 +98,7 @@ QMimeData *ClipboardPasteController::createPlainTextMimeData(const ClipboardItem
 }
 
 bool ClipboardPasteController::setClipboard(const ClipboardItem &item, bool plainText) {
+    if (!RuntimeProfile::systemClipboardEnabled()) return false;
     qInfo().noquote() << QStringLiteral("[clipboard-widget] setClipboard begin plainText=%1 %2")
         .arg(plainText)
         .arg(itemSummary(item));
@@ -216,6 +218,7 @@ void ClipboardPasteController::handleUrlsClipboard(QMimeData *mimeData, const Cl
 }
 
 void ClipboardPasteController::pasteToTarget(WId targetWindow) {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
     qInfo().noquote() << QStringLiteral("[paste-controller] pasteToTarget targetWindow=%1 isAutoPaste=%2")
         .arg(quintptr(targetWindow))
         .arg(MPasteSettings::getInst()->isAutoPaste());

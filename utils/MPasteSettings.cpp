@@ -1,5 +1,5 @@
-// input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: 提供 MPasteSettings 的实现逻辑。
+// input: RuntimeProfile and either the original native settings or an isolated INI.
+// output: Persisted settings with test history confined to its profile directory.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -7,6 +7,7 @@
 //
 
 #include "MPasteSettings.h"
+#include "RuntimeProfile.h"
 #include <QStandardPaths>
 #include <QDir>
 #include <iostream>
@@ -14,6 +15,16 @@
 #include <QGuiApplication>
 #include <QPalette>
 #include <QStyleHints>
+#include <memory>
+
+namespace {
+std::unique_ptr<QSettings> openSettings(const QString &filename) {
+    if (filename.isEmpty()) return std::make_unique<QSettings>(QStringLiteral("MPaste"), QStringLiteral("MPaste"));
+    auto settings = std::make_unique<QSettings>(filename, QSettings::IniFormat);
+    settings->setFallbacksEnabled(false);
+    return settings;
+}
+}
 
 MPasteSettings *MPasteSettings::inst = nullptr;
 
@@ -35,11 +46,13 @@ const QString &MPasteSettings::getSaveDir() const {
 }
 
 void MPasteSettings::setSaveDir(const QString &dir) {
-    saveDir = dir;
+    saveDir = profileSaveDir.isEmpty() ? dir : profileSaveDir;
 }
 
 MPasteSettings::MPasteSettings()
-    : saveDir(QDir::homePath() + QDir::separator() +  ".MPaste")
+    : profileSettingsFile(RuntimeProfile::settingsFile())
+    , profileSaveDir(RuntimeProfile::dataDir())
+    , saveDir(profileSaveDir.isEmpty() ? QDir::homePath() + QDir::separator() + ".MPaste" : profileSaveDir)
     , maxSize(-1)
     , historyRetentionValue(30)
     , historyRetentionUnit(RetentionDays)
@@ -108,7 +121,8 @@ int MPasteSettings::getPort() const {
 }
 
 void MPasteSettings::loadSettings() {
-    QSettings settings("MPaste", "MPaste");
+    const auto backend = openSettings(profileSettingsFile);
+    QSettings &settings = *backend;
     // Settings with no guide mark are from before the guide: seen.
     this->onboardingVersion = settings.value("main/onboardingVersion", settings.allKeys().isEmpty() ? 0 : 1).toInt();
 
@@ -120,7 +134,7 @@ void MPasteSettings::loadSettings() {
     this->historyRetentionValue = settings.value("main/historyRetentionValue", this->historyRetentionValue).toInt();
     this->historyRetentionUnit = static_cast<HistoryRetentionUnit>(
         settings.value("main/historyRetentionUnit", static_cast<int>(this->historyRetentionUnit)).toInt());
-    this->saveDir = settings.value("main/saveDir", this->saveDir).toString();
+    setSaveDir(settings.value("main/saveDir", this->saveDir).toString());
     this->autoPaste = settings.value("main/autoPaste", this->autoPaste).toBool();
     this->pasteShortcutMode = static_cast<PasteShortcutMode>(settings.value("main/pasteShortcutMode", static_cast<int>(this->pasteShortcutMode)).toInt());
     this->activationLayout = settings.value("main/activationLayout", static_cast<int>(LayoutPanel)).toInt() == LayoutStack
@@ -146,7 +160,8 @@ void MPasteSettings::loadSettings() {
 }
 
 void MPasteSettings::saveSettings() {
-    QSettings settings("MPaste", "MPaste");
+    const auto backend = openSettings(profileSettingsFile);
+    QSettings &settings = *backend;
 
     // maxSize is no longer persisted — only retention-based cleanup is active.
     settings.setValue("main/historyRetentionValue", this->historyRetentionValue);

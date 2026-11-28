@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: 采集系统剪贴板；GNOME Wayland 使用带完整 MIME 的 D-Bus 快照。
+// output: 采集系统剪贴板；隔离 fixture 默认禁用所有系统采集入口。
 // pos: utils 层中的 ClipboardMonitor 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -10,6 +10,7 @@
 #include "ClipboardMonitor.h"
 
 #include "MPasteSettings.h"
+#include "RuntimeProfile.h"
 #include "PlatformRelated.h"
 #ifdef Q_OS_LINUX
 #include "GnomeBridge.h"
@@ -300,6 +301,7 @@ static quint32 getClipboardSeqNumber() {
 }
 
 void ClipboardMonitor::beginClipboardCapture(bool emitActivitySignal) {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
     // Reentrancy guard: cross-process reads inside captureClipboard can
     // pump the Windows message loop, which may deliver another WM_CLIPBOARD
     // UPDATE and reenter this slot. If we let the new dataChanged run
@@ -356,6 +358,7 @@ void ClipboardMonitor::clipboardChanged() {
 }
 
 void ClipboardMonitor::primeCurrentClipboard() {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
     qInfo() << "[clipboard-monitor] primeCurrentClipboard";
 #ifdef Q_OS_LINUX
     if (GnomeBridge::isWayland()) return; // Registration supplies the initial snapshot.
@@ -364,6 +367,7 @@ void ClipboardMonitor::primeCurrentClipboard() {
 }
 
 void ClipboardMonitor::checkAndCapture() {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_WIN
     quint32 currentSeq = getClipboardSeqNumber();
     if (currentSeq != lastSeqNumber_) {
@@ -388,6 +392,7 @@ void ClipboardMonitor::checkAndCapture() {
 }
 
 void ClipboardMonitor::captureClipboard() {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
     // Reentry guard — see beginClipboardCapture for rationale. We set the
     // flag for the entire duration of the capture, and on exit consume any
     // restart request that accumulated while we were reading.
@@ -554,6 +559,7 @@ ClipboardMonitor::ClipboardMonitor() {
 }
 
 void ClipboardMonitor::disconnectMonitor() {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_LINUX
     if (GnomeBridge::isWayland())
         disconnect(GnomeBridge::instance(), &GnomeBridge::clipboardReceived,
@@ -567,6 +573,7 @@ void ClipboardMonitor::disconnectMonitor() {
 }
 
 void ClipboardMonitor::connectMonitor() {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_LINUX
     if (GnomeBridge::isWayland()) {
         connect(GnomeBridge::instance(), &GnomeBridge::clipboardReceived, this,
@@ -1047,6 +1054,7 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
 }
 
 void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint window) {
+    if (!RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_LINUX
     if (window) window |= 0x40000000u; // Keep compositor IDs separate from Qt WIds.
     QMimeData mime;
