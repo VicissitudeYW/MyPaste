@@ -1,5 +1,5 @@
 // input: Explicit system-enabled test profile, parent PID and private per-run socket.
-// output: Explicit profile rejection, click handshake, diagnostics/readback and bounded clipboard-lock regression.
+// output: Explicit profile rejection, click handshake, strict round/reset lifecycle and clipboard-lock diagnostics.
 // pos: Test-only receiver; never opened by a normal MPaste build.
 // update: Keep tests/windows/README.md and PasteFocusSmoke.cpp in sync.
 #include <QApplication>
@@ -22,6 +22,7 @@
 #include "PasteFocusDiagnostics.h"
 #include "PasteReadbackProtocol.h"
 #include "ControlledPasteEditor.h"
+#include "ReceiverRoundControl.h"
 #include "utils/RuntimeProfile.h"
 
 // Only an in-window mouse release can produce the start event. A socket
@@ -158,7 +159,7 @@ int main(int argc, char **argv) {
                    {"accepted",granted},{"error",int(grantError)}}}});
     });
     QObject::connect(&socket,&QLocalSocket::connected,&app,[&]() {
-        reply({{"type","ready"},{"protocolVersion",3},
+        reply({{"type","ready"},{"protocolVersion",4},
                {"target",QString::number(quintptr(target.winId()))},
                {"decoy",QString::number(quintptr(decoy.winId()))}});
     });
@@ -182,10 +183,8 @@ int main(int argc, char **argv) {
                 editor.clear(); decoy.clear();
                 status.setText(QStringLiteral("请在本窗口点击“开始验证”。确认原生前台后才会开始十轮粘贴。"));
                 start.setEnabled(true);
-            } else if(action==QStringLiteral("prepare") && ownParent && valid && sameRun && handshakeComplete
-                      && command.value("round").toInt()==activeRound.value("round").toInt()+1) {
-                activeRound=PasteReadbackProtocol::identity(command);
-                editor.prepare(activeRound); decoy.clear();
+            } else if(ReceiverRoundControl::prepareEditors(command,ownParent && sameRun,handshakeComplete,
+                                                          clipboardLockHeld,activeRound,editor,decoy)) {
                 operation.insert("before",PasteFocusDiagnostics::snapshot(targetWindow,decoyWindow));
                 target.show(); target.raise(); editor.setFocus(); target.activateWindow();
                 SetLastError(ERROR_SUCCESS);

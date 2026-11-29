@@ -1,5 +1,5 @@
 // input: Real controller with an in-memory publication boundary and monitor double.
-// output: Deterministic publication, bounded recovery and cancellation regressions; no OS clipboard.
+// output: Publication/recovery/cancellation and deferred-terminal evidence regressions; no OS clipboard.
 // pos: Runs inside the default fixture using only synthetic data.
 // update: Keep tests/windows/README.md in sync.
 #ifndef MPASTE_PUBLICATION_CONTRACT_H
@@ -8,6 +8,7 @@
 #include <QtTest/QTest>
 #include "utils/ClipboardMonitor.h"
 #include "widget/ClipboardPasteController.h"
+#include "PublicationRecoveryEvidence.h"
 
 inline bool runPublicationContract(QJsonArray &checks) {
     class Monitor : public ClipboardMonitor {
@@ -108,6 +109,48 @@ inline bool runPublicationContract(QJsonArray &checks) {
         && results==QList<Result>{Result::Failed} && publisher->calls-beforeExhaustion==4
         && monitor.connected && monitor.guard.isEmpty() && controller.lastPastedFingerprint().isEmpty()
         && started.isEmpty());
+
+    {
+        QObject proofContext, probeContext;
+        QJsonArray attempts;
+        bool done=false, inspected=false, unnotified=false, completionDrained=false, waiting=true;
+        Result terminal=Result::Failed;
+        quint64 proofRequest=0;
+        bool queueProbe=false;
+        QObject::connect(&controller,&ClipboardPasteController::publicationAttemptFinished,&proofContext,
+            [&](quint64 id,int attempt,bool confirmed,qint64) {
+                attempts.append(QJsonObject{{"requestId",QString::number(id)},{"attempt",attempt},{"confirmed",confirmed}});
+                if(queueProbe) QTimer::singleShot(0,&probeContext,[&]() {
+                    // This probe was queued before finishPublication posted its Cancelled callback.
+                    unnotified=!done;
+                    waiting=PublicationRecoveryEvidence::waitingAfterRefusal(&proofContext,attempts,done,proofRequest);
+                    completionDrained=done;
+                    inspected=true;
+                });
+            });
+        const auto proofCompleted=[&](quint64,Result result) {terminal=result;done=true;};
+        proofRequest=controller.requestClipboard(firstItem,false,222,&proofContext,proofCompleted);
+        check("recovery-evidence-keeps-real-wait",QTest::qWaitFor([&](){return !attempts.isEmpty();},200)
+            && PublicationRecoveryEvidence::waitingAfterRefusal(&proofContext,attempts,done,proofRequest));
+        check("recovery-evidence-rejects-missing-or-foreign-attempt",!
+            PublicationRecoveryEvidence::waitingAfterRefusal(&proofContext,{},done,proofRequest)
+            && !PublicationRecoveryEvidence::waitingAfterRefusal(&proofContext,attempts,done,proofRequest+1)
+            && !PublicationRecoveryEvidence::waitingAfterRefusal(nullptr,attempts,done,proofRequest));
+        controller.cancelPublication();
+        const bool cancelled=QTest::qWaitFor([&](){return done;},200);
+        check("recovery-evidence-cancel-cleanup",cancelled && terminal==Result::Cancelled);
+        if(!cancelled) return false;
+
+        attempts={}; done=false; queueProbe=true;
+        publisher->duringPublish=[&](){publisher->foregroundWindow=333;};
+        const int beforeTerminal=publisher->calls;
+        proofRequest=controller.requestClipboard(firstItem,false,222,&proofContext,proofCompleted);
+        check("recovery-evidence-rejects-already-terminal-cancel",QTest::qWaitFor([&](){return inspected;},300)
+            && unnotified && !waiting && completionDrained && terminal==Result::Cancelled
+            && publisher->calls==beforeTerminal+1 && started.isEmpty());
+        publisher->duringPublish={}; publisher->foregroundWindow=111;
+        QTest::qWaitFor([&](){return done;},200);
+    }
 
     const auto cancelledScenario=[&](const QString &name, const std::function<void()> &change) {
         results.clear(); ids.clear();

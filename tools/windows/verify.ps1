@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Profile/Win+Alt+V preparation/fixture, paste/readback and publication-refusal checks; retains profiles.
+# output: Profile/fixture and opt-in paste checks under the selected repository-local build directory; retains profiles.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
@@ -7,11 +7,25 @@
 param(
     [string]$ToolchainRoot = (Join-Path $env:LOCALAPPDATA 'MyPasteDev\toolchains'),
     [switch]$SystemClipboard,
-    [switch]$CleanupProfiles
+    [switch]$CleanupProfiles,
+    [string]$BuildDirectory = 'build'
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-$buildRoot = Join-Path $repoRoot 'build'
+if ([string]::IsNullOrWhiteSpace($BuildDirectory)) { throw 'BuildDirectory must name a directory inside the repository.' }
+$buildRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($BuildDirectory, $repoRoot))
+if (-not $buildRoot.StartsWith($repoRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'BuildDirectory must be inside the repository and cannot be the repository root.'
+}
+# Keep run/report paths and cleanup ownership inside the selected physical directory.
+for ($ancestor = $buildRoot; $ancestor -ne $repoRoot; $ancestor = [IO.Path]::GetDirectoryName($ancestor)) {
+    if (Test-Path -LiteralPath $ancestor) {
+        $entry = Get-Item -LiteralPath $ancestor -Force
+        if (-not $entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'BuildDirectory cannot contain a file or linked directory in its path.'
+        }
+    }
+}
 $binary = Join-Path $buildRoot 'MPaste.exe'
 $runRoot = Join-Path $buildRoot ('p01-run-' + [Guid]::NewGuid().ToString('N'))
 $reportBase = Join-Path $buildRoot 'p01-verification'
@@ -128,7 +142,9 @@ try {
     foreach ($path in $runtimePaths) {
         $runtimeBefore[$path] = (Get-FileHash -LiteralPath (Join-Path $repoRoot $path.Substring(1)) -Algorithm SHA256).Hash
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $buildRoot 'profile_tests.exe'))) { throw 'Build first: ./tools/windows/build.ps1 -WithTests' }
+    if (-not (Test-Path -LiteralPath (Join-Path $buildRoot 'profile_tests.exe'))) {
+        throw "Build first: ./tools/windows/build.ps1 -WithTests with the same -BuildDirectory ($buildRoot)"
+    }
     if ($SystemClipboard) { Assert-NoClipboardManager }
     New-Item -ItemType Directory -Path $runRoot | Out-Null
     Set-Content -LiteralPath (Join-Path $runRoot '.mypaste-owned-run') -Value 'MyPaste P01 disposable run' -Encoding utf8

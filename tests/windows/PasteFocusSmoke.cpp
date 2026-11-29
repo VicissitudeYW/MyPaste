@@ -1,5 +1,5 @@
 // input: Test-only receiver process, real native foreground and paste controller.
-// output: Actual text/cancellation plus native publication refusal and bounded recovery checks.
+// output: Actual readback/refusal/recovery with strict same-round reset and observed pending-before-cancel evidence.
 // pos: Windows system-clipboard integration; invoked only by explicit opt-in.
 // update: Keep tests/windows/README.md and tools/windows/verify.ps1 in sync.
 #include "PasteFocusSmoke.h"
@@ -18,6 +18,7 @@
 #include <qt_windows.h>
 #include "PasteFocusDiagnostics.h"
 #include "PasteReadbackProtocol.h"
+#include "PublicationRecoveryEvidence.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/ClipboardPasteController.h"
 #include "widget/MPasteWidget.h"
@@ -94,7 +95,7 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
     const auto hello=messages.takeFirst();
     record("receiver-ready",hello);
     if(!check("receiver-handshake-protocol",hello.value("type").toString()==QStringLiteral("ready")
-        && hello.value("protocolVersion").toInt()==3)) return false;
+        && hello.value("protocolVersion").toInt()==4)) return false;
     const quintptr target=hello.value(QStringLiteral("target")).toString().toULongLong();
     const quintptr decoy=hello.value(QStringLiteral("decoy")).toString().toULongLong();
     DWORD process=0,decoyProcess=0;
@@ -252,7 +253,7 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
             // Dedicated recovery scenarios precede (and cannot replace) the original ten rounds.
             using Result=ClipboardPasteController::PublicationResult;
             const auto restorePanel=[&]() {
-                if (!command("prepare").value("commandAccepted").toBool()
+                if (!command("reset-round").value("commandAccepted").toBool()
                     || !QTest::qWaitFor(ownedForeground,3000)
                     || !command("grant").value("commandAccepted").toBool()) return false;
                 panel.show(); panel.raise(); panel.activateWindow();
@@ -274,13 +275,28 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
                 bool done=false;
                 Result result=Result::Failed;
                 const int startsBefore=started.size(), finishesBefore=finished.size(), failuresBefore=failed.size();
-                paste.requestClipboard(roundItem,false,WId(target),&requestLifetime,[&](quint64,Result value) {
+                const quint64 scenarioRequest=paste.requestClipboard(roundItem,false,WId(target),&requestLifetime,[&](quint64,Result value) {
                     result=value; done=true;
                     if(value==Result::Published) { panel.hide(); paste.pasteToTarget(WId(target)); }
                 });
+                QJsonObject beforeSwitch;
                 if(scenario=="focus-cancel") {
-                    // Let the request make one held attempt, then change actual native foreground.
-                    QTest::qWait(25);
+                    // Observe an actual refused attempt while completion is still pending;
+                    // a fixed delay alone cannot prove a retry wait was exercised.
+                    const bool observed=QTest::qWaitFor([&](){return done || !attempts.isEmpty();},1000);
+                    const bool pendingAfterRefusal=observed && PublicationRecoveryEvidence::waitingAfterRefusal(
+                        &requestLifetime,attempts,done,scenarioRequest);
+                    const auto foregroundBeforeSwitch=fg();
+                    const bool waiting=pendingAfterRefusal && foregroundBeforeSwitch==quintptr(panel.winId());
+                    beforeSwitch={{"requestId",QString::number(scenarioRequest)},{"completed",done},
+                        {"attempts",attempts},{"waitingAfterRefusal",waiting},
+                        {"foreground",QString::number(foregroundBeforeSwitch)},
+                        {"expectedPanel",QString::number(quintptr(panel.winId()))}};
+                    system.insert("publicationRecovery-focus-cancel-beforeSwitch",beforeSwitch);
+                    record("recovery-cancel-before-switch",beforeSwitch);
+                    if (!check("recovery-cancel-pending-after-refusal",waiting)) {
+                        paste.cancelPublication(); return false;
+                    }
                     DWORD_PTR activation=0;
                     const bool processed=SendMessageTimeoutW(reinterpret_cast<HWND>(decoy),
                         PasteFocusDiagnostics::activateDecoyMessage,GetCurrentProcessId(),0,
@@ -314,7 +330,7 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
                 const auto release=command("release-clipboard");
                 system.insert("publicationRecovery-"+scenario,QJsonObject{{"verified",verified},
                     {"result",int(result)},{"sessionStarts",started.size()-startsBefore},
-                    {"attempts",attempts},{"readback",read},{"release",release}});
+                    {"attempts",attempts},{"beforeSwitch",beforeSwitch},{"readback",read},{"release",release}});
                 record("recovery-"+scenario,system.value("publicationRecovery-"+scenario).toObject());
                 if (!check("recovery-"+scenario,verified && release.value("commandAccepted").toBool()
                     && !release.value("clipboardLockHeld").toBool())) return false;

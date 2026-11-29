@@ -18,6 +18,12 @@ P01e默认fixture覆盖两次拒绝后成功且只完成一次、原格式/纯�
 
 系统模式保留P01d单次持锁拒绝，在原十轮前另加入持续3秒租约时耗尽、发布等待期间decoy前台变化取消、180ms短租约释放后恢复并精确读回三场景。使用同一父PID/nonce/run/round约束；新增 `hold-clipboard-short` 也不能绕过人工点击握手。十轮使用真实异步发布入口，任何最终失败仍失败，无外层自动重跑。新增系统场景需要另行实际验收，默认回归不证明它们已通过。
 
+P01e1将系统协议提升至v4。恢复场景之间使用`reset-round`，保留当前非零round/pasteRequestId，仅在原父PID/nonce/run有效、握手完成且原生锁已释放时清空两受控编辑区和输入诊断；原`prepare`继续只接受下一轮。`ReceiverRoundControl.h`由真实receiver和离屏正反回归共用，不提供运行时握手绕过开关。旧v3 receiver在开始验证前即被拒绝。
+
+等待切窗用例先观测当前请求的实际发布拒绝，使用`PublicationRecoveryEvidence.h`只送达该完成context已经排队的MetaCall通知，再确认未完成及原生前台仍为测试面板，随后才同步激活decoy。这样不会把已取消但完成回调尚未执行的请求当作等待；默认真实控制器回归覆盖该延期终结窗口，也覆盖正常等待、空attempt和错误请求身份。`beforeSwitch`记录当时attempts/完成状态及实际前台，失败直接终止系统轮，不自动补跑。
+
+有正在运行的手工实例时，可用`build.ps1`/`verify.ps1 -BuildDirectory 'build/p01e-reset-build'`构建和执行默认隔离回归，避免覆盖原`build/MPaste.exe`；两条命令必须指定相同目录。此参数不授予系统剪贴板权限，真实系统测试仍须使用者先退出冲突管理器并完成一次原生点击握手。
+
 系统点击握手后、第1轮发送前，receiver准备空正文，以 `OpenClipboard(target HWND)` 持有3秒上限的受控锁；不清空、读取或改变原内容。只有已点击握手、同父PID/nonce/run/round的命令可持锁，退出或租约到期关闭。父进程调用真实setClipboard须返回false、fingerprint为空、无会话开始且双正文仍空，再显式释放锁。`publicationRefusalVerified` 独立标记这项回归；它不允许把十轮中的任何发布失败改记为通过，完整系统成功同时要求原全部契约和原生拒绝回归通过。
 
 P01b 新增 `paste_focus_tests.cpp`（CTest `windows_paste_focus`）：用真实会话和可控原生边界验证无效/重用目标、恢复超时、物理键等待、前台变化、发送失败、五种快捷键/终端映射及替换/取消收尾；不发送真实系统按键。`paste_receiver.cpp` 是测试构建专用的独立接收进程，只接受显式系统启用的 test profile 和本轮私有 local socket，在两个受控窗口读回合成正文。`PasteFocusSmoke.cpp` 在系统模式中执行 10 轮面板隐藏→目标恢复→正文读回，检查 decoy 为空，并在请求后切换到 decoy 验证拒绝发送。报告 `pasteRounds`、逐轮 `rounds` 和 `foregroundChangeRejected`；`Sent` 不代替正文读回。
@@ -26,7 +32,7 @@ P01b 新增 `paste_focus_tests.cpp`（CTest `windows_paste_focus`）：用真实
 
 新增 CTest `windows_receiver_handshake`：offscreen receiver 验证命令不能代替点击、prepare 不能绕过握手及错误父 PID 不能 arm，不注入系统按键或读取系统剪贴板。测试自行创建 `build/p01b-work/`，保留带 RuntimeProfile 标记的 `handshake-contract-*` profile。
 
-P01c 将该现有目标扩展为握手/诊断协议回归：协议 v3 通过 `PasteReadbackProtocol.h` 校验 `runId/round/requestId/pasteRequestId/action`，prepare 的请求身份保存在 `activeRound`，read 必须与当前轮匹配。每轮发布含唯一标记的合成正文，仍用完整字符串精确比较；旧轮正文/回包、缺字段、decoy 非空、仅 `Sent` 未消费和 IPC 退出均不能获得读回成功。offscreen 用本地 `QMimeData` 和 Qt 控件事件检查正常按键/MIME消费处理，不向系统注入输入；新增测试只取剪贴板身份/序号元数据，不取其内容。
+P01c 将该现有目标扩展为握手/诊断协议回归：当前协议 v4 继续通过 `PasteReadbackProtocol.h` 校验 `runId/round/requestId/pasteRequestId/action`，prepare 的请求身份保存在 `activeRound`，read 必须与当前轮匹配。每轮发布含唯一标记的合成正文，仍用完整字符串精确比较；旧轮正文/回包、缺字段、decoy 非空、仅 `Sent` 未消费和 IPC 退出均不能获得读回成功。offscreen 用本地 `QMimeData` 和 Qt 控件事件检查正常按键/MIME消费处理，不向系统注入输入；新增测试只取剪贴板身份/序号元数据，不取其内容。
 
 `ControlledPasteEditor.h` 在原父类处理前后观察按键和 `insertFromMimeData`，并记录 `textChanged`；不提前读取 MIME、重试粘贴或改变事件分发。其 `receiverEvents` 按 prepare 身份关联，正文只记长度/SHA-256，`inputEvents` 继续保留原字段。单调 `tickMs` 用于本机跨进程阶段排序，UTC 用于阅读；时间戳仅表示观测边界，不能反推出 OS 内部消息顺序。
 

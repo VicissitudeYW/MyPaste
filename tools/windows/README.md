@@ -1,7 +1,7 @@
 # Windows 开发与验证工具
 
 - `bootstrap.ps1`：下载并校验发布工作流同源的 Qt 6.11.2、MinGW 13.1，以及官方便携版 CMake 3.31.6。默认安装到 `%LOCALAPPDATA%\MyPasteDev\toolchains`，不修改系统 PATH、不覆盖仓库根运行包；需要已有的 `7z` 兼容解压器（如 NanaZip）。Qt 归档按官方 `.sha1` 校验，并在本地 manifest 记录 SHA-256；CMake 使用固定 SHA-256。
-- `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。
+- `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。`-BuildDirectory` 可指定仓库内其他构建目录，默认仍为 `build`。
 
 使用 PowerShell 7，在仓库根执行：
 
@@ -13,6 +13,15 @@
 可用 `-ToolchainRoot` 指定其他独立安装目录，两份脚本需使用相同目录。bootstrap 完成后保留可复用工具链与 `mypaste-toolchain.json`，删除本次下载缓存；下载失败时缓存保留供重试，修复后成功运行会清理。缓存带 `.mypaste-owned-cache` 标记，脚本拒绝占用没有该标记的既有 `downloads/` 目录，也不递归清理链接目录。`-KeepDownloads` 仅用于需要排障的情况。
 
 这些脚本不启动 MPaste。Debug 运行时还需要 Qt/MinGW 的 DLL 搜索路径；使用 P01 的隔离验证入口，不直接启动根目录旧包或以默认配置启动新包。成功构建只说明源代码可编译，不能替代剪贴板、焦点、粘贴和真实桌面回归。
+
+需要保留正在运行的 `build/MPaste.exe` 时，用新的目录构建并执行默认隔离回归：
+
+```powershell
+./tools/windows/build.ps1 -WithTests -BuildDirectory 'build/p01e-reset-build'
+./tools/windows/verify.ps1 -BuildDirectory 'build/p01e-reset-build'
+```
+
+build/verify 的 `-BuildDirectory` 接受相对仓库根目录的路径或仓库内绝对路径；规范化后拒绝仓库根、仓库外、空路径及含链接目录的路径。两次调用须指定相同目录；verify 从该目录读取 EXE/CTest，并将本轮 profile 和验证报告写入该目录，原有清理标记与范围检查保持有效。默认验证不访问系统剪贴板，也不会结束已有实例。`manual.ps1` 仍使用默认 `build/MPaste.exe`；显式 `-SystemClipboard` 仍要求使用者手动退出冲突实例。
 
 ## 隔离验证
 

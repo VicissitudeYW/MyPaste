@@ -1,5 +1,5 @@
 // input: Offscreen receiver process and a private local socket; no system input.
-// output: Handshake protocol regressions, including command-only bypass rejection.
+// output: Handshake and recovery-reset regressions, including identity/lease guards and command-only bypass rejection.
 // pos: Windows test helper contract, independent of real desktop acceptance.
 // update: Keep tests/windows/README.md and paste_receiver.cpp in sync.
 #include <QtTest>
@@ -14,6 +14,7 @@
 #include <QMimeData>
 #include "PasteReadbackProtocol.h"
 #include "ControlledPasteEditor.h"
+#include "ReceiverRoundControl.h"
 
 class ReceiverHandshakeTests : public QObject {
     Q_OBJECT
@@ -72,6 +73,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&](){collect();return !messages.isEmpty();},3000));
         const auto ready=messages.takeFirst();
         QCOMPARE(ready.value("type").toString(),QStringLiteral("ready"));
+        QCOMPARE(ready.value("protocolVersion"),QJsonValue(4));
     }
     void commandCannotSubstituteForClick() {
         const auto response=request("start");
@@ -115,6 +117,64 @@ private slots:
         const auto shortLease=request("hold-clipboard-short");
         QCOMPARE(shortLease.value("commandAccepted"),QJsonValue(false));
         QCOMPARE(shortLease.value("clipboardLockHeld"),QJsonValue(false));
+    }
+    void recoveryResetCannotSubstituteForClick() {
+        QCOMPARE(request("arm").value("commandAccepted"),QJsonValue(true));
+        const auto response=request("reset-round");
+        QCOMPARE(response.value("commandAccepted"),QJsonValue(false));
+        QCOMPARE(response.value("handshakeComplete"),QJsonValue(false));
+        QVERIFY(response.value("activeRound").toObject().isEmpty());
+    }
+    void recoveryResetClearsEditorsWithoutAdvancingRound() {
+        ControlledPasteEditor editor;
+        QTextEdit decoy;
+        QJsonObject active;
+        const auto initial=PasteReadbackProtocol::request("recovery-run",1,1,"prepare");
+        QVERIFY(ReceiverRoundControl::prepareEditors(initial,true,true,false,active,editor,decoy));
+        const auto preparedIdentity=active;
+        for (int scenario=0;scenario<3;++scenario) {
+            QTest::keyClick(&editor,Qt::Key_A);
+            decoy.setPlainText("previous-scenario");
+            const auto reset=PasteReadbackProtocol::request("recovery-run",1,scenario+2,"reset-round");
+            QVERIFY(ReceiverRoundControl::prepareEditors(reset,true,true,false,active,editor,decoy));
+            QCOMPARE(active,preparedIdentity);
+            QVERIFY(editor.toPlainText().isEmpty());
+            QVERIFY(decoy.toPlainText().isEmpty());
+            QVERIFY(editor.inputEvents().isEmpty());
+            QCOMPARE(editor.context,preparedIdentity);
+        }
+        const auto replay=PasteReadbackProtocol::request("recovery-run",1,5,"prepare");
+        QVERIFY(!ReceiverRoundControl::prepareEditors(replay,true,true,false,active,editor,decoy));
+        const auto skipped=PasteReadbackProtocol::request("recovery-run",3,6,"prepare");
+        QVERIFY(!ReceiverRoundControl::prepareEditors(skipped,true,true,false,active,editor,decoy));
+        const auto next=PasteReadbackProtocol::request("recovery-run",2,6,"prepare");
+        QVERIFY(ReceiverRoundControl::prepareEditors(next,true,true,false,active,editor,decoy));
+        QCOMPARE(active.value("round"),QJsonValue(2));
+    }
+    void recoveryResetRejectsInvalidContextWithoutClearing() {
+        ControlledPasteEditor editor;
+        QTextEdit decoy;
+        const auto prepared=PasteReadbackProtocol::request("recovery-run",3,1,"prepare");
+        const auto reset=PasteReadbackProtocol::request("recovery-run",3,2,"reset-round");
+        for (int invalid=0;invalid<9;++invalid) {
+            auto active=prepared;
+            auto command=reset;
+            if(invalid==3) command=PasteReadbackProtocol::request("stale-run",3,2,"reset-round");
+            if(invalid==4) command=PasteReadbackProtocol::request("recovery-run",2,2,"reset-round");
+            if(invalid==5) command=PasteReadbackProtocol::request("recovery-run",4,2,"reset-round");
+            if(invalid==6) command.remove("pasteRequestId");
+            if(invalid==7) active={};
+            if(invalid==8) {
+                active=PasteReadbackProtocol::request("recovery-run",0,1,"arm");
+                command=PasteReadbackProtocol::request("recovery-run",0,2,"reset-round");
+            }
+            const auto unchanged=active;
+            editor.setPlainText("keep-target"); decoy.setPlainText("keep-decoy");
+            QVERIFY(!ReceiverRoundControl::prepareEditors(command,invalid!=0,invalid!=1,invalid==2,active,editor,decoy));
+            QCOMPARE(editor.toPlainText(),QStringLiteral("keep-target"));
+            QCOMPARE(decoy.toPlainText(),QStringLiteral("keep-decoy"));
+            QCOMPARE(active,unchanged);
+        }
     }
     void staleOrMalformedResponseCannotPass() {
         const auto req=PasteReadbackProtocol::request("run-a",3,12,"read");

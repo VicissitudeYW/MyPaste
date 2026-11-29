@@ -88,3 +88,9 @@ Windows发布请求最多4次尝试，失败后间隔50/100/200ms，600ms为单�
 用户随后批准Win+Alt+V并要求更换图标，又明确退出旧实例、授权更新。新手工种样、脚本和活跃指南已同步Win+Alt+V（Qt配置为Meta+Alt+V），窗口/托盘/EXE资源已更新。原隔离profile的6条合成历史保留，新构建于00:23启动为PID46096；启动日志确认interactive和desktopIntegration为true。
 
 默认隔离回归 `01c673ec9c4f485b8734e311aa8e31dd` 三项CTest、115/103 fixture及20原运行文件哈希通过，PNG/ICO/PE一致性和独立审查通过。实际快捷键唤起与真实托盘显示仍待用户观察；本次未执行系统十轮、短锁/长锁/等待取消，不据此将P01d/P01e标为完成。详情及启动证据见 [P01f/P01g验证记录](p01fg-shortcut-icon.md)。
+
+## 联合验收设施修复（2026-11-30 P01e1）
+
+只读审计确认恢复场景复位重复发送第1轮prepare，receiver按严格递增规则必然拒绝，后续场景无法完成；现改用同身份、已握手、无持锁的`reset-round`，原prepare规则和十轮精确读回不变。切窗前还需排除已取消但完成回调仍排队的窗口；真实控制器回归已RED→GREEN证明该前提不能伪通过，详见 [P01e1验证记录](p01e1-receiver-reset.md)。
+
+新构建在`build/p01e-reset-build`，原手工PID46096及`build/MPaste.exe`保留。最终默认`9523a56972af4f708af2b27bf9c1091a`三项CTest/119+107fixture/20原文件哈希通过；本轮未执行真实系统测试。下一次经用户准备后应运行`./tools/windows/verify.ps1 -BuildDirectory 'build/p01e-reset-build' -SystemClipboard`，不能用旧build目录的v3测试设施代替本次修正。先从托盘退出手工实例，再在接收窗口点击一次开始；没有准备好前不启动，不用默认回归拼接桌面验收。
