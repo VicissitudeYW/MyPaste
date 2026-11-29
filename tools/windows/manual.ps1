@@ -1,5 +1,5 @@
 # input: Windows test build and the bootstrap toolchain manifest.
-# output: A retained synthetic manual profile and launch evidence, never a passing desktop verdict.
+# output: A retained Win+Alt+V synthetic manual profile and launch evidence, never a passing desktop verdict.
 # pos: P01d/P01e manual acceptance entry; PrepareOnly never starts desktop integration.
 # update: Keep tools/windows/README.md and the P01e acceptance guide in sync.
 #requires -Version 7.0
@@ -23,7 +23,7 @@ $report = [ordered]@{
     startedAt = [DateTimeOffset]::Now.ToString('o')
     binary = $binary
     profile = $profile
-    shortcut = 'Ctrl+Alt+P'
+    shortcut = 'Win+Alt+V'
     processId = $null
     error = $null
 }
@@ -86,7 +86,7 @@ try {
     $samples = @(Get-ChildItem -LiteralPath (Join-Path $profile 'history\Clipboard') -Filter '*.mpaste' -File)
     $settings = [string](Get-Content -LiteralPath (Join-Path $profile 'settings.ini') -Raw)
     if ($marker.kind -ne 'mypaste-manual' -or $marker.schemaVersion -ne 1 -or $samples.Count -ne 4 -or
-        $settings -notmatch '(?m)^shortcut=Ctrl\+Alt\+P\s*$') { throw 'Prepared profile did not satisfy the manual-entry contract.' }
+        $settings -notmatch '(?m)^shortcut=Meta\+Alt\+V\s*$') { throw 'Prepared profile did not satisfy the manual-entry contract.' }
     $report.initialSamples = $samples.Count
     $report.status = 'prepared'
     Save-Report
@@ -113,7 +113,7 @@ try {
         return
     }
     Write-Host '即将打开 MyPaste 手动验收：系统剪贴板将替换为合成样本，不备份原内容。'
-    Write-Host '用 Ctrl+Alt+P 唤起；测试期间仅复制合成内容，结束后在测试托盘菜单选择 Quit/退出。'
+    Write-Host '用 Win+Alt+V 唤起；测试期间仅复制合成内容，结束后在测试托盘菜单选择 Quit/退出。'
     $launch = New-ManualStartInfo @('--test-profile', $profile, '--test-system-clipboard', '--test-interactive', '--show') 'windows'
     # The app owns its file logger; no redirected pipe can die when this script returns.
     $process = [Diagnostics.Process]::Start($launch)

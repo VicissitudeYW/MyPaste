@@ -7,7 +7,7 @@ update: 修改本目录文件时，同步更新本 README。
 
 # widget
 
-P01e手动验收仅通过 `desktopIntegrationEnabled()` 开放测试托盘及Alt数字钩子，配合入口中的Ctrl+Alt+P热键与窗口追踪。测试托盘标注“MyPaste 手动验收”，可从退出菜单结束进程；默认自动profile仍无这些桌面能力，设置页的自启动限制和外部同步隔离保持生效。
+P01e手动验收仅通过 `desktopIntegrationEnabled()` 开放测试托盘及Alt数字钩子，配合入口中的Win+Alt+V热键与窗口追踪。测试托盘标注“MyPaste 手动验收”，可从退出菜单结束进程；默认自动profile仍无这些桌面能力，设置页的自启动限制和外部同步隔离保持生效。
 
 P01d 的Windows单次发布仍通过 `PublicationBackend` 检查RuntimeProfile许可、`QClipboard::ownsClipboard()` 和同一存活MIME对象；Qt的void返回不代表成功。失败false/清fingerprint与guard/恢复monitor的契约保留。P01e在其上增加 `requestClipboard`：稳定导出快照，每次克隆MIME；最多4次尝试、50/100/200ms间隔、600ms调度预算，原生调用超预算返回后不得发送。无HRESULT时只把失败称为“未确认发布”。
 

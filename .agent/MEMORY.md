@@ -8,7 +8,8 @@
 - [x] P01c｜偶发正文读回失败定位：协议v3/唯一正文、owner/sequence、按键/MIME消费/正文摘要及独立有界日志完成；系统 `e5a56d40` 第2轮复现，Qt明确OLE发布失败但产品仍返回true并Sent，实际81字符≠预期76；已定位本轮失败阶段，不证明旧 `8475487b` 同因。最终默认三项CTest/13项receiver/71+59fixture/20原文件哈希通过；系统失败证据保留而非记绿。见 `docs/verification/p01c-paste-readback-diagnosis.md`（2026-11-28）。
 - [ ] P01d｜Windows发布失败返回与阻止发送（已批准；修复已实现，完整桌面验收未通过）：Windows本次MIME/Qt所有权校验、失败false/清状态/恢复监听及双击失败不改历史已完成RED→GREEN；`eccb6219` 三CTest/86+74fixture/20哈希通过。系统 `eac93ca1` 真实持锁拒绝/无会话/双正文空/释放锁通过，但第2轮自然0x800401d0被正确阻止，整体1/10失败；先调查系统占用线索再定下一步，不盲跑、不勾选、不开始P02。详见 `docs/verification/p01d-clipboard-publication-failure.md`。
 - [ ] P01e｜Qt MinGW会话状态兼容与剪贴板忙恢复（已批准；实现及手工入口完成，手测部分通过，联合桌面验收待补）：恢复实现 `a218d2e`，手工入口 `5d74b2f`；默认 `65372e57` 三CTest/115+103fixture/20哈希通过。2026-11-29隔离手工实例已启动，用户确认Enter可粘贴文本和图片；本次实际快捷键Ctrl+Alt+Shift+M。短锁恢复/持锁耗尽/等待切窗及当前十轮精确读回仍未验收；见 `docs/verification/p01e-publication-recovery.md`，P02继续等待。
-- [ ] P01f｜手动验收快捷键简化：用户指定Win+Shift+V；2026-11-29原生探针返回1409，微软官方已确认该组合用于“循环浏览通知”，无可见反应不等于空闲。备选Win+Alt+V探针注册/释放成功，尚待用户选择；当前Ctrl+Alt+Shift+M未切换，不擅自拦截系统热键。
+- [x] P01f｜手动验收快捷键简化：用户已批准Win+Alt+V，新手工profile使用Meta+Alt+V，脚本/断言/提示同步；2026-11-30复用旧隔离profile启动新构建PID46096，配置与启动日志已核对。真实按键唤起仍待用户观察，不改日常快捷键或系统注册者；见 `docs/verification/p01fg-shortcut-icon.md`。
+- [x] P01g｜应用图标更新：蓝紫底白色叠页剪贴板SVG/PNG512/九帧ICO同步，EXE九帧哈希一致，CMake追踪ICO增量依赖；2026-11-30构建及默认 `01c673ec` 三CTest/115+103fixture/20原文件哈希通过，独立审查无阻断项。新隔离实例已启动，真实托盘/Explorer显示未作视觉验收；不迁移名称、数据或许可。
 - [ ] P02｜C++ 应用接口与 QML 适配：解开窗口控制器耦合，建立模型角色、图片提供器和合成样本面板；保留 Widgets 回退入口。
 - [ ] P03｜主面板与窗口行为：对齐屏幕边缘布局、材质、尺寸、显示器/DPI、唤起隐藏与焦点恢复。
 - [ ] P04｜卡片视觉与内容预览：对齐文字、图片、链接、文件、颜色等类型的卡片、元信息和选中状态。
@@ -36,6 +37,7 @@
 - 当前继续范围（2026-11-28手工入口）：用户明确选择先准备P01d/P01e手动入口；入口位于 `tools/windows/manual.ps1`，不直接启动根旧包。用户以后运行时系统剪贴板会替换为合成内容；本轮仅PrepareOnly，不启动真实手工桌面、不以旧系统报告拼接验收。
 - 当前手测反馈（2026-11-29）：用户继续后已启动隔离手工应用，并确认Enter可粘贴图片、文本；希望快捷键简化为Win+Shift+V。默认Ctrl+Alt+P与Win+Shift+V原生注册均返回1409，本次仍使用已注册成功的Ctrl+Alt+Shift+M，未更改占用者；新记录覆盖此前“尚未启动手工”的当前状态，历史记录保留。
 - 当前快捷键核查（2026-11-29）：用户按Win+Shift+V无可见反应；微软Windows快捷键官方页明确该组合“Cycle through notifications”。备选Win+Alt+V原生探针可注册并已释放，尚未应用；不再要求用户寻找第三方占用软件，现有RegisterHotKey路径不能取得Win+Shift+V。
+- 当前实例更新（2026-11-30，覆盖上条候选未应用状态）：用户已批准Win+Alt+V和图标更新，随后明确已退出旧应用并要求更新实例。新构建已复用原隔离profile启动PID46096，保留6条合成历史；配置Meta+Alt+V、interactive/desktopIntegration为true，进程仍运行。窗口未被CUA枚举为可操作目标，未自动注入Win组合键，不将启动或资源检查当作真实快捷键/托盘视觉验收；P01d/P01e仍待联合桌面验收，P02不开始。
 
 ## 项目定位与接入基线
 
@@ -85,3 +87,4 @@
 - **P01e踩坑与交接**：QPixmap可将不透明ARGB32变RGB32，图片断言比较统一格式后的完整像素；一次第二fixture遇928ms事件循环间隔，产品按600ms预算正确提前失败，精确4次契约移到UI创建前后通过，延迟具体来源未定位。全部失败/探针/CSV/审查记录在 `build/p01e-work/` 与 `.superpowers/sdd/2026-11-28-p01e-publication-recovery/` 保留；之后先准备用户手工运行方式（test profile默认无热键/窗口追踪），不直接启动根旧包或把旧系统报告拼接为通过。
 - **P01e手工入口准备**：新增Windows测试专用interactive许可，自动profile仍禁热键/追踪/托盘；纯准备只种4条合成历史和Ctrl+Alt+P设置，实际用户启动才先确认合成种子发布再建monitor。PrepareOnly RED `cedd0af4` 发现主题提前创建INI，已调整到主题初始化前，GREEN `1fe0aca6`；最终默认 `65372e57` 三CTest/115+103fixture、非法参数/无测试宏拒绝/重复准备不覆盖和20哈希通过。独立审查修正同profile准备误唤起，app-less IPC/离屏回归RED→GREEN；完整手工步骤、退出及结果记录在P01e验证文档，全部过程保留于 `build/p01e-manual-work/` 等；真实桌面仍未验收，P01d/P01e保持[ ]。
 - **2026-11-29手工验收进展**：`p01-manual-aa4ab8aa589c495e8e3d96c42e4ba4d3`首次启动因Ctrl+Alt+P注册失败退出3，原生探针确认为1409；仅改本轮独立INI至Ctrl+Alt+Shift+M后进程67692启动，日志interactive/desktopIntegration为true。用户明确反馈Enter可以粘贴文本和图片，按用户观察记部分通过；未确认双击/复制、短长锁或等待取消，不整体勾选。用户要求Win+Shift+V，但探针同为1409，占用方未定；证据/原失败/配置备份和用户原话在该run目录保留，业务代码未修改。
+- **2026-11-30 P01f/P01g交接**：接续既有未提交实现，补齐资源README与文件头；新鲜默认 `01c673ec9c4f485b8734e311aa8e31dd`、同源渲染/PE逐帧核对及独立审查通过。按用户授权复用原手工profile启动更新实例，凭据见 `build/p01fg-shortcut-icon/takeover-launch.json`；启动去重仅更新旧种子时间戳（内存还原后整文件哈希匹配），另5文件哈希不变，无需改码。旧报告/CSV/旧exe全保留，未重跑系统十轮、未改根运行包，真实快捷键和图标显示仍需用户观察。

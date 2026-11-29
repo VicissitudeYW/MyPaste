@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Profile/manual preparation/fixture, paste/readback and publication-refusal checks; retains profiles.
+# output: Profile/Win+Alt+V preparation/fixture, paste/readback and publication-refusal checks; retains profiles.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
@@ -159,7 +159,7 @@ try {
         $samples = @(Get-ChildItem -LiteralPath (Join-Path $manualProfile 'history\Clipboard') -Filter '*.mpaste' -File)
         $settings = [string](Get-Content -LiteralPath (Join-Path $manualProfile 'settings.ini') -Raw)
         if ($marker.kind -ne 'mypaste-manual' -or $marker.schemaVersion -ne 1 -or $samples.Count -ne 4 -or
-            $settings -notmatch '(?m)^shortcut=Ctrl\+Alt\+P\s*$') { throw 'Manual preparation contract failed' }
+            $settings -notmatch '(?m)^shortcut=Meta\+Alt\+V\s*$') { throw 'Manual preparation contract failed' }
         $manualBefore = @{}
         foreach ($path in @($samples.FullName) + @((Join-Path $manualProfile 'settings.ini'), (Join-Path $manualProfile 'manual-profile.json'))) {
             $manualBefore[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash

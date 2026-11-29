@@ -22,7 +22,7 @@
 ./tools/windows/manual.ps1
 ```
 
-需要先 `./tools/windows/build.ps1 -WithTests`。脚本只用 `build/MPaste.exe`，自动设置子进程DLL/插件环境，创建唯一 `build/p01-manual-<id>/手动 profile`，准备4条合成样本、独立INI/history/logs/IPC及Ctrl+Alt+P快捷键。默认启动真实窗口，**会用合成内容替换系统剪贴板**；先手动退出其他剪贴板管理器，脚本只检测常见进程，不结束程序或系统服务。后续复制也会进入隔离历史，请只使用合成内容。它不读取/备份原剪贴板，不修改根旧运行包。
+需要先 `./tools/windows/build.ps1 -WithTests`。脚本只用 `build/MPaste.exe`，自动设置子进程DLL/插件环境，创建唯一 `build/p01-manual-<id>/手动 profile`，准备4条合成样本、独立INI/history/logs/IPC及Win+Alt+V快捷键。默认启动真实窗口，**会用合成内容替换系统剪贴板**；先手动退出其他剪贴板管理器，脚本只检测常见进程，不结束程序或系统服务。后续复制也会进入隔离历史，请只使用合成内容。它不读取/备份原剪贴板，不修改根旧运行包。
 
 `./tools/windows/manual.ps1 -PrepareOnly` 仅离屏准备文件，不启动窗口、热键、监听或系统剪贴板发布。每次执行使用新目录，既有profile不覆盖；`session.json`保留程序SHA256、源提交、PID及prepared/started/failed状态，`manual-results.md`供用户记录结果，均不自动记为验收通过。测试托盘菜单的Quit/退出可关闭应用；Esc只隐藏面板。完整操作及失败反馈见 [P01e手工指南](../../docs/verification/p01e-publication-recovery.md)。
 

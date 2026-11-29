@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 提供 Qt 6 构建图、隔离回归及 Windows 焦点/接收握手与正文诊断测试；构建时不改写翻译源文件。
+# output: 提供 Qt 6 构建图、隔离回归及 Windows 焦点/接收诊断测试，追踪图标依赖；构建时不改写翻译源文件。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -103,6 +103,8 @@ endif()
 
 if(WIN32)
     set(WIN_RC_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/mpaste.rc")
+    set_property(SOURCE "${WIN_RC_FILE}" APPEND PROPERTY OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/mpaste.ico")
 endif()
 
 if(WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")

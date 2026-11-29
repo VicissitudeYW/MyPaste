@@ -1,4 +1,4 @@
-// output: Builds the panel UI; automatic test profiles keep the tray hidden, explicit manual profiles expose exit.
+// output: Builds the panel UI; automatic profiles hide the tray, manual profiles expose a labeled exit without a fixed shortcut hint.
 // MPasteWidgetUI.cpp — UI initialisation, theming, and page-selector logic.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -406,7 +406,7 @@ void MPasteWidget::initSystemTray() {
     ui_.trayIcon->setIcon(QIcon(":/resources/resources/mpaste.svg"));
     ui_.trayIcon->setContextMenu(ui_.trayMenu ? ui_.trayMenu : ui_.menu);
     if (RuntimeProfile::desktopIntegrationEnabled()) ui_.trayIcon->show();
-    if (RuntimeProfile::isInteractive()) ui_.trayIcon->setToolTip(QStringLiteral("MyPaste 手动验收 · Ctrl+Alt+P"));
+    if (RuntimeProfile::isInteractive()) ui_.trayIcon->setToolTip(QStringLiteral("MyPaste 手动验收"));
 }
 
 void MPasteWidget::initSearchAnimations() {

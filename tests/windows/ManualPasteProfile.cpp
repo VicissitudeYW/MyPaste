@@ -1,5 +1,5 @@
 // input: RuntimeProfile paths and synthetic MIME constants.
-// output: Marked manual history plus an explicit confirmed synthetic startup publication.
+// output: Marked manual history with Win+Alt+V plus an explicit confirmed synthetic startup publication.
 // pos: Test-only manual acceptance helper; prepare() never touches the OS clipboard.
 // update: Keep tests/windows/README.md and manual-entry validation in sync.
 #include "ManualPasteProfile.h"
@@ -59,13 +59,13 @@ bool prepare(QString *error) {
             return fail(QStringLiteral("Cannot save manual sample: ")+names[index]);
     }
     auto *settings=MPasteSettings::getInst();
-    settings->setShortcutStr(QStringLiteral("Ctrl+Alt+P"));
+    settings->setShortcutStr(QStringLiteral("Meta+Alt+V"));
     settings->setAutoPaste(true);
     settings->setPasteShortcutMode(MPasteSettings::CtrlVShortcut);
     settings->saveSettings();
     QSaveFile file(marker);
     const QByteArray payload=QJsonDocument(QJsonObject{{"schemaVersion",1},{"kind","mypaste-manual"},
-        {"shortcut","Ctrl+Alt+P"},{"initialSamples",4},{"desktopAcceptance","not_run"}}).toJson();
+        {"shortcut","Meta+Alt+V"},{"initialSamples",4},{"desktopAcceptance","not_run"}}).toJson();
     if(!file.open(QIODevice::WriteOnly) || file.write(payload)!=payload.size() || !file.commit())
         return fail(QStringLiteral("Cannot save manual marker"));
     return true;
