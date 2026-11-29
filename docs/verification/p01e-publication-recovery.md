@@ -68,3 +68,13 @@ Windows发布请求最多4次尝试，失败后间隔50/100/200ms，600ms为单�
 - 最终默认回归 **`65372e57e94b44aba7910e028119a60c`**：Debug构建、3项CTest（profile27项）、115/103 fixture、非法参数/非测试宏具体拒绝/离屏重复准备不覆盖、20原运行文件哈希通过。`manualPreparationVerified=true`，`systemClipboardRequested=false`，`manualDesktopAcceptance=not_run`。脚本PrepareOnly最后一次 `2e55f9d4`成功，所有真实桌面路径仍未运行。
 - 审查保留一项轻微限制：`session.json`的sourceChanges不列未跟踪源码，提交前的记录不能还原完整源码快照；二进制SHA256已保留，交付版本由本次Git提交标识。常见管理器检查并非穷举，未识别监听器仍可能影响后续手测；既有发布恢复全面正确性仍须联合桌面证据。
 - 过程文件在 `build/p01e-manual-work/`、所有 `build/p01-manual-*` 和对应验证目录；CSV/执行记录继续保留。真实热键、托盘显示、目标正文和占用恢复尚待用户实际启动验收；本节不将P01d/P01e勾选完成。
+
+## 用户手工反馈（2026-11-29）
+
+当前交付提交为 `5d74b2f`。用户要求继续后，启动隔离run `p01-manual-aa4ab8aa589c495e8e3d96c42e4ba4d3`；默认Ctrl+Alt+P注册失败，应用按既定规则退出3。独立原生注册探针返回1409（ERROR_HOTKEY_ALREADY_REGISTERED），不能据此认定某个具体程序占用。Ctrl+Alt+Shift+P也冲突；Ctrl+Alt+Shift+M探针成功后立即释放，随后只修改本轮独立INI并启动，进程67692，日志确认interactive和desktopIntegration为true。原失败 `session.json`、配置备份及 `manual-relaunch.json`保留；没有修改日常配置或业务代码。
+
+用户原话：“我试了，可以enter之后可以粘贴图片、文本。”据此记录 **Enter粘贴文本和图片的手工观察通过**；未得到精确轮数、所有格式或其他入口的证据，不扩大为整体验收。当前短锁恢复、长期拒绝、等待取消、当前十轮精确正文/decoy检查仍待验证，P01d/P01e保持未完成。
+
+用户希望改为 **Win+Shift+V**。本机原生探针使用MOD_WIN|MOD_SHIFT、VK_V，返回1409，未成功注册，因此尚未切换，现有Ctrl+Alt+Shift+M继续保留。未发现正在运行的PowerToys/AdvancedPaste，不能将冲突归因给PowerToys；占用来源尚未确定。MyPaste现有设置支持Meta修饰键且注册失败会回滚，待确认释放该组合后可通过设置更改，不需要为了此偏好替换粘贴实现。
+
+原生API契约已通过Context7核对微软[RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)文档；网页搜索返回内容与该组合相关性不足，不能作为占用归属依据。探针及用户反馈只保存在本轮目录的 `win-shift-v-probe.txt`、`user-feedback-20261129.json` 等文件，不读取真实剪贴板正文。
