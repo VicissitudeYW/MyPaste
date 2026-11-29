@@ -1,5 +1,5 @@
 // input: Test-only receiver process, real native foreground and paste controller.
-// output: Actual readback/refusal/recovery with strict same-round reset and observed pending-before-cancel evidence.
+// output: Actual readback/refusal/recovery with scoped restore grants and per-stage prerequisite diagnostics.
 // pos: Windows system-clipboard integration; invoked only by explicit opt-in.
 // update: Keep tests/windows/README.md and tools/windows/verify.ps1 in sync.
 #include "PasteFocusSmoke.h"
@@ -19,6 +19,7 @@
 #include "PasteFocusDiagnostics.h"
 #include "PasteReadbackProtocol.h"
 #include "PublicationRecoveryEvidence.h"
+#include "ReceiverForegroundRestore.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/ClipboardPasteController.h"
 #include "widget/MPasteWidget.h"
@@ -252,13 +253,63 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
         if (round==1) {
             // Dedicated recovery scenarios precede (and cannot replace) the original ten rounds.
             using Result=ClipboardPasteController::PublicationResult;
-            const auto restorePanel=[&]() {
-                if (!command("reset-round").value("commandAccepted").toBool()
-                    || !QTest::qWaitFor(ownedForeground,3000)
-                    || !command("grant").value("commandAccepted").toBool()) return false;
-                panel.show(); panel.raise(); panel.activateWindow();
-                SetForegroundWindow(reinterpret_cast<HWND>(panel.winId()));
-                return QTest::qWaitFor([&](){return fg()==quintptr(panel.winId());},3000);
+            const auto restorePanel=[&](const QString &scenario) {
+                const auto foreground=fg();
+                const auto sameWindow=[](quintptr window,DWORD expectedProcess,DWORD expectedThread) {
+                    DWORD actualProcess=0;
+                    return IsWindow(reinterpret_cast<HWND>(window))
+                        && GetWindowThreadProcessId(reinterpret_cast<HWND>(window),&actualProcess)==expectedThread
+                        && actualProcess==expectedProcess;
+                };
+                const bool receiverIdentity=receiver.process.state()==QProcess::Running
+                    && receiver.process.processId()==process && sameWindow(target,process,targetThread)
+                    && sameWindow(decoy,process,decoyThread);
+                using Source=ReceiverForegroundRestore::Source;
+                const auto source=foreground==quintptr(panel.winId())
+                    && sameWindow(foreground,GetCurrentProcessId(),GetCurrentThreadId()) ? Source::Panel
+                    : receiverIdentity && (foreground==target || foreground==decoy) ? Source::Receiver : Source::Other;
+                QJsonObject restore{{"source",source==Source::Panel ? "panel" : source==Source::Receiver ? "receiver" : "other"},
+                    {"receiverIdentity",receiverIdentity},{"grantRequired",source==Source::Panel},{"grantAttempted",false},
+                    {"receiverProcess",QString::number(process)},
+                    {"before",PasteFocusDiagnostics::snapshot(reinterpret_cast<HWND>(target),reinterpret_cast<HWND>(decoy))}};
+                const auto resetFailure=!receiverIdentity ? QStringLiteral("receiver-identity")
+                    : ReceiverForegroundRestore::restorePanel(process,source,
+                    [&](quint32 receiverProcess) {
+                        SetLastError(ERROR_SUCCESS);
+                        const bool granted=AllowSetForegroundWindow(receiverProcess)!=0;
+                        const DWORD error=granted ? ERROR_SUCCESS : GetLastError();
+                        restore.insert("grantAttempted",true); restore.insert("grantAccepted",granted);
+                        restore.insert("grantError",int(error));
+                        record("recovery-"+scenario+"-grant-receiver",restore);
+                        return granted;
+                    },
+                    [&](const QString &action) {
+                        const auto response=command(action);
+                        restore.insert(action=="grant" ? "parentGrant" : "reset",QJsonObject{
+                            {"accepted",response.value("commandAccepted")},{"operation",response.value("operation")}});
+                        return response.value("commandAccepted").toBool() && (action!="reset-round"
+                            || ReceiverForegroundRestore::resetVerified(lastRequest,response,
+                                socket->state()==QLocalSocket::ConnectedState));
+                    },
+                    [&]() { return QTest::qWaitFor(ownedForeground,3000); },
+                    [&]() { panel.show(); panel.raise(); panel.activateWindow();
+                        const bool activated=SetForegroundWindow(reinterpret_cast<HWND>(panel.winId()));
+                        restore.insert("panelActivationAccepted",activated); },
+                    [&]() { return QTest::qWaitFor([&](){return fg()==quintptr(panel.winId());},3000); });
+                restore.insert("failedStage",resetFailure); restore.insert("verified",resetFailure.isEmpty());
+                restore.insert("after",PasteFocusDiagnostics::snapshot(reinterpret_cast<HWND>(target),reinterpret_cast<HWND>(decoy)));
+                system.insert("publicationRecovery-"+scenario+"-restore",restore);
+                record("recovery-"+scenario+"-restore",restore);
+                if(!resetFailure.isEmpty()) {
+                    const bool protocolFailure=resetFailure=="reset-round";
+                    system.insert("recoveryRestoreFailure",QJsonObject{{"scenario",scenario},{"stage",resetFailure},
+                        {"kind",protocolFailure ? "receiver-command" : "native-foreground-prerequisite"}});
+                    if(!protocolFailure) {
+                        system.insert("status","prerequisite_failed");
+                        system.insert("prerequisite","recovery-"+scenario+" restore failed at "+resetFailure);
+                    }
+                }
+                return resetFailure.isEmpty();
             };
             for (const QString &scenario : {QStringLiteral("persistent"),QStringLiteral("focus-cancel"),QStringLiteral("short")}) {
                 const auto lock=command(scenario=="short" ? "hold-clipboard-short" : "hold-clipboard");
@@ -334,7 +385,7 @@ bool runWindowsPasteSmoke(MPasteWidget &panel, ClipboardPasteController &paste, 
                 record("recovery-"+scenario,system.value("publicationRecovery-"+scenario).toObject());
                 if (!check("recovery-"+scenario,verified && release.value("commandAccepted").toBool()
                     && !release.value("clipboardLockHeld").toBool())) return false;
-                if (!check("recovery-"+scenario+"-restore",restorePanel())) return false;
+                if (!check("recovery-"+scenario+"-restore",restorePanel(scenario))) return false;
             }
         }
         record("publish-before",{{"expectedSummary",PasteFocusDiagnostics::textSummary(expected)}});

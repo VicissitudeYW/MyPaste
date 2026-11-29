@@ -20,6 +20,10 @@ P01e默认fixture覆盖两次拒绝后成功且只完成一次、原格式/纯�
 
 P01e1将系统协议提升至v4。恢复场景之间使用`reset-round`，保留当前非零round/pasteRequestId，仅在原父PID/nonce/run有效、握手完成且原生锁已释放时清空两受控编辑区和输入诊断；原`prepare`继续只接受下一轮。`ReceiverRoundControl.h`由真实receiver和离屏正反回归共用，不提供运行时握手绕过开关。旧v3 receiver在开始验证前即被拒绝。
 
+P01e2的`ReceiverForegroundRestore.h`由系统smoke和离屏回归共用完整恢复顺序：父面板实际前台时，先向已核验的receiver PID定向授权，再发送同轮reset；前台已是receiver target/decoy时直接复位，外部前台、身份失效、零PID或全局授权哨兵则停止。随后仍须target原生前台及HWND/PID/TID复核、receiver授权parent、父面板实际前台全部成功。默认回归以可控原生边界验证重复授权、两种receiver起点及每个失败阶段的短路，不实际调用系统授权或注入系统输入。
+
+reset回复使用独立`resetVerified`检查连接、reset动作、非零同轮身份、命令接受、握手、锁已释放及两编辑区字符串确实为空；不能使用仅接受`read`动作的正文校验器，也没有放宽该校验器。`publicationRecovery-<scenario>-restore`保留来源、授权是否需要/尝试/接受、reset/parent授权响应、失败阶段和最终原生快照；原生恢复前提失败写入`prerequisite`，不会记成十轮正文失败。真实授权/前台结果仍须单独联合桌面验收，见[P01e2记录](../../docs/verification/p01e2-foreground-restore.md)。
+
 等待切窗用例先观测当前请求的实际发布拒绝，使用`PublicationRecoveryEvidence.h`只送达该完成context已经排队的MetaCall通知，再确认未完成及原生前台仍为测试面板，随后才同步激活decoy。这样不会把已取消但完成回调尚未执行的请求当作等待；默认真实控制器回归覆盖该延期终结窗口，也覆盖正常等待、空attempt和错误请求身份。`beforeSwitch`记录当时attempts/完成状态及实际前台，失败直接终止系统轮，不自动补跑。
 
 有正在运行的手工实例时，可用`build.ps1`/`verify.ps1 -BuildDirectory 'build/p01e-reset-build'`构建和执行默认隔离回归，避免覆盖原`build/MPaste.exe`；两条命令必须指定相同目录。此参数不授予系统剪贴板权限，真实系统测试仍须使用者先退出冲突管理器并完成一次原生点击握手。

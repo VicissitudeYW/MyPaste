@@ -46,6 +46,8 @@ Windows默认发布仍使用 `QClipboard::setMimeData`，随后要求本次MIME�
 
 ## 官方依据与限制
 
+2026-11-30后续联合轮`416e8897`再次通过原生持锁拒绝、零发送、双正文空及释放锁；持续占用的有界耗尽也通过。随后测试设施恢复前台失败，正文十轮0/10尚未开始，不能把它算作产品正文失败；P01d/P01e仍未完成，后续修正见[P01e2](p01e2-foreground-restore.md)。
+
 [Qt QClipboard](https://doc.qt.io/qt-6/qclipboard.html#setMimeData) 的setMimeData返回void并接管对象，`ownsClipboard`报告当前Qt对象是否拥有剪贴板。Context7解析前两次fetch失败、第三次成功，`/websites/doc_qt_io_qt-6` 查询确认上述公开契约。
 
 Qt6.11.2官方Windows源码 `QWindowsClipboard::setMimeData` 在OLE失败后释放IDataObject，`ownsClipboard` 使用 `m_data && OleIsCurrentClipboard(m_data)==S_OK`；拥有时 `mimeData()` 返回此IDataObject的MIME。源码副本位于 `build/p01b-work/failure-investigation/qwindowsclipboard-6.11.2.cpp`。

@@ -1,5 +1,5 @@
 // input: Offscreen receiver process and a private local socket; no system input.
-// output: Handshake and recovery-reset regressions, including identity/lease guards and command-only bypass rejection.
+// output: Handshake, reset and foreground-handoff regressions with identity/lease and failure-stage guards.
 // pos: Windows test helper contract, independent of real desktop acceptance.
 // update: Keep tests/windows/README.md and paste_receiver.cpp in sync.
 #include <QtTest>
@@ -15,6 +15,7 @@
 #include "PasteReadbackProtocol.h"
 #include "ControlledPasteEditor.h"
 #include "ReceiverRoundControl.h"
+#include "ReceiverForegroundRestore.h"
 
 class ReceiverHandshakeTests : public QObject {
     Q_OBJECT
@@ -175,6 +176,124 @@ private slots:
             QCOMPARE(decoy.toPlainText(),QStringLiteral("keep-decoy"));
             QCOMPARE(active,unchanged);
         }
+    }
+    void recoveryRestoreRegrantsEachReset() {
+        ControlledPasteEditor editor;
+        QTextEdit decoy;
+        QJsonObject active=PasteReadbackProtocol::request("restore-run",1,1,"prepare");
+        const auto original=active;
+        const auto reset=PasteReadbackProtocol::request("restore-run",1,2,"reset-round");
+        for (int scenario=0;scenario<3;++scenario) {
+            editor.setPlainText("previous-target"); decoy.setPlainText("previous-decoy");
+            // A prior grant back to the parent invalidated the receiver's lease.
+            quint32 grantedProcess=0;
+            bool receiverForeground=false;
+            QStringList calls;
+            const auto failure=ReceiverForegroundRestore::restorePanel(4242,ReceiverForegroundRestore::Source::Panel,
+                [&](quint32 process) { calls.append("grant"); grantedProcess=process; return true; },
+                [&](const QString &action) {
+                    calls.append(action);
+                    if(action=="grant") return receiverForeground;
+                    const bool accepted=ReceiverRoundControl::prepareEditors(reset,true,true,false,active,editor,decoy);
+                    receiverForeground=accepted && grantedProcess==4242;
+                    return accepted;
+                },
+                [&]() { calls.append("receiver-foreground"); return receiverForeground; },
+                [&]() { calls.append("activate-panel"); },
+                [&]() { calls.append("panel-foreground"); return true; });
+            QVERIFY2(failure.isEmpty(),qPrintable(failure));
+            QCOMPARE(calls,QStringList({"grant","reset-round","receiver-foreground","grant","activate-panel","panel-foreground"}));
+            QCOMPARE(active,original);
+            QVERIFY(editor.toPlainText().isEmpty());
+            QVERIFY(decoy.toPlainText().isEmpty());
+        }
+    }
+    void recoveryResetReplyRequiresExactIdentityAndObservedEmptyEditors() {
+        const auto req=PasteReadbackProtocol::request("restore-run",1,8,"reset-round");
+        auto reply=PasteReadbackProtocol::identity(req);
+        reply.insert("commandAccepted",true); reply.insert("handshakeComplete",true);
+        reply.insert("clipboardLockHeld",false); reply.insert("targetText",""); reply.insert("decoyText","");
+        reply.insert("activeRound",PasteReadbackProtocol::request("restore-run",1,2,"prepare"));
+        QVERIFY(ReceiverForegroundRestore::resetVerified(req,reply,true));
+        QVERIFY(!PasteReadbackProtocol::readbackVerified(req,reply,QString(),true));
+        QVERIFY(!ReceiverForegroundRestore::resetVerified(req,reply,false));
+        for(const auto key : {"runId","round","requestId","id","action","pasteRequestId",
+                              "commandAccepted","handshakeComplete","clipboardLockHeld","targetText","decoyText","activeRound"}) {
+            auto missing=reply; missing.remove(key);
+            QVERIFY2(!ReceiverForegroundRestore::resetVerified(req,missing,true),key);
+        }
+        for(const auto key : {"targetText","decoyText"}) {
+            auto dirty=reply; dirty.insert(key,"unexpected");
+            QVERIFY2(!ReceiverForegroundRestore::resetVerified(req,dirty,true),key);
+        }
+        for(const auto key : {"commandAccepted","handshakeComplete","clipboardLockHeld"}) {
+            auto invalid=reply; invalid.insert(key,key==QStringLiteral("clipboardLockHeld"));
+            QVERIFY2(!ReceiverForegroundRestore::resetVerified(req,invalid,true),key);
+        }
+        for(const auto key : {"runId","round","pasteRequestId"}) {
+            auto stale=reply; auto active=stale.value("activeRound").toObject(); active.remove(key);
+            stale.insert("activeRound",active);
+            QVERIFY2(!ReceiverForegroundRestore::resetVerified(req,stale,true),key);
+        }
+        const auto read=PasteReadbackProtocol::request("restore-run",1,9,"read");
+        auto readReply=reply;
+        for(const auto &key : PasteReadbackProtocol::identity(read).keys()) readReply.insert(key,read.value(key));
+        QVERIFY(!ReceiverForegroundRestore::resetVerified(read,readReply,true));
+    }
+    void recoveryRestoreFromReceiverNeedsNoParentGrant() {
+        // Covers both receiver target (short recovery) and receiver decoy (cancel).
+        for(const auto &window : {QStringLiteral("target"),QStringLiteral("decoy")}) {
+            QString foreground=window;
+            QStringList commands;
+            bool activated=false;
+            int grants=0;
+            const auto failure=ReceiverForegroundRestore::restorePanel(4242,ReceiverForegroundRestore::Source::Receiver,
+                [&](quint32) { ++grants; return false; },
+                [&](const QString &action) { commands.append(action); foreground="target"; return true; },
+                [&]() { return foreground=="target"; },
+                [&]() { activated=true; foreground="panel"; },
+                [&]() { return foreground=="panel"; });
+            QVERIFY2(failure.isEmpty(),qPrintable(failure));
+            QCOMPARE(grants,0);
+            QCOMPARE(commands,QStringList({"reset-round","grant"}));
+            QVERIFY(activated);
+        }
+    }
+    void recoveryRestoreStopsAtFailedBoundary_data() {
+        QTest::addColumn<quint32>("process");
+        QTest::addColumn<bool>("externalForeground");
+        QTest::addColumn<QString>("failedBoundary");
+        QTest::addColumn<QStringList>("expectedCalls");
+        QTest::newRow("grant-refused") << quint32(4242) << false << QString("grant-receiver") << QStringList({"grant-receiver"});
+        QTest::newRow("reset-refused") << quint32(4242) << false << QString("reset-round") << QStringList({"grant-receiver","reset-round"});
+        QTest::newRow("reset-accepted-without-foreground") << quint32(4242) << false << QString("receiver-foreground")
+            << QStringList({"grant-receiver","reset-round","receiver-foreground"});
+        QTest::newRow("parent-grant-refused") << quint32(4242) << false << QString("grant-parent")
+            << QStringList({"grant-receiver","reset-round","receiver-foreground","grant-parent"});
+        QTest::newRow("panel-not-foreground") << quint32(4242) << false << QString("panel-foreground")
+            << QStringList({"grant-receiver","reset-round","receiver-foreground","grant-parent","activate-panel","panel-foreground"});
+        QTest::newRow("external-window") << quint32(4242) << true << QString("unexpected-foreground") << QStringList();
+        QTest::newRow("zero-process") << quint32(0) << false << QString("receiver-process") << QStringList();
+        QTest::newRow("no-broad-grant") << quint32(0xffffffffu) << false << QString("receiver-process") << QStringList();
+    }
+    void recoveryRestoreStopsAtFailedBoundary() {
+        QFETCH(quint32,process);
+        QFETCH(bool,externalForeground);
+        QFETCH(QString,failedBoundary);
+        QFETCH(QStringList,expectedCalls);
+        QStringList calls;
+        const auto source=externalForeground ? ReceiverForegroundRestore::Source::Other : ReceiverForegroundRestore::Source::Panel;
+        const auto failure=ReceiverForegroundRestore::restorePanel(process,source,
+            [&](quint32 actual) { calls.append("grant-receiver"); return actual==4242 && failedBoundary!="grant-receiver"; },
+            [&](const QString &action) {
+                const QString stage=action=="grant" ? QString("grant-parent") : action;
+                calls.append(stage); return stage!=failedBoundary;
+            },
+            [&]() { calls.append("receiver-foreground"); return failedBoundary!="receiver-foreground"; },
+            [&]() { calls.append("activate-panel"); },
+            [&]() { calls.append("panel-foreground"); return false; });
+        QCOMPARE(failure,failedBoundary);
+        QCOMPARE(calls,expectedCalls);
     }
     void staleOrMalformedResponseCannotPass() {
         const auto req=PasteReadbackProtocol::request("run-a",3,12,"read");

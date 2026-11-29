@@ -62,6 +62,8 @@ P01d默认fixture额外验证真实控制器的发布拒绝/状态收尾和MIME�
 
 P01e实施期间用户选择桌面验收后续手动配合；本轮不自动执行 `-SystemClipboard`，也不将新增系统场景记绿。手动启动与检查边界见 [P01e验收指南](../../docs/verification/p01e-publication-recovery.md)。
 
+P01e2修复恢复场景从父面板返回receiver时遗漏的具体PID前台授权；已在receiver target/decoy前台时不要求背景父进程反向授权，外部前台则终止。系统报告在`publicationRecovery-<scenario>-restore`保留授权/复位/原生前台各阶段和最终快照，原生前提失败通过现有`systemPrerequisite`汇总；同轮reset回复有独立严格校验。默认离屏测试只验证编排/协议，不能证明真实Windows授权已经成功。2026-11-30的`416e8897`在复位已接受后激活失败、十轮0/10，仍是失败记录，详见[P01e2](../../docs/verification/p01e2-foreground-restore.md)。
+
 诊断容量/丢弃数与写盘耗时显式报告；按键处理内不写盘，receiver返回事件循环后和IPC边界保存。默认测试新增Qt本地控件消费/负向协议用例，只观察剪贴板owner/sequence等元数据，不读取或写入系统剪贴板正文、不注入系统按键。序号可能因延迟渲染变化，不能单凭owner/序号解释外部争用，详见[测试说明](../../tests/windows/README.md)。
 
 末尾 decoy 干扰由本轮 receiver 的窗口线程同步执行；父进程只授予具体 receiver PID，阻塞等待有 3 秒上限且不分发粘贴定时器。receiver 与父进程两边都须读到 decoy 原生前台，再由真实控制器验证取消和两个正文为空。

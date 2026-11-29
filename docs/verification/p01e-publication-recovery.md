@@ -91,6 +91,8 @@ Windows发布请求最多4次尝试，失败后间隔50/100/200ms，600ms为单�
 
 ## 联合验收设施修复（2026-11-30 P01e1）
 
+后续实际联合轮`416e8897`握手、采集、单次持锁拒绝及持续占用耗尽通过，但同轮reset接受后receiver激活失败，原生前台仍为父面板；十轮0/10尚未开始。该次仍为失败，不算产品正文粘贴失败；定向再授权修复、默认回归及真实桌面待验边界见[P01e2](p01e2-foreground-restore.md)。P01d/P01e继续未完成，P02未开始。
+
 只读审计确认恢复场景复位重复发送第1轮prepare，receiver按严格递增规则必然拒绝，后续场景无法完成；现改用同身份、已握手、无持锁的`reset-round`，原prepare规则和十轮精确读回不变。切窗前还需排除已取消但完成回调仍排队的窗口；真实控制器回归已RED→GREEN证明该前提不能伪通过，详见 [P01e1验证记录](p01e1-receiver-reset.md)。
 
 新构建在`build/p01e-reset-build`，原手工PID46096及`build/MPaste.exe`保留。最终默认`9523a56972af4f708af2b27bf9c1091a`三项CTest/119+107fixture/20原文件哈希通过；本轮未执行真实系统测试。下一次经用户准备后应运行`./tools/windows/verify.ps1 -BuildDirectory 'build/p01e-reset-build' -SystemClipboard`，不能用旧build目录的v3测试设施代替本次修正。先从托盘退出手工实例，再在接收窗口点击一次开始；没有准备好前不启动，不用默认回归拼接桌面验收。

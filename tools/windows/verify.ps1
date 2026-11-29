@@ -1,5 +1,5 @@
 # input: A Debug build with MPASTE_BUILD_TESTS=ON and the bootstrap toolchain manifest.
-# output: Profile/fixture and opt-in paste checks under the selected repository-local build directory; retains profiles.
+# output: Isolated/opt-in checks and recovery prerequisites under the selected build directory; retains profiles.
 # pos: P01 Windows regression runner; never starts the root portable executable.
 # update: Keep tools/windows/README.md and tests/windows/README.md in sync.
 #requires -Version 7.0
