@@ -78,3 +78,7 @@ Windows发布请求最多4次尝试，失败后间隔50/100/200ms，600ms为单�
 用户希望改为 **Win+Shift+V**。本机原生探针使用MOD_WIN|MOD_SHIFT、VK_V，返回1409，未成功注册，因此尚未切换，现有Ctrl+Alt+Shift+M继续保留。未发现正在运行的PowerToys/AdvancedPaste，不能将冲突归因给PowerToys；占用来源尚未确定。MyPaste现有设置支持Meta修饰键且注册失败会回滚，待确认释放该组合后可通过设置更改，不需要为了此偏好替换粘贴实现。
 
 原生API契约已通过Context7核对微软[RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)文档；网页搜索返回内容与该组合相关性不足，不能作为占用归属依据。探针及用户反馈只保存在本轮目录的 `win-shift-v-probe.txt`、`user-feedback-20261129.json` 等文件，不读取真实剪贴板正文。
+
+随后用户反馈Win+Shift+V按下后无可见反应。进一步直接读取微软[Windows键盘快捷方式](https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec)官方页，HTTP200，页面明确列出“Windows key+Shift+V — Cycle through notifications”。因此该组合有系统通知用途，无明显窗口变化不足以判断空闲；该文档与本机1409结果一致，但不声称直接枚举了持有注册的内部线程。
+
+接近的备选Win+Alt+V（MOD_WIN|MOD_ALT、VK_V）原生探针注册成功、立即释放成功，没有注入输入或改变系统配置。该候选尚未应用到MyPaste，仍保持当前Ctrl+Alt+Shift+M，等待用户选择。官方页面、精确摘录、搜索结果及探针在本轮目录的 `windows-keyboard-shortcuts-*`、`win-alt-v-probe.txt`、`shortcut-investigation-20261129.json`保留；网页搜索结果相关性不足，结论以直接官方页面及原生探针为据。
