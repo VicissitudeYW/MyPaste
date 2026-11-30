@@ -49,8 +49,9 @@ Item {
     Component.onCompleted: Qt.callLater(revealCurrentBoard)
 
     Row {
+        id: contentRow
+        objectName: "toolbarContentRow"
         anchors.centerIn: parent
-        height: parent.height
         spacing: toolbar.tokens.toolbarGap
         TextField {
             id: search
@@ -134,7 +135,7 @@ Item {
             id: navigation
             objectName: "boardNavigation"
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(toolbar.availableNavigationWidth, Math.max(0, contentWidth))
+            width: Math.min(toolbar.availableNavigationWidth, contentWidth)
             height: toolbar.tokens.toolbarPillHeight
             orientation: ListView.Horizontal
             spacing: toolbar.tokens.toolbarGap
@@ -147,7 +148,7 @@ Item {
                 id: boardButton
                 required property var modelData
                 objectName: "boardButton:" + modelData.boardId
-                width: Math.min(implicitWidth, toolbar.tokens.navigationMaximumWidth, toolbar.availableNavigationWidth)
+                width: Math.min(implicitWidth, toolbar.availableNavigationWidth)
                 height: toolbar.tokens.toolbarPillHeight
                 leftPadding: 12
                 rightPadding: 12

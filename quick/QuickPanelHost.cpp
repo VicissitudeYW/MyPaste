@@ -3,6 +3,7 @@
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
+#include "QuickPanelVisibilityPolicy.h"
 #include "QuickPanelPresentation.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -87,6 +88,9 @@ bool QuickPanelHost::initialize(QString *error) {
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }
     window_->installEventFilter(this);
+    connect(window_,&QWindow::activeChanged,this,[this] {
+        if(window_ && window_->isActive()) activatedThisShow_=true;
+    });
     connect(window_,&QWindow::screenChanged,this,[this](QScreen *screen) { bindScreen(screen); });
     connect(window_,&QWindow::visibleChanged,this,[this](bool visible) {
         // Native creation can adjust the first requested rectangle. Correct once
@@ -104,9 +108,16 @@ bool QuickPanelHost::initialize(QString *error) {
         tray->setContextMenu(menu); tray->setToolTip("MyPaste"); tray->show();
         connect(tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason) { if(reason==QSystemTrayIcon::Trigger) togglePanel(); });
         connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
-            if(state==Qt::ApplicationInactive) QTimer::singleShot(100,this,[this] {
-                if(QGuiApplication::applicationState()!=Qt::ApplicationActive) hidePanel();
-            });
+            if(state==Qt::ApplicationInactive) {
+                const quint64 capturedCycle=showCycle_;
+                QTimer::singleShot(100,this,[this,capturedCycle] {
+                    if(window_ && window_->isVisible()
+                        && QuickPanelVisibilityPolicy::isCurrentShowCycle(capturedCycle,showCycle_)
+                        && QuickPanelVisibilityPolicy::shouldHideAfterInactive(
+                            activatedThisShow_,QGuiApplication::applicationState()==Qt::ApplicationActive))
+                        hidePanel();
+                });
+            }
         });
     }
     return true;
@@ -138,6 +149,8 @@ void QuickPanelHost::applyPanelGeometry() {
 }
 void QuickPanelHost::showPanel() {
     if(!window_) return;
+    ++showCycle_;
+    activatedThisShow_=false;
     // Capture the external target before showing this window; never refresh it on selection.
     target_=PlatformRelated::previousActiveWindow();
     if(!target_) target_=PlatformRelated::currActiveWindow();
@@ -149,9 +162,12 @@ void QuickPanelHost::showPanel() {
     setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged(); window_->show();
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     window_->requestActivate();
+    if(window_->isActive()) activatedThisShow_=true;
     if(application_) application_->setHostVisible(true);
 }
 void QuickPanelHost::hidePanel() {
+    ++showCycle_;
+    activatedThisShow_=false;
     if(application_) { if(!publicationHide_) application_->cancelPublication(); application_->setHostVisible(false); }
     if(window_) window_->hide();
 }

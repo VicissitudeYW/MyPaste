@@ -24,7 +24,6 @@ QtObject {
     readonly property int toolbarIconSize: 18
     readonly property int toolbarGap: 8
     readonly property int searchMaximumWidth: 280
-    readonly property int navigationMaximumWidth: 180
     readonly property real bodyLineHeight: 1.3
     readonly property color surface: dark ? "#f02b2b30" : "#edf2f2f5"
     readonly property color surfaceBorder: dark ? "#38ffffff" : "#cfffffff"

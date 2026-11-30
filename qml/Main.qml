@@ -139,9 +139,9 @@ ApplicationWindow {
         }
         Label {
             objectName: "panelStatus"
-            visible: !root.shortPanel || panel.status.length > 0
+            visible: panel.status.length > 0
             Layout.fillWidth: true
-            text: panel.status || qsTr("Enter 粘贴 · Shift+Enter 纯文本 · Esc 收起")
+            text: panel.status
             textFormat: Text.PlainText
             color: panel.status ? tokens.error : root.muted
             font.pixelSize: tokens.smallSize

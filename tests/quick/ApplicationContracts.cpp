@@ -1,7 +1,7 @@
 // input: Shared application/session and QML adapter using an isolated profile.
 // output: Behavioral contracts; no system clipboard or native input injection.
 // pos: Optional application regression, invoked before any main window is created.
-// update: Keep tests/windows/README.md and docs/verification/p02-qml-adapter.md in sync.
+// update: Keep tests/windows/README.md, tests/quick/README.md and docs/verification/p02-qml-adapter.md in sync.
 #include "ApplicationContracts.h"
 #include <QtTest>
 #include <QApplication>
@@ -24,6 +24,7 @@
 #include "utils/ClipboardMonitor.h"
 #include "widget/ScrollItemsWidget.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
+#include "quick/QuickPanelVisibilityPolicy.h"
 #include "quick/ClipboardQuickModel.h"
 #include "quick/ClipboardImageProvider.h"
 #include "quick/QuickPanelHost.h"
@@ -116,6 +117,17 @@ public:
 class ApplicationContracts : public QObject {
     Q_OBJECT
 private slots:
+#ifdef MPASTE_ENABLE_QUICK_UI
+    void quickPanelVisibilityPolicyKeepsUnactivatedShowVisible() {
+        QVERIFY(!QuickPanelVisibilityPolicy::shouldHideAfterInactive(false,false));
+        QVERIFY(QuickPanelVisibilityPolicy::shouldHideAfterInactive(true,false));
+        QVERIFY(!QuickPanelVisibilityPolicy::shouldHideAfterInactive(true,true));
+    }
+    void quickPanelVisibilityPolicyRejectsStaleHideFromPriorShow() {
+        QVERIFY(QuickPanelVisibilityPolicy::isCurrentShowCycle(12,12));
+        QVERIFY(!QuickPanelVisibilityPolicy::isCurrentShowCycle(11,12));
+    }
+#endif
     void syntheticRenderHasReadableLatinAndChineseGlyphs() {
 #ifdef Q_OS_WIN
         const QFontMetrics metrics(QApplication::font());
@@ -483,7 +495,8 @@ private slots:
         QTRY_VERIFY(surface->property("color").value<QColor>()!=before);
         QVERIFY(host.pasteItem("theme")); QTRY_VERIFY(!host.status().isEmpty());
         auto *message=visualItem(host.window()->contentItem(),"panelStatus"); QVERIFY(message);
-        QVERIFY(message->property("text").toString().contains(QStringLiteral("Enter")));
+        QVERIFY(message->isVisible());
+        QVERIFY(!message->property("text").toString().contains(QStringLiteral("Shift+Enter")));
         host.setSearch("new query"); QVERIFY(host.status().isEmpty());
         host.hidePanel(); QVERIFY(!host.window()->isVisible());
     }
@@ -897,7 +910,7 @@ private slots:
     }
     void toolbarControlsRemainReachableAtNarrowSizes() {
         ClipboardBoardSession history("P02b-narrow"),favorites("P02b-narrow-favorites"),custom("P02b-narrow-custom");
-        const QString opaque=QStringLiteral("这里是很长很长且仍应可以选择的自定义分组");
+        const QString opaque=QStringLiteral("可滚动分组");
         ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites},{opaque,&custom}},&history,&favorites);
         QuickPanelHost host(&application); QString error;
         QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents();
@@ -905,11 +918,31 @@ private slots:
         auto *nav=visualItem(toolbar,"boardNavigation"); QVERIFY(nav);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *hide=visualItem(toolbar,"hidePanelButton"); QVERIFY(hide);
+        auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
+        const auto toolbarLayoutMatches=[&]() {
+            const auto rowX=contentRow->mapToItem(toolbar,QPointF()).x();
+            const auto searchX=search->mapToItem(toolbar,QPointF()).x();
+            const auto navigationX=nav->mapToItem(toolbar,QPointF()).x();
+            const auto hideX=hide->mapToItem(toolbar,QPointF()).x();
+            const auto hideRight=hide->mapToItem(toolbar,QPointF(hide->width(),0)).x();
+            return qAbs(rowX+contentRow->width()/2-toolbar->width()/2)<1.0
+                && qAbs(searchX-rowX)<1.0
+                && navigationX>=searchX+search->width()-1.0
+                && hideX>=navigationX+nav->width()-1.0
+                && qAbs(hideRight-(rowX+contentRow->width()))<1.0
+                && nav->width()<=toolbar->property("availableNavigationWidth").toReal()+1.0;
+        };
         for(const auto size:{QSize(1440,360),QSize(800,360),QSize(300,200),QSize(268,168)}) {
             host.window()->resize(size);
             auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
             QTRY_COMPARE(surface->width(),size.width()-16.0);
+            QTRY_VERIFY2_WITH_TIMEOUT(toolbarLayoutMatches(),
+                qPrintable(QString("window=%1 toolbar=%2 row=%3@%4 searchX=%5 nav=%6/%7 hideRight=%8")
+                    .arg(size.width()).arg(toolbar->width()).arg(contentRow->width()).arg(contentRow->mapToItem(toolbar,QPointF()).x())
+                    .arg(search->mapToItem(toolbar,QPointF()).x())
+                    .arg(nav->width()).arg(toolbar->property("availableNavigationWidth").toReal())
+                    .arg(hide->mapToItem(toolbar,QPointF(hide->width(),0)).x())),1000);
             QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(hide));
             host.selectBoard(opaque);
             QQuickItem *selected=nullptr;
@@ -932,10 +965,51 @@ private slots:
                 QTRY_COMPARE(host.selectedBoard(),opaque);
                 clickQuickItem(host.window(),search);
                 QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
+                QTRY_VERIFY(toolbarLayoutMatches());
                 QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(hide));
                 QTRY_VERIFY(fullyVisible(selected));
             }
         }
+        host.hidePanel();
+    }
+    void toolbarContentStaysCenteredAndShowsFullBoardTitlesWhenSpaceAllows() {
+        ClipboardBoardSession history("P02f2-centered-history"),custom("P02f2-centered-custom");
+        const QString fullTitle=QStringLiteral("这是一个超过固定按钮宽度仍应完整显示的导航分组名称");
+        ClipboardApplication application({{"Clipboard",&history},{fullTitle,&custom}},&history,nullptr);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        host.window()->resize(QSize(1440,360)); host.selectBoard(fullTitle);
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+        auto *hide=visualItem(toolbar,"hidePanelButton"); QVERIFY(hide);
+        auto *contentRow=search->parentItem(); QVERIFY(contentRow);
+        QQuickItem *button=nullptr;
+        QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+fullTitle)));
+        auto *title=visualText(button,fullTitle); QVERIFY(title);
+        QTRY_VERIFY_WITH_TIMEOUT(contentRow->width()<toolbar->width()-1,1000);
+        const auto centered=[&]() {
+            const auto left=search->mapToItem(toolbar,QPointF()).x();
+            const auto right=hide->mapToItem(toolbar,QPointF(hide->width(),0)).x();
+            return left>1 && right<toolbar->width()-1
+                && qAbs((left+right)/2-toolbar->width()/2)<1;
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(centered(),qPrintable(QString("row=%1 toolbar=%2 search=%3 hideRight=%4")
+            .arg(contentRow->width()).arg(toolbar->width()).arg(search->mapToItem(toolbar,QPointF()).x())
+            .arg(hide->mapToItem(toolbar,QPointF(hide->width(),0)).x())),1000);
+        QTRY_VERIFY2_WITH_TIMEOUT(title->property("contentWidth").toReal()<=title->width()+1,
+            qPrintable(QString("title width=%1 content=%2 button=%3")
+                .arg(title->width()).arg(title->property("contentWidth").toReal()).arg(button->width())),1000);
+        host.hidePanel();
+    }
+    void toolbarOmitsShortcutFooterWhenNoStatusMessageExists() {
+        ClipboardBoardSession history("P02f2-no-footer");
+        QVERIFY(history.appendLoaded(sample("footer","body")));
+        ClipboardApplication application({{"Clipboard",&history}},&history,nullptr);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        auto *footer=visualItem(host.window()->contentItem(),"panelStatus"); QVERIFY(footer);
+        QTRY_VERIFY(!footer->isVisible());
+        QCOMPARE(footer->property("text").toString(),QString());
         host.hidePanel();
     }
     void toolbarKeyboardFocusRevealsClippedBoardsWithoutSelecting() {

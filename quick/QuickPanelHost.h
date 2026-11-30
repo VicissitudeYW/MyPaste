@@ -70,4 +70,6 @@ private:
     QMetaObject::Connection availableGeometryConnection_;
     WId target_=0;
     bool publicationHide_=false;
+    bool activatedThisShow_=false;
+    quint64 showCycle_=0;
 };
