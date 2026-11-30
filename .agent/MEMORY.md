@@ -1,15 +1,15 @@
 # Active Tasks
 
-- [x] P01e2｜修复恢复场景的接收进程前台再授权（2026-11-30）：父面板前台先定向授权receiver，已有target/decoy前台直接复位，外部前台拒绝；独立reset回复校验及逐阶段诊断完成。RED9与审查P1误用read校验RED1→GREEN；默认`e0473748`三CTest、receiver28、119+107fixture、20原文件哈希通过。只完成测试设施，真实Windows授权及联合桌面未重跑；`416e8897`仍为0/10前置恢复失败，P01d/P01e不勾选、P02不开始，见`docs/verification/p01e2-foreground-restore.md`。
+- [x] P01e2｜修复恢复场景的接收进程前台再授权（2026-11-30）：父面板前台先定向授权receiver，已有target/decoy前台直接复位，外部前台拒绝；独立reset回复校验及逐阶段诊断完成。RED9与审查P1误用read校验RED1→GREEN；默认`e0473748`三CTest、receiver28、119+107fixture、20原文件哈希通过。后续`e1e7837c`已完整通过真实联合验收，三次前台恢复获得同轮证据；旧`416e8897`仍为0/10前置恢复失败，P02未开始，见`docs/verification/p01e2-foreground-restore.md`。
 - [x] 接入 agent-coding 范式：建立项目规则、架构交接与验证边界（2026-11-28；仅规范文件，不改业务代码）。
 - [x] P00｜Paste Windows 复刻调研与验收基线：已核对官方公开界面、源码与技术路线，完成 19 片设计和独立复核；用户已批准（2026-11-28）。
 - [x] P01｜Windows 可复现构建与隔离回归：已构建独立工具链/profile、7 类合成样本和验证入口；22 项契约与实际采集通过，受控粘贴曾读回成功但重复验证焦点不稳定。缺陷另列 P01a/P01b，两个临时构建目录清理受策略阻拦，见验证记录（2026-11-28）。
 - [x] P01a｜修复分页长文本全文检索：从全索引建立异步候选，补齐索引完成后重试和旧结果作废；55 条历史两模式及两次启动回归通过，独立审查与测试等待竞态修正完成，见 `docs/verification/p01a-fulltext-search.md`（2026-11-28）。
 - [x] P01b｜Windows 粘贴焦点契约：`7e462f92` 已完整通过用户点击握手、正文10/10、逐轮decoy空、实际decoy前台、真实ForegroundChanged和取消后两正文空；三项CTest/71+59默认fixture/108系统fixture及20原文件哈希通过。按用户要求将未定位正文异常独立移入P01c/P01d，焦点契约完成不代表该异常已修；旧报告及全部过程文件保留（2026-11-28）。
 - [x] P01c｜偶发正文读回失败定位：协议v3/唯一正文、owner/sequence、按键/MIME消费/正文摘要及独立有界日志完成；系统 `e5a56d40` 第2轮复现，Qt明确OLE发布失败但产品仍返回true并Sent，实际81字符≠预期76；已定位本轮失败阶段，不证明旧 `8475487b` 同因。最终默认三项CTest/13项receiver/71+59fixture/20原文件哈希通过；系统失败证据保留而非记绿。见 `docs/verification/p01c-paste-readback-diagnosis.md`（2026-11-28）。
-- [x] P01e1｜修复联合桌面验收同轮复位阻断（2026-11-30）：已用同轮reset-round保留严格prepare递增与身份/握手/无锁边界，协议v4拒绝旧receiver；RED→GREEN及审查P2“已终结但回调未执行”窗口回归通过。独立 `build/p01e-reset-build` 构建、默认 `9523a569` 三CTest/receiver17项/119+107fixture/20原文件哈希通过；原手工PID46096和EXE未动。测试设施已收尾，P01d/e真实联合验收仍待用户退出手工实例并安排一次握手；见 `docs/verification/p01e1-receiver-reset.md`。
-- [ ] P01d｜Windows发布失败返回与阻止发送（已批准；修复已实现，完整桌面验收未通过）：Windows本次MIME/Qt所有权校验、失败false/清状态/恢复监听及双击失败不改历史已完成RED→GREEN；`eccb6219` 三CTest/86+74fixture/20哈希通过。系统 `eac93ca1` 真实持锁拒绝/无会话/双正文空/释放锁通过，但第2轮自然0x800401d0被正确阻止，整体1/10失败；先调查系统占用线索再定下一步，不盲跑、不勾选、不开始P02。详见 `docs/verification/p01d-clipboard-publication-failure.md`。
-- [ ] P01e｜Qt MinGW会话状态兼容与剪贴板忙恢复（已批准；实现及手工入口完成，手测部分通过，联合桌面验收待补）：恢复实现 `a218d2e`，手工入口 `5d74b2f`；默认 `65372e57` 三CTest/115+103fixture/20哈希通过。2026-11-29隔离手工实例已启动，用户确认Enter可粘贴文本和图片；本次实际快捷键Ctrl+Alt+Shift+M。短锁恢复/持锁耗尽/等待切窗及当前十轮精确读回仍未验收；见 `docs/verification/p01e-publication-recovery.md`，P02继续等待。
+- [x] P01e1｜修复联合桌面验收同轮复位阻断（2026-11-30）：已用同轮reset-round保留严格prepare递增与身份/握手/无锁边界，协议v4拒绝旧receiver；RED→GREEN及审查P2“已终结但回调未执行”窗口回归通过。独立 `build/p01e-reset-build` 构建、默认 `9523a569` 三CTest/receiver17项/119+107fixture/20原文件哈希通过；原手工PID46096和EXE未动。测试设施已收尾，后续`e1e7837c`已完整通过P01d/e真实联合验收；见 `docs/verification/p01e1-receiver-reset.md`。
+- [x] P01d｜Windows发布失败返回与阻止发送（2026-11-30联合验收完成）：发布失败false/清状态/恢复监听及双击失败不改历史已完成默认回归；当前同轮`e1e7837c`真实持锁拒绝、零发送、双正文空、释放锁及原十轮10/10/末尾切窗拒绝全部通过。旧`eac93ca1`自然发布失败和`416e8897`前台恢复失败保持原结果，不反推旧正文异常同因；见`docs/verification/p01de-joint-acceptance.md`。
+- [x] P01e｜Qt MinGW会话状态兼容与剪贴板忙恢复（2026-11-30联合验收完成）：用户执行当前`a2c6298`构建，`e1e7837c`持锁四次耗尽/零发送、实际等待中切窗取消、短锁第三次恢复/一次发送/精确正文、三次前台恢复、十轮10/10及末尾ForegroundChanged双空全部通过；系统124/124、默认119+107、三CTest、20原运行文件哈希通过。`manualDesktopAcceptance=not_run`仍指单独手工表，系统联合已跑且通过；P02未开始，下一片先方案审批。见`docs/verification/p01de-joint-acceptance.md`。
 - [x] P01f｜手动验收快捷键简化：用户已批准Win+Alt+V，新手工profile使用Meta+Alt+V，脚本/断言/提示同步；2026-11-30复用旧隔离profile启动新构建PID46096，配置与启动日志已核对。真实按键唤起仍待用户观察，不改日常快捷键或系统注册者；见 `docs/verification/p01fg-shortcut-icon.md`。
 - [x] P01g｜应用图标更新：蓝紫底白色叠页剪贴板SVG/PNG512/九帧ICO同步，EXE九帧哈希一致，CMake追踪ICO增量依赖；2026-11-30构建及默认 `01c673ec` 三CTest/115+103fixture/20原文件哈希通过，独立审查无阻断项。新隔离实例已启动，真实托盘/Explorer显示未作视觉验收；不迁移名称、数据或许可。
 - [ ] P02｜C++ 应用接口与 QML 适配：解开窗口控制器耦合，建立模型角色、图片提供器和合成样本面板；保留 Widgets 回退入口。
@@ -34,8 +34,9 @@
 
 # 经验与交接（Agent 自主维护）
 
-- **2026-11-30 P01e2当前交接**：只修测试恢复编排，父面板/receiver target/decoy来源分别处理；reset同轮清空成功不能替代原生前台成功，read专属校验不能复用来校验reset。最终独立构建和默认`e04737485a8b4a6987ba705514955dc8`全部通过，独立审查P1已以共用校验RED→GREEN及定点复核闭环；原`416e8897`失败/所有过程及CSV保留，本轮未启动系统剪贴板联合测试。
-- **P01e2下一步**：桌面准备好后仅一次`./tools/windows/verify.ps1 -BuildDirectory 'build/p01e-reset-build' -SystemClipboard`并配合一次接收窗口点击；仍须同轮完整短/长锁、等待取消、三次前台恢复、原十轮及末尾ForegroundChanged通过，不能把旧Enter反馈或默认suite拼作通过。交接已超过80行，建议后续单独将稳定经验抽到`.agent/patterns.md`并保留MEMORY入口，本片不顺带整理。
+- **2026-11-30 12:14当前完成状态**：用户执行联合轮`e1e7837c490b4134b93b45daa4d0e255`，同次握手/采集/拒绝/三恢复及前台交接/十轮精确正文/末尾真实切窗拒绝全部通过；独立只读核验124项系统检查、十轮身份/摘要/decoy、全部诊断0丢弃/0写失败，P01d/P01e已勾选。当前MPaste与receiver测试产物哈希匹配P01e2最终构建，旧`416e8897`summary哈希未变；本轮只记验收并提交文档，不重跑、不改业务，P02未开始。
+- **2026-11-30 P01e2实施交接（12:14联合通过前）**：只修测试恢复编排，父面板/receiver target/decoy来源分别处理；reset同轮清空成功不能替代原生前台成功，read专属校验不能复用来校验reset。最终独立构建和默认`e04737485a8b4a6987ba705514955dc8`全部通过，独立审查P1已以共用校验RED→GREEN及定点复核闭环；原`416e8897`失败/所有过程及CSV保留，本轮未启动系统剪贴板联合测试。
+- **P01e2当时待验步骤（已由e1e7837c完成）**：桌面准备好后仅一次`./tools/windows/verify.ps1 -BuildDirectory 'build/p01e-reset-build' -SystemClipboard`并配合一次接收窗口点击；仍须同轮完整短/长锁、等待取消、三次前台恢复、原十轮及末尾ForegroundChanged通过，不能把旧Enter反馈或默认suite拼作通过。交接已超过80行，建议后续单独将稳定经验抽到`.agent/patterns.md`并保留MEMORY入口，本片不顺带整理。
 - 当前用户约定（2026-11-28）：后续过程文件暂留，全部需求完成后统一提供可审阅的清理脚本与清单；不再按切片删除过程目录/CSV。既有受阻目录一并登记，清理不含真实历史、配置或根运行包。
 - 当前验收约定（2026-11-28 P01e批准）：用户可在后续按步骤手动启动应用验证，不要求Agent反复启动自动桌面验收；本轮只执行构建和默认隔离回归，准备手工路径并如实保留桌面未验收状态。
 - 当前继续范围（2026-11-28手工入口）：用户明确选择先准备P01d/P01e手动入口；入口位于 `tools/windows/manual.ps1`，不直接启动根旧包。用户以后运行时系统剪贴板会替换为合成内容；本轮仅PrepareOnly，不启动真实手工桌面、不以旧系统报告拼接验收。
