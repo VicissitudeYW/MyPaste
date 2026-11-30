@@ -1,1 +1,1 @@
-<RCC><qresource prefix="/p02"><file>qml/Main.qml</file></qresource></RCC>
+<RCC><qresource prefix="/p02"><file>qml/Main.qml</file><file>qml/PanelTokens.qml</file></qresource></RCC>

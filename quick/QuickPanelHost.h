@@ -9,6 +9,7 @@
 #include "app/ClipboardApplication.h"
 #include "ClipboardQuickModel.h"
 class QQmlApplicationEngine;
+class QScreen;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
@@ -16,6 +17,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool dark READ dark CONSTANT)
+    Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
 public:
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr);
     ~QuickPanelHost() override;
@@ -27,6 +29,7 @@ public:
     QString selectedBoard() const { return selectedBoard_; }
     QString status() const { return status_; }
     bool dark() const;
+    QString uiFontFamily() const { return uiFontFamily_; }
     Q_INVOKABLE void selectBoard(const QString &);
     Q_INVOKABLE void setSearch(const QString &);
     Q_INVOKABLE void showPanel();
@@ -41,6 +44,8 @@ protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
     void setStatus(const QString &);
+    void bindScreen(QScreen *);
+    void applyPanelGeometry();
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
     QMap<QString,ClipboardQuickModel*> models_;
@@ -48,6 +53,9 @@ private:
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
+    QString uiFontFamily_;
+    QPointer<QScreen> geometryScreen_;
+    QMetaObject::Connection availableGeometryConnection_;
     WId target_=0;
     bool publicationHide_=false;
 };

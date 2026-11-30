@@ -3,6 +3,7 @@
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
+#include "QuickPanelPresentation.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QGuiApplication>
@@ -13,6 +14,8 @@
 #include <QTimer>
 #include <QSystemTrayIcon>
 #include <QMenu>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include "utils/MPasteSettings.h"
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
@@ -20,6 +23,8 @@
 QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent)
     :QObject(parent),application_(application),images_(std::make_shared<ClipboardImageCache>()),
       filter_(new QSortFilterProxyModel(this)) {
+    uiFontFamily_=QuickPanelPresentation::chooseQuickUiFontFamily(
+        QFontDatabase::families(),QFontInfo(QGuiApplication::font()).family());
     filter_->setFilterCaseSensitivity(Qt::CaseInsensitive);
     filter_->setFilterRole(ClipboardQuickModel::PreviewTextRole);
     for(const auto &id:application->boardIds()) models_.insert(id,new ClipboardQuickModel(application->board(id),this,images_));
@@ -43,6 +48,14 @@ bool QuickPanelHost::initialize(QString *error) {
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }
     window_->installEventFilter(this);
+    connect(window_,&QWindow::screenChanged,this,[this](QScreen *screen) { bindScreen(screen); });
+    connect(window_,&QWindow::visibleChanged,this,[this](bool visible) {
+        // Native creation can adjust the first requested rectangle. Correct once
+        // after showing without recapturing the external paste target.
+        if(visible) QTimer::singleShot(0,this,[this] {
+            if(window_ && window_->isVisible()) applyPanelGeometry();
+        });
+    });
     if(RuntimeProfile::desktopIntegrationEnabled()) {
         auto *tray=new QSystemTrayIcon(QIcon(":/resources/resources/mpaste.svg"),this);
         auto *menu=new QMenu;
@@ -69,6 +82,20 @@ void QuickPanelHost::setSearch(const QString &text) {
     if(application_) application_->cancelPublication();
     filterText_=text; filter_->setFilterFixedString(text);
 }
+void QuickPanelHost::bindScreen(QScreen *screen) {
+    if(geometryScreen_!=screen) {
+        disconnect(availableGeometryConnection_);
+        geometryScreen_=screen;
+        if(screen) availableGeometryConnection_=connect(screen,&QScreen::availableGeometryChanged,
+            this,[this](const QRect &) { applyPanelGeometry(); });
+    }
+    applyPanelGeometry();
+}
+void QuickPanelHost::applyPanelGeometry() {
+    if(!window_ || !geometryScreen_) return;
+    const auto geometry=QuickPanelPresentation::bottomPanelGeometry(geometryScreen_->availableGeometry());
+    if(!geometry.isEmpty() && window_->geometry()!=geometry) window_->setGeometry(geometry);
+}
 void QuickPanelHost::showPanel() {
     if(!window_) return;
     // Capture the external target before showing this window; never refresh it on selection.
@@ -76,9 +103,8 @@ void QuickPanelHost::showPanel() {
     if(!target_) target_=PlatformRelated::currActiveWindow();
     auto *screen=QGuiApplication::screenAt(QCursor::pos()); if(!screen) screen=QGuiApplication::primaryScreen();
     if(screen) {
-        const auto available=screen->availableGeometry();
-        window_->setWidth(qMin(1280,qMax(320,available.width()-32)));
-        window_->setPosition(available.center().x()-window_->width()/2,available.bottom()-window_->height()-16);
+        window_->setScreen(screen);
+        bindScreen(screen);
     }
     setStatus({}); window_->show();
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();

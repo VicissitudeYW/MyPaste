@@ -2,6 +2,8 @@
 
 2026-11-30。12行方案已批准，实现基线283c95b；P01d/e用户联合通过仍为e1e7837c，不重跑/覆盖。本片实现、独立审查修复及隔离验证已完成，真实桌面尚未验收，P02保持未勾选，不进入P03。
 
+2026-11-30 UI优先更新：用户先后启动Quick/Widgets并明确Widgets在底部，旧普通窗口属于Quick。获批P02a为Quick加入底部无边框外壳与独立苹方排版，新增几何/字体/合成布局及短卡片滚轮查看契约；后续P02b–d继续视觉，P02真实IME/前台/MIME矩阵仍未验，不以截图自动勾选。见[P02a](p02a-panel-typography.md)。
+
 ## 范围
 
 固定Qt6.11.2/MinGW13.1，bootstrap -WithQuick下载官方Declarative并核对SHA-1、记录SHA-256。默认关闭Quick，独立两build。sessions共享service/model与数据规则，application共享采集/发布/原生会话/OCR/同步；Widgets兼容，Quick独立顶层。稳定ID、MIME留C++、安全角色、版本化有界QImage缓存。发布确认后才隐藏/发送/重排。

@@ -2,6 +2,8 @@
 
 P02 新增 application_contracts CTest，覆盖两配置的应用会话/稳定身份/MIME/Widgets兼容，Quick开启时另覆盖安全显示模型、图片缓存、IME预编辑与实际独立启动。全程使用合成 profile，默认不访问系统剪贴板。见 [Quick契约](../quick/README.md)；真实桌面不由离屏通过替代。
 
+P02a扩展同一契约入口：纯DIP几何和字体别名策略、Quick透明无边框与字体继承、Widgets应用字体保留，以及固定深浅色/小窗口截图；268×168窗口用QtTest滚轮事件证明正文/时间可滚入有效裁切区域。使用独立`build/p02a-ui-build`和`build/p02a-widgets-build`默认verify，不加`-SystemClipboard`；原生苹方QFontInfo/QRawFont探针只创建无窗口QGuiApplication，不启用采集/热键/发送。范围与证据见[P02a](../../docs/verification/p02a-panel-typography.md)。
+
 P01e手工验收设施：`ManualPasteProfile`仅编入Windows测试应用。`--prepare-manual-profile --test-profile <绝对目录>` 在主题/设置单例和监控器之前创建4个合成条目及Win+Alt+V设置，然后退出；脚本用offscreen平台运行，完全不需要真实桌面或系统剪贴板。已有手工标记只校验并复用，不恢复用户删除的样本；无手工标记但已有INI或历史则拒绝覆盖。
 
 同profile已有进程时，纯准备明确退出2，不向现有实例发送show/toggle。app-less QtTest持有真实IPC并记录收到的消息，离屏运行准备入口，断言拒绝诊断、零唤起消息、无新增INI/手工标记；不使用真实桌面。接收器也输出RuntimeProfile拒绝原因，verify要求具体“Windows test build”诊断，避免缺server/parent参数的相同退出码掩盖宏隔离缺陷。

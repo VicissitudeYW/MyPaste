@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QFontMetrics>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QScopeGuard>
 #include "utils/RuntimeProfile.h"
 #include "app/ClipboardBoardSession.h"
@@ -24,9 +25,13 @@
 #include "quick/ClipboardQuickModel.h"
 #include "quick/ClipboardImageProvider.h"
 #include "quick/QuickPanelHost.h"
+#include "quick/QuickPanelPresentation.h"
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QScreen>
+#include <QCursor>
 #include <QInputMethodEvent>
+#include <QtTest/qtestwheel.h>
 #include <QAbstractItemModelTester>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -264,6 +269,200 @@ private slots:
         QVERIFY(view.boardModel()->rowForName("second-page-capture")>=0);
     }
 #ifdef MPASTE_ENABLE_QUICK_UI
+    void bottomPanelGeometryUsesDipsAndBoundsTinyWorkAreas() {
+        using QuickPanelPresentation::bottomPanelGeometry;
+        QCOMPARE(bottomPanelGeometry(QRect(-1920,0,1920,1040)),QRect(-1904,664,1888,360));
+        QCOMPARE(bottomPanelGeometry(QRect(1920,-400,2560,1400)),QRect(1936,624,2528,360));
+        for(const auto &area:{QRect(0,0,300,200),QRect(-10,-8,16,9),QRect(9,8,1,1)}) {
+            const auto result=bottomPanelGeometry(area);
+            QVERIFY(area.contains(result));
+            QVERIFY(result.width()>0 && result.height()>0);
+            QVERIFY(area.contains(bottomPanelGeometry(area,-20)));
+        }
+        QVERIFY(bottomPanelGeometry(QRect()).isEmpty());
+    }
+    void quickFontChoicePrefersInstalledPingFangAliases() {
+        using QuickPanelPresentation::chooseQuickUiFontFamily;
+        QCOMPARE(chooseQuickUiFontFamily({"Segoe UI",QStringLiteral("苹方-简")},"Segoe UI"),QStringLiteral("苹方-简"));
+        QCOMPARE(chooseQuickUiFontFamily({"segoe ui","PingFang SC"},"Segoe UI"),QString("PingFang SC"));
+        QCOMPARE(chooseQuickUiFontFamily({"Segoe UI","Noto Sans"},"Segoe UI"),QString("Segoe UI"));
+        QCOMPARE(chooseQuickUiFontFamily({"Noto Sans"},"missing font"),QString("Noto Sans"));
+        QVERIFY(chooseQuickUiFontFamily({},"missing font").isEmpty());
+    }
+    void quickHostUsesTransparentFramelessSurface() {
+        ClipboardBoardSession history("P02a-frame-history");
+        ClipboardApplication application({{"history",&history}},&history,nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        QVERIFY(host.window()->flags().testFlag(Qt::FramelessWindowHint));
+        QCOMPARE(host.window()->color(),QColor(Qt::transparent));
+        QVERIFY(host.window()->minimumWidth()<=1);
+        QVERIFY(host.window()->minimumHeight()<=1);
+    }
+    void quickHostBindsItsOwnFontWithoutChangingWidgets() {
+        const QFont widgetsFont=QApplication::font();
+        ClipboardBoardSession history("P02a-font-history");
+        ClipboardApplication application({{"history",&history}},&history,nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        const auto family=host.property("uiFontFamily").toString();
+        QVERIFY(!family.isEmpty());
+        QVERIFY(QFontDatabase::families().contains(family));
+        QCOMPARE(host.window()->property("font").value<QFont>().family(),family);
+        auto *search=host.window()->findChild<QQuickItem*>("searchField"); QVERIFY(search);
+        QCOMPARE(search->property("font").value<QFont>().family(),family);
+        QCOMPARE(QApplication::font(),widgetsFont);
+    }
+    void quickHostRestoresBottomGeometryAfterShowing() {
+        ClipboardBoardSession history("P02a-geometry-history");
+        ClipboardApplication application({{"history",&history}},&history,nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        host.window()->resize(640,480);
+        host.showPanel();
+        auto *screen=QGuiApplication::screenAt(QCursor::pos());
+        if(!screen) screen=QGuiApplication::primaryScreen();
+        QVERIFY(screen);
+        const auto area=screen->availableGeometry();
+        const int margin=qMin(16,qMin((area.width()-1)/2,(area.height()-1)/2));
+        const int height=qMin(360,area.height()-2*margin);
+        const QRect expected(area.x()+margin,area.y()+area.height()-margin-height,
+                             area.width()-2*margin,height);
+        QTRY_COMPARE(host.window()->geometry(),expected);
+        host.hidePanel();
+    }
+    void quickPanelCapturesFixedLightDarkAndNarrowLayouts() {
+        auto *settings=MPasteSettings::getInst();
+        const auto originalTheme=settings->getThemeMode();
+        const auto restore=qScopeGuard([&] { settings->setThemeMode(originalTheme); });
+        const QString directory=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        for(const auto theme:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(theme);
+            ClipboardBoardSession history("剪贴板"),favorites("收藏");
+            auto text=sample("layout-text",QStringLiteral("把想法留在手边。\n整理灵感、文字与图片，\n随时接着上一次的思路。"));
+            text.setAlias(QStringLiteral("项目笔记"));
+            auto english=sample("layout-en","Good ideas are worth keeping.\nA quiet place for everything you copy.");
+            english.setAlias("Keep the good ideas");
+            QImage pixels(240,180,QImage::Format_ARGB32); pixels.fill(QColor("#60a49c"));
+            QMimeData mime; mime.setImageData(pixels);
+            ClipboardItem image(QPixmap(),&mime); image.setName("layout-image");
+            image.setAlias(QStringLiteral("合成色板")); image.setThumbnail(QPixmap::fromImage(pixels));
+            for(auto item:{text,english,image}) {
+                item.setTime(QDateTime::fromString("2026-11-30T08:00:00Z",Qt::ISODate));
+                QVERIFY(history.appendLoaded(item));
+            }
+            ClipboardApplication application({{"剪贴板",&history},{"收藏",&favorites}},&history,&favorites);
+            QuickPanelHost host(&application);
+            QString error;
+            QVERIFY2(host.initialize(&error),qPrintable(error));
+            host.showPanel();
+            QTRY_VERIFY(host.window()->isVisible());
+            QCoreApplication::processEvents();
+            for(const auto size:{QSize(1440,360),QSize(300,200)}) {
+                host.window()->resize(size);
+                QTRY_COMPARE(host.window()->size(),size);
+                auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+                // QWindow size changes before the Quick content item is polished.
+                const qreal inset=qMin(8.0,qMin(size.width()/8.0,size.height()/8.0));
+                QTRY_COMPARE(surface->width(),size.width()-2*inset);
+                QTRY_COMPARE(surface->height(),size.height()-2*inset);
+                QTRY_VERIFY(!host.window()->grabWindow().isNull());
+                QImage frame;
+                const auto rendered=[&] {
+                    frame=host.window()->grabWindow();
+                    if(size.width()<1000) return !frame.isNull();
+                    // Delegate objects are not necessarily QObject descendants of
+                    // the window. Check the actual synthetic thumbnail pixels,
+                    // including the layout pass after asynchronous Image.Ready.
+                    for(int y=0;y<frame.height();y+=4)
+                        for(int x=0;x<frame.width();x+=4)
+                            if(frame.pixelColor(x,y)==QColor("#60a49c")) return true;
+                    return false;
+                };
+                QTRY_VERIFY(rendered());
+                const auto name=QString("p02a-%1-%2.png").arg(theme==MPasteSettings::ThemeDark ? "dark" : "light").arg(size.width());
+                QVERIFY(frame.save(directory+"/"+name));
+                QVERIFY(surface->x()>=0 && surface->y()>=0);
+                QVERIFY(surface->x()+surface->width()<=size.width());
+                QVERIFY(surface->y()+surface->height()<=size.height());
+            }
+            host.hidePanel();
+        }
+    }
+    void shortCardsScrollBodyAndTimestampIntoView() {
+        ClipboardBoardSession history("P02a-short-card");
+        const QString body=QStringLiteral("第一行正文\n第二行正文\n第三行正文\n第四行正文\n第五行正文\n第六行正文");
+        auto item=sample("short-card",body);
+        item.setAlias(QStringLiteral("小工作区笔记"));
+        item.setTime(QDateTime::fromString("2026-11-30T08:00:00Z",Qt::ISODate));
+        QVERIFY(history.appendLoaded(item));
+        ClipboardApplication application({{"history",&history}},&history,nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        QCoreApplication::processEvents();
+        host.window()->resize(268,168);
+        auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+        QTRY_COMPARE(surface->height(),152.0);
+        auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        QQuickItem *card=nullptr;
+        QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+        // Delegates can be outside the window's QObject tree. Traverse the
+        // actual visual item tree and identify displayed text, not test hooks.
+        std::function<QQuickItem*(QQuickItem*,const std::function<bool(QQuickItem*)>&)> findItem;
+        findItem=[&](QQuickItem *parent,const auto &matches)->QQuickItem* {
+            if(matches(parent)) return parent;
+            for(auto *child:parent->childItems()) if(auto *found=findItem(child,matches)) return found;
+            return nullptr;
+        };
+        auto *preview=findItem(card,[&](QQuickItem *candidate) { return candidate->property("text").toString()==body; });
+        auto *stamp=findItem(card,[](QQuickItem *candidate) {
+            return QRegularExpression("^11-30 [0-9]{2}:[0-9]{2}$").match(candidate->property("text").toString()).hasMatch();
+        });
+        QVERIFY(preview); QVERIFY(stamp);
+        const auto visiblePart=[&](QQuickItem *item) {
+            auto rect=item->mapRectToItem(card,item->boundingRect());
+            for(auto *ancestor=item->parentItem();ancestor;ancestor=ancestor->parentItem()) {
+                if(ancestor->clip()) rect=rect.intersected(ancestor->mapRectToItem(card,ancestor->boundingRect()));
+                if(ancestor==list) break;
+            }
+            return rect;
+        };
+        const auto stampVisible=[&] {
+            const auto rect=stamp->mapRectToItem(card,stamp->boundingRect());
+            return visiblePart(stamp).contains(rect);
+        };
+        QVERIFY(!stampVisible());
+        const auto wheel=[&](int delta) {
+            const auto point=card->mapToScene(QPointF(card->width()/2,card->height()/2));
+            QTest::wheelEvent(host.window(),point,QPoint(0,delta));
+            QTest::qWait(20);
+        };
+        // The old clipped ColumnLayout never moves the timestamp into view.
+        bool sawBody=false;
+        for(int step=0;step<60;++step) {
+            wheel(-30);
+            if(!sawBody && visiblePart(preview).height()>=12) {
+                sawBody=true;
+                QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png")));
+            }
+        }
+        QTRY_VERIFY(stampVisible());
+        QVERIFY(sawBody);
+        wheel(1200);
+        QTRY_VERIFY(!stampVisible());
+        const QString path=QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-top.png");
+        QVERIFY(host.window()->grabWindow().save(path));
+        wheel(-1200);
+        QTRY_VERIFY(stampVisible());
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-bottom.png")));
+        host.hidePanel();
+    }
     void focusedSearchRoutesShiftEnterToPlainTextCommand() {
         ClipboardBoardSession board("P02-key-command");
         QVERIFY(board.appendLoaded(sample("command-item","keyboard command")));
@@ -275,6 +474,7 @@ private slots:
             import QtQml
             QtObject {
                 property bool dark: false
+                property string uiFontFamily: ""
                 property var boardIds: ["history"]
                 property string selectedBoard: "history"
                 property string status: ""
@@ -289,6 +489,7 @@ private slots:
         probe.reset(probeComponent.create());
         QVERIFY2(probe,qPrintable(probeComponent.errorString()));
         probe->setProperty("itemModel",QVariant::fromValue<QObject*>(&model));
+        probe->setProperty("uiFontFamily",QApplication::font().family());
         QSignalSpy commands(probe.data(),SIGNAL(pasteCommand(QString,bool)));
         QVERIFY(commands.isValid());
         engine.rootContext()->setContextProperty("panel",probe.data());

@@ -91,9 +91,11 @@ try {
 默认离屏回归及 QInputMethodEvent 不等同于真实 IME、前台恢复通过。
 '@ | Set-Content -LiteralPath (Join-Path $runRoot 'manual-results.md') -Encoding utf8
     if($PrepareOnly) {
+        $hintBuild=$buildRoot.Replace("'","''")
+        $hintProfile=$profile.Replace("'","''")
         Write-Host "P02 已准备；未启动桌面、热键或系统剪贴板。profile：$profile"
-        Write-Host "启动 Quick：./tools/windows/p02.ps1 -Ui quick -ProfileDirectory '$profile'"
-        Write-Host "退出后对照 Widgets：./tools/windows/p02.ps1 -Ui widgets -ProfileDirectory '$profile'"
+        Write-Host "启动 Quick：./tools/windows/p02.ps1 -BuildDirectory '$hintBuild' -Ui quick -ProfileDirectory '$hintProfile'"
+        Write-Host "退出后对照 Widgets：./tools/windows/p02.ps1 -BuildDirectory '$hintBuild' -Ui widgets -ProfileDirectory '$hintProfile'"
         Write-Host "记录：$reportFile"
         return
     }
