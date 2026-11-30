@@ -10,7 +10,7 @@
 
 **Spec:** [UI 优先总方案](2026-11-30-paste-ui-first.md)；[Windows 总设计](../specs/2026-11-28-paste-windows-design.md)。
 
-**状态：** 2026-11-30 用户已批准继续；实现与测试已写入工作区。Quick应用契约31/1，268×168搜索展开后的末项滚轮可达三轮未闭环，按AGENTS暂停，未做最终独立审查、不记完成；见[交接](../../verification/p02b-toolbar-navigation.md)。
+**状态：** 2026-11-30 用户批准后实施并完成。旧31/1已定位为测试点击/滚轮时钟混用，未为此改产品导航；一次独立审查及集中修复后，最终Quick36/0、Widgets14/0，两配置各4CTest/119+107fixture/20原文件哈希通过。原生矩阵继续待验；见[验证](../../verification/p02b-toolbar-navigation.md)。
 
 ## Global Constraints
 
@@ -60,13 +60,14 @@
 
 ## Task 1: 仅实施 P02b
 
-- [ ] 新增 `toolbarNavigationPreservesOpaqueBoardIds()`：输入 `Clipboard`、`Stared` 及长中文自定义 ID，核对安全元数据和显示名；真实点击后 host 收到完整原 ID，选中态一致，未知 ID 不凭空映射为历史/收藏。
-- [ ] 新增 `toolbarSearchEntryExpandsClearsAndRetainsFocus()`：空态聚焦时真实键入展开搜索，实际过滤已载入模型；点击清除恢复空筛选及搜索焦点，不触发 paste；IME 预编辑令输入可见但不提交筛选。
-- [ ] 新增 `toolbarControlsRemainReachableAtNarrowSizes()`：1440×360、800×360、300×200、268×168，等待实际 surface 完成 resize；断言搜索/当前导航/收起处于有效裁切区，溢出项经真实导航滚动及点击可达，下方短卡片回归仍绿。
-- [ ] 扩展现有 `focusedSearchRoutesShiftEnterToPlainTextCommand()` 与 `independentQuickHostRendersAndDefersImeSearchAndFailedPaste()`：保留真实 Main.qml 路由；覆盖导航/清除后 Enter 两种模式、预编辑 Enter 零发送与 Esc 隐藏。
-- [ ] 新增 `toolbarCapturesLightDarkAndInteractionStates()`：合成样本固定时间，输出深浅/窄屏、选中/悬停/键盘焦点；截图标注 offscreen 回退字体，继承现有根字体检查，不据图宣称原生 DPI/苹方通过。
-- [ ] 运行新测试，确认 RED 来自行为缺失；实现上述最小改动后，完整运行下方两配置命令及一次独立审查。仅有新的错误证据才重跑相应检查，不重复无关验收。
-- [ ] 将最终结果写入正式验证文档和项目记忆；清理临时材料及全 DONE CSV，检查差异，定点提交本片。策略拦截则保留明确交接，不能伪报清理成功。
+- [x] 新增 `toolbarNavigationPreservesOpaqueBoardIds()`：输入 `Clipboard`、`Stared` 及长中文自定义 ID，核对安全元数据和显示名；真实点击后 host 收到完整原 ID，选中态一致，未知 ID 不凭空映射为历史/收藏。
+- [x] 新增 `toolbarSearchEntryExpandsClearsAndRetainsFocus()`：空态聚焦时真实键入展开搜索，实际过滤已载入模型；点击清除恢复空筛选及搜索焦点，不触发 paste；IME 预编辑令输入可见但不提交筛选。
+- [x] 新增 `toolbarControlsRemainReachableAtNarrowSizes()`：1440×360、800×360、300×200、268×168，等待实际 surface 完成 resize；断言搜索/当前导航/收起处于有效裁切区，溢出项经真实导航滚动及点击可达，下方短卡片回归仍绿。
+- [x] 扩展现有 `focusedSearchRoutesShiftEnterToPlainTextCommand()` 与 `independentQuickHostRendersAndDefersImeSearchAndFailedPaste()`：保留真实 Main.qml 路由；覆盖导航/清除后 Enter 两种模式、预编辑 Enter 零发送与 Esc 隐藏。
+- [x] 新增 `toolbarCapturesLightDarkAndInteractionStates()`：合成样本固定时间，输出深浅/窄屏、选中/悬停/键盘焦点；截图标注 offscreen 回退字体，继承现有根字体检查，不据图宣称原生 DPI/苹方通过。
+- [x] 运行新测试，确认 RED 来自行为缺失；实现上述最小改动后，完整运行下方两配置命令及一次独立审查。仅有新的错误证据才重跑相应检查，不重复无关验收。
+- [x] 集中修复审查的窄屏Tab焦点、名称/提示富文本解释与反向Tab搜索焦点；增加4个真实QML回归。清除最终收起另加断言，未改无失败证据的TapHandler顺序。
+- [x] 将最终结果写入正式验证文档和项目记忆，检查差异，定点提交本片；按用户“先继续、最后统一删除命令”准备有界清理入口，实际新过程材料和全DONE CSV待用户执行`-Apply`，C01继续待清理，不伪报实删。
 
 ## 实施后的验证命令
 
@@ -79,10 +80,10 @@ git diff --check
 git diff --cached --check
 ```
 
-Quick构建及应用契约已运行，后者失败后按三轮规则停止，未运行完整Quick verify。Widgets构建/默认verify已通过，具体报告见交接。默认verify不加`-SystemClipboard`；原生IME、外部目标恢复、实际格式读回及多屏DPI仍需后续桌面验收。API已按AGENTS使用Context7、公开搜索与官方页补核，无6.11.2专版的限制单列在交接。
+两配置构建及默认verify均通过，最终Quick报告`354a8c5c`、Widgets报告`458b1761`，具体计数和完整ID见验证文档。默认verify未加`-SystemClipboard`；原生IME、外部目标恢复、实际格式读回及多屏DPI仍需后续桌面验收。API已按AGENTS使用Context7、公开搜索、官方页和本机固定6.11.2源码补核，索引版本限制单列在验证文档。
 
 ## 规划自检
 
 - 用户明确的 Paste 紧凑外观、苹方、UI 优先与逐片推进分别落到视觉参考、字体继承、范围和单 Task 中；不重新设计风格或添加虚构功能。
 - 五类审查输入分别由导航命令、搜索/IME、窄屏裁切、键盘路由与状态截图覆盖；新接口与组件信号在文件表中定义，存储 ID 不随显示名称变化。
-- 本片已批准实施、当前三轮停止，下一会话从现有差异与交接继续，不重新申请已有方案许可、不勾选P02b或开始P02c/d。
+- 本片已批准实施并完成实现/隔离回归；历史三轮停止结果及后续根因均保留。P02b完成不等于P02整体桌面通过，也不提前开始P02c/d。

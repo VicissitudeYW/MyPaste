@@ -1,6 +1,6 @@
 // input: Host theme and an installed Quick-only font family.
 // output: Shared dimensions, typography and base surface colors.
-// pos: P02a presentation foundation; toolbar/type variants follow separately.
+// pos: Quick presentation foundation and P02b toolbar; type cards follow separately.
 // update: Keep qml/README.md in sync.
 import QtQuick
 
@@ -17,6 +17,13 @@ QtObject {
     readonly property int bodySize: 14
     readonly property int titleSize: 16
     readonly property int brandSize: 18
+    // Local visual comparison values, not measurements of proprietary UI.
+    readonly property int toolbarHeight: 36
+    readonly property int toolbarPillHeight: 32
+    readonly property int toolbarIconSize: 18
+    readonly property int toolbarGap: 8
+    readonly property int searchMaximumWidth: 280
+    readonly property int navigationMaximumWidth: 180
     readonly property real bodyLineHeight: 1.3
     readonly property color surface: dark ? "#f02b2b30" : "#edf2f2f5"
     readonly property color surfaceBorder: dark ? "#38ffffff" : "#cfffffff"
@@ -26,5 +33,9 @@ QtObject {
     readonly property color muted: dark ? "#bdbdc6" : "#60606c"
     readonly property color accent: dark ? "#62adff" : "#0076e8"
     readonly property color control: dark ? "#45454c" : "#e2e2e8"
+    readonly property color navigationSelected: dark ? "#20ffffff" : "#14000000"
+    readonly property color toolbarHover: dark ? "#14ffffff" : "#0b000000"
+    readonly property color toolbarPressed: dark ? "#30ffffff" : "#24000000"
+    readonly property color searchBackground: dark ? "#2cffffff" : "#80ffffff"
     readonly property color error: dark ? "#ffb4b8" : "#a22735"
 }

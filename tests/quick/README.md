@@ -8,6 +8,8 @@ P02a增加底部矩形负坐标/大屏无宽度上限/极小工作区/空区域�
 
 审查回归覆盖真实55条磁盘历史的第二页捕获、索引完成后单次启动采集、共享过期清理（保留置顶/收藏）、实际Main.qml搜索焦点Shift+Enter参数，以及轻量磁盘图片的单次后台缩略图读取。持久化场景使用唯一板块名，重复CTest保留旧证据且互不污染。QML命令探针只替换发送边界，不改真实UI事件路由；初始采集monitor只替换OS输入边界。
 
+P02b在同入口增加导航完整ID/元数据、真实点击后的模型切换、搜索展开/清除与预编辑保护、两次Enter模式、深浅色悬停/焦点/按下截图，以及1440/800/300/268宽度的裁切与横向滚轮可达测试。新测试先在旧实现观察到27通过/5失败；后续31/1定位为QtTest点击虚拟时钟与wheelEvent墙钟混用，Flickable收到倒退时间而拒绝事件。窄屏滚轮工具统一使用QtTest鼠标时钟，将QWheelEvent送入真实QQuickWindow，未修改产品或放松完整可见/实际点击/完整ID断言。一次审查增加4个行为回归：正反Tab揭示焦点且不切组、Space完整ID、收起搜索Backtab边框、标题/提示字面标记及真实image provider零请求；32/4 RED→最终Quick36/0，Widgets14/0。命中/裁切使用item几何而非空TextInput的文字boundingRect，输入前排空布局队列；字面显示与独立Quick PlainText按同一宽度/省略规则比较。见[P02b](../../docs/verification/p02b-toolbar-navigation.md)。
+
 --ui=quick --quick-host-smoke --test-profile <独立目录>只用于Quick测试构建：存三条合成样本，走真实启动/异步载入，截图、记录artifacts/quick-startup.json后有界退出。断言零Widgets顶层窗口、原始MIME、三行及系统剪贴板关闭，不注册热键或原生粘贴。
 
 Windows隔离offscreen启动注册系统msyh.ttc再按正常规则选字体；日常原生路径不变，缺字体时字形契约失败。输出application-contracts.txt及PNG不替代真实IME/前台/读回，见[P02](../../docs/verification/p02-qml-adapter.md)。

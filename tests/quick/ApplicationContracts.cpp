@@ -52,6 +52,56 @@ public:
         emit clipboardUpdated(sample("initial-capture","content present before startup"),0);
     }
 };
+#ifdef MPASTE_ENABLE_QUICK_UI
+QQuickItem *visualItem(QQuickItem *parent,const QString &name) {
+    if(parent->objectName()==name) return parent;
+    for(auto *child:parent->childItems()) if(auto *found=visualItem(child,name)) return found;
+    return nullptr;
+}
+QRectF visibleSceneRect(QQuickItem *item) {
+    // TextInput::boundingRect describes painted text (one pixel when empty),
+    // not the control's hit area. Use actual item geometry for input/clipping.
+    auto rect=item->mapRectToScene(QRectF(0,0,item->width(),item->height()));
+    for(auto *parent=item->parentItem();parent;parent=parent->parentItem())
+        if(parent->clip()) rect=rect.intersected(parent->mapRectToScene(QRectF(0,0,parent->width(),parent->height())));
+    if(auto *window=item->window()) rect=rect.intersected(QRectF(QPointF(),window->size()));
+    return item->isVisible() ? rect : QRectF();
+}
+void clickQuickItem(QQuickWindow *window,QQuickItem *item) {
+    QCoreApplication::processEvents();
+    QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
+}
+void wheelQuickItem(QQuickWindow *window,QQuickItem *item,const QPoint &angleDelta) {
+    const auto position=visibleSceneRect(item).center();
+    QWheelEvent event(position,window->mapToGlobal(position),QPoint(),angleDelta,
+        Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+    // QTest mouse clicks advance a synthetic clock, while QTest::wheelEvent
+    // uses elapsed wall time. Keep mixed gestures monotonic for Flickable.
+    event.setTimestamp(QTest::lastMouseTimestamp+=20);
+    QCoreApplication::sendEvent(window,&event);
+    QCoreApplication::processEvents();
+}
+QQuickItem *visualText(QQuickItem *parent,const QString &text) {
+    if(parent->property("text").toString()==text && parent->property("textFormat").isValid()) return parent;
+    for(auto *child:parent->childItems()) if(auto *found=visualText(child,text)) return found;
+    return nullptr;
+}
+QObject *boardToolTip(QQuickItem *button) {
+    for(auto *child:button->children())
+        if(child->property("delay").isValid() && child->property("text").isValid()) return child;
+    return nullptr;
+}
+class ToolbarTitleImageProbe final : public QQuickImageProvider {
+public:
+    ToolbarTitleImageProbe():QQuickImageProvider(QQuickImageProvider::Image) {}
+    int requests=0;
+    QImage requestImage(const QString &,QSize *size,const QSize &) override {
+        ++requests;
+        if(size) *size=QSize(4,4);
+        QImage image(4,4,QImage::Format_ARGB32); image.fill(Qt::red); return image;
+    }
+};
+#endif
 }
 class ApplicationContracts : public QObject {
     Q_OBJECT
@@ -463,6 +513,289 @@ private slots:
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-bottom.png")));
         host.hidePanel();
     }
+    void toolbarNavigationPreservesOpaqueBoardIds() {
+        ClipboardBoardSession history("P02b-history"),favorites("P02b-favorites"),custom("P02b-custom");
+        const QString opaque=QStringLiteral("项目/甲：一个需要省略但不能截断命令的长名称");
+        QVERIFY(history.appendLoaded(sample("history-item","history body")));
+        QVERIFY(favorites.appendLoaded(sample("favorite-item","favorite body")));
+        QVERIFY(custom.appendLoaded(sample("custom-item","custom body")));
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites},{opaque,&custom}},&history,&favorites);
+        QuickPanelHost host(&application);
+        const auto entries=host.property("navigationBoards").toList();
+        QCOMPARE(entries.size(),3);
+        QCOMPARE(entries.at(0).toMap().value("boardId").toString(),QString("Clipboard"));
+        QCOMPARE(entries.at(0).toMap().value("title").toString(),QStringLiteral("剪贴板"));
+        QCOMPARE(entries.at(0).toMap().value("kind").toString(),QString("history"));
+        QCOMPARE(entries.at(1).toMap().value("boardId").toString(),QString("Stared"));
+        QCOMPARE(entries.at(1).toMap().value("title").toString(),QStringLiteral("收藏"));
+        QCOMPARE(entries.at(1).toMap().value("kind").toString(),QString("favorites"));
+        QCOMPARE(entries.at(2).toMap().value("title").toString(),opaque);
+        QCOMPARE(entries.at(2).toMap().value("kind").toString(),QString("board"));
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QQuickItem *button=nullptr;
+        QTRY_VERIFY((button=visualItem(host.window()->contentItem(),"boardButton:Stared")));
+        clickQuickItem(host.window(),button);
+        QTRY_COMPARE(host.selectedBoard(),QString("Stared"));
+        QVERIFY(button->property("checked").toBool());
+        QCOMPARE(host.displayModel()->index(0,0).data(ClipboardQuickModel::PreviewTextRole).toString(),QString("favorite body"));
+        host.selectBoard(opaque);
+        QTRY_VERIFY((button=visualItem(host.window()->contentItem(),"boardButton:"+opaque)));
+        QTRY_VERIFY(visibleSceneRect(button).width()>20);
+        QVERIFY(button->property("checked").toBool());
+        host.selectBoard("Clipboard");
+        QTRY_VERIFY(!button->property("checked").toBool());
+        host.hidePanel();
+    }
+    void toolbarSearchEntryExpandsClearsAndRetainsFocus() {
+        ClipboardBoardSession history("P02b-search"),favorites("P02b-search-favorites");
+        QVERIFY(history.appendLoaded(sample("needle","needle body")));
+        QVERIFY(history.appendLoaded(sample("other",QStringLiteral("中文条目"))));
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        auto *search=visualItem(host.window()->contentItem(),"searchField"); QVERIFY(search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QVERIFY(!toolbar->property("searchExpanded").toBool());
+        for(const auto key:{Qt::Key_N,Qt::Key_E,Qt::Key_E,Qt::Key_D,Qt::Key_L,Qt::Key_E})
+            QTest::keyClick(host.window(),key);
+        QTRY_COMPARE(host.filterText(),QString("needle"));
+        QVERIFY(toolbar->property("searchExpanded").toBool());
+        QCOMPARE(host.displayModel()->rowCount(),1);
+        auto *clear=visualItem(host.window()->contentItem(),"clearSearchButton"); QVERIFY(clear);
+        QTRY_VERIFY(visibleSceneRect(clear).width()>10);
+        clickQuickItem(host.window(),clear);
+        QTRY_COMPARE(host.filterText(),QString());
+        QTRY_VERIFY(!toolbar->property("searchExpanded").toBool());
+        QCOMPARE(host.displayModel()->rowCount(),2);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QInputMethodEvent composing(QStringLiteral("中"),{}); QCoreApplication::sendEvent(search,&composing);
+        QVERIFY(search->property("inputMethodComposing").toBool());
+        QVERIFY(toolbar->property("searchExpanded").toBool());
+        QCOMPARE(host.filterText(),QString());
+        QSignalSpy failed(&application,&ClipboardApplication::publicationFailed);
+        QTest::keyClick(host.window(),Qt::Key_Return); QCOMPARE(failed.count(),0);
+        QInputMethodEvent commit; commit.setCommitString(QStringLiteral("中文")); QCoreApplication::sendEvent(search,&commit);
+        QTRY_COMPARE(host.filterText(),QStringLiteral("中文"));
+        clickQuickItem(host.window(),clear);
+        QTRY_COMPARE(host.filterText(),QString());
+        QTRY_VERIFY(!toolbar->property("searchExpanded").toBool());
+        auto *favorite=visualItem(host.window()->contentItem(),"boardButton:Stared"); QVERIFY(favorite);
+        clickQuickItem(host.window(),favorite);
+        QTRY_COMPARE(host.selectedBoard(),QString("Stared"));
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(host.window(),Qt::Key_Escape);
+        QTRY_VERIFY(!host.window()->isVisible());
+    }
+    void toolbarControlsRemainReachableAtNarrowSizes() {
+        ClipboardBoardSession history("P02b-narrow"),favorites("P02b-narrow-favorites"),custom("P02b-narrow-custom");
+        const QString opaque=QStringLiteral("这里是很长很长且仍应可以选择的自定义分组");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites},{opaque,&custom}},&history,&favorites);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents();
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        auto *nav=visualItem(toolbar,"boardNavigation"); QVERIFY(nav);
+        auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+        auto *hide=visualItem(toolbar,"hidePanelButton"); QVERIFY(hide);
+        const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
+        for(const auto size:{QSize(1440,360),QSize(800,360),QSize(300,200),QSize(268,168)}) {
+            host.window()->resize(size);
+            auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
+            QTRY_COMPARE(surface->width(),size.width()-16.0);
+            QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(hide));
+            host.selectBoard(opaque);
+            QQuickItem *selected=nullptr;
+            QTRY_VERIFY((selected=visualItem(toolbar,"boardButton:"+opaque)));
+            QTRY_VERIFY(fullyVisible(selected));
+            QVERIFY(selected->property("checked").toBool());
+            if(size.width()<=300) {
+                host.selectBoard("Clipboard");
+                // Let the queued selected-board reveal finish before delivering
+                // the next user gesture, even if Clipboard was already visible.
+                QCoreApplication::processEvents();
+                QTRY_VERIFY(!nav->property("moving").toBool());
+                QTRY_VERIFY(fullyVisible(visualItem(toolbar,"boardButton:Clipboard")));
+                wheelQuickItem(host.window(),nav,QPoint(-600,0));
+                QTRY_VERIFY(!nav->property("moving").toBool());
+                QTRY_VERIFY2((selected=visualItem(toolbar,"boardButton:"+opaque)) && fullyVisible(selected),
+                    qPrintable(QString("window=%1, navigation width=%2 content=%3 x=%4")
+                        .arg(size.width()).arg(nav->width()).arg(nav->property("contentWidth").toReal()).arg(nav->property("contentX").toReal())));
+                clickQuickItem(host.window(),selected);
+                QTRY_COMPARE(host.selectedBoard(),opaque);
+                clickQuickItem(host.window(),search);
+                QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
+                QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(hide));
+                QTRY_VERIFY(fullyVisible(selected));
+            }
+        }
+        host.hidePanel();
+    }
+    void toolbarKeyboardFocusRevealsClippedBoardsWithoutSelecting() {
+        ClipboardBoardSession history("P02b-tab"),favorites("P02b-tab-favorites"),custom("P02b-tab-custom");
+        const QString opaque=QStringLiteral("键盘应可完整选择的很长自定义分组");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites},{opaque,&custom}},&history,&favorites);
+        QSignalSpy publication(&application,&ClipboardApplication::publicationFailed);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QCoreApplication::processEvents();
+        host.window()->resize(QSize(268,168));
+        auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
+        QTRY_COMPARE(surface->width(),252.0);
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+        QTRY_VERIFY2(visibleSceneRect(search).width()>20,qPrintable(QString("search visible=%1 rect=%2,%3 %4x%5 window=%6x%7 toolbar=%8x%9 at %10,%11")
+            .arg(search->isVisible()).arg(search->mapToScene(QPointF()).x()).arg(search->mapToScene(QPointF()).y())
+            .arg(search->width()).arg(search->height()).arg(host.window()->width()).arg(host.window()->height())
+            .arg(toolbar->width()).arg(toolbar->height()).arg(toolbar->x()).arg(toolbar->y())));
+        clickQuickItem(host.window(),search);
+        QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
+        const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
+        for(const auto &id:QStringList{"Clipboard","Stared",opaque}) {
+            QTest::keyClick(host.window(),Qt::Key_Tab);
+            QQuickItem *button=nullptr;
+            QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+id)) && button->hasActiveFocus());
+            QTRY_VERIFY2_WITH_TIMEOUT(fullyVisible(button),qPrintable(QString("focused=%1 x=%2 width=%3 navigation x=%4 width=%5")
+                .arg(id).arg(button->x()).arg(button->width())
+                .arg(visualItem(toolbar,"boardNavigation")->property("contentX").toReal())
+                .arg(visualItem(toolbar,"boardNavigation")->width())),1000);
+            QCOMPARE(host.selectedBoard(),QString("Clipboard"));
+        }
+        for(const auto &id:QStringList{"Stared","Clipboard"}) {
+            QTest::keyClick(host.window(),Qt::Key_Tab,Qt::ShiftModifier);
+            QQuickItem *button=nullptr;
+            QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+id)) && button->hasActiveFocus());
+            QTRY_VERIFY_WITH_TIMEOUT(fullyVisible(button),1000);
+        }
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTest::keyClick(host.window(),Qt::Key_Space);
+        QTRY_COMPARE(host.selectedBoard(),opaque);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QCOMPARE(publication.count(),0);
+        host.hidePanel();
+    }
+    void toolbarBacktabShowsCompactSearchFocus() {
+        ClipboardBoardSession history("P02b-backtab"),favorites("P02b-backtab-favorites");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTest::keyClick(host.window(),Qt::Key_Tab,Qt::ShiftModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QVERIFY(!toolbar->property("searchExpanded").toBool());
+        QCOMPARE(search->property("focusReason").toInt(),int(Qt::BacktabFocusReason));
+        auto *background=search->property("background").value<QQuickItem*>(); QVERIFY(background);
+        auto *border=background->property("border").value<QObject*>(); QVERIFY(border);
+        QVERIFY(border->property("width").toReal()>0);
+        host.hidePanel();
+    }
+    void toolbarTitlesAndTooltipsDisplayLiteralMarkup() {
+        ClipboardBoardSession history("P02b-literal"),custom("P02b-literal-custom");
+        const QString opaque=QStringLiteral("<b>X</b> &amp;");
+        ClipboardApplication application({{"Clipboard",&history},{opaque,&custom}},&history,nullptr);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents(); host.selectBoard(opaque);
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        QQuickItem *button=nullptr;
+        QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+opaque)));
+        auto *title=visualText(button,opaque); QVERIFY(title);
+        QQmlComponent literalComponent(qmlEngine(host.window()));
+        literalComponent.setData("import QtQuick\nText { textFormat: Text.PlainText }",QUrl());
+        QScopedPointer<QObject> literal(literalComponent.create()); QVERIFY(literal);
+        literal->setProperty("text",opaque);
+        // Match the existing layout and renderer: elision is allowed, markup
+        // interpretation is not. Natural advances cannot measure elided text.
+        const auto literalWidth=[&](QQuickItem *text) {
+            literal->setProperty("font",text->property("font"));
+            literal->setProperty("width",text->width());
+            literal->setProperty("elide",text->property("elide"));
+            literal->setProperty("wrapMode",text->property("wrapMode"));
+            return literal->property("contentWidth").toReal();
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(qAbs(title->property("contentWidth").toReal()-literalWidth(title))<2,
+            qPrintable(QString("actual=%1 literal=%2 itemWidth=%3 font=%4")
+                .arg(title->property("contentWidth").toReal()).arg(literalWidth(title)).arg(title->width())
+                .arg(title->property("font").value<QFont>().toString())),1000);
+        auto *tip=boardToolTip(button); QVERIFY(tip);
+        QTest::mouseMove(host.window(),visibleSceneRect(button).center().toPoint());
+        QTRY_VERIFY(tip->property("visible").toBool());
+        auto *tipText=tip->property("contentItem").value<QQuickItem*>(); QVERIFY(tipText);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(tipText->property("contentWidth").toReal()-literalWidth(tipText))<2,1000);
+        host.selectBoard("Clipboard");
+        clickQuickItem(host.window(),button);
+        QTRY_COMPARE(host.selectedBoard(),opaque);
+        host.hidePanel();
+    }
+    void toolbarTitleMarkupNeverLoadsImages() {
+        ClipboardBoardSession history("P02b-title-image"),custom("P02b-title-image-custom");
+        const QString opaque=QStringLiteral("opaque/<b>id</b>");
+        ClipboardApplication application({{"Clipboard",&history},{opaque,&custom}},&history,nullptr);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents();
+        auto *engine=qmlEngine(host.window()); QVERIFY(engine);
+        auto *probe=new ToolbarTitleImageProbe; engine->addImageProvider("p02b-title-probe",probe);
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        const QString caption=QStringLiteral("<img src='image://p02b-title-probe/x'>");
+        toolbar->setProperty("navigationBoards",QVariantList{QVariantMap{{"boardId",opaque},{"title",caption},{"kind","board"},{"color","#888888"}}});
+        QCoreApplication::processEvents();
+        QQuickItem *button=nullptr;
+        QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+opaque)));
+        QTRY_VERIFY(visibleSceneRect(button).width()>60);
+        auto *tip=boardToolTip(button); QVERIFY(tip);
+        const auto hoverPosition=visibleSceneRect(button).center().toPoint();
+        QTest::mouseMove(host.window(),hoverPosition);
+        QTRY_VERIFY2(tip->property("visible").toBool(),qPrintable(QString("hovered=%1 enabled=%2 input=%3,%4 current=%5,%6 visible=%7x%8 window=%9x%10")
+            .arg(button->property("hovered").toBool()).arg(button->isEnabled()).arg(hoverPosition.x()).arg(hoverPosition.y())
+            .arg(visibleSceneRect(button).center().x()).arg(visibleSceneRect(button).center().y())
+            .arg(visibleSceneRect(button).width()).arg(visibleSceneRect(button).height())
+            .arg(host.window()->width()).arg(host.window()->height())));
+        auto *title=visualText(button,caption); QVERIFY(title);
+        QCOMPARE(probe->requests,0);
+        QVERIFY(title->property("contentWidth").toReal()>60);
+        clickQuickItem(host.window(),button);
+        QTRY_COMPARE(host.selectedBoard(),opaque);
+        host.hidePanel();
+    }
+    void toolbarCapturesLightDarkAndInteractionStates() {
+        auto *settings=MPasteSettings::getInst(); const auto original=settings->getThemeMode();
+        const auto restore=qScopeGuard([&] { settings->setThemeMode(original); });
+        const auto directory=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        for(const auto theme:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(theme);
+            ClipboardBoardSession history("P02b-capture"),favorites("P02b-capture-favorites");
+            auto item=sample("capture",QStringLiteral("把灵感留在手边。\n工具栏、分组与搜索。"));
+            item.setAlias(QStringLiteral("合成项目笔记")); item.setTime(QDateTime::fromString("2026-11-30T08:00:00Z",Qt::ISODate));
+            QVERIFY(history.appendLoaded(item));
+            ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+            QuickPanelHost host(&application); QString error;
+            QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents();
+            auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+            const QString mode=theme==MPasteSettings::ThemeDark ? "dark" : "light";
+            for(const auto size:{QSize(1440,360),QSize(300,200)}) {
+                host.window()->resize(size);
+                auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
+                QTRY_COMPARE(surface->width(),size.width()-16.0);
+                QTRY_COMPARE(surface->height(),size.height()-16.0);
+                auto *button=visualItem(toolbar,"boardButton:Stared"); QVERIFY(button);
+                QTest::mouseMove(host.window(),visibleSceneRect(button).center().toPoint());
+                QTRY_VERIFY(button->property("hovered").toBool());
+                QVERIFY(host.window()->grabWindow().save(directory+"/p02b-"+mode+QString("-%1-hover.png").arg(size.width())));
+                button->forceActiveFocus(Qt::TabFocusReason);
+                QTRY_VERIFY(button->hasActiveFocus());
+                QVERIFY(host.window()->grabWindow().save(directory+"/p02b-"+mode+QString("-%1-focus.png").arg(size.width())));
+                QTest::mousePress(host.window(),Qt::LeftButton,Qt::NoModifier,visibleSceneRect(button).center().toPoint());
+                QVERIFY(button->property("down").toBool());
+                QVERIFY(host.window()->grabWindow().save(directory+"/p02b-"+mode+QString("-%1-pressed.png").arg(size.width())));
+                QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,visibleSceneRect(button).center().toPoint());
+                QTRY_COMPARE(host.selectedBoard(),QString("Stared"));
+                host.selectBoard("Clipboard");
+            }
+            host.hidePanel();
+        }
+    }
     void focusedSearchRoutesShiftEnterToPlainTextCommand() {
         ClipboardBoardSession board("P02-key-command");
         QVERIFY(board.appendLoaded(sample("command-item","keyboard command")));
@@ -476,6 +809,7 @@ private slots:
                 property bool dark: false
                 property string uiFontFamily: ""
                 property var boardIds: ["history"]
+                property var navigationBoards: []
                 property string selectedBoard: "history"
                 property string status: ""
                 property var itemModel
@@ -483,13 +817,16 @@ private slots:
                 function pasteItem(id, plain) { pasteCommand(id, plain); return true }
                 function preparePreview(id) {}
                 function setSearch(text) {}
-                function selectBoard(id) {}
+                function selectBoard(id) { selectedBoard = id }
                 function hidePanel() {}
             })",QUrl());
         probe.reset(probeComponent.create());
         QVERIFY2(probe,qPrintable(probeComponent.errorString()));
         probe->setProperty("itemModel",QVariant::fromValue<QObject*>(&model));
         probe->setProperty("uiFontFamily",QApplication::font().family());
+        probe->setProperty("navigationBoards",QVariantList{
+            QVariantMap{{"boardId","history"},{"title",QStringLiteral("历史")},{"kind","history"},{"color","#4a90e2"}},
+            QVariantMap{{"boardId","favorites"},{"title",QStringLiteral("收藏")},{"kind","favorites"},{"color","#fc9867"}}});
         QSignalSpy commands(probe.data(),SIGNAL(pasteCommand(QString,bool)));
         QVERIFY(commands.isValid());
         engine.rootContext()->setContextProperty("panel",probe.data());
@@ -507,6 +844,27 @@ private slots:
         QTest::keyClick(window,Qt::Key_Return);
         QTRY_COMPARE(commands.count(),2);
         QCOMPARE(commands.at(1).at(1).toBool(),false);
+        QTest::keyClick(window,Qt::Key_A);
+        auto *clear=visualItem(window->contentItem(),"clearSearchButton"); QVERIFY(clear);
+        QTRY_VERIFY(visibleSceneRect(clear).width()>10);
+        clickQuickItem(window,clear);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
+        QTRY_COMPARE(commands.count(),3);
+        QCOMPARE(commands.at(2).at(1).toBool(),true);
+        auto *favorite=visualItem(window->contentItem(),"boardButton:favorites"); QVERIFY(favorite);
+        clickQuickItem(window,favorite);
+        QTRY_COMPARE(probe->property("selectedBoard").toString(),QString("favorites"));
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(commands.count(),4);
+        QCOMPARE(commands.at(3).at(0).toString(),QString("command-item"));
+        QCOMPARE(commands.at(3).at(1).toBool(),false);
+        QInputMethodEvent composing(QStringLiteral("中"),{});
+        QCoreApplication::sendEvent(search,&composing);
+        QVERIFY(search->property("inputMethodComposing").toBool());
+        QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
+        QCOMPARE(commands.count(),4);
     }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");

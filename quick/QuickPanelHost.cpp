@@ -37,6 +37,19 @@ QuickPanelHost::~QuickPanelHost() {
     engine_.reset();
 }
 QStringList QuickPanelHost::boardIds() const { return application_ ? application_->boardIds() : QStringList(); }
+QVariantList QuickPanelHost::navigationBoards() const {
+    QVariantList boards;
+    for(const auto &id:boardIds()) {
+        QString title=id,kind=QStringLiteral("board"),color=QStringLiteral("#8c8c98");
+        if(id==MPasteSettings::CLIPBOARD_CATEGORY_NAME) {
+            title=tr("剪贴板"); kind=QStringLiteral("history"); color=MPasteSettings::CLIPBOARD_CATEGORY_COLOR;
+        } else if(id==MPasteSettings::STAR_CATEGORY_NAME) {
+            title=tr("收藏"); kind=QStringLiteral("favorites"); color=MPasteSettings::STAR_CATEGORY_COLOR;
+        }
+        boards.append(QVariantMap{{"boardId",id},{"title",title},{"kind",kind},{"color",color}});
+    }
+    return boards;
+}
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
 void QuickPanelHost::setStatus(const QString &status) { if(status_!=status) { status_=status; emit statusChanged(); } }
 bool QuickPanelHost::initialize(QString *error) {

@@ -14,6 +14,7 @@ class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds CONSTANT)
+    Q_PROPERTY(QVariantList navigationBoards READ navigationBoards CONSTANT)
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool dark READ dark CONSTANT)
@@ -26,6 +27,7 @@ public:
     QSortFilterProxyModel *displayModel() const { return filter_; }
     QString filterText() const { return filterText_; }
     QStringList boardIds() const;
+    QVariantList navigationBoards() const;
     QString selectedBoard() const { return selectedBoard_; }
     QString status() const { return status_; }
     bool dark() const;

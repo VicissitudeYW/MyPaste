@@ -1,0 +1,248 @@
+// input: Safe navigation metadata, selected board and shared panel tokens.
+// output: Toolbar intent signals; preserves search/IME and keyboard focus.
+// pos: P02b compact Paste-style search and navigation, no data publication.
+// update: Keep qml/README.md and tests/quick/README.md in sync.
+import QtQuick
+import QtQuick.Controls.Basic
+
+Item {
+    id: toolbar
+    objectName: "panelToolbar"
+    required property var navigationBoards
+    required property string selectedBoard
+    required property var tokens
+    property bool searchRequested: false
+    readonly property bool searchExpanded: searchRequested || search.text.length > 0
+        || search.preeditText.length > 0 || search.inputMethodComposing
+    readonly property bool inputMethodComposing: search.inputMethodComposing
+    readonly property real searchWidth: searchExpanded
+        ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43))
+        : tokens.toolbarPillHeight
+    readonly property real availableNavigationWidth: Math.max(0,
+        width - searchWidth - tokens.toolbarPillHeight - 2 * tokens.toolbarGap)
+    signal boardSelected(string boardId)
+    signal searchCommitted(string text)
+    signal pasteRequested(bool plainText)
+    signal moveToCards()
+    signal hideRequested()
+    implicitHeight: tokens.toolbarHeight
+
+    function forceSearchFocus() { search.forceActiveFocus() }
+    function revealCurrentBoard() {
+        // Deferred layout changes must not scroll back away from Tab focus.
+        for (let i = 0; i < navigationBoards.length; ++i) {
+            const button = navigation.itemAtIndex(i)
+            if (button && button.activeFocus) {
+                navigation.positionViewAtIndex(i, ListView.Contain)
+                return
+            }
+        }
+        for (let i = 0; i < navigationBoards.length; ++i) {
+            if (navigationBoards[i].boardId === selectedBoard) {
+                navigation.positionViewAtIndex(i, ListView.Contain)
+                break
+            }
+        }
+    }
+    onSelectedBoardChanged: Qt.callLater(revealCurrentBoard)
+    Component.onCompleted: Qt.callLater(revealCurrentBoard)
+
+    Row {
+        anchors.centerIn: parent
+        height: parent.height
+        spacing: toolbar.tokens.toolbarGap
+        TextField {
+            id: search
+            objectName: "searchField"
+            anchors.verticalCenter: parent.verticalCenter
+            width: toolbar.searchWidth
+            height: toolbar.tokens.toolbarPillHeight
+            font.family: toolbar.tokens.uiFontFamily
+            font.pixelSize: toolbar.tokens.bodySize
+            color: toolbar.tokens.ink
+            placeholderText: toolbar.searchExpanded ? qsTr("搜索已载入条目") : ""
+            placeholderTextColor: toolbar.tokens.muted
+            selectByMouse: true
+            focus: true
+            leftPadding: toolbar.tokens.toolbarPillHeight
+            rightPadding: clearSearch.visible ? clearSearch.width + 4 : 8
+            topPadding: 0
+            bottomPadding: 0
+            cursorVisible: activeFocus && toolbar.searchExpanded
+            Accessible.name: qsTr("搜索剪贴板已载入条目")
+            background: Rectangle {
+                radius: height / 2
+                color: toolbar.searchExpanded ? toolbar.tokens.searchBackground : "transparent"
+                border.width: search.activeFocus && (search.focusReason === Qt.TabFocusReason
+                    || search.focusReason === Qt.BacktabFocusReason) ? 1 : 0
+                border.color: toolbar.tokens.accent
+            }
+            PanelIcon {
+                anchors.left: parent.left
+                anchors.leftMargin: (toolbar.tokens.toolbarPillHeight - width) / 2
+                anchors.verticalCenter: parent.verticalCenter
+                size: toolbar.tokens.toolbarIconSize
+                color: toolbar.tokens.ink
+                name: "search"
+            }
+            TapHandler {
+                onTapped: { toolbar.searchRequested = true; toolbar.forceSearchFocus() }
+            }
+            function commitSearch() {
+                if (!inputMethodComposing) toolbar.searchCommitted(text)
+            }
+            onTextChanged: commitSearch()
+            onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(commitSearch)
+            function pasteFromKey(event) {
+                event.accepted = true
+                if (!inputMethodComposing)
+                    toolbar.pasteRequested((event.modifiers & Qt.ShiftModifier) !== 0)
+            }
+            Keys.onReturnPressed: function(event) { pasteFromKey(event) }
+            Keys.onEnterPressed: function(event) { pasteFromKey(event) }
+            Keys.onDownPressed: function(event) {
+                event.accepted = true
+                if (!inputMethodComposing) toolbar.moveToCards()
+            }
+            Button {
+                id: clearSearch
+                objectName: "clearSearchButton"
+                anchors.right: parent.right
+                anchors.rightMargin: 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                visible: search.text.length > 0
+                enabled: !search.inputMethodComposing
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                Accessible.name: qsTr("清除搜索")
+                contentItem: PanelIcon { name: "clear"; color: toolbar.tokens.muted; size: toolbar.tokens.toolbarIconSize }
+                padding: 5
+                background: Rectangle {
+                    radius: height / 2
+                    color: clearSearch.down ? toolbar.tokens.toolbarPressed
+                        : clearSearch.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                    border.width: clearSearch.visualFocus ? 1 : 0
+                    border.color: toolbar.tokens.accent
+                }
+                onClicked: { search.text = ""; toolbar.searchRequested = false; toolbar.forceSearchFocus() }
+            }
+        }
+        ListView {
+            id: navigation
+            objectName: "boardNavigation"
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(toolbar.availableNavigationWidth, Math.max(0, contentWidth))
+            height: toolbar.tokens.toolbarPillHeight
+            orientation: ListView.Horizontal
+            spacing: toolbar.tokens.toolbarGap
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: toolbar.navigationBoards
+            onWidthChanged: Qt.callLater(toolbar.revealCurrentBoard)
+            onContentWidthChanged: Qt.callLater(toolbar.revealCurrentBoard)
+            delegate: Button {
+                id: boardButton
+                required property var modelData
+                objectName: "boardButton:" + modelData.boardId
+                width: Math.min(implicitWidth, toolbar.tokens.navigationMaximumWidth, toolbar.availableNavigationWidth)
+                height: toolbar.tokens.toolbarPillHeight
+                leftPadding: 12
+                rightPadding: 12
+                topPadding: 0
+                bottomPadding: 0
+                spacing: 7
+                checkable: true
+                autoExclusive: true
+                checked: toolbar.selectedBoard === modelData.boardId
+                enabled: !search.inputMethodComposing
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                text: modelData.title
+                Accessible.name: text
+                ToolTip {
+                    id: boardTip
+                    visible: boardButton.hovered
+                    delay: 600
+                    text: boardButton.text
+                    font.family: toolbar.tokens.uiFontFamily
+                    contentItem: Text {
+                        text: boardTip.text
+                        textFormat: Text.PlainText
+                        font: boardTip.font
+                        wrapMode: Text.Wrap
+                        color: boardTip.palette.toolTipText
+                    }
+                }
+                contentItem: Row {
+                    spacing: boardButton.spacing
+                    PanelIcon {
+                        visible: boardButton.modelData.kind === "history"
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: toolbar.tokens.toolbarIconSize
+                        color: toolbar.tokens.ink
+                        name: "history"
+                    }
+                    Rectangle {
+                        visible: boardButton.modelData.kind !== "history"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9; height: 9; radius: 4.5
+                        color: boardButton.modelData.color
+                    }
+                    Text {
+                        width: Math.max(0, boardButton.availableWidth - (boardButton.modelData.kind === "history"
+                            ? toolbar.tokens.toolbarIconSize : 9) - boardButton.spacing)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: boardButton.text
+                        textFormat: Text.PlainText
+                        font.family: toolbar.tokens.uiFontFamily
+                        font.pixelSize: toolbar.tokens.bodySize
+                        font.weight: boardButton.checked ? Font.Medium : Font.Normal
+                        color: toolbar.tokens.ink
+                        elide: Text.ElideRight
+                    }
+                }
+                implicitWidth: boardLabelMetrics.width + leftPadding + rightPadding + spacing
+                    + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9)
+                TextMetrics { id: boardLabelMetrics; text: boardButton.text; font.family: toolbar.tokens.uiFontFamily; font.pixelSize: toolbar.tokens.bodySize; font.weight: boardButton.checked ? Font.Medium : Font.Normal }
+                background: Rectangle {
+                    radius: height / 2
+                    color: boardButton.down ? toolbar.tokens.toolbarPressed
+                        : boardButton.checked ? toolbar.tokens.navigationSelected
+                        : boardButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                    border.width: boardButton.visualFocus ? 1 : 0
+                    border.color: toolbar.tokens.accent
+                }
+                onActiveFocusChanged: if (activeFocus) Qt.callLater(toolbar.revealCurrentBoard)
+                onClicked: { toolbar.boardSelected(modelData.boardId); toolbar.forceSearchFocus() }
+            }
+        }
+        Button {
+            id: hideButton
+            objectName: "hidePanelButton"
+            anchors.verticalCenter: parent.verticalCenter
+            width: toolbar.tokens.toolbarPillHeight
+            height: toolbar.tokens.toolbarPillHeight
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            padding: (width - toolbar.tokens.toolbarIconSize) / 2
+            Accessible.name: qsTr("收起面板")
+            ToolTip {
+                visible: hideButton.hovered
+                delay: 600
+                text: qsTr("收起 · Esc")
+                font.family: toolbar.tokens.uiFontFamily
+            }
+            contentItem: PanelIcon { name: "collapse"; color: toolbar.tokens.muted; size: toolbar.tokens.toolbarIconSize }
+            background: Rectangle {
+                radius: height / 2
+                color: hideButton.down ? toolbar.tokens.toolbarPressed
+                    : hideButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                border.width: hideButton.visualFocus ? 1 : 0
+                border.color: toolbar.tokens.accent
+            }
+            onClicked: toolbar.hideRequested()
+        }
+    }
+}

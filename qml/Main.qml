@@ -1,6 +1,6 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: P02a bottom-panel surface and shared typography, retaining P02 commands.
-// pos: Quick presentation only; toolbar and type-card parity follow in P02b/c.
+// output: Bottom-panel surface, P02b compact toolbar and shared typography.
+// pos: Quick presentation only; type-card parity follows in P02c.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -22,6 +22,7 @@ ApplicationWindow {
     font.pixelSize: tokens.bodySize
     font.weight: Font.Normal
     PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily }
+    readonly property var presentationTokens: tokens
     readonly property color ink: tokens.ink
     readonly property color muted: tokens.muted
     readonly property color accent: tokens.accent
@@ -57,58 +58,21 @@ ApplicationWindow {
         anchors.fill: panelSurface
         anchors.margins: Math.min(tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
         spacing: tokens.groupGap
-        Flickable {
-            id: toolbarViewport
-            Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            Layout.minimumHeight: 0
-            clip: true
-            contentWidth: toolbar.width
-            contentHeight: height
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            RowLayout {
+        PanelToolbar {
             id: toolbar
-            height: toolbarViewport.height
-            width: Math.max(implicitWidth, toolbarViewport.width)
-            spacing: tokens.groupGap
-            Label { visible: root.width > 1100; text: "MyPaste"; font.pixelSize: tokens.brandSize; font.weight: Font.DemiBold; color: root.ink }
-            Repeater {
-                model: panel.boardIds
-                Button {
-                    required property string modelData
-                    text: modelData
-                    checkable: true
-                    checked: panel.selectedBoard === modelData
-                    onClicked: panel.selectBoard(modelData)
-                    Accessible.name: text
-                }
+            Layout.fillWidth: true
+            Layout.preferredHeight: tokens.toolbarHeight
+            Layout.minimumHeight: 0
+            tokens: root.presentationTokens
+            navigationBoards: panel.navigationBoards
+            selectedBoard: panel.selectedBoard
+            onBoardSelected: function(boardId) { panel.selectBoard(boardId) }
+            onSearchCommitted: function(text) { panel.setSearch(text) }
+            onPasteRequested: function(plainText) {
+                if (cards.currentItem) panel.pasteItem(cards.currentItem.stableId, plainText)
             }
-            Item { Layout.fillWidth: true }
-            TextField {
-                id: search
-                objectName: "searchField"
-                Layout.preferredWidth: Math.min(root.width * 0.32, 320)
-                Layout.minimumWidth: 110
-                placeholderText: qsTr("搜索已载入条目")
-                placeholderTextColor: root.muted
-                selectByMouse: true
-                focus: true
-                Accessible.name: qsTr("搜索剪贴板")
-                function commitSearch() { if (!inputMethodComposing) panel.setSearch(text) }
-                onTextChanged: commitSearch()
-                onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(commitSearch)
-                function pasteFromKey(event) {
-                    event.accepted = !inputMethodComposing
-                    if (event.accepted && cards.currentItem)
-                        panel.pasteItem(cards.currentItem.stableId, (event.modifiers & Qt.ShiftModifier) !== 0)
-                }
-                Keys.onReturnPressed: function(event) { pasteFromKey(event) }
-                Keys.onEnterPressed: function(event) { pasteFromKey(event) }
-                Keys.onDownPressed: cards.forceActiveFocus()
-            }
-            Button { text: qsTr("收起"); onClicked: panel.hidePanel() }
-            }
+            onMoveToCards: cards.forceActiveFocus()
+            onHideRequested: panel.hidePanel()
         }
         ListView {
             id: cards
@@ -124,7 +88,7 @@ ApplicationWindow {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
             Keys.onReturnPressed: function(event) {
-                if (!search.inputMethodComposing && currentItem) panel.pasteItem(currentItem.stableId, event.modifiers & Qt.ShiftModifier)
+                if (!toolbar.inputMethodComposing && currentItem) panel.pasteItem(currentItem.stableId, event.modifiers & Qt.ShiftModifier)
             }
             delegate: Rectangle {
                 id: card
@@ -200,7 +164,7 @@ ApplicationWindow {
                     }
                 }
                 TapHandler {
-                    onTapped: { cards.currentIndex = card.index; search.forceActiveFocus() }
+                    onTapped: { cards.currentIndex = card.index; toolbar.forceSearchFocus() }
                     onDoubleTapped: panel.pasteItem(card.stableId, false)
                 }
                 Accessible.name: model["alias"] || model.previewText

@@ -1,0 +1,43 @@
+// input: A toolbar icon name, color and DIP size.
+// output: Consistent line icons without depending on a symbol font.
+// pos: Quick toolbar presentation; contains no commands or clipboard data.
+// update: Keep qml/README.md in sync.
+import QtQuick
+
+Canvas {
+    id: icon
+    property string name: "search"
+    property color color: "#26262c"
+    property real size: 18
+    implicitWidth: size
+    implicitHeight: size
+    onNameChanged: requestPaint()
+    onColorChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
+    onPaint: {
+        const ctx = getContext("2d")
+        ctx.reset()
+        ctx.clearRect(0, 0, width, height)
+        ctx.scale(width / 18, height / 18)
+        ctx.strokeStyle = icon.color
+        ctx.lineWidth = 1.5
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+        ctx.beginPath()
+        if (name === "search") {
+            ctx.arc(7.5, 7.5, 5.25, 0, 2 * Math.PI)
+            ctx.moveTo(11.4, 11.4); ctx.lineTo(16, 16)
+        } else if (name === "history") {
+            ctx.arc(9, 9, 6, -2.7, 2.9)
+            ctx.moveTo(2.3, 3.3); ctx.lineTo(2.3, 6.8); ctx.lineTo(5.6, 6.8)
+            ctx.moveTo(9, 5.5); ctx.lineTo(9, 9); ctx.lineTo(11.4, 10.6)
+        } else if (name === "clear") {
+            ctx.moveTo(5, 5); ctx.lineTo(13, 13)
+            ctx.moveTo(13, 5); ctx.lineTo(5, 13)
+        } else if (name === "collapse") {
+            ctx.moveTo(4, 7); ctx.lineTo(9, 12); ctx.lineTo(14, 7)
+        }
+        ctx.stroke()
+    }
+}
