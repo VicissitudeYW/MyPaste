@@ -14,8 +14,8 @@ Context7查阅Qt Windows deployment/qt.conf，当前索引没有精确6.11.2，�
 
 ## 日常入口与数据
 
-日常包采用`%LOCALAPPDATA%/Programs/MyPaste/versions/2026-11-30-p02d-<binary-hash>`独立目录，当前指针`%LOCALAPPDATA%/Programs/MyPaste/current.json`；桌面及仓库根`MyPaste.lnk`均固定传入`--ui=quick --show`，避免直接启动默认Widgets宿主。根旧便携包保留回退。
+日常包安装到`%LOCALAPPDATA%/Programs/MyPaste/versions/2026-11-30-p02d-e054be6da09a`，当前指针是`%LOCALAPPDATA%/Programs/MyPaste/current.json`。桌面及仓库根`MyPaste.lnk`均固定传入`--ui=quick --show`。根旧便携包保留回退。
 
-日常启动不带test-profile、不发布合成种子，使用原生`HKCU/Software/MPaste/MPaste`设置与原保存目录。启动前复制并逐文件哈希核对现有日常数据，同时单独备份快捷键旧值；只将快捷键改为用户已批准的Win+Alt+V，其余配置不主动修改。安装/备份及实际启动结果写入`build/p02-daily-release/daily-deployment.json`。
+日常启动不带test-profile、不发布合成种子，使用原生`HKCU/Software/MPaste/MPaste`设置与原保存目录。启动前复制并逐文件哈希核对现有日常数据，同时单独备份快捷键旧值；将快捷键设为用户已批准的Win+Alt+V，原值备份在`build/p02-daily-release/daily-backup-b0187356facb43f3a0c6d789fdfa037c/shortcut-backup.json`。4个原数据文件备份于同目录`daily-data`。
 
-本文件会在完成安装及启动后追加实际路径/PID；初始化与进程存活不等同于物理DPI、多屏、IME或向任意外部应用粘贴的完整验收。
+Release包SHA-256为`E054BE6DA09A079894A7DEAD884838107F279552D466099E5106E8F215DDC3D1`。初始启动探针记录窗口句柄4460546并报告响应；后续进程检查发现窗口已隐藏且主窗口句柄为0。应用进程仍运行，19个Qt模块全部从版本目录加载。日常快捷键已注册为`Meta+Alt+V`，即Win+Alt+V。当前Codex桌面控制通道因浏览器来源校验停止，无法替用户实际触发按键和观察前台窗口；请在桌面按Win+Alt+V，或双击桌面MyPaste快捷方式查看面板。
