@@ -69,3 +69,5 @@ P01c 将该现有目标扩展为握手/诊断协议回归：当前协议 v4 继�
 显式 `--test-system-clipboard` 会改写共享的 Windows 剪贴板，只能在确认没有日常剪贴板监听实例后执行；使用另一个独立 profile，不能复用默认 fixture profile。它在创建监控器前直接写合成种子，不读取或备份原内容，再验证真实监控落盘，以及 `pasteToTarget`/SendInput 向独立受控 `QTextEdit` 接收进程粘贴后的正文读回。报告单独记录 `captureVerified` 和 `targetReadbackVerified`。测试结束时系统剪贴板保留合成文本，截图也只包含合成内容。
 
 `verify.ps1` 默认保留本轮 profile、报告与截图，等待项目结束时统一提供清理文件。显式 `-CleanupProfiles` 只删除验证入口创建且带专属标记的本轮 profile，报告仍在 `build/p01-verification/`。不要清理用户 `.MPaste`、生产 INI、根目录运行包或可复用工具链。Linux/GNOME 专用回归不能在 Windows 上替代执行。
+
+P02c独立类型卡片与安全元数据测试38/0，双配置4/4 CTest及两次fixture通过；默认未请求系统剪贴板，详见[P02c](../../docs/verification/p02c-type-cards.md)。

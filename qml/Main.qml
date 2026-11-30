@@ -1,6 +1,6 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel surface, P02b compact toolbar and shared typography.
-// pos: Quick presentation only; type-card parity follows in P02c.
+// output: Bottom-panel surface, compact toolbar and type-specific clipboard cards.
+// pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -90,85 +90,19 @@ ApplicationWindow {
             Keys.onReturnPressed: function(event) {
                 if (!toolbar.inputMethodComposing && currentItem) panel.pasteItem(currentItem.stableId, event.modifiers & Qt.ShiftModifier)
             }
-            delegate: Rectangle {
-                id: card
+            delegate: ClipboardCard {
                 required property var model
                 required property int index
-                readonly property string stableId: model.itemId
-                width: tokens.cardWidth
+                entry: model
+                tokens: root.presentationTokens
+                current: ListView.isCurrentItem
+                keyboardFocused: cards.activeFocus
+                width: Math.min(tokens.cardWidth, cards.width)
                 height: Math.max(1, cards.height - (cards.height > 80 ? 10 : 0))
-                radius: tokens.cardRadius
-                clip: true
-                color: tokens.card
-                border.width: ListView.isCurrentItem ? 2 : 1
-                border.color: ListView.isCurrentItem ? root.accent : tokens.cardBorder
                 Component.onCompleted: panel.preparePreview(stableId)
                 onStableIdChanged: panel.preparePreview(stableId)
-                Flickable {
-                    id: cardViewport
-                    anchors.fill: parent
-                    anchors.margins: Math.min(14, card.width / 8, card.height / 8)
-                    clip: true
-                    contentWidth: width
-                    contentHeight: cardContent.height
-                    flickableDirection: Flickable.VerticalFlick
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                    ColumnLayout {
-                    id: cardContent
-                    width: cardViewport.width
-                    height: Math.max(implicitHeight, cardViewport.height)
-                    spacing: 10
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Image { source: model.iconUrl; visible: source.toString().length > 0; sourceSize: Qt.size(24,24); Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
-                        Label { text: model.sourceApp || qsTr("剪贴板"); color: root.muted; font.pixelSize: tokens.smallSize; elide: Text.ElideRight; Layout.fillWidth: true }
-                        Label { text: model.pinned ? qsTr("置顶") : ""; color: root.accent; font.pixelSize: tokens.smallSize }
-                    }
-                    Label {
-                        text: model["alias"] || model.title || qsTr("条目")
-                        color: root.ink
-                        font.pixelSize: tokens.titleSize
-                        font.weight: Font.Medium
-                        maximumLineCount: 1
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
-                    Image {
-                        source: model.imageUrl
-                        visible: source.toString().length > 0
-                        cache: false
-                        asynchronous: true
-                        fillMode: Image.PreserveAspectFit
-                        sourceSize: Qt.size(440,260)
-                        Layout.fillWidth: true
-                        Layout.fillHeight: visible
-                        Layout.minimumHeight: visible ? 72 : 0
-                        Layout.preferredHeight: visible ? 100 : 0
-                    }
-                    Label {
-                        text: model.previewText
-                        visible: model.imageUrl.length === 0
-                        textFormat: Text.PlainText
-                        color: root.ink
-                        font.pixelSize: tokens.bodySize
-                        lineHeight: tokens.bodyLineHeight
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 6
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                        Layout.fillHeight: visible
-                        Layout.minimumHeight: implicitHeight
-                    }
-                    Label { text: Qt.formatDateTime(model.copiedAt, "MM-dd hh:mm"); color: root.muted; font.pixelSize: tokens.smallSize }
-                    }
-                }
-                TapHandler {
-                    onTapped: { cards.currentIndex = card.index; toolbar.forceSearchFocus() }
-                    onDoubleTapped: panel.pasteItem(card.stableId, false)
-                }
-                Accessible.name: model["alias"] || model.previewText
-                Accessible.role: Accessible.ListItem
+                onChosen: { cards.currentIndex = index; toolbar.forceSearchFocus() }
+                onActivated: panel.pasteItem(stableId, false)
             }
             Label { anchors.centerIn: parent; visible: cards.count === 0; text: qsTr("暂无匹配条目"); color: root.muted; font.pixelSize: tokens.titleSize }
         }

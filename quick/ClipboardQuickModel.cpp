@@ -37,7 +37,8 @@ QHash<int,QByteArray> ClipboardQuickModel::roleNames() const {
     return {{ItemIdRole,"itemId"},{PreviewTextRole,"previewText"},{TypeRole,"contentType"},
         {TitleRole,"title"},{AliasRole,"alias"},{SourceAppRole,"sourceApp"},{TimeRole,"copiedAt"},
         {PinnedRole,"pinned"},{FavoriteRole,"favorite"},{PreviewStateRole,"previewState"},
-        {ImageUrlRole,"imageUrl"},{IconUrlRole,"iconUrl"},{FaviconUrlRole,"faviconUrl"},{ColorRole,"itemColor"}};
+        {ImageUrlRole,"imageUrl"},{IconUrlRole,"iconUrl"},{FaviconUrlRole,"faviconUrl"},{ColorRole,"itemColor"},
+        {DisplayDetailRole,"displayDetail"},{FileCountRole,"fileCount"}};
 }
 QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     if(!board_ || !index.isValid() || index.row()<0 || index.row()>=rowCount()) return {};
@@ -58,7 +59,23 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     case ImageUrlRole: return images_.value(imageKey(item->getName(),"thumbnail")).url;
     case IconUrlRole: return images_.value(imageKey(item->getName(),"icon")).url;
     case FaviconUrlRole: return images_.value(imageKey(item->getName(),"favicon")).url;
-    case ColorRole: return item->getColor();
+    case ColorRole: {
+        const auto color=item->getColor();
+        return color.isValid() ? color : QColor(item->getNormalizedText().trimmed());
+    }
+    case FileCountRole: return item->getContentType()==File ? item->getNormalizedUrls().size() : 0;
+    case DisplayDetailRole: {
+        const auto type=item->getContentType();
+        const auto urls=item->getNormalizedUrls(); // Cached light metadata; never ensureMimeDataLoaded.
+        if(type==File) return urls.isEmpty() ? QString() : urls.first().fileName().left(256);
+        if(type==Link) {
+            const QUrl url(!item->getUrl().isEmpty() ? item->getUrl()
+                : !urls.isEmpty() ? urls.first().toString() : item->getNormalizedText().trimmed());
+            // Display only the host: never credentials, path, query or fragment.
+            return (url.scheme()=="https" || url.scheme()=="http") ? url.host().left(256) : QString();
+        }
+        return QString();
+    }
     default: return {};
     }
 }

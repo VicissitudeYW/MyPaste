@@ -1,6 +1,6 @@
 // input: Host theme and an installed Quick-only font family.
 // output: Shared dimensions, typography and base surface colors.
-// pos: Quick presentation foundation and P02b toolbar; type cards follow separately.
+// pos: Quick presentation foundation, toolbar and type-card palette.
 // update: Keep qml/README.md in sync.
 import QtQuick
 
@@ -29,6 +29,10 @@ QtObject {
     readonly property color surfaceBorder: dark ? "#38ffffff" : "#cfffffff"
     readonly property color card: dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: dark ? "#5c5c65" : "#d7d7dd"
+    readonly property color note: dark ? "#3c392f" : "#fff4d0"
+    readonly property color richNote: dark ? "#35313e" : "#f3effc"
+    readonly property color cardHover: dark ? "#12ffffff" : "#08000000"
+    readonly property color previewWell: dark ? "#25252b" : "#ebedf0"
     readonly property color ink: dark ? "#f6f6f8" : "#26262c"
     readonly property color muted: dark ? "#bdbdc6" : "#60606c"
     readonly property color accent: dark ? "#62adff" : "#0076e8"

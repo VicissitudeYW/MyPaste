@@ -319,6 +319,93 @@ private slots:
         QVERIFY(view.boardModel()->rowForName("second-page-capture")>=0);
     }
 #ifdef MPASTE_ENABLE_QUICK_UI
+    void cardDisplayMetadataDoesNotExposeUrlsOrLoadMime() {
+        ClipboardBoardSession board("P02c-safe-card");
+        QMimeData files; files.setUrls({QUrl::fromLocalFile("C:/private/client/<brief>.pdf"),QUrl::fromLocalFile("C:/private/notes.txt")});
+        ClipboardItem file(QPixmap(),&files); file.setName("files");
+        auto link=sample("link","https://person:secret@example.com/private?q=token");
+        link.setUrl("https://person:secret@example.com/private?q=token");
+        QVERIFY(board.appendLoaded(file)); QVERIFY(board.appendLoaded(link));
+        ClipboardQuickModel model(&board);
+        const auto names=model.roleNames();
+        const int detail=names.key("displayDetail",-1),count=names.key("fileCount",-1);
+        QVERIFY2(detail>=0 && count>=0,"Cards require display-only detail and file count roles");
+        QCOMPARE(model.data(model.index(0),detail).toString(),QString("<brief>.pdf"));
+        QCOMPARE(model.data(model.index(0),count).toInt(),2);
+        QCOMPARE(model.data(model.index(1),detail).toString(),QString("example.com"));
+        board.service()->saveItemQuiet(link);
+        const auto path=board.service()->filePathForName("link");
+        ClipboardBoardSession lazy("P02c-lazy");
+        auto light=board.service()->loadItemLight(path); QVERIFY(!light.isMimeDataLoaded());
+        QVERIFY(lazy.appendLoaded(light)); ClipboardQuickModel lazyModel(&lazy);
+        QCOMPARE(lazyModel.data(lazyModel.index(0),detail).toString(),QString("example.com"));
+        QVERIFY(!lazy.model()->itemPtrAt(0)->isMimeDataLoaded());
+    }
+    void cardsUseTypeSpecificLayoutsAndLiteralTitles() {
+        auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();
+        const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(theme); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
+        ClipboardBoardSession board("P02c-card-layout");
+        auto text=sample("text",QStringLiteral("正文以清晰的层级呈现\n保留完整原始格式"));
+        text.setAlias(QStringLiteral("<b>旅行计划</b>")); text.setSourceApp("Notes");
+        auto link=sample("link","https://example.com/reading"); link.setTitle(QStringLiteral("阅读清单")); link.setUrl("https://example.com/reading");
+        QImage pixels(280,160,QImage::Format_ARGB32); pixels.fill(QColor("#60a49c"));
+        QMimeData photo; photo.setImageData(pixels); ClipboardItem image(QPixmap(),&photo); image.setName("image"); image.setThumbnail(QPixmap::fromImage(pixels));
+        QMimeData urls; urls.setUrls({QUrl::fromLocalFile("C:/synthetic/设计规范.pdf"),QUrl::fromLocalFile("C:/synthetic/a.txt")});
+        ClipboardItem file(QPixmap(),&urls); file.setName("file");
+        QMimeData swatch; swatch.setColorData(QColor("#d7edbf")); ClipboardItem color(QPixmap(),&swatch); color.setName("color");
+        for(auto item:{text,link,image,file,color}) { item.setTime(QDateTime::currentDateTime().addSecs(-3600)); QVERIFY(board.appendLoaded(item)); }
+        ClipboardApplication app({{"Clipboard",&board}},&board,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QCoreApplication::processEvents(); host.window()->resize(1440,360);
+        auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        const QStringList types={QStringLiteral("文本"),QStringLiteral("链接"),QStringLiteral("图片"),QStringLiteral("文件"),QStringLiteral("颜色")};
+        for(int i=0;i<types.size();++i) {
+            list->setProperty("currentIndex",i);
+            QQuickItem *card=nullptr;
+            QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+            QTRY_COMPARE(card->property("stableId").toString(),QStringList({"text","link","image","file","color"}).at(i));
+            auto *type=visualItem(card,"cardType"); QVERIFY2(type,"A compact type/time header must be visible");
+            QCOMPARE(type->property("text").toString(),types.at(i));
+            QVERIFY(visibleSceneRect(type).height()>0);
+            if(i==0) {
+                auto *title=visualText(card,QStringLiteral("<b>旅行计划</b>")); QVERIFY(title);
+                QCOMPARE(title->property("textFormat").toInt(),int(Qt::PlainText));
+                auto *preview=visualItem(card,"cardText"); QVERIFY(preview);
+                QCOMPARE(preview->property("text").toString(),text.getNormalizedText());
+                QVERIFY(preview->property("visible").toBool());
+            }
+            if(i==1) QVERIFY(visualText(card,"example.com"));
+            if(i==2) { auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),1); }
+            if(i==3) { QVERIFY(visualText(card,QStringLiteral("设计规范.pdf"))); QVERIFY(visualText(card,QStringLiteral("2 个文件"))); }
+            if(i==4) { QVERIFY(visualText(card,"#D7EDBF")); QCOMPARE(card->property("color").value<QColor>(),QColor("#d7edbf")); }
+            if(i==1 || i==3) {
+                std::function<QQuickItem*(QQuickItem*)> findIcon=[&](QQuickItem *parent)->QQuickItem* {
+                    if(parent->property("name").toString()==(i==1 ? "link" : "file")) return parent;
+                    for(auto *child:parent->childItems()) if(auto *found=findIcon(child)) return found;
+                    return nullptr;
+                };
+                auto *icon=findIcon(card); QVERIFY(icon);
+                QVERIFY2(icon->width()>=30 && icon->height()>=30,qPrintable(QString("Icon geometry %1x%2").arg(icon->width()).arg(icon->height())));
+                const auto strokesVisible=[&] {
+                    const auto frame=host.window()->grabWindow();
+                    const auto rect=visibleSceneRect(icon).toAlignedRect().intersected(frame.rect());
+                    const auto ink=icon->property("color").value<QColor>();
+                    int pixels=0;
+                    for(int y=rect.top();y<=rect.bottom();++y) for(int x=rect.left();x<=rect.right();++x) {
+                        const auto pixel=frame.pixelColor(x,y);
+                        if(qAbs(pixel.red()-ink.red())<20 && qAbs(pixel.green()-ink.green())<20 && qAbs(pixel.blue()-ink.blue())<20) ++pixels;
+                    }
+                    return pixels>8;
+                };
+                QTRY_VERIFY(strokesVisible());
+            }
+        }
+        QCOMPARE(board.resolve("text").getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        QTRY_VERIFY(!host.window()->grabWindow().isNull());
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02c-types-light.png")));
+        host.hidePanel();
+    }
     void bottomPanelGeometryUsesDipsAndBoundsTinyWorkAreas() {
         using QuickPanelPresentation::bottomPanelGeometry;
         QCOMPARE(bottomPanelGeometry(QRect(-1920,0,1920,1040)),QRect(-1904,664,1888,360));

@@ -2,7 +2,7 @@
 
 仅MPASTE_ENABLE_QUICK_UI=ON编译；Widgets默认。Quick直接建立sessions/application/QQmlApplicationEngine，不构造隐藏MPasteWidget。
 
-- ClipboardQuickModel：只读QAbstractListModel，转发插入/删除/移动/重置与显示通知；没有可通向原始model的sourceModel属性。提供稳定ID、512字符预览/标题/别名、类型、来源、时间、状态、颜色和图片URL，不返回ClipboardItem、MIME或QPixmap。
+- ClipboardQuickModel：只读QAbstractListModel，转发插入/删除/移动/重置与显示通知；没有可通向原始model的sourceModel属性。提供稳定ID、512字符预览/标题/别名、类型、来源、时间、状态、颜色和图片URL，不返回ClipboardItem、MIME或QPixmap。P02c增加displayDetail（最多256字符的文件名或HTTP(S)域名）与fileCount，来源是已有轻元数据；不暴露链接账号/路径/查询、不触发MIME加载。颜色可从已有规范化文本还原。
 - ClipboardImageProvider：独立共享QImage cache，GUI线程准备快照，请求线程只读加锁缓存。默认同时约束16MiB像素和512项，LRU淘汰，同key更新后旧token失效，sourceSize超过4096拒绝。缩略图经既有后台service。
 - QuickPanelHost：窗口/选择/托盘与稳定ID命令，显示前固定目标；发布确认才隐藏/调用共同粘贴控制器/重排，失败保留面板，隐藏/切板块/搜索/销毁取消等待。P02b接口navigationBoards只含boardId/title/kind/color：Clipboard、Stared使用既有常量、颜色及中文显示名，未知ID原样显示为普通板块，命令始终保留原ID。
 - QuickPanelPresentation：仅几何/字体纯策略。以Qt DIP计算16边距、360首选高度并约束小工作区，支持负坐标且不再限制1280宽；字体优先实际可用的PingFang SC/苹方-简等，缺失时采用已安装回退。QuickPanelHost只向自身QML暴露uiFontFamily，不全局改Widgets字体。

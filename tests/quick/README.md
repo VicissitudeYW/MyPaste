@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P02c增加文件名/数量、安全域名及磁盘轻MIME未加载断言；真实宿主验证类型布局、标题字面显示、原MIME/稳定ID与文件/链接图标实际像素。36/2 RED→38/0，Canvas异步绘制完成后保存类型截图；见[P02c](../../docs/verification/p02c-type-cards.md)。
+
 ApplicationContracts编入测试主程序，通过--application-contracts在主窗口/IPC/桌面集成前执行，需要隔离profile并拒绝系统剪贴板许可。
 
 OFF也测共享会话、稳定ID/MIME、Widgets兼容/宿主参数；ON增加安全角色、QAbstractItemModelTester、缓存失效/容量、独立窗口、预编辑保护、失败保留和真实main子进程。

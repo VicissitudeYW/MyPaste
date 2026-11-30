@@ -12,7 +12,7 @@ class ClipboardQuickModel final : public QAbstractListModel {
 public:
     enum Role { ItemIdRole=Qt::UserRole+101, PreviewTextRole, TypeRole, TitleRole,
         AliasRole, SourceAppRole, TimeRole, PinnedRole, FavoriteRole, PreviewStateRole,
-        ImageUrlRole, IconUrlRole, FaviconUrlRole, ColorRole };
+        ImageUrlRole, IconUrlRole, FaviconUrlRole, ColorRole, DisplayDetailRole, FileCountRole };
     explicit ClipboardQuickModel(ClipboardBoardSession *board,QObject *parent=nullptr,
         std::shared_ptr<ClipboardImageCache> cache={});
     QHash<int,QByteArray> roleNames() const override;
