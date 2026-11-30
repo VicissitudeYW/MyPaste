@@ -16,6 +16,10 @@
 #include <QMenu>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QStyleHints>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "utils/MPasteSettings.h"
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
@@ -27,8 +31,23 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
         QFontDatabase::families(),QFontInfo(QGuiApplication::font()).family());
     filter_->setFilterCaseSensitivity(Qt::CaseInsensitive);
     filter_->setFilterRole(ClipboardQuickModel::PreviewTextRole);
-    for(const auto &id:application->boardIds()) models_.insert(id,new ClipboardQuickModel(application->board(id),this,images_));
-    connect(application,&ClipboardApplication::publicationFailed,this,[this] { setStatus(tr("剪贴板暂时不可用，请重试")); });
+    for(const auto &id:application->boardIds()) {
+        auto *board=application->board(id);
+        models_.insert(id,new ClipboardQuickModel(board,this,images_));
+        auto *service=board->service();
+        const auto updateLoading=[this,id,service] {
+            const bool value=!service->isIndexReady() || service->pendingCount()>0 || service->deferredLoadActive();
+            if(loadingBoards_.value(id,false)!=value) { loadingBoards_[id]=value; if(id==selectedBoard_) emit loadingChanged(); }
+        };
+        connect(service,&ClipboardBoardService::pendingCountChanged,this,updateLoading);
+        connect(service,&ClipboardBoardService::indexReady,this,updateLoading);
+        connect(service,&ClipboardBoardService::deferredLoadCompleted,this,[this,id] {
+            loadingBoards_[id]=false; if(id==selectedBoard_) emit loadingChanged();
+        });
+    }
+    connect(MPasteSettings::getInst(),&MPasteSettings::themeModeChanged,this,&QuickPanelHost::appearanceChanged);
+    connect(QGuiApplication::styleHints(),&QStyleHints::colorSchemeChanged,this,&QuickPanelHost::appearanceChanged);
+    connect(application,&ClipboardApplication::publicationFailed,this,[this] { setStatus(tr("剪贴板暂时不可用，请按 Enter 重试")); });
     const auto ids=application->boardIds();
     if(!ids.isEmpty()) selectBoard(ids.contains(MPasteSettings::CLIPBOARD_CATEGORY_NAME) ? MPasteSettings::CLIPBOARD_CATEGORY_NAME : ids.first());
 }
@@ -51,6 +70,13 @@ QVariantList QuickPanelHost::navigationBoards() const {
     return boards;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
+bool QuickPanelHost::animationsEnabled() const {
+#ifdef Q_OS_WIN
+    BOOL enabled=TRUE;
+    if(SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&enabled,0)) return enabled;
+#endif
+    return true;
+}
 void QuickPanelHost::setStatus(const QString &status) { if(status_!=status) { status_=status; emit statusChanged(); } }
 bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
@@ -88,12 +114,13 @@ bool QuickPanelHost::initialize(QString *error) {
 void QuickPanelHost::selectBoard(const QString &id) {
     if(!models_.contains(id) || id==selectedBoard_) return;
     if(application_) application_->cancelPublication();
-    selectedBoard_=id; filter_->setSourceModel(models_.value(id)); emit boardChanged();
+    setStatus({}); selectedBoard_=id; filter_->setSourceModel(models_.value(id)); emit boardChanged(); emit loadingChanged();
 }
 void QuickPanelHost::setSearch(const QString &text) {
+    setStatus({});
     if(filterText_==text) return;
     if(application_) application_->cancelPublication();
-    filterText_=text; filter_->setFilterFixedString(text);
+    filterText_=text; filter_->setFilterFixedString(text); emit searchChanged();
 }
 void QuickPanelHost::bindScreen(QScreen *screen) {
     if(geometryScreen_!=screen) {
@@ -119,7 +146,7 @@ void QuickPanelHost::showPanel() {
         window_->setScreen(screen);
         bindScreen(screen);
     }
-    setStatus({}); window_->show();
+    setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged(); window_->show();
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     window_->requestActivate();
     if(application_) application_->setHostVisible(true);
@@ -138,6 +165,7 @@ bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
 }
 bool QuickPanelHost::pasteItem(const QString &id,bool plainText) {
     if(!application_ || !window_ || !window_->isVisible()) return false;
+    setStatus({});
     application_->cancelPublication();
     const bool autoPaste=MPasteSettings::getInst()->isAutoPaste();
     const WId target=autoPaste ? target_ : WId(0);

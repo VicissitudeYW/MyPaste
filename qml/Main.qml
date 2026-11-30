@@ -21,7 +21,14 @@ ApplicationWindow {
     font.family: tokens.uiFontFamily
     font.pixelSize: tokens.bodySize
     font.weight: Font.Normal
-    PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily }
+    property bool motionEnabled: panel.animationsEnabled && GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property bool shortPanel: height < 240
+    readonly property bool entering: entrance.running
+    readonly property string boardKind: {
+        const board = panel.navigationBoards.find(function(value) { return value.boardId === panel.selectedBoard })
+        return board ? board.kind : "history"
+    }
+    PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily; motionEnabled: root.motionEnabled }
     readonly property var presentationTokens: tokens
     readonly property color ink: tokens.ink
     readonly property color muted: tokens.muted
@@ -34,6 +41,21 @@ ApplicationWindow {
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
     Shortcut { sequence: "Escape"; onActivated: panel.hidePanel() }
+    onVisibleChanged: {
+        entrance.stop()
+        if (visible && motionEnabled) entrance.restart()
+        else { panelLayer.opacity = 1; entranceOffset.y = 0 }
+    }
+    onMotionEnabledChanged: if (!motionEnabled) { entrance.stop(); panelLayer.opacity = 1; entranceOffset.y = 0 }
+    ParallelAnimation {
+        id: entrance
+        NumberAnimation { target: panelLayer; property: "opacity"; from: 0.9; to: 1; duration: 140; easing.type: Easing.OutCubic }
+        NumberAnimation { target: entranceOffset; property: "y"; from: 8; to: 0; duration: 140; easing.type: Easing.OutCubic }
+    }
+    Item {
+    id: panelLayer
+    anchors.fill: parent
+    transform: Translate { id: entranceOffset }
     Loader {
         anchors.fill: panelSurface
         active: GraphicsInfo.api !== GraphicsInfo.Software
@@ -56,8 +78,8 @@ ApplicationWindow {
     }
     ColumnLayout {
         anchors.fill: panelSurface
-        anchors.margins: Math.min(tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
-        spacing: tokens.groupGap
+        anchors.margins: Math.min(root.shortPanel ? 10 : tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
+        spacing: root.shortPanel ? 8 : tokens.groupGap
         PanelToolbar {
             id: toolbar
             Layout.fillWidth: true
@@ -104,15 +126,30 @@ ApplicationWindow {
                 onChosen: { cards.currentIndex = index; toolbar.forceSearchFocus() }
                 onActivated: panel.pasteItem(stableId, false)
             }
-            Label { anchors.centerIn: parent; visible: cards.count === 0; text: qsTr("暂无匹配条目"); color: root.muted; font.pixelSize: tokens.titleSize }
+            PanelEmptyState {
+                parent: cards
+                anchors.fill: parent
+                visible: cards.count === 0
+                tokens: root.presentationTokens
+                query: panel.searchQuery
+                boardKind: root.boardKind
+                loading: panel.loading
+                onClearSearch: toolbar.clearSearch()
+            }
         }
         Label {
+            objectName: "panelStatus"
+            visible: !root.shortPanel || panel.status.length > 0
             Layout.fillWidth: true
             text: panel.status || qsTr("Enter 粘贴 · Shift+Enter 纯文本 · Esc 收起")
+            textFormat: Text.PlainText
             color: panel.status ? tokens.error : root.muted
             font.pixelSize: tokens.smallSize
             wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
             Accessible.role: Accessible.StaticText
         }
+    }
     }
 }

@@ -7,6 +7,7 @@ import QtQuick
 QtObject {
     property bool dark: false
     property string uiFontFamily: ""
+    property bool motionEnabled: false
     readonly property int shadowInset: 8
     readonly property int panelRadius: 28
     readonly property int panelPadding: 18

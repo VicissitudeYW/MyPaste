@@ -15,3 +15,7 @@ P02b在同入口增加导航完整ID/元数据、真实点击后的模型切换�
 --ui=quick --quick-host-smoke --test-profile <独立目录>只用于Quick测试构建：存三条合成样本，走真实启动/异步载入，截图、记录artifacts/quick-startup.json后有界退出。断言零Widgets顶层窗口、原始MIME、三行及系统剪贴板关闭，不注册热键或原生粘贴。
 
 Windows隔离offscreen启动注册系统msyh.ttc再按正常规则选字体；日常原生路径不变，缺字体时字形契约失败。输出application-contracts.txt及PNG不替代真实IME/前台/读回，见[P02](../../docs/verification/p02-qml-adapter.md)。
+
+## P02d状态回归补充
+
+应用契约覆盖历史/收藏/搜索/装载空态、实时主题、透明色前景、真实provider失效回退、无标题同站链接可辨识、即时取消动效，以及深浅色/宽窄短面板合成矩阵。逻辑缩放用QT_SCALE_FACTOR=1.25/1.5/2独立profile运行；抓图按实际surface换算坐标，点击前polish位置器，滚轮统一单调时钟并分别观察正文及底部时间，不以隔离渲染冒充物理DPI/IME/前台验收。

@@ -19,19 +19,26 @@ Rectangle {
     readonly property bool file: kind === 5 || kind === 7
     readonly property bool swatch: kind === 6
     readonly property bool hasImage: entry.imageUrl.length > 0
-    readonly property string caption: entry["alias"] || entry.title || ""
+    readonly property bool imageAvailable: hasImage && previewImage.status === Image.Ready
+    readonly property bool imageLoading: entry.previewState === 2 || (hasImage && previewImage.status === Image.Loading)
+    readonly property string caption: entry["alias"] || entry.title || (link ? entry.previewText : "")
     readonly property color swatchColor: entry.itemColor
-    readonly property color foreground: swatch
-        ? ((0.2126 * swatchColor.r + 0.7152 * swatchColor.g + 0.0722 * swatchColor.b) > 0.53 ? "#20251e" : "#ffffff")
-        : tokens.ink
+    function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+    readonly property color displaySwatch: Qt.rgba(
+        swatchColor.r * swatchColor.a + tokens.card.r * (1 - swatchColor.a),
+        swatchColor.g * swatchColor.a + tokens.card.g * (1 - swatchColor.a),
+        swatchColor.b * swatchColor.a + tokens.card.b * (1 - swatchColor.a), 1)
+    readonly property real swatchLuminance: 0.2126 * linear(displaySwatch.r) + 0.7152 * linear(displaySwatch.g) + 0.0722 * linear(displaySwatch.b)
+    readonly property color foreground: swatch ? (swatchLuminance > 0.179 ? "#000000" : "#ffffff") : tokens.ink
     readonly property color secondary: swatch ? foreground : tokens.muted
     signal chosen()
     signal activated()
     radius: tokens.cardRadius
     clip: true
-    color: swatch ? swatchColor : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
+    color: swatch ? displaySwatch : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
     border.width: current ? 3 : 1
     border.color: current ? tokens.accent : tokens.cardBorder
+    Behavior on border.color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
 
     function relativeTime(stamp) {
         const seconds = Math.max(0, (Date.now() - new Date(stamp).getTime()) / 1000)
@@ -93,9 +100,10 @@ Rectangle {
                 PanelIcon { visible: entry.iconUrl.length === 0; name: "clipboard"; size: 18; color: card.secondary }
             }
             Image {
+                id: previewImage
                 objectName: "cardImage"
                 source: entry.imageUrl
-                visible: card.hasImage
+                visible: card.imageAvailable
                 asynchronous: true
                 cache: false
                 fillMode: card.photo ? Image.PreserveAspectCrop : Image.PreserveAspectFit
@@ -103,20 +111,33 @@ Rectangle {
                 clip: true
                 Layout.fillWidth: true
                 Layout.fillHeight: card.photo && visible
-                Layout.preferredHeight: card.photo ? 148 : 96
+                Layout.preferredHeight: card.photo ? Math.max(72, viewport.height - (card.caption.length > 0 ? 90 : 32)) : 96
                 Layout.minimumHeight: visible ? 72 : 0
                 Accessible.name: card.caption || card.typeName
             }
             Item {
-                visible: (card.photo && !card.hasImage) || card.file || (card.link && !card.hasImage)
+                visible: (card.photo && !card.imageAvailable) || card.file || (card.link && !card.imageAvailable)
                 Layout.fillWidth: true
                 Layout.fillHeight: card.file || card.photo
-                Layout.minimumHeight: card.file ? 72 : 48
+                Layout.minimumHeight: card.file ? 56 : card.photo ? 88 : 48
                 PanelIcon {
                     anchors.centerIn: parent
                     name: card.file ? "file" : card.photo ? "image" : "link"
                     size: card.file ? 68 : 36
                     color: tokens.muted
+                }
+                Label {
+                    objectName: "previewMessage"
+                    visible: card.photo && !card.imageAvailable
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    text: card.imageLoading ? qsTr("正在载入预览") : qsTr("预览暂不可用")
+                    textFormat: Text.PlainText
+                    color: tokens.muted
+                    font.pixelSize: tokens.smallSize
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                 }
             }
             Label {
@@ -155,7 +176,7 @@ Rectangle {
             }
             Label {
                 objectName: "cardText"
-                visible: !card.file && !card.link && !card.photo && !card.swatch && !card.hasImage
+                visible: !card.file && !card.link && !card.photo && !card.swatch && !card.imageAvailable
                 text: entry.previewText
                 textFormat: Text.PlainText
                 color: card.foreground
@@ -180,6 +201,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Label {
+                visible: !card.photo
                 text: entry.sourceApp || qsTr("剪贴板")
                 textFormat: Text.PlainText
                 color: card.secondary
@@ -188,6 +210,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Label {
+                visible: viewport.height < 100
                 text: Qt.formatDateTime(entry.copiedAt, "MM-dd hh:mm")
                 textFormat: Text.PlainText
                 color: card.secondary

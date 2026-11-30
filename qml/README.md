@@ -13,3 +13,5 @@ PanelToolbar消费navigationBoards中的boardId/title/kind/color，只发已有�
 ClipboardCard.qml承接P02c类型卡片：紧凑类型/相对时间/来源图标，文字与富文本纯文本分层、图片缓存预览、链接域名、文件图形/名称/数量、真实颜色及可读前景。所有别名/来源/文件名/标题显式PlainText，图像只用既有image provider URL，悬停/选中/键盘焦点一致。来源和完整时间保留在可纵滚内容中；小宽度卡片不超过列表视口。无新外网抓取或MIME解码路径。
 
 QInputMethodEvent只证明本层保护，真实选词须桌面观察。P02a完成外壳/排版基座，P02b完成工具栏；P02c/d实施与验证见[统一前端方案](../docs/superpowers/plans/2026-11-30-paste-cards-states.md)，原生材质与整屏桌面验收仍须单列，不称像素一致。见[P02a验证](../docs/verification/p02a-panel-typography.md)。
+
+P02d增加PanelEmptyState（历史/收藏/无结果/装载中）、清空搜索入口、缩略图载入/不可用文案、实时主题与错误恢复提示。正常高度压缩尾部时间并按可用空间分配图片；短高度保留滚动。透明色合成到已知卡底，线性亮度选择黑白前景；原始色值文字仍保留。整体140ms入场与100ms选中颜色过渡，software默认关闭，隐藏不延时。

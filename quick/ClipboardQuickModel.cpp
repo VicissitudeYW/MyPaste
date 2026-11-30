@@ -61,7 +61,7 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     case FaviconUrlRole: return images_.value(imageKey(item->getName(),"favicon")).url;
     case ColorRole: {
         const auto color=item->getColor();
-        return color.isValid() ? color : QColor(item->getNormalizedText().trimmed());
+        return color.isValid() || item->getContentType()!=Color ? color : QColor(item->getNormalizedText().left(128).trimmed());
     }
     case FileCountRole: return item->getContentType()==File ? item->getNormalizedUrls().size() : 0;
     case DisplayDetailRole: {

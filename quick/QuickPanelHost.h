@@ -17,7 +17,10 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QVariantList navigationBoards READ navigationBoards CONSTANT)
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
-    Q_PROPERTY(bool dark READ dark CONSTANT)
+    Q_PROPERTY(QString searchQuery READ filterText NOTIFY searchChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
+    Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
 public:
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr);
@@ -31,6 +34,8 @@ public:
     QString selectedBoard() const { return selectedBoard_; }
     QString status() const { return status_; }
     bool dark() const;
+    bool loading() const { return loadingBoards_.value(selectedBoard_,false); }
+    bool animationsEnabled() const;
     QString uiFontFamily() const { return uiFontFamily_; }
     Q_INVOKABLE void selectBoard(const QString &);
     Q_INVOKABLE void setSearch(const QString &);
@@ -42,6 +47,10 @@ public:
 signals:
     void boardChanged();
     void statusChanged();
+    void searchChanged();
+    void loadingChanged();
+    void appearanceChanged();
+    void motionPreferencesChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
@@ -51,6 +60,7 @@ private:
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
     QMap<QString,ClipboardQuickModel*> models_;
+    QMap<QString,bool> loadingBoards_;
     QSortFilterProxyModel *filter_;
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;

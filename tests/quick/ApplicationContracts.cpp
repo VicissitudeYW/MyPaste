@@ -15,6 +15,8 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QScopeGuard>
+#include <cmath>
+#include <QPainter>
 #include "utils/RuntimeProfile.h"
 #include "app/ClipboardBoardSession.h"
 #include "app/ClipboardApplication.h"
@@ -36,6 +38,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlProperty>
 #endif
 namespace {
 ClipboardItem sample(const QString &name,const QString &text) {
@@ -69,6 +72,13 @@ QRectF visibleSceneRect(QQuickItem *item) {
 }
 void clickQuickItem(QQuickWindow *window,QQuickItem *item) {
     QCoreApplication::processEvents();
+    // Positioners can defer their new centered geometry until polish, even
+    // after the model/text signal has already reached its final value.
+    QList<QQuickItem*> ancestors;
+    for(auto *parent=item;parent;parent=parent->parentItem()) ancestors.prepend(parent);
+    const auto before=visibleSceneRect(item);
+    for(auto *parent:ancestors) parent->ensurePolished();
+    if(before!=visibleSceneRect(item)) qInfo()<<"Polished pending click geometry"<<item->objectName()<<before<<visibleSceneRect(item);
     QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
 }
 void wheelQuickItem(QQuickWindow *window,QQuickItem *item,const QPoint &angleDelta) {
@@ -389,7 +399,12 @@ private slots:
                 QVERIFY2(icon->width()>=30 && icon->height()>=30,qPrintable(QString("Icon geometry %1x%2").arg(icon->width()).arg(icon->height())));
                 const auto strokesVisible=[&] {
                     const auto frame=host.window()->grabWindow();
-                    const auto rect=visibleSceneRect(icon).toAlignedRect().intersected(frame.rect());
+                    // grabWindow can return physical pixels with QImage DPR=1.
+                    // Map through the actual captured surface, not that metadata.
+                    const auto logical=visibleSceneRect(icon);
+                    const qreal sx=qreal(frame.width())/host.window()->width();
+                    const qreal sy=qreal(frame.height())/host.window()->height();
+                    const auto rect=QRectF(logical.x()*sx,logical.y()*sy,logical.width()*sx,logical.height()*sy).toAlignedRect().intersected(frame.rect());
                     const auto ink=icon->property("color").value<QColor>();
                     int pixels=0;
                     for(int y=rect.top();y<=rect.bottom();++y) for(int x=rect.left();x<=rect.right();++x) {
@@ -405,6 +420,199 @@ private slots:
         QTRY_VERIFY(!host.window()->grabWindow().isNull());
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02c-types-light.png")));
         host.hidePanel();
+    }
+    void untitledLinksOnSameHostRemainVisuallyDistinguishable() {
+        ClipboardBoardSession board("P02d-untitled-links");
+        const QStringList urls={"https://example.com/project-a","https://example.com/project-b"};
+        for(int i=0;i<urls.size();++i) {
+            auto item=sample(QString("link-%1").arg(i),urls.at(i));
+            item.setUrl(urls.at(i));
+            QVERIFY(item.getAlias().isEmpty()); QVERIFY(item.getTitle().isEmpty());
+            QVERIFY(board.appendLoaded(item));
+        }
+        ClipboardApplication app({{"Clipboard",&board}},&board,nullptr);
+        QuickPanelHost host(&app); QString error; QVERIFY2(host.initialize(&error),qPrintable(error));
+        host.showPanel();
+        auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        for(int i=0;i<urls.size();++i) {
+            list->setProperty("currentIndex",i);
+            QQuickItem *card=nullptr;
+            QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+            QTRY_COMPARE(card->property("stableId").toString(),QString("link-%1").arg(i));
+            auto *label=visualText(card,urls.at(i));
+            QVERIFY2(label && label->isVisible(),"Untitled links need visible, distinct content beyond their shared host");
+            QCOMPARE(label->property("textFormat").toInt(),int(Qt::PlainText));
+            QTRY_VERIFY(!visibleSceneRect(label).isEmpty());
+            QVERIFY(visualText(card,"example.com"));
+        }
+        host.hidePanel();
+    }
+    void emptySearchAndLoadingStatesFollowActualHost() {
+        ClipboardBoardSession history("P02d-empty"),favorites("P02d-empty-favorites");
+        ClipboardApplication app({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&app); QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        auto *content=host.window()->contentItem();
+        QQuickItem *title=nullptr; QTRY_VERIFY((title=visualItem(content,"emptyTitle")));
+        QCOMPARE(title->property("text").toString(),QStringLiteral("复制一些内容，从这里开始"));
+        host.selectBoard("Stared");
+        QTRY_COMPARE(title->property("text").toString(),QStringLiteral("还没有收藏内容"));
+        host.selectBoard("Clipboard"); QVERIFY(history.appendLoaded(sample("present","find me")));
+        host.setSearch("missing");
+        QTRY_COMPARE(title->property("text").toString(),QStringLiteral("没有找到匹配内容"));
+        auto *clear=visualItem(content,"clearEmptySearch"); QVERIFY(clear); QVERIFY(clear->isVisible());
+        clickQuickItem(host.window(),clear);
+        QTRY_COMPARE(host.filterText(),QString()); QCOMPARE(host.displayModel()->rowCount(),1);
+        QTRY_VERIFY(!title->isVisible());
+        history.loadFromSaveDirDeferred();
+        QVERIFY(host.property("loading").toBool());
+        QCOMPARE(title->property("text").toString(),QStringLiteral("正在载入剪贴板"));
+        QTRY_VERIFY(!host.property("loading").toBool());
+        QTRY_COMPARE(title->property("text").toString(),QStringLiteral("复制一些内容，从这里开始"));
+        host.hidePanel();
+    }
+    void liveThemeAndErrorRecoveryRefreshPresentation() {
+        auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode(); const bool automatic=settings->isAutoPaste();
+        const auto restore=qScopeGuard([&] { settings->setThemeMode(theme); settings->setAutoPaste(automatic); });
+        settings->setThemeMode(MPasteSettings::ThemeLight); settings->setAutoPaste(false);
+        ClipboardBoardSession history("P02d-theme"); QVERIFY(history.appendLoaded(sample("theme","theme body")));
+        ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+        const auto before=surface->property("color").value<QColor>();
+        settings->setThemeMode(MPasteSettings::ThemeDark);
+        QTRY_VERIFY(surface->property("color").value<QColor>()!=before);
+        QVERIFY(host.pasteItem("theme")); QTRY_VERIFY(!host.status().isEmpty());
+        auto *message=visualItem(host.window()->contentItem(),"panelStatus"); QVERIFY(message);
+        QVERIFY(message->property("text").toString().contains(QStringLiteral("Enter")));
+        host.setSearch("new query"); QVERIFY(host.status().isEmpty());
+        host.hidePanel(); QVERIFY(!host.window()->isVisible());
+    }
+    void normalPhotoCaptionAndSwatchesRemainReadable() {
+        ClipboardBoardSession history("P02d-fit");
+        QImage pixels(200,140,QImage::Format_ARGB32); pixels.fill(QColor("#60a49c"));
+        QMimeData mime; mime.setImageData(pixels); ClipboardItem photo(QPixmap(),&mime); photo.setName("fit-photo");
+        photo.setAlias(QStringLiteral("完整显示的图片说明")); photo.setThumbnail(QPixmap::fromImage(pixels)); QVERIFY(history.appendLoaded(photo));
+        for(const auto &hex:{"#00b900","#777777","#ffd200","#121212","#3300b900"}) {
+            QMimeData color; color.setColorData(QColor(hex)); ClipboardItem item(QPixmap(),&color); item.setName(hex); QVERIFY(history.appendLoaded(item));
+        }
+        ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents(); host.window()->resize(1440,360);
+        auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        auto *card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()); QVERIFY(card);
+        auto *caption=visualText(card,QStringLiteral("完整显示的图片说明")); QVERIFY(caption);
+        const auto fullyVisible=[&] { return visibleSceneRect(caption).height()>=caption->height()-0.5; };
+        QTRY_VERIFY(fullyVisible());
+        const auto luminance=[](QColor c) {
+            const auto linear=[](double x) { return x<=0.04045 ? x/12.92 : std::pow((x+0.055)/1.055,2.4); };
+            return 0.2126*linear(c.redF())+0.7152*linear(c.greenF())+0.0722*linear(c.blueF());
+        };
+        for(int i=1;i<history.model()->rowCount();++i) {
+            list->setProperty("currentIndex",i);
+            QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())) && card->property("stableId").toString()==history.model()->itemAt(i).getName());
+            const auto background=card->property("color").value<QColor>();
+            QVERIFY2(background.alpha()==255,"Translucent swatches must have a known display backing");
+            const auto a=luminance(background),b=luminance(card->property("foreground").value<QColor>());
+            QVERIFY2((qMax(a,b)+0.05)/(qMin(a,b)+0.05)>=4.5,qPrintable(history.model()->itemAt(i).getName()));
+        }
+        host.hidePanel();
+    }
+    void previewLoadingAndUnavailableStatesAreVisible() {
+        ClipboardBoardSession history("P02d-preview");
+        QImage pixels(24,24,QImage::Format_ARGB32); pixels.fill(Qt::blue); QMimeData mime; mime.setImageData(pixels);
+        ClipboardItem photo(QPixmap(),&mime); photo.setName("without-preview"); QVERIFY(history.appendLoaded(photo));
+        ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        QQuickItem *card=nullptr; QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+        auto *message=visualItem(card,"previewMessage"); QVERIFY(message);
+        history.model()->setPreviewState(0,ClipboardBoardModel::PreviewLoading);
+        QTRY_COMPARE(message->property("text").toString(),QStringLiteral("正在载入预览"));
+        QVERIFY(message->isVisible());
+        history.model()->setPreviewState(0,ClipboardBoardModel::PreviewUnavailable);
+        QTRY_COMPARE(message->property("text").toString(),QStringLiteral("预览暂不可用"));
+        QVERIFY(message->isVisible()); QCOMPARE(history.resolve("without-preview").getContentType(),Image);
+        host.hidePanel();
+    }
+    void entranceMotionNeverDelaysHideAndCanBeDisabled() {
+        ClipboardBoardSession history("P02d-motion");
+        ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error));
+        auto *window=host.window(); QVERIFY(window);
+        QVERIFY(QQmlProperty(window,"motionEnabled").write(true));
+        host.showPanel(); QTRY_VERIFY(window->property("entering").toBool());
+        host.hidePanel(); QVERIFY(!window->isVisible());
+        QTRY_VERIFY(!window->property("entering").toBool());
+        QVERIFY(QQmlProperty(window,"motionEnabled").write(false));
+        host.showPanel(); QVERIFY(!window->property("entering").toBool());
+        host.hidePanel(); QVERIFY(!window->isVisible());
+    }
+    void missingProviderImageShowsUnavailableInsteadOfBlank() {
+        ClipboardBoardSession board("P02d-missing-image");
+        QImage image(20,20,QImage::Format_ARGB32); image.fill(Qt::blue); QMimeData mime; mime.setImageData(image);
+        ClipboardItem item(QPixmap(),&mime); item.setName("missing"); QVERIFY(board.appendLoaded(item));
+        ClipboardQuickModel model(&board); QVariantMap entry;
+        const auto names=model.roleNames();
+        for(auto it=names.begin();it!=names.end();++it) entry[QString::fromUtf8(it.value())]=model.data(model.index(0),it.key());
+        entry["imageUrl"]="image://clipboard/expired-token";
+        QQmlEngine engine; engine.addImageProvider("clipboard",new ClipboardImageProvider(std::make_shared<ClipboardImageCache>()));
+        QQmlComponent tokensComponent(&engine,QUrl("qrc:/p02/qml/PanelTokens.qml"));
+        QScopedPointer<QObject> tokens(tokensComponent.create()); QVERIFY2(tokens,qPrintable(tokensComponent.errorString()));
+        tokens->setProperty("uiFontFamily",QApplication::font().family());
+        QQmlComponent component(&engine,QUrl("qrc:/p02/qml/ClipboardCard.qml"));
+        QTest::ignoreMessage(QtWarningMsg,QRegularExpression(".*Failed to get image from provider: image://clipboard/expired-token.*"));
+        QScopedPointer<QObject> object(component.createWithInitialProperties({{"entry",entry},{"tokens",QVariant::fromValue(tokens.data())}}));
+        QVERIFY2(object,qPrintable(component.errorString()));
+        auto *card=qobject_cast<QQuickItem*>(object.data()); QVERIFY(card);
+        QQuickWindow window; window.resize(238,240); card->setParentItem(window.contentItem()); card->setSize(QSizeF(238,240)); window.show();
+        auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),3);
+        auto *message=visualItem(card,"previewMessage"); QVERIFY(message);
+        QTRY_VERIFY(message->isVisible()); QCOMPARE(message->property("text").toString(),QStringLiteral("预览暂不可用"));
+        window.hide(); card->setParentItem(nullptr);
+    }
+    void frontEndVisualMatrixUsesOnlySyntheticContent() {
+        auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();
+        const auto restore=qScopeGuard([&] { settings->setThemeMode(theme); });
+        const auto directory=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        for(const auto mode:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(mode);
+            ClipboardBoardSession history("P02d-visual"),favorites("P02d-visual-favorites");
+            auto text=sample("note",QStringLiteral("把灵感留在身边。\n文字、图片和链接，\n随时接着上一次的思路。")); text.setAlias(QStringLiteral("项目笔记"));
+            QMimeData rich; rich.setText(QStringLiteral("今天的灵感\n让有用的内容随手可得。")); rich.setHtml("<h2>Today</h2><p>Keep useful ideas.</p>");
+            ClipboardItem formatted(QPixmap(),&rich); formatted.setName("formatted"); formatted.setAlias(QStringLiteral("今天的灵感"));
+            auto link=sample("read","https://example.com/journal"); link.setTitle(QStringLiteral("留给下一次旅行")); link.setUrl("https://example.com/journal");
+            QImage pixels(480,300,QImage::Format_ARGB32); pixels.fill(QColor("#9dd5dc"));
+            { QPainter p(&pixels); p.fillRect(0,160,480,140,QColor("#4f998c")); p.fillRect(0,240,480,60,QColor("#31695e")); }
+            QMimeData image; image.setImageData(pixels); ClipboardItem photo(QPixmap(),&image); photo.setName("photo"); photo.setAlias(QStringLiteral("合成图片预览")); photo.setThumbnail(QPixmap::fromImage(pixels));
+            QMimeData urls; urls.setUrls({QUrl::fromLocalFile("C:/synthetic/设计规范.pdf"),QUrl::fromLocalFile("C:/synthetic/notes.md")});
+            ClipboardItem file(QPixmap(),&urls); file.setName("file");
+            QMimeData color; color.setColorData(QColor("#b8d9bc")); ClipboardItem swatch(QPixmap(),&color); swatch.setName("green");
+            int i=0;
+            for(auto item:{text,formatted,link,photo,file,swatch}) {
+                item.setTime(QDateTime::currentDateTime().addSecs(-3600*(++i)));
+                item.setSourceApp(i==1 ? "Notes" : i==4 ? "Photos" : "MyPaste");
+                QPixmap icon(24,24); icon.fill(QColor(i==1 ? "#efb844" : i==4 ? "#6bafaa" : "#5b9bd5")); item.setIcon(icon);
+                QVERIFY(history.appendLoaded(item));
+            }
+            ClipboardApplication app({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites); QuickPanelHost host(&app);
+            QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents();
+            const QString name=mode==MPasteSettings::ThemeDark ? "dark" : "light";
+            auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+            for(const auto size:{QSize(1600,360),QSize(800,360),QSize(300,200),QSize(268,168),QSize(1440,520)}) {
+                host.window()->resize(size);
+                QTRY_COMPARE(surface->width(),size.width()-16.0); QTRY_COMPARE(surface->height(),size.height()-16.0);
+                QTest::qWait(70); // Canvas/image preparation, never a correctness or foreground wait.
+                QVERIFY(host.window()->grabWindow().save(directory+QString("/p02d-%1-%2x%3.png").arg(name).arg(size.width()).arg(size.height())));
+                auto *list=visualItem(host.window()->contentItem(),"clipList"); QVERIFY(list);
+                if(size.height()<=200) QVERIFY(list->height()>=72);
+                auto *card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()); QVERIFY(card);
+                QVERIFY(card->width()<=list->width()+0.5);
+            }
+            host.window()->resize(800,360); host.setSearch("no matching synthetic content"); QTest::qWait(70);
+            QVERIFY(host.window()->grabWindow().save(directory+"/p02d-"+name+"-search-empty.png"));
+            host.setSearch({}); host.selectBoard("Stared"); QTest::qWait(70);
+            QVERIFY(host.window()->grabWindow().save(directory+"/p02d-"+name+"-favorites-empty.png"));
+            host.hidePanel();
+        }
     }
     void bottomPanelGeometryUsesDipsAndBoundsTinyWorkAreas() {
         using QuickPanelPresentation::bottomPanelGeometry;
@@ -576,18 +784,31 @@ private slots:
         };
         QVERIFY(!stampVisible());
         const auto wheel=[&](int delta) {
-            const auto point=card->mapToScene(QPointF(card->width()/2,card->height()/2));
-            QTest::wheelEvent(host.window(),point,QPoint(0,delta));
+            wheelQuickItem(host.window(),card,QPoint(0,delta));
             QTest::qWait(20);
         };
         // The old clipped ColumnLayout never moves the timestamp into view.
         bool sawBody=false;
-        for(int step=0;step<60;++step) {
-            wheel(-30);
+        const auto observeBody=[&] {
             if(!sawBody && visiblePart(preview).height()>=12) {
                 sawBody=true;
-                QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png")));
+                return host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png"));
             }
+            return true;
+        };
+        // Fine steps observe intermediate body text; complete notches then
+        // reach the end without assuming a fractional-wheel distance at DPI.
+        for(int step=0;step<60 && !sawBody;++step) {
+            wheel(-30); QVERIFY(observeBody());
+        }
+        for(int step=0;step<60 && !stampVisible();++step) {
+            wheel(-120); QVERIFY(observeBody());
+        }
+        if(!stampVisible()) {
+            qInfo()<<"short-card-stamp"<<stamp->mapRectToItem(card,stamp->boundingRect())<<visiblePart(stamp);
+            for(auto *parent=stamp->parentItem();parent && parent!=card;parent=parent->parentItem())
+                if(parent->property("contentY").isValid()) qInfo()<<"short-card-scroll"<<parent->height()<<parent->property("contentHeight")<<parent->property("contentY");
+            host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02d-short-card-probe.png"));
         }
         QTRY_VERIFY(stampVisible());
         QVERIFY(sawBody);
@@ -899,6 +1120,9 @@ private slots:
                 property var navigationBoards: []
                 property string selectedBoard: "history"
                 property string status: ""
+                property string searchQuery: ""
+                property bool loading: false
+                property bool animationsEnabled: false
                 property var itemModel
                 signal pasteCommand(string itemId, bool plainText)
                 function pasteItem(id, plain) { pasteCommand(id, plain); return true }

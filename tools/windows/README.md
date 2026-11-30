@@ -1,5 +1,7 @@
 # Windows 开发与验证工具
 
+P02d前端整合与P02e日常交付：日常版使用`build.ps1 -WithQuick -Configuration Release -BuildDirectory 'build/p02-daily-release'`（不传WithTests），独立windeployqt运行包及明确`--ui=quick --show`快捷方式；保留根旧便携包回退。安装位置、原数据备份和启动证据见[日常交付](../../docs/verification/p02e-daily-app.md)。合成入口p02.ps1仍仅用于隔离手测，不再作为日常启动入口。
+
 P02a Quick美化构建使用`-BuildDirectory 'build/p02a-ui-build'`，不要启动默认旧目录。`p02.ps1 -BuildDirectory 'build/p02a-ui-build' -Ui quick -PrepareOnly`只准备合成profile；打印的Quick/Widgets后续命令均保留解析后的绝对构建目录并转义路径单引号。实际启动还须先从托盘退出冲突实例，不由脚本自动结束；详见[P02a](../../docs/verification/p02a-panel-typography.md)。
 
 P02：bootstrap.ps1 -WithQuick 补齐并校验同版本 QML/Quick；build.ps1 -WithTests -WithQuick -BuildDirectory 'build/p02-qml-build' 构建可选宿主，默认不传 -WithQuick 仍独立构建 Widgets。p02.ps1 -PrepareOnly 只准备双宿主合成 profile；后续 -Ui quick/widgets -ProfileDirectory '<准备所得绝对目录>' 使用同一历史对照。实际启动会替换系统剪贴板为合成种子，须先退出冲突实例；脚本不结束现有进程。详见 [P02记录](../../docs/verification/p02-qml-adapter.md)。

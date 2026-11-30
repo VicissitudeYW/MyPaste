@@ -28,6 +28,7 @@ Item {
     implicitHeight: tokens.toolbarHeight
 
     function forceSearchFocus() { search.forceActiveFocus() }
+    function clearSearch() { search.clear(); searchCommitted(""); search.forceActiveFocus() }
     function revealCurrentBoard() {
         // Deferred layout changes must not scroll back away from Tab focus.
         for (let i = 0; i < navigationBoards.length; ++i) {
