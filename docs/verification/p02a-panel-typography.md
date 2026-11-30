@@ -12,7 +12,7 @@
 
 ## RED → GREEN
 
-过程、旧失败和全部图像保留于 `build/p02a-work/`；ledger为 `.superpowers/sdd/2026-11-30-paste-ui-first/`。
+下列为当时过程记录，原材料位于 `build/p02a-work/`；ledger 为 `.superpowers/sdd/2026-11-30-paste-ui-first/`。用户现要求每次更新后清理过程文件；这些临时材料已列入本次清理，但删除被自动策略拒绝，目前仍在。正式结论保留于本报告，详见文末清理交接。
 
 | 记录 | 结果 |
 | --- | --- |
@@ -61,20 +61,20 @@ git diff --cached --check
 
 恢复反向验证文件时，Copy-Item连同旧mtime一并还原，增量RCC保留了禁用滚动资源，导致`dfe7b2848b984ad4bbcbe363d9a50e5f`的相同断言失败。源文件字节已正确还原；更新mtime后构建日志明确重新执行RCC，得到上述最终全绿轮。旧失败报告不删除，也不把该构建缓存问题算作正文粘贴失败。
 
-最终布局及滚动状态图、两配置契约日志、原生字体报告与字形图另存`build/p02a-work/closed-evidence/`，均已读图检查；SHA-256清单为同目录`hashes.json`。离屏布局图使用msyh回退字体、software路径，不代表原生苹方面板/阴影。
+最终布局及滚动状态图、两配置契约日志、原生字体报告与字形图当时另存`build/p02a-work/closed-evidence/`，均已读图检查；SHA-256清单为同目录`hashes.json`。该临时目录随本片过程材料列入清理，最终结果已汇总在本报告；离屏布局图使用msyh回退字体、software路径，不代表原生苹方面板/阴影。
 
 ## 独立审查与手工入口
 
-唯一最终只读审查发现1项P2短卡片内容不可达，已在同一修复批次RED→GREEN并跑完整suite；未发现P0/P1。P3报告占位属本片交付证据收尾，已补齐。未再派第二轮审查。审查报告保存在`.superpowers/sdd/2026-11-30-paste-ui-first/review-final.md`。
+唯一最终只读审查发现1项P2短卡片内容不可达，已在同一修复批次RED→GREEN并跑完整suite；未发现P0/P1。P3报告占位属本片交付证据收尾，已补齐。未再派第二轮审查。审查报告当时保存在`.superpowers/sdd/2026-11-30-paste-ui-first/review-final.md`，其结论保留于本节，临时审查包列入后续清理。
 
 PrepareOnly的后续命令原先遗漏`-BuildDirectory`，会误导用户回到旧默认构建。仅修正两条显示提示并转义单引号，实际启动逻辑未变；`launch-hint-red.log`实际输出检查失败，`manual-prepare-green.log`与`closed-manual-prepare.log`两条提示均通过新构建参数检查。
 
-最终仅执行PrepareOnly，session为`build/p02a-ui-build/p02-manual-385aa9ac9e594ff38110d47db044c549/session.json`；prepared/prepareOnly、无PID。复用合成profile路径存于`build/p02a-work/prepared-profile.txt`。已有Widgets PID42952仍运行于旧`build/p02-qml-build/MPaste.exe`，本轮未停止或替换。
+P02a收尾时仅执行PrepareOnly，session为`build/p02a-ui-build/p02-manual-385aa9ac9e594ff38110d47db044c549/session.json`；prepared/prepareOnly、无PID。当时Widgets PID42952仍运行于旧`build/p02-qml-build/MPaste.exe`，该轮未停止或替换。后续入口已迁至`build/p02a-ui-build/prepared-profile.txt`，避免清理工作目录后启动提示失效；原合成profile不移动。
 
 用户查看本片时，先从托盘退出旧实例，再执行Quick美化版：
 
 ```powershell
-$profile = (Get-Content -LiteralPath 'D:\Projects\Cpp\MyPaste\build\p02a-work\prepared-profile.txt' -Raw).Trim()
+$profile = (Get-Content -LiteralPath 'D:\Projects\Cpp\MyPaste\build\p02a-ui-build\prepared-profile.txt' -Raw).Trim()
 & 'D:\Projects\Cpp\MyPaste\tools\windows\p02.ps1' -BuildDirectory 'build/p02a-ui-build' -Ui quick -ProfileDirectory $profile
 ```
 
@@ -88,3 +88,22 @@ $profile = (Get-Content -LiteralPath 'D:\Projects\Cpp\MyPaste\build\p02a-work\pr
 - 这是P02a外壳/排版基座，不能声称整个UI已几乎1∶1。P02b工具栏、P02c类型卡片、P02d状态/材质/整屏矩阵依次推进；原P02/P03/P04的未验范围保留。
 
 参考为官方Paste on Mac紧凑图，见已批准方案的来源/哈希；16/360 DIP与本片圆角均为本地实现初值，不是从官方配图量得的精确参数。API使用Context7当前Qt文档（无6.11.2专版）及固定本地头文件/编译核对；公开搜索返回200但本次未提取到官方链接，不据此声称原文复核成功。
+
+## 2026-11-30 过程清理交接
+
+用户新增“每次更新之后删掉过程性文件”，覆盖此前全部暂留约定。已分类：20份全DONE历史清单、`build/p02a-work/`的899个临时工作文件、上述7个审查工作文件、`tools/__pycache__/`的1个缓存文件；本轮跟踪CSV完成后也纳入清理。正式文档、既有验证报告、两套可用构建、官方参考及手工profile继续保留，不扩大到清空历史build。
+
+已完成入口复制和读回核对：新指针为`build/p02a-ui-build/prepared-profile.txt`，内容仍指向`build/p02a-ui-build/p02-manual-c66c2c476dd54d14bffd493ef5012e36/synthetic-profile`。当前只读进程核对为Quick PID60704，EXE位于`build/p02a-ui-build/MPaste.exe`；本轮未启动、结束或替换实例，未重跑剪贴板测试。
+
+**删除尚未完成。** 带路径/链接/进程保护的递归清理，以及进一步缩小到仅全DONE CSV的非递归清理，均在执行前被自动策略拒绝；工具只返回`blocked by policy`。没有尝试其他接口绕过删除限制，原材料仍在。
+
+已准备本机一次性脚本`build/cleanup-p02a-process.ps1`：默认仅预览；`-Apply`才删除已列明的工作目录和根目录全DONE CSV，执行前检查仓库范围、链接、Git跟踪和相关进程占用，执行后核对原运行文件、两构建EXE、手工profile静态文件、入口、官方参考与最终summary的哈希；成功后脚本自删。运行中的日志被独占写入，明确排除哈希读取，但不在删除范围；不为检查日志而停进程。脚本不属于产品源码，不提交到Git；如在另一台机器上继续，应按本节范围重新盘点。
+
+```powershell
+# 先预览；已在本轮执行，未删除文件
+& 'D:\Projects\Cpp\MyPaste\build\cleanup-p02a-process.ps1'
+# 用户本机执行实际清理；Agent未执行此命令
+& 'D:\Projects\Cpp\MyPaste\build\cleanup-p02a-process.ps1' -Apply
+```
+
+本次仅改文档及迁移本机入口，按AGENTS不重跑构建。新脚本语法0错，默认预览列出927个待清理文件（20份旧清单在内，本轮CSV当时尚未完成）；预览前后20个原运行文件/共33个保护文件哈希不变，原/新入口哈希一致，4个相对文档链接有效，具体方案恰为12行，`git diff --check`通过。首次校验尝试读取运行日志时遇独占锁，已明确排除运行中日志，无须结束应用。P02b具体方案另见`docs/superpowers/plans/2026-11-30-paste-toolbar-navigation.md`，业务实现等待本片方案批准。
