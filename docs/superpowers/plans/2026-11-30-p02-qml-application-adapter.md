@@ -1,6 +1,6 @@
 # P02 C++ 应用接口与 QML 适配实施方案
 
-> **For agentic workers:** 批准后使用 executing-plans，由主代理执行并安排独立只读审查。**当前待用户批准，不得开始业务代码、行为测试、可执行脚手架或依赖安装。**
+> **For agentic workers:** 批准后使用 executing-plans，由主代理执行并安排独立只读审查。**用户已于2026-11-30批准；实现、独立审查修复及隔离验证完成，真实桌面验收待进行，P02不勾选。**
 
 **Goal:** 独立Qt Quick顶层面板和Widgets回退共享C++板块状态、模型及粘贴编排，完成合成样本对照。
 
@@ -10,14 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-28-paste-windows-design.md`第5节与P02；基线见`docs/verification/p01de-joint-acceptance.md`。
 
-## 当前证据
+## 实施前证据（方案审批时）
 
 - `ClipboardAppController.h`持有`ScrollItemsWidget*`与`QWidget*`；捕获/同步/板块事件仍依赖窗口。
 - `ScrollItemsWidget`拥有板块service/model和装载回调，需要迁移共同数据职责；不能让QML暗建隐藏Widgets窗口充当内核。
 - `ClipboardBoardModel`已有name索引和自定义角色，但没有QML角色名，部分角色返回完整ClipboardItem或QPixmap。
 - 本机Qt目录缺少Qt6Qml、Qt6Quick、Qt6QuickControls2的CMake模块；批准后才补齐同版本官方组件并校验，不升级已验收Qt基线。
 
-## 当前切片方案（12行，待批准）
+## 当前切片方案（12行，已批准）
 
 1. 固定`7a31977`源码及`e1e7837c`联合验收为回归基线，使用独立`build/p02-qml-build`和合成profile。
 2. 批准后扩展`tools/windows/bootstrap.ps1`，补齐Qt 6.11.2 QML/Quick组件和校验记录，保留既有工具链及根运行包。
@@ -51,11 +51,11 @@
 - QML中的中文预编辑不得提前触发最终搜索或Enter粘贴。
 - 发布失败/等待取消与焦点变化仍阻止隐藏及发送，不倒退P01d/P01e契约。
 
-## 获批后的验证
+## 获批后的验证计划（原方案与当前结果）
 
-- `tools/windows/build.ps1`计划新增`-WithQuick`传递CMake开关；该参数当前尚未实现。
+- `tools/windows/build.ps1`已新增`-WithQuick`传递CMake开关，默认关闭Quick。
 - Widgets回退：`./tools/windows/build.ps1 -WithTests -BuildDirectory 'build/p02-widgets-build'`，再运行同目录默认`verify.ps1`。
-- Quick配置：批准并实现参数后运行`./tools/windows/build.ps1 -WithTests -WithQuick -BuildDirectory 'build/p02-qml-build'`，再运行该目录CTest、默认fixture和新增Quick隔离回归。
+- Quick配置：`./tools/windows/build.ps1 -WithTests -WithQuick -BuildDirectory 'build/p02-qml-build'`，再运行该目录CTest、默认fixture和新增Quick隔离回归。
 - 针对role插入/删除/重排、会话销毁、无效ID、图片失效和宿主参数分别先确认RED，再验证GREEN；不创建只比较源码文本的测试。
 - 实际IME、渲染及Windows前台恢复单独记录证据，默认离屏通过不等同真实桌面通过；需要用户操作时先准备具体入口，不盲目重复联合轮。
 - 最后执行`git diff --check`与`git diff --cached --check`，只提交当前片文件；未验证项明确保留，不能提前勾选P02。
@@ -64,4 +64,12 @@
 
 Context7先查询`/websites/doc_qt_io_qt-6`失败，随后`/qt/qtdeclarative`返回最近索引6.11.3；没有把它描述成6.11.2专版。官方网页QQuickImageProvider、C++ Models及C++属性集成页均HTTP200；网页搜索返回无关内容，不作为有效交叉证据。实施时仍以固定6.11.2工具链实际构建和测试为准。
 
-本方案只做了读取、依赖存在性检查和文档编写，没有安装组件、改业务/测试源代码或启动应用。
+以上是方案审批时的资料边界；当时只读取源码、检查依赖并编写文档。批准后已补齐固定6.11.2组件并实施，未升级工具链。最终证据及资料复核见`docs/verification/p02-qml-adapter.md`。
+
+## 实施结果（2026-11-30）
+
+- 实施基线`283c95b`。共享会话/命令、安全QML模型、独立Quick宿主、图片缓存与可选构建均落地，没有隐藏Widgets主面板。
+- 第二页新采集及独立审查5项P2均已行为RED→GREEN；Quick契约21/0，Widgets契约14/0，固定profile重复CTest通过。
+- 最终Quick `9b98e910`、Widgets `66d02803`各4CTest、119+107fixture及20根运行文件哈希核对通过，未申请系统剪贴板许可。
+- PrepareOnly准备4条合成历史；复用后历史/INI/标记哈希未变。7项真实CLI拒绝及3项脚本边界通过，未启动手工桌面。
+- 真实IME、双宿主人工对照、Windows前台与正文读回仍待验。P03/P04正式Paste视觉、Linux/Wayland及发布包未在本片验收。

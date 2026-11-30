@@ -1,4 +1,4 @@
-// input: Depends on Qt Widgets, ClipboardItem data, persistence service, and item widgets.
+// input: Depends on Qt Widgets, shared ClipboardBoardSession, ClipboardItem data and item widgets.
 // output: Exposes one history board with lazy loading, filtering, fixed-page browsing, dedup indexing, and paste signals.
 // pos: Widget-layer horizontal board declaration for clipboard/favorites views.
 // update: If I change, update this header block and my folder README.md (main-card context menu save/export + multi-select batch actions + diff-based thumbnail visibility tracking + hidden-stage light prewarm).
@@ -20,6 +20,7 @@
 
 #include "data/ClipboardItem.h"
 #include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardSession.h"
 
 class QPropertyAnimation;
 class QModelIndex;
@@ -99,6 +100,7 @@ public:
     ClipboardBoardService *boardServiceRef() const { return boardService_; }
     ClipboardCardDelegate *cardDelegateRef() const { return cardDelegate_; }
     ClipboardBoardModel *boardModel() const { return boardModel_; }
+    ClipboardBoardSession *boardSession() const { return boardSession_; }
     QString memoryStats() const;
 
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -216,6 +218,7 @@ private:
     QString category;
     QString borderColor;
 
+    ClipboardBoardSession *boardSession_ = nullptr;
     ClipboardBoardService *boardService_ = nullptr;
     QListView *listView_ = nullptr;
     ClipboardBoardModel *boardModel_ = nullptr;
@@ -249,7 +252,6 @@ private:
     QTimer *emptyStateTimer_ = nullptr;
     QPersistentModelIndex hoverProxyIndex_;
     QTimer *hoverHideTimer_ = nullptr;
-    QSet<QByteArray> favoriteFingerprints_;
     QSet<QString> requestedLinkPreviewUrls_;   // Addresses read while MPaste runs.
     QTimer *linkPreviewDebounceTimer_ = nullptr;
     QPersistentModelIndex pendingLinkPreviewIndex_;

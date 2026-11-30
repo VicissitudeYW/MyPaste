@@ -1,5 +1,7 @@
 # Windows 开发与验证工具
 
+P02：bootstrap.ps1 -WithQuick 补齐并校验同版本 QML/Quick；build.ps1 -WithTests -WithQuick -BuildDirectory 'build/p02-qml-build' 构建可选宿主，默认不传 -WithQuick 仍独立构建 Widgets。p02.ps1 -PrepareOnly 只准备双宿主合成 profile；后续 -Ui quick/widgets -ProfileDirectory '<准备所得绝对目录>' 使用同一历史对照。实际启动会替换系统剪贴板为合成种子，须先退出冲突实例；脚本不结束现有进程。详见 [P02记录](../../docs/verification/p02-qml-adapter.md)。
+
 - `bootstrap.ps1`：下载并校验发布工作流同源的 Qt 6.11.2、MinGW 13.1，以及官方便携版 CMake 3.31.6。默认安装到 `%LOCALAPPDATA%\MyPasteDev\toolchains`，不修改系统 PATH、不覆盖仓库根运行包；需要已有的 `7z` 兼容解压器（如 NanaZip）。Qt 归档按官方 `.sha1` 校验，并在本地 manifest 记录 SHA-256；CMake 使用固定 SHA-256。
 - `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。`-BuildDirectory` 可指定仓库内其他构建目录，默认仍为 `build`。
 

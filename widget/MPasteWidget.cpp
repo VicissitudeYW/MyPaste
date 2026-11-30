@@ -1,5 +1,5 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Main panel with publication-completion paste/copy gates and isolated-profile guards.
+// output: Widgets panel with publication-completion gates, shared startup capture and isolated-profile guards.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
@@ -466,7 +466,7 @@ void MPasteWidget::scheduleStartupWarmup() {
         auto *boardService = ui_.clipboardWidget->boardServiceRef();
         if (boardService) {
             connect(boardService, &ClipboardBoardService::deferredLoadCompleted, this, [this]() {
-                controller_->primeCurrentClipboard();
+                // The shared application primes once before this completion observer.
                 qInfo().noquote() << QStringLiteral("[startup] deferred primeCurrentClipboard done elapsedMs=%1").arg(misc_.startupPerfTimer.elapsed());
                 loading_.startupWarmupCompleted = true;
             }, Qt::SingleShotConnection);

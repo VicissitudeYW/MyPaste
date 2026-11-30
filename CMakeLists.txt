@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 提供 Qt 6 构建图、隔离回归及 Windows 焦点/接收诊断测试，追踪图标依赖；构建时不改写翻译源文件。
+# output: 提供 Qt 6 构建图、可选Quick宿主及应用/Windows隔离回归，追踪图标依赖；构建时不改写翻译源文件。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -18,6 +18,7 @@ endif()
 
 option(MPASTE_ENABLE_WINDOWS_DEPLOY "Enable post-build Windows deployment packaging" ON)
 option(MPASTE_BUILD_TESTS "Build isolated profile tests and synthetic fixture runner" OFF)
+option(MPASTE_ENABLE_QUICK_UI "Build the optional independent Qt Quick panel" OFF)
 set(MPASTE_MINGW_BIN_DIR "" CACHE PATH "Optional MinGW runtime bin directory used by Windows deployment")
 
 #set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -40,6 +41,7 @@ file(GLOB SRCS CONFIGURE_DEPENDS
         "widget/cardrenderer/*.h" "widget/cardrenderer/*.cpp"
         "resources.qrc"
         "data/*.h" "data/*.cpp"
+        "app/*.h" "app/*.cpp"
         "utils/*.h" "utils/*.cpp"
 )
 
@@ -179,10 +181,24 @@ endif()
 
 target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_VERSION="${VERSION}")
 
+if(MPASTE_ENABLE_QUICK_UI)
+    find_package(Qt6 REQUIRED COMPONENTS Qml Quick QuickControls2)
+    file(GLOB QUICK_SRCS CONFIGURE_DEPENDS "quick/*.h" "quick/*.cpp")
+    target_sources(${BIN_NAME} PRIVATE ${QUICK_SRCS} qml.qrc)
+    target_link_libraries(${BIN_NAME} PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+    target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_ENABLE_QUICK_UI)
+    if(WIN32 AND MPASTE_QT_ROOT AND NOT MPASTE_ENABLE_WINDOWS_DEPLOY)
+        file(TO_CMAKE_PATH "${MPASTE_QT_ROOT}" _mpaste_dev_qt_prefix)
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT "[Paths]\nPrefix=${_mpaste_dev_qt_prefix}\n")
+    endif()
+endif()
+
 if(MPASTE_BUILD_TESTS)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h)
+    target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h)
+    add_test(NAME application_contracts COMMAND ${BIN_NAME} --test-profile "${CMAKE_CURRENT_BINARY_DIR}/p02-contract-profile" --application-contracts)
+    set_tests_properties(application_contracts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     target_link_libraries(${BIN_NAME} PRIVATE Qt6::Test)
     target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_BUILD_TESTS)
     add_executable(profile_tests tests/windows/profile_tests.cpp
@@ -297,6 +313,10 @@ if(WIN32)
         if(WINDEPLOYQT_EXECUTABLE)
             set(DEPLOY_DIR "${CMAKE_BINARY_DIR}")
             set(PACKAGE_DIR "${CMAKE_BINARY_DIR}/package/${PROJECT_NAME}")
+            set(_mpaste_qml_deploy_args "")
+            if(MPASTE_ENABLE_QUICK_UI)
+                list(APPEND _mpaste_qml_deploy_args --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+            endif()
 
             add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${DEPLOY_DIR}"
@@ -324,6 +344,7 @@ if(WIN32)
 
             add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
                     COMMAND "${WINDEPLOYQT_EXECUTABLE}"
+                    ${_mpaste_qml_deploy_args}
                     --no-translations
                     --no-system-d3d-compiler
                     --no-compiler-runtime
@@ -331,6 +352,7 @@ if(WIN32)
                     --dir "${DEPLOY_DIR}"
                     "${DEPLOY_DIR}/${PROJECT_NAME}.exe"
                     COMMAND "${WINDEPLOYQT_EXECUTABLE}"
+                    ${_mpaste_qml_deploy_args}
                     --no-translations
                     --no-system-d3d-compiler
                     --no-compiler-runtime
@@ -338,6 +360,7 @@ if(WIN32)
                     --dir "${PACKAGE_DIR}"
                     "${PACKAGE_DIR}/${PROJECT_NAME}.exe"
                     COMMENT "Running windeployqt..."
+                    COMMAND_EXPAND_LISTS
             )
 
             # Remove plugins windeployqt adds that MPaste does not use.

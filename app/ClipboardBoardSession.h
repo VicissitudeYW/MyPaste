@@ -1,0 +1,69 @@
+// input: Existing board service/model and optional presentation-policy callbacks.
+// output: Shared board ownership, stable item lookup and common asynchronous data application.
+// pos: Application layer; standalone operation never constructs a QWidget.
+// update: Keep app/README.md and widget/README.md in sync.
+#pragma once
+#include <QObject>
+#include <functional>
+#include "widget/ClipboardBoardModel.h"
+#include "utils/ClipboardBoardService.h"
+class ClipboardBoardSession : public QObject {
+    Q_OBJECT
+public:
+    struct Presentation {
+        std::function<void(const QString &,bool)> captured;
+        std::function<bool()> shouldNotifyAdded,onFirstPage;
+        std::function<void()> load, sync;
+        std::function<void(const ClipboardItem &)> remove;
+        std::function<void(const QByteArray &,const QString &)> alias;
+        std::function<void(const QString &)> move;
+    };
+    explicit ClipboardBoardSession(const QString &category,QObject *parent=nullptr);
+    ClipboardBoardModel *model() const { return model_; }
+    ClipboardBoardService *service() const { return service_; }
+    ClipboardBoardService *boardServiceRef() const { return service_; }
+    QString getCategory() const { return service_->category(); }
+    void bindPresentation(Presentation callbacks) { presentation_=std::move(callbacks); managed_=true; }
+    bool appendLoaded(const ClipboardItem &,bool favorite=false);
+    ClipboardItem resolve(const QString &) const;
+    void applyPending(const QString &,const ClipboardItem &);
+    void applyThumbnail(const QString &,const QPixmap &);
+    bool addOneItem(const ClipboardItem &);
+    int promoteItem(const QString &);
+    bool addAndSaveItem(const ClipboardItem &);
+    QStringList trimExpiredItems();
+    void loadFromSaveDirDeferred();
+    void syncFromDiskIncremental();
+    QSet<QByteArray> loadAllFingerprints() { return service_->loadAllFingerprints(); }
+    void setFavoriteFingerprints(const QSet<QByteArray> &);
+    const QSet<QByteArray> &favoriteFingerprints() const { return favorites_; }
+    void setItemFavorite(const ClipboardItem &,bool);
+    void removeItemByContent(const ClipboardItem &);
+    void syncAlias(const QByteArray &,const QString &);
+    void mergeDeferredMimeFormats(const QString &,const QMap<QString,QByteArray> &);
+    void moveItemByNameToFirst(const QString &);
+    void setOcrPending(const QString &name,bool pending) { emit ocrPendingChanged(name,pending); }
+    void setVisibleHint(bool visible) { service_->setVisibleHint(visible); }
+    void detachPresentation() { presentation_={}; managed_=false; }
+signals:
+    void itemsArrived(const QList<QPair<QString,ClipboardItem>> &items);
+    void pendingArrived(const QString &,const ClipboardItem &);
+    void thumbnailArrived(const QString &,const QPixmap &);
+    void doubleClicked(const ClipboardItem &);
+    void plainTextPasteRequested(const ClipboardItem &);
+    void ocrRequested(const ClipboardItem &);
+    void itemCountChanged(int);
+    void selectionStateChanged();
+    void pageStateChanged(int,int);
+    void itemStared(const ClipboardItem &);
+    void itemUnstared(const ClipboardItem &);
+    void aliasChanged(const QByteArray &,const QString &);
+    void localPersistenceChanged();
+    void ocrPendingChanged(const QString &,bool);
+private:
+    ClipboardBoardModel *model_;
+    ClipboardBoardService *service_;
+    Presentation presentation_;
+    bool managed_=false;
+    QSet<QByteArray> favorites_;
+};

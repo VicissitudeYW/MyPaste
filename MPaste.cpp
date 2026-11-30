@@ -1,5 +1,5 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: 提供启动、独立自动/手工测试profile、单实例与平台初始化。
+// output: 提供Widgets/可选Quick宿主选择、独立自动/手工测试profile、单实例与平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
 // update: 修改本文件时，同步更新文件头注释与根目录 README.md。
 #include <QApplication>
@@ -29,6 +29,13 @@
 
 #include "utils/MPasteSettings.h"
 #include "widget/MPasteWidget.h"
+#include "app/UiHostSelection.h"
+#ifdef MPASTE_ENABLE_QUICK_UI
+#include "quick/QuickPanelHost.h"
+#endif
+#ifdef MPASTE_BUILD_TESTS
+#include "tests/quick/ApplicationContracts.h"
+#endif
 #include "utils/SingleApplication.h"
 #include "utils/PlatformRelated.h"
 #include "utils/HotKeyManager.h"
@@ -215,6 +222,35 @@ int main(int argc, char* argv[]) {
         std::cerr << profileError.toStdString() << std::endl;
         return 2;
     }
+    QString hostError;
+#ifdef MPASTE_ENABLE_QUICK_UI
+    constexpr bool quickAvailable=true;
+#else
+    constexpr bool quickAvailable=false;
+#endif
+    const QString uiHost=selectUiHost(startupArguments,quickAvailable,&hostError);
+    if(uiHost.isEmpty()) { std::cerr << hostError.toStdString() << std::endl; return 2; }
+    const bool applicationContracts=startupArguments.contains(QStringLiteral("--application-contracts"));
+    const bool quickSmoke=startupArguments.contains(QStringLiteral("--quick-host-smoke"));
+    if(quickSmoke) {
+#if defined(MPASTE_BUILD_TESTS) && defined(MPASTE_ENABLE_QUICK_UI)
+        if(!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled() || uiHost!="quick" || applicationContracts
+            || startupArguments.contains("--fixture-smoke") || startupArguments.contains("--prepare-manual-profile")) {
+            std::cerr<<"Quick smoke requires --ui=quick and only an isolated profile"<<std::endl; return 2;
+        }
+#else
+        std::cerr<<"Quick smoke requires a Quick-enabled test build"<<std::endl; return 2;
+#endif
+    }
+    if(applicationContracts) {
+#ifndef MPASTE_BUILD_TESTS
+        std::cerr << "Application contracts require a test build" << std::endl; return 2;
+#else
+        if(!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled()) {
+            std::cerr << "Application contracts require an isolated profile without system clipboard" << std::endl; return 2;
+        }
+#endif
+    }
     const bool fixtureSmoke = startupArguments.contains(QStringLiteral("--fixture-smoke"));
     const bool prepareManual = startupArguments.contains(QStringLiteral("--prepare-manual-profile"));
     if (prepareManual) {
@@ -268,7 +304,13 @@ int main(int argc, char* argv[]) {
     // MPaste lives in the tray: closing a parentless window (the save dialog)
     // while the panel is hidden must not quit it.
     app.setQuitOnLastWindowClosed(false);
+#ifdef MPASTE_BUILD_TESTS
+    prepareApplicationContractFonts();
+#endif
     configureApplicationFont(app);
+#ifdef MPASTE_BUILD_TESTS
+    if(applicationContracts) return runApplicationContracts();
+#endif
     SingleApplication singleApp(RuntimeProfile::instanceId());
 
     if (singleApp.isPrimaryInstance()) {
@@ -316,6 +358,40 @@ int main(int argc, char* argv[]) {
         ThemeManager::instance()->initialize();
 #ifdef MPASTE_BUILD_TESTS
         if (fixtureSmoke) return runFixtureSmoke(app);
+#endif
+
+#ifdef MPASTE_ENABLE_QUICK_UI
+        if(uiHost==QStringLiteral("quick")) {
+            ClipboardBoardSession history(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
+            ClipboardBoardSession favorites(MPasteSettings::STAR_CATEGORY_NAME);
+            ClipboardApplication application({{history.getCategory(),&history},{favorites.getCategory(),&favorites}},&history,&favorites);
+            QuickPanelHost host(&application);
+            QString error;
+            if(!host.initialize(&error)) { qCritical().noquote()<<error; return 2; }
+#ifdef MPASTE_BUILD_TESTS
+            if(quickSmoke) { startQuickHostSmoke(app,application,host); return app.exec(); }
+#endif
+            application.loadFromSaveDir();
+            if(RuntimeProfile::desktopIntegrationEnabled()) PlatformRelated::startWindowTracking();
+            HotkeyManager hotkey;
+            if(RuntimeProfile::desktopIntegrationEnabled() && !hotkey.registerHotkey(QKeySequence(MPasteSettings::getInst()->getShortcutStr()))) {
+                qCritical()<<"Quick host hotkey registration failed; choose a free shortcut in Widgets preferences";
+                return 3;
+            }
+            QObject::connect(&hotkey,&HotkeyManager::hotkeyPressed,&host,[&host] {
+#ifdef Q_OS_WIN
+                runAfterAltReleased(&host,[&host] { host.togglePanel(); });
+#else
+                host.togglePanel();
+#endif
+            });
+            QObject::connect(&singleApp,&SingleApplication::messageReceived,&host,[&host](const QString &message) {
+                if(message==QStringLiteral("toggle")) host.togglePanel(); else host.showPanel();
+            });
+            if(app.arguments().contains(QStringLiteral("--show")) || app.arguments().contains(QStringLiteral("--toggle")))
+                QTimer::singleShot(0,&host,&QuickPanelHost::showPanel);
+            return app.exec();
+        }
 #endif
 
         MPasteWidget widget;

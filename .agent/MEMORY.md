@@ -12,7 +12,7 @@
 - [x] P01e｜Qt MinGW会话状态兼容与剪贴板忙恢复（2026-11-30联合验收完成）：用户执行当前`a2c6298`构建，`e1e7837c`持锁四次耗尽/零发送、实际等待中切窗取消、短锁第三次恢复/一次发送/精确正文、三次前台恢复、十轮10/10及末尾ForegroundChanged双空全部通过；系统124/124、默认119+107、三CTest、20原运行文件哈希通过。`manualDesktopAcceptance=not_run`仍指单独手工表，系统联合已跑且通过；P02未开始，下一片先方案审批。见`docs/verification/p01de-joint-acceptance.md`。
 - [x] P01f｜手动验收快捷键简化：用户已批准Win+Alt+V，新手工profile使用Meta+Alt+V，脚本/断言/提示同步；2026-11-30复用旧隔离profile启动新构建PID46096，配置与启动日志已核对。真实按键唤起仍待用户观察，不改日常快捷键或系统注册者；见 `docs/verification/p01fg-shortcut-icon.md`。
 - [x] P01g｜应用图标更新：蓝紫底白色叠页剪贴板SVG/PNG512/九帧ICO同步，EXE九帧哈希一致，CMake追踪ICO增量依赖；2026-11-30构建及默认 `01c673ec` 三CTest/115+103fixture/20原文件哈希通过，独立审查无阻断项。新隔离实例已启动，真实托盘/Explorer显示未作视觉验收；不迁移名称、数据或许可。
-- [ ] P02｜C++ 应用接口与 QML 适配（2026-11-30方案待批准）：已只读核对窗口耦合、现有板块模型与缺失的QML/Quick模块，12行方案见`docs/superpowers/plans/2026-11-30-p02-qml-application-adapter.md`。未修改业务/行为测试/脚手架、未安装依赖；批准后才抽取共享会话与应用接口、接入模型/图片/独立QML宿主并保留Widgets回退。
+- [ ] P02｜C++ 应用接口与 QML 适配（2026-11-30实现及隔离验证完成，真实桌面待验）：已抽取共享session/application，Widgets回退与独立Quick顶层共用稳定ID、原始MIME和既有发布/取消机制；安全角色/有界图片缓存、可选构建及手工入口就绪。审查5项P2与第二页捕获均有RED→GREEN；Quick21/0、Widgets14/0，两配置各4CTest和119+107fixture、20根文件哈希通过，契约复跑通过。仅PrepareOnly，未启动系统剪贴板/真实桌面；P02不勾选、不进入P03，见`docs/verification/p02-qml-adapter.md`。
 - [ ] P03｜主面板与窗口行为：对齐屏幕边缘布局、材质、尺寸、显示器/DPI、唤起隐藏与焦点恢复。
 - [ ] P04｜卡片视觉与内容预览：对齐文字、图片、链接、文件、颜色等类型的卡片、元信息和选中状态。
 - [ ] P05｜导航与快捷操作：对齐键盘导航、快捷选择、搜索入口、右键菜单和拖出内容。
@@ -33,6 +33,9 @@
 ---
 
 # 经验与交接（Agent 自主维护）
+
+- **2026-11-30 P02实现交接**：共享会话拥有service/model，应用命令按board/name快照解析；Quick不创建隐藏Widgets，QML只见安全显示角色，图片由detached QImage有界缓存提供。初次采集移到共享装载完成后单次prime；第二页捕获、搜索Shift+Enter、重复CTest、磁盘轻图片及两宿主过期清理回归均已闭环，最终默认Quick `9b98e910`、Widgets `66d02803`全绿，详见P02验证文档。
+- **P02验收边界与下一步**：两次链接中断留下零头EXE，已分别保留并重新链接；不是产品正文粘贴失败。10项启动/脚本守卫、4样本PrepareOnly复用哈希通过；合成手工profile入口存于`build/p02-work/prepared-profile.txt`。下一步由用户真实对照Quick/Widgets的IME、前台恢复、原格式/纯文本/图片读回及等待取消；本轮不自动启动，P02仍[ ]。过程/CSV全部暂留，Linux/Wayland与发布包未验；交接已超过80行，建议以后另片提纯至patterns，不在本片顺带整理。
 
 - **2026-11-30 P02方案准备**：已锁定首个未完成片P02，只读核对后提出12行实现方案；Qt6Qml/Quick/QuickControls2开发模块尚缺，补齐依赖也在方案批准之后。已批准的是整体C++＋QML路线，当前新片方案尚未展示前不视为获批；本轮只写方案/跟踪，不创建产品或测试脚手架。
 

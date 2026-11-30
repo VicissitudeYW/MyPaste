@@ -1,5 +1,5 @@
 # input: A toolchain prepared by bootstrap.ps1 and this source checkout.
-# output: A build under the selected repository-local directory (default build/); modifies only this process's environment.
+# output: A repository-local Widgets or opt-in Quick build; modifies only this process's environment.
 # pos: Reproducible Windows source build, independent of the root portable runtime.
 # update: When changing this script, update tools/windows/README.md.
 #requires -Version 7.0
@@ -9,6 +9,7 @@ param(
     [ValidateSet('Debug','Release')][string]$Configuration = 'Debug',
     [ValidateRange(1,64)][int]$Parallel = 4,
     [switch]$WithTests,
+    [switch]$WithQuick,
     [switch]$ConfigureOnly,
     [string]$BuildDirectory = 'build'
 )
@@ -35,7 +36,8 @@ try {
     $env:QT_ROOT_DIR = $manifest.qtRoot
     $env:PATH = "$($manifest.mingwBin);$($manifest.qtRoot)\bin;$([IO.Path]::GetDirectoryName($manifest.cmake));$previousPath"
     $tests = if ($WithTests) { 'ON' } else { 'OFF' }
-    & $manifest.cmake -S $repoRoot -B $buildRoot -G 'MinGW Makefiles' "-DCMAKE_BUILD_TYPE=$Configuration" "-DMPASTE_QT_ROOT=$($manifest.qtRoot)" -DMPASTE_ENABLE_WINDOWS_DEPLOY=OFF "-DMPASTE_BUILD_TESTS=$tests"
+    $quick = if ($WithQuick) { 'ON' } else { 'OFF' }
+    & $manifest.cmake -S $repoRoot -B $buildRoot -G 'MinGW Makefiles' "-DCMAKE_BUILD_TYPE=$Configuration" "-DMPASTE_QT_ROOT=$($manifest.qtRoot)" -DMPASTE_ENABLE_WINDOWS_DEPLOY=OFF "-DMPASTE_BUILD_TESTS=$tests" "-DMPASTE_ENABLE_QUICK_UI=$quick"
     if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
     if (-not $ConfigureOnly) {
         & $manifest.cmake --build $buildRoot --parallel $Parallel

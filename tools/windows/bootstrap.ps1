@@ -1,5 +1,5 @@
 # input: Official Qt/CMake archives, an existing 7z-compatible extractor, and a local toolchain directory.
-# output: Verified portable Qt 6.11.2, MinGW 13.1, CMake 3.31.6 and a reusable toolchain manifest.
+# output: Pinned Qt/MinGW/CMake with opt-in QML/Quick components and a verified archive manifest.
 # pos: Windows development toolchain preparation; never writes application configuration or the repository runtime.
 # update: When changing this script, update tools/windows/README.md.
 #requires -Version 7.0
@@ -7,7 +7,8 @@
 param(
     [string]$ToolchainRoot = (Join-Path $env:LOCALAPPDATA 'MyPasteDev\toolchains'),
     [string]$SevenZip = '7z',
-    [switch]$KeepDownloads
+    [switch]$KeepDownloads,
+    [switch]$WithQuick
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,6 +64,11 @@ $packages = @(
     @{ Uri = "$qtRepository/tools_mingw1310/qt.tools.win64_mingw1310/13.1.0-202407240918mingw1310.7z"; Destination = $qtRoot; Probe = 'Tools\mingw1310_64\bin\g++.exe' }
 )
 
+# Qt Declarative contains Qml, Quick, QuickControls2 and their QML modules.
+# This opt-in only extends the pinned developer toolchain, not the root runtime.
+if ($WithQuick) {
+    $packages += @{ Uri = "$qtPackage/${stamp}qtdeclarative-$suffix"; Destination = $qtPrefix; Probe = 'lib\cmake\Qt6Quick\Qt6QuickConfig.cmake' }
+}
 $previous = @{}
 if (Test-Path -LiteralPath $manifestPath) {
     $existingManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
@@ -100,6 +106,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $cmakeRoot 'bin\cmake.exe'))) {
     if (-not (Test-Path -LiteralPath (Join-Path $cmakeRoot 'bin\cmake.exe'))) { throw 'CMake executable is missing after extraction' }
 }
 $archiveRecords += [pscustomobject]@{ uri = $cmakeUri; sha256 = $cmakeSha256 }
+# Preserve verified optional component records when later running the base bootstrap.
+$recordedUris = @($archiveRecords | ForEach-Object { $_.uri })
+foreach ($entry in $previous.Values) {
+    if ($entry.uri -notin $recordedUris -and $entry.uri -ne $cmakeUri) { $archiveRecords += $entry }
+}
 $manifest = [ordered]@{
     qtVersion = '6.11.2'
     mingwVersion = '13.1.0'

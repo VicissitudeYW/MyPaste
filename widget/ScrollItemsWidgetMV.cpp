@@ -1,4 +1,4 @@
-// input: Depends on ScrollItemsWidget.h, ClipboardBoardService, Qt model/view APIs, and delegate-based card painting.
+// input: Depends on ScrollItemsWidget.h, shared ClipboardBoardSession, Qt model/view APIs and card painting.
 // output: Implements board loading/filtering and activation requests; controller gates paste reorder.
 // pos: Widget-layer board implementation driving clipboard and favorites history lists.
 // update: If I change, update this header block and my folder README.md (arrow navigation no longer forces center + hover action bar + main-card save/export + multi-select batch actions + data-layer preview kind + board paint FPS logging + hidden-stage light prewarm).
@@ -97,7 +97,8 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
       ui(new Ui::ScrollItemsWidget),
       category(category),
       borderColor(borderColor),
-      boardService_(new ClipboardBoardService(category, this)),
+      boardSession_(new ClipboardBoardSession(category, this)),
+      boardService_(boardSession_->service()),
       scrollAnimation(nullptr) {
     ui->setupUi(this);
 
@@ -114,13 +115,50 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
     listView_->setObjectName(QStringLiteral("boardListView"));
     hostLayout->addWidget(listView_);
 
-    boardModel_ = new ClipboardBoardModel(this);
+    boardModel_ = boardSession_->model();
+    ClipboardBoardSession::Presentation presentation;
+    presentation.shouldNotifyAdded=[this] { return !shouldEvictPages(); };
+    presentation.onFirstPage=[this] { return currentPage_==0; };
+    presentation.captured=[this](const QString &name,bool added) {
+        if(paginationEnabled() && boardModel_->rowCount()>PAGE_SIZE) boardModel_->removeItemAt(boardModel_->rowCount()-1);
+        const int row=boardModel_->rowForName(name);
+        if(row>=0) {
+            syncPreviewStateForRow(row);
+            const QScrollBar *bar=horizontalScrollbar();
+            if(!bar || bar->value()<=bar->minimum()) setCurrentProxyIndex(proxyIndexForSourceRow(row));
+            ensureLinkPreviewForIndex(proxyIndexForSourceRow(row));
+        }
+        scheduleThumbnailUpdate();
+        if(added) trimExpiredItems();
+        refreshContentWidthHint();
+        if(paginationEnabled() && loadedPageTotalItems_>=0) loadedPageTotalItems_=totalItemCountForPagination();
+        emit itemCountChanged(itemCountForDisplay());
+    };
+    presentation.load=[this] { loadFromSaveDirDeferred(); };
+    presentation.sync=[this] { syncFromDiskIncremental(); };
+    presentation.remove=[this](const ClipboardItem &item) { removeItemByContent(item); };
+    presentation.alias=[this](const QByteArray &fp,const QString &alias) { syncAlias(fp,alias); };
+    presentation.move=[this](const QString &name) { moveItemByNameToFirst(name); };
+    boardSession_->bindPresentation(std::move(presentation));
+    connect(this,&ScrollItemsWidget::doubleClicked,boardSession_,&ClipboardBoardSession::doubleClicked);
+    connect(this,&ScrollItemsWidget::plainTextPasteRequested,boardSession_,&ClipboardBoardSession::plainTextPasteRequested);
+    connect(this,&ScrollItemsWidget::ocrRequested,boardSession_,&ClipboardBoardSession::ocrRequested);
+    connect(this,&ScrollItemsWidget::itemCountChanged,boardSession_,&ClipboardBoardSession::itemCountChanged);
+    connect(this,&ScrollItemsWidget::selectionStateChanged,boardSession_,&ClipboardBoardSession::selectionStateChanged);
+    connect(this,&ScrollItemsWidget::pageStateChanged,boardSession_,&ClipboardBoardSession::pageStateChanged);
+    connect(this,&ScrollItemsWidget::itemStared,boardSession_,&ClipboardBoardSession::itemStared);
+    connect(this,&ScrollItemsWidget::itemUnstared,boardSession_,&ClipboardBoardSession::itemUnstared);
+    connect(this,&ScrollItemsWidget::aliasChanged,boardSession_,&ClipboardBoardSession::aliasChanged);
+    connect(this,&ScrollItemsWidget::localPersistenceChanged,boardSession_,&ClipboardBoardSession::localPersistenceChanged);
     filterProxyModel_ = new ClipboardBoardProxyModel(this);
     filterProxyModel_->setSourceModel(boardModel_);
     proxyModel_ = new ClipboardBoardProxyModel(this);
     proxyModel_->setSourceModel(filterProxyModel_);
     proxyModel_->setPageSize(PAGE_SIZE);
     cardDelegate_ = new ClipboardCardDelegate(QColor::fromString(this->borderColor), listView_);
+    connect(boardSession_,&ClipboardBoardSession::ocrPendingChanged,this,[this](const QString &name,bool pending) {
+        if(pending) cardDelegate_->markOcrPending(name); else cardDelegate_->clearOcrPending(name);
+    });
 
     listView_->setModel(proxyModel_);
     listView_->setItemDelegate(cardDelegate_);
@@ -232,9 +270,9 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
     scrollAnimation->setEasingCurve(QEasingCurve::OutQuad);
     scrollAnimation->setDuration(70);
 
-    connect(boardService_, &ClipboardBoardService::itemsLoaded, this, &ScrollItemsWidget::handleLoadedItems);
-    connect(boardService_, &ClipboardBoardService::pendingItemReady, this, &ScrollItemsWidget::handlePendingItemReady);
-    connect(boardService_, &ClipboardBoardService::thumbnailReady, this, &ScrollItemsWidget::handleThumbnailReady);
+    connect(boardSession_, &ClipboardBoardSession::itemsArrived, this, &ScrollItemsWidget::handleLoadedItems);
+    connect(boardSession_, &ClipboardBoardSession::pendingArrived, this, &ScrollItemsWidget::handlePendingItemReady);
+    connect(boardSession_, &ClipboardBoardSession::thumbnailArrived, this, &ScrollItemsWidget::handleThumbnailReady);
     connect(boardService_, &ClipboardBoardService::keywordMatched, this, &ScrollItemsWidget::handleKeywordMatched);
     connect(boardService_, &ClipboardBoardService::indexReady, this, [this]() {
         if (currentKeyword_.isEmpty()) {
@@ -311,6 +349,7 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
 }
 
 ScrollItemsWidget::~ScrollItemsWidget() {
+    boardSession_->detachPresentation();
     delete ui;
 }
 
@@ -729,17 +768,7 @@ void ScrollItemsWidget::handlePendingItemReady(const QString &expectedName, cons
         // `item` is the snapshot taken when the save started. An alias or pin
         // set since then lives only in the row (the file did not exist yet to
         // take it), so carry it over and write it now that the file is there.
-        const ClipboardItem current = boardModel_->itemAt(row);
-        const bool metadataChanged = current.getAlias() != updated.getAlias()
-            || current.isPinned() != updated.isPinned();
-        if (metadataChanged) {
-            updated.setAlias(current.getAlias());
-            updated.setPinned(current.isPinned());
-        }
-        boardModel_->updateItem(row, updated);
-        if (metadataChanged && boardService_) {
-            ClipboardBoardActionService::persistItemMetadata(boardService_, boardModel_, row, updated);
-        }
+        boardSession_->applyPending(expectedName,updated);
         syncPreviewStateForRow(row);
     }
     // The async save may have changed the service index count; keep
@@ -777,9 +806,7 @@ void ScrollItemsWidget::handleThumbnailReady(const QString &expectedName, const 
         if (cardDelegate_) {
             cardDelegate_->invalidateCard(expectedName);
         }
-        ClipboardItem updated = *itemPtr;
-        updated.setThumbnail(thumbnail);
-        boardModel_->updateItem(row, updated);
+        boardSession_->applyThumbnail(expectedName,thumbnail);
     } else {
         missingThumbnailNames_.insert(expectedName);
     }
@@ -1149,13 +1176,8 @@ void ScrollItemsWidget::appendModelItem(const ClipboardItem &item) {
     }
 
     const bool favorite = category == MPasteSettings::STAR_CATEGORY_NAME
-        || favoriteFingerprints_.contains(item.fingerprint());
-    if (item.isPinned()) {
-        const int insertRow = pinnedInsertRow();
-        boardModel_->insertItem(insertRow, item, favorite);
-    } else {
-        boardModel_->appendItem(item, favorite);
-    }
+        || boardSession_->favoriteFingerprints().contains(item.fingerprint());
+    boardSession_->appendLoaded(item,favorite);
     syncPreviewStateForName(item.getName());
 }
 
@@ -1449,7 +1471,7 @@ void ScrollItemsWidget::syncFromDiskIncremental() {
         }
 
         const bool favorite = category == MPasteSettings::STAR_CATEGORY_NAME
-            || favoriteFingerprints_.contains(item.fingerprint());
+            || boardSession_->favoriteFingerprints().contains(item.fingerprint());
         if (item.isPinned()) {
             const int insertRow = pinnedInsertRow();
             boardModel_->insertItem(insertRow, item, favorite);
@@ -1617,22 +1639,7 @@ QSet<QByteArray> ScrollItemsWidget::loadAllFingerprints() {
 }
 
 void ScrollItemsWidget::setFavoriteFingerprints(const QSet<QByteArray> &fingerprints) {
-    favoriteFingerprints_ = fingerprints;
-    if (!boardModel_) {
-        return;
-    }
-
-    const int rowCount = boardModel_->rowCount();
-    for (int row = 0; row < rowCount; ++row) {
-        const ClipboardItem *item = boardModel_->itemPtrAt(row);
-        if (!item) {
-            continue;
-        }
-        const bool favorite = favoriteFingerprints_.contains(item->fingerprint());
-        if (boardModel_->isFavorite(row) != favorite) {
-            boardModel_->setFavoriteByFingerprint(item->fingerprint(), favorite);
-        }
-    }
+    boardSession_->setFavoriteFingerprints(fingerprints);
 }
 
 void ScrollItemsWidget::scrollToFirst() {

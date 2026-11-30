@@ -1,0 +1,526 @@
+// input: Boards, clipboard controllers, runtime profile and background services.
+// output: App orchestration; all Windows paste intents wait for confirmed publication.
+// pos: Host-independent application orchestration; publication semantics retained.
+// update: Keep app/README.md and widget/README.md in sync.
+#include "ClipboardApplication.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTimer>
+
+#include "widget/CopySoundPlayer.h"
+#include "ClipboardBoardSession.h"
+#include "widget/SyncWatcher.h"
+#include "utils/ClipboardBoardService.h"
+#include "widget/ClipboardPasteController.h"
+#include "data/LocalSaver.h"
+#include "utils/ClipboardMonitor.h"
+#include "utils/MPasteSettings.h"
+#include "utils/RuntimeProfile.h"
+#include "utils/OcrService.h"
+
+// OcrResultDialog class moved to MPasteWidget.cpp — the controller
+// only emits ocrStarted/ocrCompleted/ocrFailed signals.
+
+// ---------------------------------------------------------------------------
+// Helper functions (moved from MPasteWidget.cpp)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+QString elideClipboardLogText(QString text, int maxLen = 48) {
+    // Same rule as ClipboardMonitor's elideForLog: no clipboard text in the
+    // log unless MPASTE_LOG_CLIPBOARD_TEXT=1 asks for it.
+    static const bool logText = qEnvironmentVariableIntValue("MPASTE_LOG_CLIPBOARD_TEXT") != 0;
+    if (!logText) {
+        return QStringLiteral("<%1 chars>").arg(text.size());
+    }
+    text.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    text.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    if (text.size() > maxLen) {
+        text.truncate(maxLen);
+        text.append(QStringLiteral("..."));
+    }
+    return text;
+}
+
+QString widgetItemSummary(const ClipboardItem &item) {
+    return QStringLiteral("type=%1 fp=%2 text=\"%3\" htmlLen=%4 urlCount=%5")
+        .arg(item.getContentType())
+        .arg(QString::fromLatin1(item.fingerprint().toHex().left(12)))
+        .arg(elideClipboardLogText(item.getNormalizedText()))
+        .arg(item.getHtml().size())
+        .arg(item.getNormalizedUrls().size());
+}
+
+// rehydrateClipboardItem is now ClipboardItem::rehydrate().
+
+bool hasUsableMimeData(ClipboardItem item) {
+    const QMimeData *mimeData = item.getMimeData();
+    return mimeData && !mimeData->formats().isEmpty();
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Constructor / Destructor
+// ---------------------------------------------------------------------------
+
+ClipboardApplication::ClipboardApplication(
+    const QMap<QString, ClipboardBoardSession*> &boardWidgetMap,
+    ClipboardBoardSession *clipboardWidget,
+    ClipboardBoardSession *staredWidget,
+    QObject *parent)
+    : ClipboardApplication(boardWidgetMap, clipboardWidget, staredWidget,
+          std::make_unique<ClipboardMonitor>(), parent) {}
+
+ClipboardApplication::ClipboardApplication(
+    const QMap<QString, ClipboardBoardSession*> &boardWidgetMap,
+    ClipboardBoardSession *clipboardWidget,
+    ClipboardBoardSession *staredWidget,
+    std::unique_ptr<ClipboardMonitor> monitor,
+    QObject *parent)
+    : QObject(parent)
+
+    , boardWidgetMap_(boardWidgetMap)
+    , clipboardWidget_(clipboardWidget)
+    , staredWidget_(staredWidget)
+    , monitor_(monitor.release())
+{
+    initClipboard();
+    initSound();
+
+    for (auto *board : boardWidgetMap_.values()) {
+        connectBoardSignals(board);
+    }
+
+    for (auto *session : boardWidgetMap_.values()) {
+        connect(session,&QObject::destroyed,this,[this,session] {
+            for(auto it=boardWidgetMap_.begin();it!=boardWidgetMap_.end();) {
+                if(it.value()==session) it=boardWidgetMap_.erase(it); else ++it;
+            }
+            if(clipboardWidget_==session) clipboardWidget_=nullptr;
+            if(staredWidget_==session) staredWidget_=nullptr;
+        });
+    }
+    setupSyncWatcher();
+}
+
+ClipboardApplication::~ClipboardApplication() {
+    delete pasteController_; // Its pending publication cleanup still needs the monitor.
+    delete monitor_;
+}
+
+// ---------------------------------------------------------------------------
+// Init helpers
+// ---------------------------------------------------------------------------
+
+void ClipboardApplication::initClipboard() {
+    if (!monitor_) monitor_ = new ClipboardMonitor();
+    pasteController_ = new ClipboardPasteController(monitor_, this);
+
+    connect(monitor_, &ClipboardMonitor::clipboardActivityObserved,
+            this, &ClipboardApplication::clipboardActivityObserved);
+    connect(monitor_, &ClipboardMonitor::clipboardUpdated,
+            this, &ClipboardApplication::clipboardUpdated);
+    connect(monitor_, &ClipboardMonitor::clipboardMimeCompleted,
+            this, [this](const QString &itemName, const QMap<QString, QByteArray> &extraFormats) {
+        if (clipboardWidget_) clipboardWidget_->mergeDeferredMimeFormats(itemName, extraFormats);
+    });
+}
+
+void ClipboardApplication::initSound() {
+    copySoundPlayer_ = new CopySoundPlayer(QStringLiteral(":/resources/resources/sound.wav"), this);
+}
+
+void ClipboardApplication::setupSyncWatcher() {
+    if (RuntimeProfile::isTest()) return;
+    const QString rootDir = QDir::cleanPath(MPasteSettings::getInst()->getSaveDir());
+    if (rootDir.isEmpty()) {
+        return;
+    }
+
+    if (!syncWatcher_) {
+        syncWatcher_ = new SyncWatcher(this);
+        connect(syncWatcher_, &SyncWatcher::syncRequested, this, [this]() {
+            if (!hostVisible_) {
+                syncWatcher_->setPendingReload();
+                return;
+            }
+            syncHistoryBoardsIncremental();
+        });
+    }
+
+    syncWatcher_->setBoardServices(
+        clipboardWidget_ ? clipboardWidget_->boardServiceRef() : nullptr,
+        staredWidget_ ? staredWidget_->boardServiceRef() : nullptr);
+
+    const QStringList categoryDirs = {
+        QDir::cleanPath(rootDir + QDir::separator() + MPasteSettings::CLIPBOARD_CATEGORY_NAME),
+        QDir::cleanPath(rootDir + QDir::separator() + MPasteSettings::STAR_CATEGORY_NAME)
+    };
+    syncWatcher_->setup(rootDir, categoryDirs);
+}
+
+// ---------------------------------------------------------------------------
+// Board signal wiring
+// ---------------------------------------------------------------------------
+
+void ClipboardApplication::connectBoardSignals(ClipboardBoardSession *boardWidget) {
+    connect(boardWidget, &ClipboardBoardSession::doubleClicked,
+            this, [this, boardWidget](const ClipboardItem &item) {
+        emit pasteRequested(item, false, boardWidget);
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::plainTextPasteRequested,
+            this, [this](const ClipboardItem &item) {
+        emit pasteRequested(item, true, nullptr);
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::ocrRequested,
+            this, [this, boardWidget](const ClipboardItem &item) {
+        handleOcrRequest(boardWidget, item);
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::itemCountChanged,
+            this, [this, boardWidget](int count) {
+        emit boardItemCountChanged(boardWidget->getCategory(), count);
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::selectionStateChanged,
+            this, [this, boardWidget]() {
+        emit boardSelectionStateChanged(boardWidget->getCategory());
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::pageStateChanged,
+            this, [this, boardWidget](int, int) {
+        emit boardPageStateChanged(boardWidget->getCategory());
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::itemStared,
+            this, [this](const ClipboardItem &item) {
+        ClipboardItem updatedItem(item);
+        if (!hasUsableMimeData(updatedItem)) {
+            ClipboardItem rehydrated = ClipboardItem::rehydrate(updatedItem);
+            if (!rehydrated.getName().isEmpty()) {
+                updatedItem = rehydrated;
+            }
+        }
+        staredWidget_->addAndSaveItem(updatedItem);
+        clipboardWidget_->setItemFavorite(updatedItem, true);
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::itemUnstared,
+            this, [this, boardWidget](const ClipboardItem &item) {
+        staredWidget_->removeItemByContent(item);
+        if (boardWidget == staredWidget_) {
+            clipboardWidget_->setItemFavorite(item, false);
+        }
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::aliasChanged,
+            this, [this, boardWidget](const QByteArray &fingerprint, const QString &alias) {
+        for (auto *other : boardWidgetMap_.values()) {
+            if (other && other != boardWidget) {
+                other->syncAlias(fingerprint, alias);
+            }
+        }
+    });
+
+    connect(boardWidget, &ClipboardBoardSession::localPersistenceChanged,
+            this, [this]() {
+        if (syncWatcher_) {
+            syncWatcher_->suppressReloadUntil(QDateTime::currentMSecsSinceEpoch() + 800);
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Clipboard slots
+// ---------------------------------------------------------------------------
+
+void ClipboardApplication::clipboardActivityObserved(int wId) {
+    if (pasteController_->isPasting()) {
+        return;
+    }
+    copySoundPlayer_->playCopySoundIfNeeded(wId);
+}
+
+void ClipboardApplication::releaseHeldCapture() {
+    if (!heldCapture_) {
+        return;
+    }
+    const QPair<ClipboardItem, int> held = *heldCapture_;
+    heldCapture_.reset();
+    clipboardUpdated(held.first, held.second);
+}
+
+void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId) {
+    if (!clipboardWidget_ || pasteController_->isPasting()) {
+        return;
+    }
+
+    const QByteArray pastedFp = pasteController_->lastPastedFingerprint();
+    if (!pastedFp.isEmpty() && nItem.fingerprint() == pastedFp) {
+        pasteController_->clearLastPastedFingerprint();
+        qInfo().noquote() << QStringLiteral("[clipboard-widget] clipboardUpdated suppressed echo wId=%1 fp=%2")
+            .arg(wId)
+            .arg(QString::fromLatin1(pastedFp.toHex().left(12)));
+        return;
+    }
+
+    ClipboardBoardService *service = clipboardWidget_->boardServiceRef();
+    if (service && !service->isIndexReady() && !indexWaitOver_) {
+        // Without the index a copy of something already saved looks new and
+        // would be saved twice; hold the latest capture until the index is in.
+        const bool armed = heldCapture_.has_value();
+        heldCapture_ = qMakePair(nItem, wId);
+        if (!armed) {
+            connect(service, &ClipboardBoardService::indexReady, this,
+                    &ClipboardApplication::releaseHeldCapture, Qt::SingleShotConnection);
+            // A history that never finishes indexing must not swallow captures.
+            QTimer::singleShot(4000, this, [this]() {
+                indexWaitOver_ = true;
+                releaseHeldCapture();
+            });
+        }
+        qInfo().noquote() << QStringLiteral("[clipboard-widget] capture held until the history is indexed fp=%1")
+            .arg(QString::fromLatin1(nItem.fingerprint().toHex().left(12)));
+        return;
+    }
+
+    const bool added = clipboardWidget_->addAndSaveItem(nItem);
+    qInfo().noquote() << QStringLiteral("[clipboard-widget] clipboardUpdated wId=%1 isPasting=%2 added=%3 %4")
+        .arg(wId)
+        .arg(pasteController_->isPasting())
+        .arg(added)
+        .arg(widgetItemSummary(nItem));
+
+    if (added) {
+        copiedWhenHide_ = true;
+
+        // Auto OCR for image items when enabled.
+        const ContentType ct = nItem.getContentType();
+        if ((ct == Image || ct == Office)
+            && MPasteSettings::getInst()->isAutoOcr()) {
+            auto *bs = clipboardWidget_->boardServiceRef();
+            const QString fp = bs ? bs->filePathForName(nItem.getName()) : QString();
+            if (!fp.isEmpty() && OcrService::readSidecar(fp).status == OcrService::None) {
+                ensureOcrService();
+                QImage image;
+                {
+                    ClipboardItem memItem(nItem);
+                    memItem.ensureMimeDataLoaded();
+                    image = memItem.getImage().toImage();
+                }
+                if (image.isNull() || (image.width() <= 64 && image.height() <= 64)) {
+                    if (QFile::exists(fp)) {
+                        LocalSaver saver;
+                        ClipboardItem diskItem = saver.loadFromFile(fp);
+                        image = diskItem.getImage().toImage();
+                    }
+                }
+                if (!image.isNull()) {
+                    qInfo() << "[ocr] auto-ocr for" << nItem.getName();
+                    clipboardWidget_->setOcrPending(nItem.getName(),true);
+                    ocrService_->requestOcr(nItem.getName(), image);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Loading / sync
+// ---------------------------------------------------------------------------
+
+void ClipboardApplication::loadFromSaveDir() {
+    // Start the starred board load first.  Once its async index build
+    // completes, read the fingerprints and apply them to the clipboard
+    // board so favorite markers are always based on the fresh index.
+    if (!staredWidget_ || !clipboardWidget_) return;
+    if (!startupPrimeScheduled_) {
+        startupPrimeScheduled_ = true;
+        connect(clipboardWidget_->service(), &ClipboardBoardService::deferredLoadCompleted,
+                this, &ClipboardApplication::primeCurrentClipboard, Qt::SingleShotConnection);
+    }
+    staredWidget_->loadFromSaveDirDeferred();
+
+    auto *starService = staredWidget_->boardServiceRef();
+    if (starService) {
+        connect(starService, &ClipboardBoardService::deferredLoadCompleted, this, [this]() {
+            clipboardWidget_->setFavoriteFingerprints(staredWidget_->loadAllFingerprints());
+        }, Qt::SingleShotConnection);
+    }
+
+    clipboardWidget_->loadFromSaveDirDeferred();
+}
+
+void ClipboardApplication::syncHistoryBoardsIncremental() {
+    if (clipboardWidget_) clipboardWidget_->syncFromDiskIncremental();
+    if (staredWidget_) staredWidget_->syncFromDiskIncremental();
+}
+
+void ClipboardApplication::onWidgetShown() {
+    if (syncWatcher_ && syncWatcher_->checkPendingReload()) {
+        syncHistoryBoardsIncremental();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sealed interface delegations
+// ---------------------------------------------------------------------------
+
+bool ClipboardApplication::setClipboard(const ClipboardItem &item, bool plainText) {
+    return pasteController_->setClipboard(item, plainText);
+}
+
+void ClipboardApplication::requestClipboard(const ClipboardItem &item, bool plainText, WId target,
+        QObject *context, std::function<void()> onPublished) {
+    const QPointer<ClipboardApplication> owner(this);
+    pasteController_->requestClipboard(item, plainText, target, context,
+        [owner, onPublished=std::move(onPublished)](quint64, ClipboardPasteController::PublicationResult result) {
+            if (!owner) return;
+            if (result == ClipboardPasteController::PublicationResult::Published) {
+                if (onPublished) onPublished();
+            } else if (result == ClipboardPasteController::PublicationResult::Failed) {
+                emit owner->publicationFailed();
+            }
+        });
+}
+
+void ClipboardApplication::cancelPublication() { pasteController_->cancelPublication(); }
+
+void ClipboardApplication::pasteToTarget(WId targetWindow) {
+    pasteController_->pasteToTarget(targetWindow);
+}
+
+void ClipboardApplication::primeCurrentClipboard() {
+    monitor_->primeCurrentClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// OCR
+// ---------------------------------------------------------------------------
+
+void ClipboardApplication::ensureOcrService() {
+    if (ocrService_) {
+        return;
+    }
+    ocrService_ = new OcrService(this);
+    connect(ocrService_, &OcrService::ocrFinished,
+            this, [this](const QString &itemName, const OcrService::Result &result) {
+        qInfo() << "[ocr] finished item=" << itemName
+                << "status=" << result.status
+                << "textLen=" << result.text.length()
+                << "error=" << result.errorMessage;
+        if (result.status == OcrService::Ready) {
+            bool written = false;
+            for (auto *w : boardWidgetMap_.values()) {
+                auto *bs = w->boardServiceRef();
+                if (!bs) continue;
+                const QString filePath = bs->filePathForName(itemName);
+                if (QFile::exists(filePath)) {
+                    OcrService::writeSidecar(filePath, result);
+                    bs->refreshIndexedItemForPath(filePath);
+                    written = true;
+                }
+            }
+            if (!written && !result.text.isEmpty()) {
+                QTimer::singleShot(2000, this, [this, itemName, result]() {
+                    for (auto *w : boardWidgetMap_.values()) {
+                        auto *bs = w->boardServiceRef();
+                        if (!bs) continue;
+                        const QString filePath = bs->filePathForName(itemName);
+                        if (QFile::exists(filePath)) {
+                            OcrService::writeSidecar(filePath, result);
+                            bs->refreshIndexedItemForPath(filePath);
+                        }
+                    }
+                });
+            }
+        }
+        for (auto *w : boardWidgetMap_.values()) {
+            w->setOcrPending(itemName,false);
+        }
+        const bool manual = manualOcrItems_.remove(itemName);
+        if (manual) {
+            if (result.status != OcrService::Ready || result.text.isEmpty()) {
+                const QString msg = result.status == OcrService::Failed
+                    ? result.errorMessage
+                    : tr("No text recognized in this image.");
+                emit ocrFailed(msg);
+                return;
+            }
+            emit ocrCompleted(result.text);
+        }
+    });
+}
+
+void ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item) {
+    ensureOcrService();
+    lastOcrItem_ = item;
+    // Check sidecar cache.
+    {
+        auto *bs = boardWidget->boardServiceRef();
+        if (bs) {
+            const QString fp = bs->filePathForName(item.getName());
+            const OcrService::Result cached = OcrService::readSidecar(fp);
+            if (cached.status == OcrService::Ready && !cached.text.isEmpty()) {
+                emit ocrCompleted(cached.text);
+                return;
+            }
+        }
+    }
+    // Load image.
+    QImage image;
+    auto *bs = boardWidget->boardServiceRef();
+    if (bs) {
+        const QString fp = bs->filePathForName(item.getName());
+        if (QFile::exists(fp)) {
+            LocalSaver saver;
+            ClipboardItem diskItem = saver.loadFromFile(fp);
+            image = diskItem.getImage().toImage();
+        }
+    }
+    if (image.isNull() || (image.width() <= 64 && image.height() <= 64)) {
+        ClipboardItem memItem(item);
+        memItem.ensureMimeDataLoaded();
+        QImage memImage = memItem.getImage().toImage();
+        if (!memImage.isNull() && memImage.width() > image.width()) {
+            image = memImage;
+        }
+    }
+    if (image.isNull()) {
+        image = item.thumbnail().toImage();
+    }
+    if (image.isNull()) {
+        emit ocrFailed(tr("No image data available for OCR."));
+        return;
+    }
+    emit ocrStarted();
+    manualOcrItems_.insert(item.getName());
+    ocrService_->requestOcr(item.getName(), image);
+}
+
+// showOcrResultDialog moved to MPasteWidget — the controller only emits signals.
+
+ClipboardItem ClipboardApplication::resolveItem(const QString &boardId,const QString &itemId) const {
+    const auto *session=board(boardId);
+    return session ? session->resolve(itemId) : ClipboardItem();
+}
+bool ClipboardApplication::requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,
+        WId target,QObject *context,std::function<void()> onPublished) {
+    if(!context) return false;
+    const auto snapshot=resolveItem(boardId,itemId);
+    if(snapshot.getName().isEmpty()) return false;
+    requestClipboard(snapshot,plainText,target,context,std::move(onPublished));
+    return true;
+}
+void ClipboardApplication::setHostVisible(bool visible) {
+    hostVisible_=visible;
+    for(auto *session:boardWidgetMap_) session->setVisibleHint(visible);
+    if(visible) onWidgetShown();
+}

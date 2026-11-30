@@ -1,0 +1,124 @@
+// input: Shared board sessions and stable board/item identities.
+// output: Host-independent capture, publication, OCR and sync orchestration.
+// pos: Application core; never constructs or references QWidget.
+// update: Keep app/README.md and widget/README.md in sync.
+#ifndef MPASTE_CLIPBOARD_APPLICATION_H
+#define MPASTE_CLIPBOARD_APPLICATION_H
+
+#include <QObject>
+#include <QPair>
+#include <optional>
+#include <memory>
+#include <QPointer>
+#include <QSet>
+#include <qwindowdefs.h>
+
+#include "data/ClipboardItem.h"
+#include "widget/ClipboardPasteController.h"
+#include "ClipboardBoardSession.h"
+
+class QDialog;
+class ClipboardMonitor;
+class ClipboardPasteController;
+class CopySoundPlayer;
+class OcrService;
+class SyncWatcher;
+class ClipboardBoardSession;
+class ClipboardCardDelegate;
+
+/// Application-level orchestration extracted from MPasteWidget.
+///
+/// Owns all non-UI service objects (clipboard monitor, paste controller,
+/// sound player, OCR service, sync watcher) and the wiring between them
+/// and the board widgets.  Does NOT own the board widgets themselves.
+class ClipboardApplication : public QObject {
+    Q_OBJECT
+
+public:
+    // The item the latest OCR request was made for (its picture and source app).
+    const ClipboardItem &lastOcrItem() const { return lastOcrItem_; }
+    explicit ClipboardApplication(
+        const QMap<QString, ClipboardBoardSession*> &boardWidgetMap,
+        ClipboardBoardSession *clipboardWidget,
+        ClipboardBoardSession *staredWidget,
+        QObject *parent = nullptr);
+    ClipboardApplication(const QMap<QString, ClipboardBoardSession*> &boards,
+        ClipboardBoardSession *history, ClipboardBoardSession *favorites,
+        std::unique_ptr<ClipboardMonitor> monitor, QObject *parent = nullptr);
+    ~ClipboardApplication() override;
+
+    ClipboardBoardSession *board(const QString &id) const { return boardWidgetMap_.value(id,nullptr); }
+    QStringList boardIds() const { return boardWidgetMap_.keys(); }
+    ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
+    bool requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,WId target,
+                              QObject *context,std::function<void()> onPublished);
+    void setHostVisible(bool visible);
+    // --- Sealed interface (no internal objects exposed) ---
+    bool copiedWhenHide() const { return copiedWhenHide_; }
+    void clearCopiedWhenHide() { copiedWhenHide_ = false; }
+
+    bool setClipboard(const ClipboardItem &item, bool plainText = false);
+    void requestClipboard(const ClipboardItem &item, bool plainText, WId target,
+                          QObject *context, std::function<void()> onPublished);
+    void cancelPublication();
+    void pasteToTarget(WId targetWindow);
+    void primeCurrentClipboard();
+
+    void loadFromSaveDir();
+    void syncHistoryBoardsIncremental();
+    void onWidgetShown();
+    void setupSyncWatcher();
+
+    // --- Board signal wiring ---
+    void connectBoardSignals(ClipboardBoardSession *boardWidget);
+
+signals:
+    /// Board intent; the widget captures the target and waits for confirmed publication.
+    void pasteRequested(const ClipboardItem &item, bool plainText, ClipboardBoardSession *reorderBoard);
+    void publicationFailed();
+
+    /// OCR result ready — manual trigger only; auto-OCR is silent.
+    void ocrCompleted(const QString &text);
+    /// OCR failed or returned empty — manual trigger only.
+    void ocrFailed(const QString &errorMessage);
+    /// Manual OCR started — show loading indicator.
+    void ocrStarted();
+
+    /// Forwarded from boards so MPasteWidget can update the status bar.
+    void boardItemCountChanged(const QString &category, int count);
+    void boardSelectionStateChanged(const QString &category);
+    void boardPageStateChanged(const QString &category);
+
+private slots:
+    void clipboardActivityObserved(int wId);
+    void clipboardUpdated(const ClipboardItem &item, int wId);
+
+private:
+    void initClipboard();
+    void initSound();
+    void ensureOcrService();
+    void handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item);
+    ClipboardItem lastOcrItem_;
+
+    bool hostVisible_ = false;
+    bool startupPrimeScheduled_ = false;
+    QMap<QString, ClipboardBoardSession*> boardWidgetMap_;
+    ClipboardBoardSession *clipboardWidget_;
+    // A capture that arrived before the saved history was indexed (at startup the
+    // clipboard usually still holds something already saved); handled once it is.
+    std::optional<QPair<ClipboardItem, int>> heldCapture_;
+    bool indexWaitOver_ = false;
+    void releaseHeldCapture();
+    ClipboardBoardSession *staredWidget_;
+
+    ClipboardMonitor *monitor_ = nullptr;
+    ClipboardPasteController *pasteController_ = nullptr;
+    CopySoundPlayer *copySoundPlayer_ = nullptr;
+    OcrService *ocrService_ = nullptr;
+    SyncWatcher *syncWatcher_ = nullptr;
+
+    QSet<QString> manualOcrItems_;
+    bool copiedWhenHide_ = false;
+};
+
+#endif // MPASTE_CLIPBOARD_APPLICATION_H

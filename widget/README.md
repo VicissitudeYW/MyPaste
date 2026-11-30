@@ -1,4 +1,5 @@
-﻿<!--
+<!--
+
 input: 依赖 widget 目录的实际结构、界面职责与近期实现变化。
 output: 提供 widget 目录的中文说明与文件清单。
 pos: 界面层目录说明文档。
@@ -6,6 +7,8 @@ update: 修改本目录文件时，同步更新本 README。
 -->
 
 # widget
+
+P02：ClipboardAppController 已成为 app/ClipboardApplication 的兼容适配器；ScrollItemsWidget 的 model/service 由 ClipboardBoardSession 持有。共同去重、内容升级、收藏集合、过期历史清理、异步回补与 MIME 合并属于 session；分页、选择和预览策略仍由 Widgets 处理。首次装载完成后的当前剪贴板采集由共享 application 单次调度，窗口只观察 warmup 完成。见 [共享应用层](../app/README.md)。
 
 P01e手动验收仅通过 `desktopIntegrationEnabled()` 开放测试托盘及Alt数字钩子，配合入口中的Win+Alt+V热键与窗口追踪。测试托盘标注“MyPaste 手动验收”，可从退出菜单结束进程；默认自动profile仍无这些桌面能力，设置页的自启动限制和外部同步隔离保持生效。
 
