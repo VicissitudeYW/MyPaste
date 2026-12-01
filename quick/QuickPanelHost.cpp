@@ -53,6 +53,15 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     metadataWritable_=metadataStore_.load(&restored,&restoreError);
     if(metadataWritable_) {
         for(const QuickBoardMetadata &metadata:restored) {
+            if(conflictsWithBuiltinTitle(metadata.title)) {
+                metadataWritable_=false;
+                restoreError=tr("看板名称不能与内建看板重复：%1").arg(metadata.title);
+                break;
+            }
+        }
+    }
+    if(metadataWritable_) {
+        for(const QuickBoardMetadata &metadata:restored) {
             const QString boardId=canonicalBoardId(metadata.id);
             auto *session=application->board(boardId);
             if(!session) session=application->createBoardSession(boardId);
@@ -111,6 +120,10 @@ QVariantList QuickPanelHost::navigationBoards() const {
     }
     return boards;
 }
+bool QuickPanelHost::conflictsWithBuiltinTitle(const QString &title) const {
+    const QString foldedTitle=title.toCaseFolded();
+    return foldedTitle==tr("剪贴板").toCaseFolded() || foldedTitle==tr("收藏").toCaseFolded();
+}
 void QuickPanelHost::registerBoardModel(const QString &id) {
     if(models_.contains(id) || !application_) return;
     auto *board=application_->board(id);
@@ -132,8 +145,7 @@ bool QuickPanelHost::createBoard(const QString &title,const QString &color) {
         setStatus(tr("Pinboard 元数据无法读取，未保存新看板"));
         return false;
     }
-    const QString foldedTitle=title.toCaseFolded();
-    if(foldedTitle==tr("剪贴板").toCaseFolded() || foldedTitle==tr("收藏").toCaseFolded()) {
+    if(conflictsWithBuiltinTitle(title)) {
         setStatus(tr("看板名称不能与内建看板重复"));
         return false;
     }

@@ -582,6 +582,39 @@ private slots:
         QSKIP("Windows delete-sharing semantics are required for the commit-stage half of this contract");
 #endif
     }
+    void quickHostRejectsBuiltinTitleMetadataBeforeRestoringAnyCustomBoard() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        QuickBoardMetadataStore store(path);
+        QString error;
+        const QList<QuickBoardMetadata> persisted{
+            {"11111111-1111-4111-8111-111111111111",QStringLiteral("工作"),"#518FC8"},
+            {"22222222-2222-4222-8222-222222222222",QStringLiteral("剪贴板"),"#69A77A"}};
+        QVERIFY2(store.save(persisted,&error),qPrintable(error));
+        QFile metadata(path);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const QByteArray original=metadata.readAll();
+        metadata.close();
+
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        QCOMPARE(host.navigationBoards().size(),2);
+        QCOMPARE(host.navigationBoards().at(0).toMap().value("boardId").toString(),QString("Clipboard"));
+        QCOMPARE(host.navigationBoards().at(1).toMap().value("boardId").toString(),QString("Stared"));
+        QCOMPARE(host.boardIds(),QStringList({"Clipboard","Stared"}));
+        QCOMPARE(application.boardIds(),QStringList({"Clipboard","Stared"}));
+        QVERIFY(!application.board("11111111-1111-4111-8111-111111111111"));
+        QVERIFY(!application.board("22222222-2222-4222-8222-222222222222"));
+        QVERIFY(!host.status().isEmpty());
+
+        QVERIFY(!host.createBoard(QStringLiteral("不能覆盖冲突文档"),QStringLiteral("#E96766")));
+        QCOMPARE(host.navigationBoards().size(),2);
+        QCOMPARE(application.boardIds(),QStringList({"Clipboard","Stared"}));
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        QCOMPARE(metadata.readAll(),original);
+    }
     void startupCapturesCurrentContentOnceAfterHistoryIndexReady() {
         const auto suffix=QUuid::createUuid().toString(QUuid::Id128);
         ClipboardBoardSession history("P02-start-history-"+suffix),favorites("P02-start-favorites-"+suffix);

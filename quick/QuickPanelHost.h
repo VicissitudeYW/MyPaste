@@ -60,6 +60,7 @@ protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
     void setStatus(const QString &);
+    bool conflictsWithBuiltinTitle(const QString &title) const;
     void registerBoardModel(const QString &boardId);
     void bindScreen(QScreen *);
     void applyPanelGeometry();
