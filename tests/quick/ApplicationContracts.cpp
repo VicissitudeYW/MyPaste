@@ -9,8 +9,11 @@
 #include <QPointer>
 #include <QDir>
 #include <QProcess>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
+#include <QFileInfo>
 #include <QFontMetrics>
 #include <QFontDatabase>
 #include <QFontInfo>
@@ -25,6 +28,7 @@
 #include "widget/ScrollItemsWidget.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
+#include "quick/QuickBoardMetadataStore.h"
 #include "quick/ClipboardQuickModel.h"
 #include "quick/ClipboardImageProvider.h"
 #include "quick/QuickPanelHost.h"
@@ -118,6 +122,113 @@ class ApplicationContracts : public QObject {
     Q_OBJECT
 private slots:
 #ifdef MPASTE_ENABLE_QUICK_UI
+    void quickBoardStoreRoundTripsOrderedVersionOneMetadata() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        QuickBoardMetadataStore store(path);
+        QCOMPARE(QuickBoardMetadataStore::colorPalette(),QStringList({
+            "#E96766","#E8A847","#DBBF45","#69A77A",
+            "#42A9A5","#518FC8","#8071BD","#B56B9D"}));
+
+        const QList<QuickBoardMetadata> expected{
+            {"11111111-1111-4111-8111-111111111111",QStringLiteral("工作"),"#518FC8"},
+            {"22222222-2222-4222-8222-222222222222",QStringLiteral("稍后阅读"),"#69A77A"}};
+        QString error;
+        QVERIFY2(store.save(expected,&error),qPrintable(error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto serialized=QJsonDocument::fromJson(file.readAll());
+        QVERIFY(serialized.isObject());
+        QCOMPARE(serialized.object().size(),2);
+        QCOMPARE(serialized.object().value(QStringLiteral("version")).toInt(),1);
+        const auto serializedBoards=serialized.object().value(QStringLiteral("boards")).toArray();
+        QCOMPARE(serializedBoards.size(),expected.size());
+        for(int index=0;index<expected.size();++index) {
+            const auto entry=serializedBoards.at(index).toObject();
+            QCOMPARE(entry.size(),3);
+            QCOMPARE(entry.value(QStringLiteral("id")).toString(),expected.at(index).id);
+            QCOMPARE(entry.value(QStringLiteral("title")).toString(),expected.at(index).title);
+            QCOMPARE(entry.value(QStringLiteral("color")).toString(),expected.at(index).color);
+        }
+
+        QList<QuickBoardMetadata> loaded{{"ffffffff-ffff-4fff-8fff-ffffffffffff","stale","#E96766"}};
+        QVERIFY2(store.load(&loaded,&error),qPrintable(error));
+        QCOMPARE(loaded.size(),2);
+        QCOMPARE(loaded.at(0).id,expected.at(0).id);
+        QCOMPARE(loaded.at(0).title,expected.at(0).title);
+        QCOMPARE(loaded.at(0).color,expected.at(0).color);
+        QCOMPARE(loaded.at(1).id,expected.at(1).id);
+        QCOMPARE(loaded.at(1).title,expected.at(1).title);
+        QCOMPARE(loaded.at(1).color,expected.at(1).color);
+
+        QuickBoardMetadataStore missing(QDir(temporary.path()).filePath("missing.json"));
+        loaded=expected;
+        QVERIFY2(missing.load(&loaded,&error),qPrintable(error));
+        QVERIFY(loaded.isEmpty());
+    }
+    void quickBoardStoreRejectsMalformedOrUnsupportedMetadataWithoutOverwrite() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        QuickBoardMetadataStore store(path);
+        const auto record=[](const QString &id,const QString &title,const QString &color) {
+            return QJsonObject{{QStringLiteral("id"),id},{QStringLiteral("title"),title},{QStringLiteral("color"),color}};
+        };
+        const auto json=[](const QJsonArray &boards,int version=1) {
+            return QJsonDocument(QJsonObject{{QStringLiteral("version"),version},{QStringLiteral("boards"),boards}}).toJson();
+        };
+        const QString firstId=QStringLiteral("11111111-1111-4111-8111-111111111111");
+        const QList<QByteArray> rejected{
+            QByteArrayLiteral("{not-json"),
+            json({},2),
+            json(QJsonArray{record(QStringLiteral("not-a-uuid"),QStringLiteral("Alpha"),QStringLiteral("#E96766"))}),
+            json(QJsonArray{record(firstId,QStringLiteral("　\t"),QStringLiteral("#E96766"))}),
+            json(QJsonArray{record(firstId,QString(41,QLatin1Char('x')),QStringLiteral("#E96766"))}),
+            json(QJsonArray{record(firstId,QStringLiteral("Alpha"),QStringLiteral("#ffffff"))}),
+            json(QJsonArray{record(firstId,QStringLiteral("Alpha"),QStringLiteral("#E96766")),
+                record(firstId,QStringLiteral("Beta"),QStringLiteral("#E8A847"))}),
+            json(QJsonArray{record(firstId,QStringLiteral("Alpha"),QStringLiteral("#E96766")),
+                record(QStringLiteral("22222222-2222-4222-8222-222222222222"),QStringLiteral("alpha"),QStringLiteral("#E8A847"))})};
+
+        for(const QByteArray &bytes:rejected) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            QCOMPARE(file.write(bytes),bytes.size());
+            file.close();
+            QList<QuickBoardMetadata> boards{{"ffffffff-ffff-4fff-8fff-ffffffffffff","sentinel","#B56B9D"}};
+            QString error;
+            QVERIFY2(!store.load(&boards,&error),bytes.constData());
+            QVERIFY2(!error.isEmpty(),bytes.constData());
+            QCOMPARE(boards.size(),1);
+            QCOMPARE(boards.constFirst().title,QString("sentinel"));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(),bytes);
+        }
+    }
+    void quickBoardStoreDoesNotReplaceExistingDocumentWhenCommitFails() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString target=QDir(temporary.path()).filePath("pinboards.json");
+        QVERIFY(QDir().mkpath(target));
+        const QString existing=QDir(target).filePath("existing-document.json");
+        const QByteArray original=QByteArrayLiteral("existing bytes must survive");
+        QFile marker(existing);
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write(original),original.size());
+        marker.close();
+
+        QuickBoardMetadataStore store(target);
+        QString error;
+        const QList<QuickBoardMetadata> boards{
+            {"11111111-1111-4111-8111-111111111111","Alpha","#E96766"}};
+        QVERIFY(!store.save(boards,&error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(QFileInfo(target).isDir());
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        QCOMPARE(marker.readAll(),original);
+    }
     void quickPanelVisibilityPolicyKeepsUnactivatedShowVisible() {
         QVERIFY(!QuickPanelVisibilityPolicy::shouldHideAfterInactive(false,false));
         QVERIFY(QuickPanelVisibilityPolicy::shouldHideAfterInactive(true,false));
@@ -1391,8 +1502,16 @@ int runApplicationContracts() {
     ApplicationContracts tests;
     const QString directory=QDir(RuntimeProfile::rootDir()).filePath("artifacts"); QDir().mkpath(directory);
     const QByteArray output=(directory+"/application-contracts.txt,txt").toLocal8Bit();
-    char name[]="application-contracts",flag[]="-o"; char *args[]={name,flag,const_cast<char *>(output.constData())};
-    return QTest::qExec(&tests,3,args);
+    QList<QByteArray> arguments{"application-contracts","-o",output};
+    const QByteArray requestedFunctions=qgetenv("MPASTE_APPLICATION_CONTRACTS_FILTER");
+    if(!requestedFunctions.trimmed().isEmpty()) {
+        for(const QByteArray &function:requestedFunctions.split(','))
+            if(!function.trimmed().isEmpty()) arguments.append(function.trimmed());
+    }
+    QVector<char*> argv;
+    argv.reserve(arguments.size());
+    for(QByteArray &argument:arguments) argv.append(argument.data());
+    return QTest::qExec(&tests,argv.size(),argv.data());
 }
 #ifdef MPASTE_ENABLE_QUICK_UI
 void startQuickHostSmoke(QApplication &app,ClipboardApplication &application,QuickPanelHost &host) {

@@ -1,0 +1,128 @@
+// input: QuickBoardMetadataStore API calls and version-1 JSON documents.
+// output: Validated ordered descriptors or atomically committed metadata bytes.
+// pos: Quick-only metadata persistence; never reads or writes .mpaste payloads.
+// update: Keep quick/README.md and application contracts in sync.
+#include "QuickBoardMetadataStore.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QSaveFile>
+#include <QSet>
+#include <QUuid>
+#include <utility>
+
+namespace {
+bool fail(QString *error,const QString &message) {
+    if(error) *error=message;
+    return false;
+}
+
+bool hasExactKeys(const QJsonObject &object,const QStringList &keys) {
+    if(object.size()!=keys.size()) return false;
+    for(const QString &key:keys) if(!object.contains(key)) return false;
+    return true;
+}
+
+bool validateBoards(const QList<QuickBoardMetadata> &boards,QString *error) {
+    QSet<QString> ids;
+    QSet<QString> titles;
+    const QStringList palette=QuickBoardMetadataStore::colorPalette();
+    for(const QuickBoardMetadata &board:boards) {
+        const QUuid uuid(board.id);
+        if(uuid.isNull()) return fail(error,QStringLiteral("Invalid board UUID"));
+        const QString normalizedId=uuid.toString(QUuid::WithoutBraces).toLower();
+        if(ids.contains(normalizedId)) return fail(error,QStringLiteral("Duplicate board UUID"));
+        ids.insert(normalizedId);
+
+        const QString trimmed=board.title.trimmed();
+        if(trimmed.isEmpty() || trimmed!=board.title || board.title.size()>40)
+            return fail(error,QStringLiteral("Invalid board title"));
+        const QString foldedTitle=board.title.toCaseFolded();
+        if(titles.contains(foldedTitle)) return fail(error,QStringLiteral("Duplicate board title"));
+        titles.insert(foldedTitle);
+
+        if(!palette.contains(board.color)) return fail(error,QStringLiteral("Invalid board color"));
+    }
+    return true;
+}
+}
+
+QuickBoardMetadataStore::QuickBoardMetadataStore(QString filePath)
+    :filePath_(std::move(filePath)) {}
+
+QStringList QuickBoardMetadataStore::colorPalette() {
+    return {QStringLiteral("#E96766"),QStringLiteral("#E8A847"),
+        QStringLiteral("#DBBF45"),QStringLiteral("#69A77A"),
+        QStringLiteral("#42A9A5"),QStringLiteral("#518FC8"),
+        QStringLiteral("#8071BD"),QStringLiteral("#B56B9D")};
+}
+
+bool QuickBoardMetadataStore::load(QList<QuickBoardMetadata> *boards,QString *error) const {
+    if(error) error->clear();
+    if(!boards) return fail(error,QStringLiteral("Board output is required"));
+    if(!QFileInfo::exists(filePath_)) {
+        boards->clear();
+        return true;
+    }
+
+    QFile file(filePath_);
+    if(!file.open(QIODevice::ReadOnly)) return fail(error,file.errorString());
+    QJsonParseError parseError;
+    const QJsonDocument document=QJsonDocument::fromJson(file.readAll(),&parseError);
+    if(parseError.error!=QJsonParseError::NoError || !document.isObject())
+        return fail(error,QStringLiteral("Malformed board metadata: %1").arg(parseError.errorString()));
+
+    const QJsonObject root=document.object();
+    if(!hasExactKeys(root,{QStringLiteral("version"),QStringLiteral("boards")})
+        || !root.value(QStringLiteral("version")).isDouble()
+        || root.value(QStringLiteral("version")).toInt()!=1
+        || !root.value(QStringLiteral("boards")).isArray())
+        return fail(error,QStringLiteral("Unsupported or invalid board metadata schema"));
+
+    QList<QuickBoardMetadata> parsed;
+    const QJsonArray array=root.value(QStringLiteral("boards")).toArray();
+    parsed.reserve(array.size());
+    for(const QJsonValue &value:array) {
+        if(!value.isObject()) return fail(error,QStringLiteral("Invalid board metadata entry"));
+        const QJsonObject object=value.toObject();
+        if(!hasExactKeys(object,{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color")})
+            || !object.value(QStringLiteral("id")).isString()
+            || !object.value(QStringLiteral("title")).isString()
+            || !object.value(QStringLiteral("color")).isString())
+            return fail(error,QStringLiteral("Invalid board metadata fields"));
+        parsed.append({object.value(QStringLiteral("id")).toString(),
+            object.value(QStringLiteral("title")).toString(),
+            object.value(QStringLiteral("color")).toString()});
+    }
+    if(!validateBoards(parsed,error)) return false;
+    *boards=parsed;
+    return true;
+}
+
+bool QuickBoardMetadataStore::save(const QList<QuickBoardMetadata> &boards,QString *error) const {
+    if(error) error->clear();
+    if(!validateBoards(boards,error)) return false;
+
+    QJsonArray array;
+    for(const QuickBoardMetadata &board:boards)
+        array.append(QJsonObject{{QStringLiteral("id"),board.id},
+            {QStringLiteral("title"),board.title},{QStringLiteral("color"),board.color}});
+    const QJsonDocument document(QJsonObject{{QStringLiteral("version"),1},
+        {QStringLiteral("boards"),array}});
+
+    QSaveFile file(filePath_);
+    file.setDirectWriteFallback(false);
+    if(!file.open(QIODevice::WriteOnly)) return fail(error,file.errorString());
+    const QByteArray bytes=document.toJson(QJsonDocument::Indented);
+    if(file.write(bytes)!=bytes.size()) {
+        const QString message=file.errorString();
+        file.cancelWriting();
+        return fail(error,message);
+    }
+    if(!file.commit()) return fail(error,file.errorString());
+    return true;
+}
