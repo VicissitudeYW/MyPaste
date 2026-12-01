@@ -23,3 +23,7 @@ Windows隔离offscreen启动注册系统msyh.ttc再按正常规则选字体；�
 ## P02d状态回归补充
 
 应用契约覆盖历史/收藏/搜索/装载空态、实时主题、透明色前景、真实provider失效回退、无标题同站链接可辨识、即时取消动效，以及深浅色/宽窄短面板合成矩阵。逻辑缩放用QT_SCALE_FACTOR=1.25/1.5/2独立profile运行；抓图按实际surface换算坐标，点击前polish位置器，滚轮统一单调时钟并分别观察正文及底部时间，不以隔离渲染冒充物理DPI/IME/前台验收。
+
+P07a两项真实Main.qml契约quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste、quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste覆盖268×168 DIP加号Tab/Space、可访问名称、取消及Escape层级、空名称Enter/Shift+Enter隔离、中文IME预编辑保护、八色点选、中文名称/颜色落盘、动态导航选中及自定义空态。用临时路径目录阻塞真实原子保存，断言失败后名称/颜色/选择保持、状态可见及移除阻塞后Enter重试成功；publicationFailed和pasteRequested均为零。原工具栏几何契约改为检查最右加号。隔离截图只证明QML布局，不代表原生IME/Alt+V/失焦桌面验收。
+
+P07a键盘回归还覆盖裁切视口外的长标题自定义板块：点击搜索后焦点必须落在搜索框，单次Tab必须让目标按钮立即获得焦点，随后焦点揭示将按钮滚入视口且不改变选中板块。失败诊断记录activeFocusItem、委托实例、ListView宽度/内容宽度/滚动位置；测试不重发按键或用延长超时掩盖焦点链缺口。

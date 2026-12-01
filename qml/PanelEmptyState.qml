@@ -34,7 +34,8 @@ Item {
         Label {
             objectName: "emptyTitle"
             text: state.loading ? qsTr("正在载入剪贴板") : state.query.length > 0 ? qsTr("没有找到匹配内容")
-                : state.boardKind === "favorites" ? qsTr("还没有收藏内容") : qsTr("复制一些内容，从这里开始")
+                : state.boardKind === "favorites" ? qsTr("还没有收藏内容")
+                : state.boardKind === "board" ? qsTr("看板已创建") : qsTr("复制一些内容，从这里开始")
             textFormat: Text.PlainText
             color: tokens.ink
             font.pixelSize: state.height < 90 ? tokens.bodySize : tokens.titleSize
@@ -49,7 +50,8 @@ Item {
         Label {
             visible: state.height >= 120
             text: state.loading ? qsTr("历史记录准备好后会显示在这里") : state.query.length > 0 ? qsTr("试试其他关键词，或清除搜索")
-                : state.boardKind === "favorites" ? qsTr("收藏的条目会显示在这里") : qsTr("文字、图片、链接与文件，都可以随手收好")
+                : state.boardKind === "favorites" ? qsTr("收藏的条目会显示在这里")
+                : state.boardKind === "board" ? qsTr("内容归类功能将在后续支持") : qsTr("文字、图片、链接与文件，都可以随手收好")
             textFormat: Text.PlainText
             color: tokens.muted
             font.pixelSize: tokens.smallSize

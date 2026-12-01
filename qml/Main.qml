@@ -40,7 +40,119 @@ ApplicationWindow {
     palette.button: tokens.control
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
-    Shortcut { sequence: "Escape"; onActivated: panel.hidePanel() }
+    Shortcut { sequence: "Escape"; enabled: !createBoardDialog.visible; onActivated: panel.hidePanel() }
+    Dialog {
+        id: createBoardDialog
+        objectName: "createBoardDialog"
+        parent: Overlay.overlay
+        x: Math.max(8, Math.min(root.width - width - 8,
+            toolbar.mapToItem(parent, toolbar.width, 0).x - width))
+        y: Math.max(8, Math.min(root.height - height - 8,
+            toolbar.mapToItem(parent, 0, toolbar.height).y + 4))
+        width: Math.min(340, root.width - 16)
+        height: Math.min(implicitHeight, root.height - 16)
+        padding: root.shortPanel ? 8 : 14
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        property string selectedColor: panel.boardPalette[0]
+        property bool attempted: false
+        function submit() {
+            if (boardTitle.inputMethodComposing || boardTitle.text.trim().length === 0) return
+            attempted = true
+            if (panel.createBoard(boardTitle.text, selectedColor)) close()
+        }
+        onOpened: { boardTitle.clear(); selectedColor = panel.boardPalette[0]; attempted = false; boardTitle.forceActiveFocus() }
+        onClosed: toolbar.forceSearchFocus()
+        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        contentItem: ColumnLayout {
+            spacing: root.shortPanel ? 4 : 10
+            Label {
+                visible: !root.shortPanel
+                text: qsTr("新建看板")
+                color: tokens.ink
+                font.pixelSize: tokens.titleSize
+                font.weight: Font.Medium
+            }
+            TextField {
+                id: boardTitle
+                objectName: "boardTitleField"
+                Layout.fillWidth: true
+                Layout.preferredHeight: root.shortPanel ? 28 : 36
+                maximumLength: 40
+                selectByMouse: true
+                placeholderText: qsTr("看板名称")
+                Accessible.name: qsTr("看板名称")
+                color: tokens.ink
+                placeholderTextColor: tokens.muted
+                background: Rectangle { radius: 6; color: tokens.searchBackground; border.width: 1; border.color: boardTitle.activeFocus ? tokens.accent : tokens.cardBorder }
+                Keys.onReturnPressed: function(event) { event.accepted = true; createBoardDialog.submit() }
+                Keys.onEnterPressed: function(event) { event.accepted = true; createBoardDialog.submit() }
+            }
+            Row {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 4
+                Repeater {
+                    model: panel.boardPalette
+                    delegate: Button {
+                        id: swatch
+                        required property string modelData
+                        required property int index
+                        objectName: "boardColor:" + index
+                        width: 24; height: 24
+                        focusPolicy: Qt.TabFocus
+                        checkable: true
+                        checked: createBoardDialog.selectedColor === modelData
+                        Accessible.name: qsTr("看板颜色 %1").arg(modelData)
+                        background: Rectangle {
+                            radius: 12
+                            color: swatch.modelData
+                            border.width: swatch.checked || swatch.visualFocus ? 2 : 0
+                            border.color: tokens.ink
+                        }
+                        contentItem: Item {
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 6; height: 6; radius: 3
+                                color: "#15151b"
+                                visible: swatch.checked
+                            }
+                        }
+                        onClicked: createBoardDialog.selectedColor = modelData
+                    }
+                }
+            }
+            Label {
+                objectName: "createBoardStatus"
+                Layout.fillWidth: true
+                visible: createBoardDialog.attempted && panel.status.length > 0
+                text: panel.status
+                textFormat: Text.PlainText
+                color: tokens.error
+                font.pixelSize: tokens.smallSize
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                Accessible.role: Accessible.StaticText
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    objectName: "cancelCreateBoardButton"
+                    text: qsTr("取消")
+                    Layout.preferredHeight: 28
+                    onClicked: createBoardDialog.close()
+                }
+                Button {
+                    objectName: "confirmCreateBoardButton"
+                    text: qsTr("创建")
+                    Layout.preferredHeight: 28
+                    enabled: boardTitle.text.trim().length > 0 && !boardTitle.inputMethodComposing
+                    onClicked: createBoardDialog.submit()
+                }
+            }
+        }
+    }
     onVisibleChanged: {
         entrance.stop()
         if (visible && motionEnabled) entrance.restart()
@@ -94,7 +206,7 @@ ApplicationWindow {
                 if (cards.currentItem) panel.pasteItem(cards.currentItem.stableId, plainText)
             }
             onMoveToCards: cards.forceActiveFocus()
-            onHideRequested: panel.hidePanel()
+            onCreateBoardRequested: createBoardDialog.open()
         }
         ListView {
             id: cards

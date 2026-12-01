@@ -14,3 +14,7 @@ P02f2恢复搜索、导航和收起控件作为一个居中组合，导航名称
 engine拥有provider；模型/provider共享缓存状态，不持有易悬空的provider指针。请求线程不读盘/懒MIME/QPixmap。淘汰图片可在显示时重新准备，URL不含正文/路径。Windows非部署Quick构建生成build-local qt.conf，部署开启时windeployqt扫描qml，包实测留P15。当前搜索限载入预览，P02a–d承接P03/P04视觉范围而不自动勾选整片。见[工具](../tools/windows/README.md)及[验证](../docs/verification/p02-qml-adapter.md)。
 
 P02d新增searchQuery/loading通知、设置/系统色系变更刷新，装载仅转发现有pending/index/deferred信号，不轮询或改I/O。Windows客户区动画偏好只读，显示时刷新；不修改系统设置。搜索/切组清理过期错误，仍走原取消生命周期。
+
+P07a的QML创建入口使用QuickPanelHost.createBoard(title,color)的布尔结果控制表单关闭；boardPalette提供八色，navigationBoards通知成功创建后的动态导航，选择始终使用稳定UUID。保存失败的panel.status显示在模态表单内，输入保持可重试；打开时仅禁用QML根Escape隐藏快捷键，宿主Alt+V/失焦与粘贴路由保持既有行为。自定义空板显示后续归类提示，不借用历史或收藏内容。
+
+P07a把最右侧收起按钮替换为创建加号；Escape、Alt+V和现有失焦路径继续负责关闭面板。导航缓存覆盖最后测得的完整内容宽度，使裁切视口外的看板也能参与Tab导航并滚入视口。

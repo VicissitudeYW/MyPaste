@@ -472,4 +472,56 @@
         <translation type="obsolete">删除</translation>
     </message>
 </context>
+<context>
+    <name>Main</name>
+    <message>
+        <location filename="../qml/PanelToolbar.qml" line="260"/>
+        <location filename="../qml/PanelToolbar.qml" line="264"/>
+        <source>新建看板</source>
+        <translation>新建看板</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="84"/>
+        <location filename="../qml/Main.qml" line="85"/>
+        <source>看板名称</source>
+        <translation>看板名称</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="106"/>
+        <source>看板颜色 %1</source>
+        <translation>看板颜色 %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="142"/>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="148"/>
+        <source>创建</source>
+        <translation>创建</translation>
+    </message>
+</context>
+<context>
+    <name>PanelEmptyState</name>
+    <message>
+        <location filename="../qml/PanelEmptyState.qml" line="38"/>
+        <source>看板已创建</source>
+        <translation>看板已创建</translation>
+    </message>
+    <message>
+        <location filename="../qml/PanelEmptyState.qml" line="54"/>
+        <source>内容归类功能将在后续支持</source>
+        <translation>内容归类功能将在后续支持</translation>
+    </message>
+</context>
+<context>
+    <name>PanelToolbar</name>
+    <message>
+        <location filename="../qml/PanelToolbar.qml" line="260"/>
+        <location filename="../qml/PanelToolbar.qml" line="264"/>
+        <source>新建看板</source>
+        <translation>新建看板</translation>
+    </message>
+</context>
 </TS>

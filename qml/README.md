@@ -6,12 +6,16 @@ PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面�
 
 面板取消旧320×300最小尺寸，小工作区由宿主约束。P02f曾采用全宽端点布局；按P02f2截图反馈，工具栏当前恢复整组居中，并在名称宽度超过窄屏余量时保留导航滚动。268×168搜索展开后的末项仍由真实窗口滚轮及点击保证可达，详见[P02f2验证](../docs/verification/p02f2-toolbar-centered-labels.md)。卡片保留横向列表，卡片内为纵向Flickable，短高度时缩减内边距和底部预留，正文/时间可滚入视口；正常高度仍填满卡片。QWindow尺寸与Quick内容布局异步更新，合成截图等待实际surface边界后保存。
 
-PanelToolbar消费navigationBoards中的boardId/title/kind/color，只发已有切板、搜索、粘贴、卡片焦点及收起意图。搜索、导航与收起控件作为一组居中显示；导航按钮按标题自然宽度排布，宽屏完整显示名称，窄屏由视口裁切并保留横向滚动与焦点揭示。PanelIcon用Canvas绘制搜索/历史/清除/收起线形图标。空搜索默认接收键入，点击、文字或预编辑展开；清除/导航后返回searchField，提示仍为“搜索已载入条目”。按钮保留悬停/按下/键盘焦点与完整可访问名称；Tab/反向Tab自动揭示焦点而不切组，布局回调优先保留焦点可见，Space才激活。名称及提示contentItem均为PlainText，收起搜索支持正反Tab可见边框；无状态时不显示快捷键说明，仅在有状态/错误消息时显示状态栏；不提供尚未实现的筛选或新分组操作。
+PanelToolbar消费navigationBoards中的boardId/title/kind/color，只发已有切板、搜索、粘贴、卡片焦点及创建看板意图。搜索、导航与新建看板加号控件作为一组居中显示；导航按钮按标题自然宽度排布，宽屏完整显示名称，窄屏由视口裁切并保留横向滚动与焦点揭示。PanelIcon用Canvas绘制搜索/历史/清除/收起线形图标。空搜索默认接收键入，点击、文字或预编辑展开；清除/导航后返回searchField，提示仍为“搜索已载入条目”。按钮保留悬停/按下/键盘焦点与完整可访问名称；Tab/反向Tab自动揭示焦点而不切组，布局回调优先保留焦点可见，Space才激活。名称及提示contentItem均为PlainText，收起搜索支持正反Tab可见边框；无状态时不显示快捷键说明，仅在有状态/错误消息时显示状态栏；不提供尚未实现的筛选操作。
 
-只消费QuickPanelHost和安全roles，以board内稳定item ID发命令，不拼装MIME/原生发送。图片经image://clipboard/<version>，不读本地正文文件；预览Text.PlainText。预编辑时不提交筛选/Enter动作，下键进入卡片，Enter/双击原格式，搜索框及卡片焦点下Shift+Enter纯文本，Esc/收起取消等待。
+只消费QuickPanelHost和安全roles，以board内稳定item ID发命令，不拼装MIME/原生发送。图片经image://clipboard/<version>，不读本地正文文件；预览Text.PlainText。预编辑时不提交筛选/Enter动作，下键进入卡片，Enter/双击原格式，搜索框及卡片焦点下Shift+Enter纯文本，Esc、Alt+V及既有失焦路径取消等待。
 
 ClipboardCard.qml承接P02c类型卡片：紧凑类型/相对时间/来源图标，文字与富文本纯文本分层、图片缓存预览、链接域名、文件图形/名称/数量、真实颜色及可读前景。所有别名/来源/文件名/标题显式PlainText，图像只用既有image provider URL，悬停/选中/键盘焦点一致。来源和完整时间保留在可纵滚内容中；小宽度卡片不超过列表视口。无新外网抓取或MIME解码路径。
 
 QInputMethodEvent只证明本层保护，真实选词须桌面观察。P02a完成外壳/排版基座，P02b完成工具栏；P02c/d实施与验证见[统一前端方案](../docs/superpowers/plans/2026-11-30-paste-cards-states.md)，原生材质与整屏桌面验收仍须单列，不称像素一致。见[P02a验证](../docs/verification/p02a-panel-typography.md)。
 
 P02d增加PanelEmptyState（历史/收藏/无结果/装载中）、清空搜索入口、缩略图载入/不可用文案、实时主题与错误恢复提示。正常高度压缩尾部时间并按可用空间分配图片；短高度保留滚动。透明色合成到已知卡底，线性亮度选择黑白前景；原始色值文字仍保留。整体140ms入场与100ms选中颜色过渡，software默认关闭，隐藏不延时。
+
+P07a以工具栏最右侧可访问加号替代收起按钮，createBoardRequested打开同窗锚定模态表单。名称最多40个QString单元，八色来自宿主boardPalette；创建按钮仅在createBoard返回true时关闭表单，失败保留名称/颜色并显示panel.status。Enter由表单消费且预编辑期间不提交；Escape先取消表单，关闭后恢复面板原快捷键。取消不创建板块，落盘成功后由宿主通知导航并选中新板。自定义空板显示“看板已创建 / 内容归类功能将在后续支持”，不实现条目归类。268×168 DIP采用紧凑表单，保留色板与动作按钮。
+
+导航视口使用最后一次延迟测得的完整内容宽度作为ListView缓存范围，确保被裁切的看板委托仍进入Tab焦点链；直接将contentWidth绑定到cacheBuffer会形成尺寸反馈，不采用该路径。

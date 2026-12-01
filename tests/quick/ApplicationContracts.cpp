@@ -5,6 +5,7 @@
 #include "ApplicationContracts.h"
 #include <QtTest>
 #include <QApplication>
+#include <QAccessible>
 #include <QMimeData>
 #include <QPointer>
 #include <QDir>
@@ -457,6 +458,7 @@ private slots:
             if(change.at(0).toString()==boardId && change.at(1).toInt()==1) customCountForwarded=true;
         QVERIFY(customCountForwarded);
     }
+#ifdef MPASTE_ENABLE_QUICK_UI
     void quickHostRestoresCustomBoardOrderAndSelectsCreatedBoard() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
@@ -615,6 +617,7 @@ private slots:
         QVERIFY(metadata.open(QIODevice::ReadOnly));
         QCOMPARE(metadata.readAll(),original);
     }
+#endif
     void startupCapturesCurrentContentOnceAfterHistoryIndexReady() {
         const auto suffix=QUuid::createUuid().toString(QUuid::Id128);
         ClipboardBoardSession history("P02-start-history-"+suffix),favorites("P02-start-favorites-"+suffix);
@@ -1248,6 +1251,146 @@ private slots:
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-bottom.png")));
         host.hidePanel();
     }
+    void quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste() {
+        QTemporaryDir temporary; QVERIFY(temporary.isValid());
+        ClipboardBoardSession history("P07a-dialog-history"),favorites("P07a-dialog-favorites");
+        QVERIFY(history.appendLoaded(sample("dialog-paste-sentinel","must not paste")));
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,QDir(temporary.path()).filePath("pinboards.json"));
+        QSignalSpy paste(&application,&ClipboardApplication::pasteRequested);
+        QSignalSpy failed(&application,&ClipboardApplication::publicationFailed);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QCoreApplication::processEvents();
+        host.window()->resize(QSize(268,168));
+        QTRY_COMPARE(host.window()->size(),QSize(268,168));
+        auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
+        QTRY_COMPARE(surface->width(),252.0);
+        QQuickItem *plus=nullptr;
+        QTRY_VERIFY2((plus=visualItem(host.window()->contentItem(),"createBoardButton")),"rightmost plus button missing");
+        auto *accessible=QAccessible::queryAccessibleInterface(plus); QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name),QStringLiteral("新建看板"));
+        QTRY_VERIFY(visibleSceneRect(plus).contains(plus->mapRectToScene(QRectF(1,1,plus->width()-2,plus->height()-2))));
+        auto *search=visualItem(host.window()->contentItem(),"searchField"); QVERIFY(search);
+        search->forceActiveFocus();
+        for(int i=0;i<6 && !plus->hasActiveFocus();++i) QTest::keyClick(host.window(),Qt::Key_Tab);
+        QVERIFY(plus->hasActiveFocus());
+        QTest::keyClick(host.window(),Qt::Key_Space);
+        auto *dialog=host.window()->findChild<QObject*>("createBoardDialog"); QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *title=visualItem(host.window()->contentItem(),"boardTitleField"); QVERIFY(title);
+        QTRY_VERIFY(title->hasActiveFocus());
+        QCOMPARE(title->property("maximumLength").toInt(),40);
+        QInputMethodEvent longTitle; longTitle.setCommitString(QString(41,QChar(0x4e2d)));
+        QCoreApplication::sendEvent(title,&longTitle);
+        QCOMPARE(title->property("text").toString().size(),40);
+        QTest::keyClick(host.window(),Qt::Key_A,Qt::ControlModifier);
+        QTest::keyClick(host.window(),Qt::Key_Backspace);
+        QCOMPARE(title->property("text").toString(),QString());
+        for(int i=0;i<8;++i) {
+            QTest::keyClick(host.window(),Qt::Key_Tab);
+            auto *swatch=visualItem(host.window()->contentItem(),"boardColor:"+QString::number(i)); QVERIFY(swatch);
+            QTRY_VERIFY(swatch->hasActiveFocus());
+            QVERIFY(visibleSceneRect(swatch).contains(swatch->mapRectToScene(QRectF(1,1,swatch->width()-2,swatch->height()-2))));
+        }
+        title->forceActiveFocus();
+        QTest::keyClick(host.window(),Qt::Key_Return);
+        QTest::keyClick(host.window(),Qt::Key_Enter,Qt::ShiftModifier);
+        QVERIFY(dialog->property("opened").toBool());
+        QCOMPARE(host.navigationBoards().size(),2);
+        auto *cancel=visualItem(host.window()->contentItem(),"cancelCreateBoardButton"); QVERIFY(cancel);
+        QTRY_VERIFY(visibleSceneRect(cancel).height()>=20);
+        QVERIFY(dialog->property("x").toReal()>=8);
+        QVERIFY(dialog->property("y").toReal()>=8);
+        QVERIFY(dialog->property("x").toReal()+dialog->property("width").toReal()<=host.window()->width()-7);
+        QVERIFY(dialog->property("y").toReal()+dialog->property("height").toReal()<=host.window()->height()-7);
+        const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        QVERIFY(host.window()->grabWindow().save(artifacts+"/p07a-dialog-narrow.png"));
+        clickQuickItem(host.window(),cancel);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(host.window()->isVisible());
+        clickQuickItem(host.window(),plus);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(host.window(),Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(host.window()->isVisible());
+        QCOMPARE(host.navigationBoards().size(),2);
+        QCOMPARE(host.selectedBoard(),QString("Clipboard"));
+        QCOMPARE(paste.count(),0); QCOMPARE(failed.count(),0);
+        QTest::keyClick(host.window(),Qt::Key_Escape);
+        QTRY_VERIFY(!host.window()->isVisible());
+    }
+    void quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste() {
+        QTest::failOnWarning(QRegularExpression(".*Binding loop detected.*"));
+        QTemporaryDir temporary; QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        ClipboardBoardSession history("P07a-create-history"),favorites("P07a-create-favorites");
+        QVERIFY(history.appendLoaded(sample("create-paste-sentinel","must not paste")));
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        QSignalSpy paste(&application,&ClipboardApplication::pasteRequested);
+        QSignalSpy failed(&application,&ClipboardApplication::publicationFailed);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QQuickItem *plus=nullptr;
+        QTRY_VERIFY2((plus=visualItem(host.window()->contentItem(),"createBoardButton")),"rightmost plus button missing");
+        clickQuickItem(host.window(),plus);
+        auto *dialog=host.window()->findChild<QObject*>("createBoardDialog"); QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *title=visualItem(host.window()->contentItem(),"boardTitleField"); QVERIFY(title);
+        QTRY_VERIFY(title->hasActiveFocus());
+        QInputMethodEvent composing(QStringLiteral("研究"),{}); QCoreApplication::sendEvent(title,&composing);
+        QTest::keyClick(host.window(),Qt::Key_Return);
+        QCOMPARE(host.navigationBoards().size(),2);
+        QInputMethodEvent commit; commit.setCommitString(QStringLiteral("研究资料"));
+        QCoreApplication::sendEvent(title,&commit);
+        QCOMPARE(title->property("text").toString(),QStringLiteral("研究资料"));
+        for(int i=0;i<8;++i) {
+            auto *swatch=visualItem(host.window()->contentItem(),"boardColor:"+QString::number(i)); QVERIFY(swatch);
+            QVERIFY(visibleSceneRect(swatch).width()>=20);
+        }
+        auto *swatch=visualItem(host.window()->contentItem(),"boardColor:6"); QVERIFY(swatch);
+        clickQuickItem(host.window(),swatch);
+        QCOMPARE(dialog->property("selectedColor").toString(),QString("#8071BD"));
+        // A real atomic-save failure must retain all form state and selection.
+        host.window()->resize(QSize(268,168));
+        auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
+        QTRY_COMPARE(surface->width(),252.0);
+        QVERIFY(QDir().mkdir(path));
+        auto *create=visualItem(host.window()->contentItem(),"confirmCreateBoardButton"); QVERIFY(create);
+        clickQuickItem(host.window(),create);
+        QTRY_VERIFY(!host.status().isEmpty());
+        QVERIFY(dialog->property("opened").toBool());
+        QCOMPARE(title->property("text").toString(),QStringLiteral("研究资料"));
+        QCOMPARE(dialog->property("selectedColor").toString(),QString("#8071BD"));
+        QCOMPARE(host.navigationBoards().size(),2);
+        QCOMPARE(host.selectedBoard(),QString("Clipboard"));
+        auto *status=visualItem(host.window()->contentItem(),"createBoardStatus"); QVERIFY(status);
+        QCOMPARE(status->property("text").toString(),host.status());
+        QVERIFY(status->isVisible());
+        QTRY_VERIFY(visibleSceneRect(create).contains(create->mapRectToScene(QRectF(1,1,create->width()-2,create->height()-2))));
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p07a-dialog-failure-narrow.png")));
+        QVERIFY(QDir().rmdir(path));
+        title->forceActiveFocus(); QTest::keyClick(host.window(),Qt::Key_Return);
+        QTRY_COMPARE(host.navigationBoards().size(),3);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        const auto board=host.navigationBoards().constLast().toMap();
+        QCOMPARE(board.value("title").toString(),QStringLiteral("研究资料"));
+        QCOMPARE(board.value("color").toString(),QString("#8071BD"));
+        QCOMPARE(host.selectedBoard(),board.value("boardId").toString());
+        QQuickItem *button=nullptr;
+        QTRY_VERIFY((button=visualItem(host.window()->contentItem(),"boardButton:"+host.selectedBoard())));
+        QVERIFY(button->property("checked").toBool());
+        QCOMPARE(host.displayModel()->rowCount(),0);
+        host.window()->resize(QSize(800,360));
+        QTRY_VERIFY(visualText(host.window()->contentItem(),QStringLiteral("看板已创建")));
+        auto *subtitle=visualText(host.window()->contentItem(),QStringLiteral("内容归类功能将在后续支持")); QVERIFY(subtitle);
+        QTRY_VERIFY(subtitle->isVisible());
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p07a-created-empty.png")));
+        QList<QuickBoardMetadata> saved; QuickBoardMetadataStore store(path);
+        QVERIFY2(store.load(&saved,&error),qPrintable(error)); QCOMPARE(saved.size(),1);
+        QCOMPARE(saved.first().title,QStringLiteral("研究资料")); QCOMPARE(saved.first().color,QString("#8071BD"));
+        QCOMPARE(paste.count(),0); QCOMPARE(failed.count(),0);
+        QVERIFY(host.window()->isVisible()); host.hidePanel();
+    }
     void toolbarNavigationPreservesOpaqueBoardIds() {
         ClipboardBoardSession history("P02b-history"),favorites("P02b-favorites"),custom("P02b-custom");
         const QString opaque=QStringLiteral("项目/甲：一个需要省略但不能截断命令的长名称");
@@ -1331,15 +1474,15 @@ private slots:
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         auto *nav=visualItem(toolbar,"boardNavigation"); QVERIFY(nav);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
-        auto *hide=visualItem(toolbar,"hidePanelButton"); QVERIFY(hide);
+        auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
         auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
         const auto toolbarLayoutMatches=[&]() {
             const auto rowX=contentRow->mapToItem(toolbar,QPointF()).x();
             const auto searchX=search->mapToItem(toolbar,QPointF()).x();
             const auto navigationX=nav->mapToItem(toolbar,QPointF()).x();
-            const auto hideX=hide->mapToItem(toolbar,QPointF()).x();
-            const auto hideRight=hide->mapToItem(toolbar,QPointF(hide->width(),0)).x();
+            const auto hideX=plus->mapToItem(toolbar,QPointF()).x();
+            const auto hideRight=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
             return qAbs(rowX+contentRow->width()/2-toolbar->width()/2)<1.0
                 && qAbs(searchX-rowX)<1.0
                 && navigationX>=searchX+search->width()-1.0
@@ -1356,8 +1499,8 @@ private slots:
                     .arg(size.width()).arg(toolbar->width()).arg(contentRow->width()).arg(contentRow->mapToItem(toolbar,QPointF()).x())
                     .arg(search->mapToItem(toolbar,QPointF()).x())
                     .arg(nav->width()).arg(toolbar->property("availableNavigationWidth").toReal())
-                    .arg(hide->mapToItem(toolbar,QPointF(hide->width(),0)).x())),1000);
-            QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(hide));
+                    .arg(plus->mapToItem(toolbar,QPointF(plus->width(),0)).x())),1000);
+            QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(plus));
             host.selectBoard(opaque);
             QQuickItem *selected=nullptr;
             QTRY_VERIFY((selected=visualItem(toolbar,"boardButton:"+opaque)));
@@ -1380,7 +1523,7 @@ private slots:
                 clickQuickItem(host.window(),search);
                 QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
                 QTRY_VERIFY(toolbarLayoutMatches());
-                QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(hide));
+                QTRY_VERIFY(fullyVisible(search)); QTRY_VERIFY(fullyVisible(plus));
                 QTRY_VERIFY(fullyVisible(selected));
             }
         }
@@ -1395,7 +1538,7 @@ private slots:
         host.window()->resize(QSize(1440,360)); host.selectBoard(fullTitle);
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
-        auto *hide=visualItem(toolbar,"hidePanelButton"); QVERIFY(hide);
+        auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
         auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         QQuickItem *button=nullptr;
         QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+fullTitle)));
@@ -1403,13 +1546,13 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(contentRow->width()<toolbar->width()-1,1000);
         const auto centered=[&]() {
             const auto left=search->mapToItem(toolbar,QPointF()).x();
-            const auto right=hide->mapToItem(toolbar,QPointF(hide->width(),0)).x();
+            const auto right=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
             return left>1 && right<toolbar->width()-1
                 && qAbs((left+right)/2-toolbar->width()/2)<1;
         };
         QTRY_VERIFY2_WITH_TIMEOUT(centered(),qPrintable(QString("row=%1 toolbar=%2 search=%3 hideRight=%4")
             .arg(contentRow->width()).arg(toolbar->width()).arg(search->mapToItem(toolbar,QPointF()).x())
-            .arg(hide->mapToItem(toolbar,QPointF(hide->width(),0)).x())),1000);
+            .arg(plus->mapToItem(toolbar,QPointF(plus->width(),0)).x())),1000);
         QTRY_VERIFY2_WITH_TIMEOUT(title->property("contentWidth").toReal()<=title->width()+1,
             qPrintable(QString("title width=%1 content=%2 button=%3")
                 .arg(title->width()).arg(title->property("contentWidth").toReal()).arg(button->width())),1000);
@@ -1439,17 +1582,42 @@ private slots:
         QTRY_COMPARE(surface->width(),252.0);
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+        auto focusSnapshot=[&]() {
+            auto *navigation=visualItem(toolbar,"boardNavigation");
+            auto *active=host.window()->activeFocusItem();
+            QStringList delegates;
+            for(const auto &id:QStringList{"Clipboard","Stared",opaque}) {
+                auto *button=visualItem(toolbar,"boardButton:"+id);
+                delegates.append(QStringLiteral("%1=%2/%3@%4")
+                    .arg(id,button?QStringLiteral("present"):QStringLiteral("missing"),
+                         button && button->hasActiveFocus()?QStringLiteral("focus"):QStringLiteral("blur"))
+                    .arg(button?button->x():-1));
+            }
+            return QStringLiteral("active=%1 searchFocus=%2 nav=%3 count=%4 content=%5 measured=%6 x=%7 delegates=[%8]")
+                .arg(active?active->objectName():QStringLiteral("<none>"),
+                     search->hasActiveFocus()?QStringLiteral("yes"):QStringLiteral("no"))
+                .arg(navigation?navigation->width():-1)
+                .arg(navigation?navigation->property("count").toInt():-1)
+                .arg(navigation?navigation->property("contentWidth").toReal():-1)
+                .arg(navigation?navigation->property("measuredContentWidth").toReal():-1)
+                .arg(navigation?navigation->property("contentX").toReal():-1)
+                .arg(delegates.join(QStringLiteral(",")));
+        };
         QTRY_VERIFY2(visibleSceneRect(search).width()>20,qPrintable(QString("search visible=%1 rect=%2,%3 %4x%5 window=%6x%7 toolbar=%8x%9 at %10,%11")
             .arg(search->isVisible()).arg(search->mapToScene(QPointF()).x()).arg(search->mapToScene(QPointF()).y())
             .arg(search->width()).arg(search->height()).arg(host.window()->width()).arg(host.window()->height())
             .arg(toolbar->width()).arg(toolbar->height()).arg(toolbar->x()).arg(toolbar->y())));
         clickQuickItem(host.window(),search);
         QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
+        QVERIFY2(search->hasActiveFocus(),qPrintable(QString("search did not receive focus after click: %1")
+            .arg(focusSnapshot())));
         const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
         for(const auto &id:QStringList{"Clipboard","Stared",opaque}) {
+            const QString beforeTab=focusSnapshot();
             QTest::keyClick(host.window(),Qt::Key_Tab);
-            QQuickItem *button=nullptr;
-            QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+id)) && button->hasActiveFocus());
+            QQuickItem *button=visualItem(toolbar,"boardButton:"+id);
+            QVERIFY2(button && button->hasActiveFocus(),
+                qPrintable(QString("expected=%1 before={%2} after={%3}").arg(id,beforeTab,focusSnapshot())));
             QTRY_VERIFY2_WITH_TIMEOUT(fullyVisible(button),qPrintable(QString("focused=%1 x=%2 width=%3 navigation x=%4 width=%5")
                 .arg(id).arg(button->x()).arg(button->width())
                 .arg(visualItem(toolbar,"boardNavigation")->property("contentX").toReal())
@@ -1606,6 +1774,7 @@ private slots:
                 property string uiFontFamily: ""
                 property var boardIds: ["history"]
                 property var navigationBoards: []
+                property var boardPalette: []
                 property string selectedBoard: "history"
                 property string status: ""
                 property string searchQuery: ""
@@ -1621,6 +1790,7 @@ private slots:
             })",QUrl());
         probe.reset(probeComponent.create());
         QVERIFY2(probe,qPrintable(probeComponent.errorString()));
+        probe->setProperty("boardPalette",QStringList{QStringLiteral("#E96766")});
         probe->setProperty("itemModel",QVariant::fromValue<QObject*>(&model));
         probe->setProperty("uiFontFamily",QApplication::font().family());
         probe->setProperty("navigationBoards",QVariantList{
@@ -1651,7 +1821,10 @@ private slots:
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
         QTRY_COMPARE(commands.count(),3);
         QCOMPARE(commands.at(2).at(1).toBool(),true);
-        auto *favorite=visualItem(window->contentItem(),"boardButton:favorites"); QVERIFY(favorite);
+        // Viewport measurement is deferred after the model/layout updates;
+        // wait for the real delegate before exercising the unchanged click.
+        QQuickItem *favorite=nullptr;
+        QTRY_VERIFY((favorite=visualItem(window->contentItem(),"boardButton:favorites")));
         clickQuickItem(window,favorite);
         QTRY_COMPARE(probe->property("selectedBoard").toString(),QString("favorites"));
         QTRY_VERIFY(search->hasActiveFocus());

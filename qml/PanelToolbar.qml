@@ -24,7 +24,7 @@ Item {
     signal searchCommitted(string text)
     signal pasteRequested(bool plainText)
     signal moveToCards()
-    signal hideRequested()
+    signal createBoardRequested()
     implicitHeight: tokens.toolbarHeight
 
     function forceSearchFocus() { search.forceActiveFocus() }
@@ -135,15 +135,24 @@ Item {
             id: navigation
             objectName: "boardNavigation"
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(toolbar.availableNavigationWidth, contentWidth)
+            // Defer measurement so delegate relayout during model publication
+            // cannot synchronously feed the viewport width back into itself.
+            property real measuredContentWidth: toolbar.availableNavigationWidth
+            function measureContent() { measuredContentWidth = contentWidth }
+            width: Math.min(toolbar.availableNavigationWidth, measuredContentWidth)
             height: toolbar.tokens.toolbarPillHeight
             orientation: ListView.Horizontal
             spacing: toolbar.tokens.toolbarGap
+            // Buffer against the last deferred content measurement so clipped
+            // boards can participate in the Tab chain without feeding the
+            // ListView's contentWidth back into its own layout synchronously.
+            cacheBuffer: Math.max(toolbar.availableNavigationWidth, measuredContentWidth)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: toolbar.navigationBoards
+            Component.onCompleted: Qt.callLater(measureContent)
             onWidthChanged: Qt.callLater(toolbar.revealCurrentBoard)
-            onContentWidthChanged: Qt.callLater(toolbar.revealCurrentBoard)
+            onContentWidthChanged: { Qt.callLater(measureContent); Qt.callLater(toolbar.revealCurrentBoard) }
             delegate: Button {
                 id: boardButton
                 required property var modelData
@@ -221,30 +230,37 @@ Item {
             }
         }
         Button {
-            id: hideButton
-            objectName: "hidePanelButton"
+            id: createButton
+            objectName: "createBoardButton"
             anchors.verticalCenter: parent.verticalCenter
             width: toolbar.tokens.toolbarPillHeight
             height: toolbar.tokens.toolbarPillHeight
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
             padding: (width - toolbar.tokens.toolbarIconSize) / 2
-            Accessible.name: qsTr("收起面板")
+            Accessible.name: qsTr("新建看板")
             ToolTip {
-                visible: hideButton.hovered
+                visible: createButton.hovered
                 delay: 600
-                text: qsTr("收起 · Esc")
+                text: qsTr("新建看板")
                 font.family: toolbar.tokens.uiFontFamily
             }
-            contentItem: PanelIcon { name: "collapse"; color: toolbar.tokens.muted; size: toolbar.tokens.toolbarIconSize }
+            contentItem: Text {
+                text: "+"
+                font.family: toolbar.tokens.uiFontFamily
+                font.pixelSize: 24
+                color: toolbar.tokens.muted
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
             background: Rectangle {
                 radius: height / 2
-                color: hideButton.down ? toolbar.tokens.toolbarPressed
-                    : hideButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: hideButton.visualFocus ? 1 : 0
+                color: createButton.down ? toolbar.tokens.toolbarPressed
+                    : createButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                border.width: createButton.visualFocus ? 1 : 0
                 border.color: toolbar.tokens.accent
             }
-            onClicked: toolbar.hideRequested()
+            onClicked: toolbar.createBoardRequested()
         }
     }
 }
