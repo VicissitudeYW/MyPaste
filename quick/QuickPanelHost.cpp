@@ -18,6 +18,9 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QStyleHints>
+#include <QDir>
+#include <QSet>
+#include <QUuid>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -25,41 +28,73 @@
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
 
-QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent)
+namespace {
+QString resolvedMetadataPath(const QString &path) {
+    if(!path.isEmpty()) return path;
+    if(RuntimeProfile::isTest()) return QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("pinboards.json"));
+    return QDir(QDir::homePath()).filePath(QStringLiteral(".MPaste/pinboards.json"));
+}
+
+QString canonicalBoardId(const QString &id) {
+    return QUuid(id).toString(QUuid::WithoutBraces).toLower();
+}
+}
+
+QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent,QString metadataPath)
     :QObject(parent),application_(application),images_(std::make_shared<ClipboardImageCache>()),
-      filter_(new QSortFilterProxyModel(this)) {
+      metadataStore_(resolvedMetadataPath(metadataPath)),filter_(new QSortFilterProxyModel(this)) {
     uiFontFamily_=QuickPanelPresentation::chooseQuickUiFontFamily(
         QFontDatabase::families(),QFontInfo(QGuiApplication::font()).family());
     filter_->setFilterCaseSensitivity(Qt::CaseInsensitive);
     filter_->setFilterRole(ClipboardQuickModel::PreviewTextRole);
-    for(const auto &id:application->boardIds()) {
-        auto *board=application->board(id);
-        models_.insert(id,new ClipboardQuickModel(board,this,images_));
-        auto *service=board->service();
-        const auto updateLoading=[this,id,service] {
-            const bool value=!service->isIndexReady() || service->pendingCount()>0 || service->deferredLoadActive();
-            if(loadingBoards_.value(id,false)!=value) { loadingBoards_[id]=value; if(id==selectedBoard_) emit loadingChanged(); }
-        };
-        connect(service,&ClipboardBoardService::pendingCountChanged,this,updateLoading);
-        connect(service,&ClipboardBoardService::indexReady,this,updateLoading);
-        connect(service,&ClipboardBoardService::deferredLoadCompleted,this,[this,id] {
-            loadingBoards_[id]=false; if(id==selectedBoard_) emit loadingChanged();
-        });
+    const QStringList initialBoardIds=application->boardIds();
+    QString restoreError;
+    QList<QuickBoardMetadata> restored;
+    metadataWritable_=metadataStore_.load(&restored,&restoreError);
+    if(metadataWritable_) {
+        for(const QuickBoardMetadata &metadata:restored) {
+            const QString boardId=canonicalBoardId(metadata.id);
+            auto *session=application->board(boardId);
+            if(!session) session=application->createBoardSession(boardId);
+            if(!session) {
+                restoreError=tr("无法恢复 Pinboard：%1").arg(metadata.title);
+                continue;
+            }
+            customBoards_.append(metadata);
+        }
     }
+    QSet<QString> customIds;
+    for(const QuickBoardMetadata &metadata:customBoards_) customIds.insert(canonicalBoardId(metadata.id));
+    const auto appendBase=[this,&initialBoardIds,&customIds](const QString &id) {
+        if(initialBoardIds.contains(id) && !customIds.contains(id) && !baseBoardIds_.contains(id)) baseBoardIds_.append(id);
+    };
+    appendBase(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
+    appendBase(MPasteSettings::STAR_CATEGORY_NAME);
+    for(const QString &id:initialBoardIds) appendBase(id);
+    for(const QString &id:boardIds()) registerBoardModel(id);
     connect(MPasteSettings::getInst(),&MPasteSettings::themeModeChanged,this,&QuickPanelHost::appearanceChanged);
     connect(QGuiApplication::styleHints(),&QStyleHints::colorSchemeChanged,this,&QuickPanelHost::appearanceChanged);
     connect(application,&ClipboardApplication::publicationFailed,this,[this] { setStatus(tr("剪贴板暂时不可用，请按 Enter 重试")); });
     const auto ids=application->boardIds();
     if(!ids.isEmpty()) selectBoard(ids.contains(MPasteSettings::CLIPBOARD_CATEGORY_NAME) ? MPasteSettings::CLIPBOARD_CATEGORY_NAME : ids.first());
+    if(!restoreError.isEmpty()) setStatus(tr("无法加载 Pinboard 元数据：%1").arg(restoreError));
+    if(!customBoards_.isEmpty()) emit navigationBoardsChanged();
 }
 QuickPanelHost::~QuickPanelHost() {
     if(application_) application_->cancelPublication();
     engine_.reset();
 }
-QStringList QuickPanelHost::boardIds() const { return application_ ? application_->boardIds() : QStringList(); }
+QStringList QuickPanelHost::boardIds() const {
+    QStringList ids=baseBoardIds_;
+    for(const QuickBoardMetadata &metadata:customBoards_) {
+        const QString id=canonicalBoardId(metadata.id);
+        if(application_ && application_->board(id) && !ids.contains(id)) ids.append(id);
+    }
+    return ids;
+}
 QVariantList QuickPanelHost::navigationBoards() const {
     QVariantList boards;
-    for(const auto &id:boardIds()) {
+    for(const QString &id:baseBoardIds_) {
         QString title=id,kind=QStringLiteral("board"),color=QStringLiteral("#8c8c98");
         if(id==MPasteSettings::CLIPBOARD_CATEGORY_NAME) {
             title=tr("剪贴板"); kind=QStringLiteral("history"); color=MPasteSettings::CLIPBOARD_CATEGORY_COLOR;
@@ -68,7 +103,60 @@ QVariantList QuickPanelHost::navigationBoards() const {
         }
         boards.append(QVariantMap{{"boardId",id},{"title",title},{"kind",kind},{"color",color}});
     }
+    for(const QuickBoardMetadata &metadata:customBoards_) {
+        const QString id=canonicalBoardId(metadata.id);
+        if(application_ && application_->board(id))
+            boards.append(QVariantMap{{"boardId",id},{"title",metadata.title},
+                {"kind",QStringLiteral("board")},{"color",metadata.color}});
+    }
     return boards;
+}
+void QuickPanelHost::registerBoardModel(const QString &id) {
+    if(models_.contains(id) || !application_) return;
+    auto *board=application_->board(id);
+    if(!board) return;
+    models_.insert(id,new ClipboardQuickModel(board,this,images_));
+    auto *service=board->service();
+    const auto updateLoading=[this,id,service] {
+        const bool value=!service->isIndexReady() || service->pendingCount()>0 || service->deferredLoadActive();
+        if(loadingBoards_.value(id,false)!=value) { loadingBoards_[id]=value; if(id==selectedBoard_) emit loadingChanged(); }
+    };
+    connect(service,&ClipboardBoardService::pendingCountChanged,this,updateLoading);
+    connect(service,&ClipboardBoardService::indexReady,this,updateLoading);
+    connect(service,&ClipboardBoardService::deferredLoadCompleted,this,[this,id] {
+        loadingBoards_[id]=false; if(id==selectedBoard_) emit loadingChanged();
+    });
+}
+bool QuickPanelHost::createBoard(const QString &title,const QString &color) {
+    if(!metadataWritable_) {
+        setStatus(tr("Pinboard 元数据无法读取，未保存新看板"));
+        return false;
+    }
+    const QString foldedTitle=title.toCaseFolded();
+    if(foldedTitle==tr("剪贴板").toCaseFolded() || foldedTitle==tr("收藏").toCaseFolded()) {
+        setStatus(tr("看板名称不能与内建看板重复"));
+        return false;
+    }
+    QString id;
+    do id=QUuid::createUuid().toString(QUuid::WithoutBraces).toLower();
+    while(application_ && application_->board(id));
+    QList<QuickBoardMetadata> next=customBoards_;
+    next.append({id,title,color});
+    QString error;
+    if(!metadataStore_.save(next,&error)) {
+        setStatus(tr("无法保存 Pinboard：%1").arg(error));
+        return false;
+    }
+    auto *session=application_ ? application_->createBoardSession(id) : nullptr;
+    if(!session) {
+        setStatus(tr("Pinboard 已保存，但无法注册新看板"));
+        return false;
+    }
+    customBoards_=next;
+    registerBoardModel(id);
+    emit navigationBoardsChanged();
+    selectBoard(id);
+    return true;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
 bool QuickPanelHost::animationsEnabled() const {

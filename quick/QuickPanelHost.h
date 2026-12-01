@@ -8,13 +8,15 @@
 #include <QSortFilterProxyModel>
 #include "app/ClipboardApplication.h"
 #include "ClipboardQuickModel.h"
+#include "QuickBoardMetadataStore.h"
 class QQmlApplicationEngine;
 class QScreen;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
-    Q_PROPERTY(QStringList boardIds READ boardIds CONSTANT)
-    Q_PROPERTY(QVariantList navigationBoards READ navigationBoards CONSTANT)
+    Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
+    Q_PROPERTY(QVariantList navigationBoards READ navigationBoards NOTIFY navigationBoardsChanged)
+    Q_PROPERTY(QStringList boardPalette READ boardPalette CONSTANT)
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString searchQuery READ filterText NOTIFY searchChanged)
@@ -23,7 +25,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
 public:
-    explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr);
+    explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});
     ~QuickPanelHost() override;
     bool initialize(QString *error=nullptr);
     QQuickWindow *window() const { return window_; }
@@ -31,6 +33,7 @@ public:
     QString filterText() const { return filterText_; }
     QStringList boardIds() const;
     QVariantList navigationBoards() const;
+    QStringList boardPalette() const { return QuickBoardMetadataStore::colorPalette(); }
     QString selectedBoard() const { return selectedBoard_; }
     QString status() const { return status_; }
     bool dark() const;
@@ -41,11 +44,13 @@ public:
     Q_INVOKABLE void setSearch(const QString &);
     Q_INVOKABLE void showPanel();
     Q_INVOKABLE void hidePanel();
+    Q_INVOKABLE bool createBoard(const QString &title,const QString &color);
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();
 signals:
     void boardChanged();
+    void navigationBoardsChanged();
     void statusChanged();
     void searchChanged();
     void loadingChanged();
@@ -55,12 +60,17 @@ protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
     void setStatus(const QString &);
+    void registerBoardModel(const QString &boardId);
     void bindScreen(QScreen *);
     void applyPanelGeometry();
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
     QMap<QString,ClipboardQuickModel*> models_;
     QMap<QString,bool> loadingBoards_;
+    QStringList baseBoardIds_;
+    QList<QuickBoardMetadata> customBoards_;
+    QuickBoardMetadataStore metadataStore_;
+    bool metadataWritable_=true;
     QSortFilterProxyModel *filter_;
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;

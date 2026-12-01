@@ -457,6 +457,131 @@ private slots:
             if(change.at(0).toString()==boardId && change.at(1).toInt()==1) customCountForwarded=true;
         QVERIFY(customCountForwarded);
     }
+    void quickHostRestoresCustomBoardOrderAndSelectsCreatedBoard() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        const QList<QuickBoardMetadata> persisted{
+            {"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",QStringLiteral("工作"),"#518FC8"},
+            {"BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",QStringLiteral("稍后阅读"),"#69A77A"}};
+        QuickBoardMetadataStore store(path);
+        QString error;
+        QVERIFY2(store.save(persisted,&error),qPrintable(error));
+
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        QCOMPARE(host.property("boardPalette").toStringList(),QuickBoardMetadataStore::colorPalette());
+        QCOMPARE(host.selectedBoard(),QString("Clipboard"));
+        const QString firstId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+        const QString secondId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+        QVERIFY(application.board(firstId));
+        QVERIFY(application.board(secondId));
+        const auto restored=host.navigationBoards();
+        QCOMPARE(restored.size(),4);
+        QCOMPARE(restored.at(0).toMap().value("boardId").toString(),QString("Clipboard"));
+        QCOMPARE(restored.at(1).toMap().value("boardId").toString(),QString("Stared"));
+        QCOMPARE(restored.at(2).toMap(),QVariantMap({{"boardId",firstId},{"title",QStringLiteral("工作")},
+            {"kind","board"},{"color","#518FC8"}}));
+        QCOMPARE(restored.at(3).toMap(),QVariantMap({{"boardId",secondId},{"title",QStringLiteral("稍后阅读")},
+            {"kind","board"},{"color","#69A77A"}}));
+
+        QSignalSpy navigationChanged(&host,&QuickPanelHost::navigationBoardsChanged);
+        QVERIFY(host.createBoard(QStringLiteral("研究资料"),QStringLiteral("#8071BD")));
+        QCOMPARE(navigationChanged.count(),1);
+        QCOMPARE(host.status(),QString());
+        const auto navigation=host.navigationBoards();
+        QCOMPARE(navigation.size(),5);
+        const auto created=navigation.constLast().toMap();
+        const QString createdId=created.value("boardId").toString();
+        QCOMPARE(created.value("title").toString(),QStringLiteral("研究资料"));
+        QCOMPARE(created.value("color").toString(),QString("#8071BD"));
+        const QUuid createdUuid(createdId);
+        QVERIFY(!createdUuid.isNull());
+        QCOMPARE(createdUuid.toString(QUuid::WithoutBraces).toLower(),createdId);
+        QCOMPARE(host.selectedBoard(),createdId);
+        auto *createdSession=application.board(createdId);
+        QVERIFY(createdSession);
+        QVERIFY(createdSession->appendLoaded(sample("created-item","created board body")));
+        QCOMPARE(host.displayModel()->rowCount(),1);
+        QCOMPARE(host.displayModel()->index(0,0).data(ClipboardQuickModel::PreviewTextRole).toString(),
+            QString("created board body"));
+
+        QList<QuickBoardMetadata> saved;
+        QVERIFY2(store.load(&saved,&error),qPrintable(error));
+        QCOMPARE(saved.size(),3);
+        QCOMPARE(saved.at(0).id,persisted.at(0).id);
+        QCOMPARE(saved.at(1).id,persisted.at(1).id);
+        QCOMPARE(saved.at(2).id,createdId);
+    }
+    void quickHostSaveFailureKeepsNavigationAndSelectionUnchanged() {
+        {
+            QTemporaryDir rejectedTemporary;
+            QVERIFY(rejectedTemporary.isValid());
+            const QString rejectedPath=QDir(rejectedTemporary.path()).filePath("pinboards.json");
+            const QByteArray rejectedBytes=QByteArrayLiteral("{not-json");
+            QFile rejectedFile(rejectedPath);
+            QVERIFY(rejectedFile.open(QIODevice::WriteOnly));
+            QCOMPARE(rejectedFile.write(rejectedBytes),rejectedBytes.size());
+            rejectedFile.close();
+            ClipboardBoardSession rejectedHistory("Clipboard"),rejectedFavorites("Stared");
+            ClipboardApplication rejectedApplication({{"Clipboard",&rejectedHistory},{"Stared",&rejectedFavorites}},
+                &rejectedHistory,&rejectedFavorites);
+            QuickPanelHost rejectedHost(&rejectedApplication,nullptr,rejectedPath);
+            const auto rejectedNavigation=rejectedHost.navigationBoards();
+            const auto rejectedSessions=rejectedApplication.boardIds();
+            QVERIFY(!rejectedHost.status().isEmpty());
+            QVERIFY(!rejectedHost.createBoard(QStringLiteral("不能覆盖损坏数据"),QStringLiteral("#E96766")));
+            QCOMPARE(rejectedHost.navigationBoards(),rejectedNavigation);
+            QCOMPARE(rejectedApplication.boardIds(),rejectedSessions);
+            QVERIFY(rejectedFile.open(QIODevice::ReadOnly));
+            QCOMPARE(rejectedFile.readAll(),rejectedBytes);
+        }
+#ifdef Q_OS_WIN
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        QuickBoardMetadataStore store(path);
+        QString error;
+        QVERIFY2(store.save({},&error),qPrintable(error));
+        QFile metadata(path);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const QByteArray original=metadata.readAll();
+        metadata.close();
+
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        const QVariantList navigationBefore=host.navigationBoards();
+        const QString selectedBefore=host.selectedBoard();
+        auto *modelBefore=host.displayModel()->sourceModel();
+        const QStringList sessionsBefore=application.boardIds();
+        QSignalSpy navigationChanged(&host,&QuickPanelHost::navigationBoardsChanged);
+        QSignalSpy boardChanged(&host,&QuickPanelHost::boardChanged);
+        QVERIFY(!host.createBoard(QStringLiteral("剪贴板"),QStringLiteral("#E96766")));
+        QVERIFY(!host.status().isEmpty());
+        QCOMPARE(host.navigationBoards(),navigationBefore);
+        QCOMPARE(application.boardIds(),sessionsBefore);
+
+        const HANDLE locked=CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()),GENERIC_READ,
+            FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        QVERIFY2(locked!=INVALID_HANDLE_VALUE,
+            qPrintable(QStringLiteral("CreateFileW failed: %1").arg(GetLastError())));
+        const auto closeLocked=qScopeGuard([locked] { CloseHandle(locked); });
+        QVERIFY(!host.createBoard(QStringLiteral("不能出现"),QStringLiteral("#E96766")));
+        QVERIFY(!host.status().isEmpty());
+        QCOMPARE(host.navigationBoards(),navigationBefore);
+        QCOMPARE(host.selectedBoard(),selectedBefore);
+        QCOMPARE(host.displayModel()->sourceModel(),modelBefore);
+        QCOMPARE(application.boardIds(),sessionsBefore);
+        QCOMPARE(navigationChanged.count(),0);
+        QCOMPARE(boardChanged.count(),0);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        QCOMPARE(metadata.readAll(),original);
+#else
+        QSKIP("Windows delete-sharing semantics are required for the commit-stage half of this contract");
+#endif
+    }
     void startupCapturesCurrentContentOnceAfterHistoryIndexReady() {
         const auto suffix=QUuid::createUuid().toString(QUuid::Id128);
         ClipboardBoardSession history("P02-start-history-"+suffix),favorites("P02-start-favorites-"+suffix);
