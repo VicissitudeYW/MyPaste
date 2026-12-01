@@ -339,6 +339,124 @@ private slots:
         history.model()->removeItemAt(1);
         QVERIFY(application.resolveItem("history","a").getName().isEmpty());
     }
+    void applicationCreatesOwnedSessionForNewBoardId() {
+        ClipboardBoardSession history("P07a-owned-history"),favorites("P07a-owned-favorites");
+        QPointer<ClipboardBoardSession> historyGuard=&history,favoritesGuard=&favorites;
+        QPointer<ClipboardBoardSession> created;
+        QPointer<ClipboardBoardModel> model;
+        QPointer<ClipboardBoardService> service;
+        const QString boardId="79f9a2cf-4642-45d5-9e72-ed29d4f4c20a";
+        {
+            ClipboardApplication application({{"history",&history},{"favorites",&favorites}},&history,&favorites);
+            created=application.createBoardSession(boardId);
+            QVERIFY(created);
+            QCOMPARE(created->parent(),&application);
+            QCOMPARE(application.board(boardId),created.data());
+            QVERIFY(application.boardIds().contains(boardId));
+            QCOMPARE(created->getCategory(),boardId);
+            QCOMPARE(application.board("history"),&history);
+            QCOMPARE(application.board("favorites"),&favorites);
+            QVERIFY(!history.parent()); QVERIFY(!favorites.parent());
+            model=created->model(); service=created->service();
+            QVERIFY(created->appendLoaded(sample("stable-a","custom original")));
+            QVERIFY(created->appendLoaded(sample("stable-b","custom second")));
+            created->model()->moveItemToFront(1);
+            auto resolved=application.resolveItem(boardId,"stable-a");
+            QCOMPARE(resolved.getText(),QString("custom original"));
+            QCOMPARE(resolved.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+            QSignalSpy paste(&application,&ClipboardApplication::pasteRequested);
+            emit created->doubleClicked(resolved);
+            QCOMPARE(paste.count(),1);
+            QCOMPARE(qvariant_cast<ClipboardItem>(paste.at(0).at(0)).getName(),QString("stable-a"));
+            QCOMPARE(paste.at(0).at(1).toBool(),false);
+            QCOMPARE(qvariant_cast<ClipboardBoardSession*>(paste.at(0).at(2)),created.data());
+            QSignalSpy counts(&application,&ClipboardApplication::boardItemCountChanged);
+            emit created->itemCountChanged(2);
+            QCOMPARE(counts.count(),1);
+            QCOMPARE(counts.at(0).at(0).toString(),boardId);
+            QCOMPARE(counts.at(0).at(1).toInt(),2);
+        }
+        QVERIFY(created.isNull()); QVERIFY(model.isNull()); QVERIFY(service.isNull());
+        QVERIFY(historyGuard); QVERIFY(favoritesGuard);
+        QVERIFY(history.appendLoaded(sample("still-alive","external ownership retained")));
+    }
+    void applicationRejectsDuplicateDynamicBoardIds() {
+        ClipboardBoardSession history("P07a-reject-history"),favorites("P07a-reject-favorites");
+        const QString existingId="13d3752b-0e0c-4c0c-b27b-91a81c98b083";
+        ClipboardBoardSession existing(existingId);
+        ClipboardApplication application({{"history",&history},{"favorites",&favorites},{existingId,&existing}},&history,&favorites);
+        const QString boardId="79f9a2cf-4642-45d5-9e72-ed29d4f4c20a";
+        auto *created=application.createBoardSession(boardId);
+        QVERIFY(created);
+        QVERIFY(!application.createBoardSession(boardId));
+        QVERIFY(!application.createBoardSession(existingId));
+        const QStringList invalidIds={QString(),"history","favorites","../escape","not-a-uuid",
+            "00000000-0000-0000-0000-000000000000","{8be3a2cf-4642-45d5-9e72-ed29d4f4c20a}",
+            "8BE3A2CF-4642-45D5-9E72-ED29D4F4C20A","8be3a2cf464245d59e72ed29d4f4c20a",
+            " 8be3a2cf-4642-45d5-9e72-ed29d4f4c20a"};
+        for(const auto &id:invalidIds) QVERIFY2(!application.createBoardSession(id),qPrintable(id));
+        QCOMPARE(application.boardIds().size(),4);
+        QCOMPARE(application.board(boardId),created);
+        QCOMPARE(application.board(existingId),&existing);
+        QCOMPARE(application.board("history"),&history);
+        QCOMPARE(application.board("favorites"),&favorites);
+        QVERIFY(!existing.parent());
+        delete created;
+        QVERIFY(!application.board(boardId));
+        QVERIFY(application.createBoardSession(boardId));
+    }
+    void applicationLoadsRegisteredCustomBoardFromItsOwnCategoryDirectory() {
+        const auto suffix=QUuid::createUuid().toString(QUuid::Id128);
+        const auto boardId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto secondId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        ClipboardBoardSession history("P07a-load-history-"+suffix),favorites("P07a-load-favorites-"+suffix);
+        history.service()->saveItemQuiet(sample("shared-id","history only"));
+        favorites.service()->saveItemQuiet(sample("shared-id","favorites only"));
+        {
+            ClipboardBoardService saved(boardId),secondSaved(secondId);
+            saved.saveItemQuiet(sample("shared-id","custom board only"));
+            secondSaved.saveItemQuiet(sample("shared-id","second custom board only"));
+            QVERIFY(QFileInfo::exists(saved.filePathForName("shared-id")));
+            QVERIFY(QFileInfo::exists(secondSaved.filePathForName("shared-id")));
+        }
+        ClipboardApplication application({{"history",&history},{"favorites",&favorites}},&history,&favorites);
+        auto *custom=application.createBoardSession(boardId);
+        auto *second=application.createBoardSession(secondId);
+        QVERIFY(custom); QVERIFY(second);
+        QCOMPARE(custom->getCategory(),boardId);
+        QCOMPARE(custom->service()->saveDir(),QDir::cleanPath(QDir(MPasteSettings::getInst()->getSaveDir()).filePath(boardId)));
+        QCOMPARE(custom->model()->rowCount(),0);
+        QCOMPARE(second->model()->rowCount(),0);
+        QSignalSpy customLoaded(custom->service(),&ClipboardBoardService::deferredLoadCompleted);
+        QSignalSpy secondLoaded(second->service(),&ClipboardBoardService::deferredLoadCompleted);
+        QSignalSpy historyLoaded(history.service(),&ClipboardBoardService::deferredLoadCompleted);
+        QSignalSpy favoritesLoaded(favorites.service(),&ClipboardBoardService::deferredLoadCompleted);
+        QSignalSpy countChanges(&application,&ClipboardApplication::boardItemCountChanged);
+        application.loadFromSaveDir();
+        QTRY_COMPARE(customLoaded.count(),1);
+        QTRY_COMPARE(secondLoaded.count(),1);
+        QTRY_COMPARE(historyLoaded.count(),1);
+        QTRY_COMPARE(favoritesLoaded.count(),1);
+        QCOMPARE(custom->model()->rowCount(),1);
+        QCOMPARE(second->model()->rowCount(),1);
+        QCOMPARE(history.model()->rowCount(),1);
+        QCOMPARE(favorites.model()->rowCount(),1);
+        auto restored=application.resolveItem(boardId,"shared-id");
+        restored.ensureMimeDataLoaded();
+        QCOMPARE(restored.getText(),QString("custom board only"));
+        QCOMPARE(restored.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        for(const auto &expected:{qMakePair(secondId,QString("second custom board only")),
+                qMakePair(QString("history"),QString("history only")),
+                qMakePair(QString("favorites"),QString("favorites only"))}) {
+            auto item=application.resolveItem(expected.first,"shared-id");
+            item.ensureMimeDataLoaded();
+            QCOMPARE(item.getText(),expected.second);
+        }
+        bool customCountForwarded=false;
+        for(const auto &change:countChanges)
+            if(change.at(0).toString()==boardId && change.at(1).toInt()==1) customCountForwarded=true;
+        QVERIFY(customCountForwarded);
+    }
     void startupCapturesCurrentContentOnceAfterHistoryIndexReady() {
         const auto suffix=QUuid::createUuid().toString(QUuid::Id128);
         ClipboardBoardSession history("P02-start-history-"+suffix),favorites("P02-start-favorites-"+suffix);

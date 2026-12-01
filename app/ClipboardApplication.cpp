@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTimer>
+#include <QUuid>
 
 #include "widget/CopySoundPlayer.h"
 #include "ClipboardBoardSession.h"
@@ -111,6 +112,21 @@ ClipboardApplication::ClipboardApplication(
 ClipboardApplication::~ClipboardApplication() {
     delete pasteController_; // Its pending publication cleanup still needs the monitor.
     delete monitor_;
+}
+
+ClipboardBoardSession *ClipboardApplication::createBoardSession(const QString &boardId) {
+    const QUuid uuid(boardId);
+    if (uuid.isNull() || uuid.toString(QUuid::WithoutBraces) != boardId
+        || boardWidgetMap_.contains(boardId)) {
+        return nullptr;
+    }
+    auto *session = new ClipboardBoardSession(boardId, this);
+    boardWidgetMap_.insert(boardId, session);
+    connectBoardSignals(session);
+    connect(session, &QObject::destroyed, this, [this, boardId]() {
+        boardWidgetMap_.remove(boardId);
+    });
+    return session;
 }
 
 // ---------------------------------------------------------------------------
@@ -356,6 +372,11 @@ void ClipboardApplication::loadFromSaveDir() {
     }
 
     clipboardWidget_->loadFromSaveDirDeferred();
+    for (auto *session : boardWidgetMap_.values()) {
+        if (session && session != clipboardWidget_ && session != staredWidget_) {
+            session->loadFromSaveDirDeferred();
+        }
+    }
 }
 
 void ClipboardApplication::syncHistoryBoardsIncremental() {

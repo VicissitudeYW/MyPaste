@@ -30,7 +30,8 @@ class ClipboardCardDelegate;
 ///
 /// Owns all non-UI service objects (clipboard monitor, paste controller,
 /// sound player, OCR service, sync watcher) and the wiring between them
-/// and the board widgets.  Does NOT own the board widgets themselves.
+/// and the board sessions. Existing sessions remain externally owned;
+/// sessions created through createBoardSession() are owned by this object.
 class ClipboardApplication : public QObject {
     Q_OBJECT
 
@@ -49,6 +50,7 @@ public:
 
     ClipboardBoardSession *board(const QString &id) const { return boardWidgetMap_.value(id,nullptr); }
     QStringList boardIds() const { return boardWidgetMap_.keys(); }
+    ClipboardBoardSession *createBoardSession(const QString &boardId);
     ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
     bool requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,WId target,
                               QObject *context,std::function<void()> onPublished);
