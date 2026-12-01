@@ -1,5 +1,6 @@
 # Active Tasks
 
+- [x] P02f4｜将日常 Quick 快捷键改为 Alt+V（2026-12-01）：备份旧值 `Meta+Alt+V` 与 PID/安装路径/哈希，Alt+V 空闲探测成功后仅改 HKCU 当前快捷键；旧实例正常结束，同一 P02f3 Release 重启为 PID55372。运行时探针返回1409，真实 Alt+V 唤起/隐藏/再次唤起及前台 PID 通过；系统剪贴板未碰。Alt+V 可能截获其他应用菜单键，回滚值保留在 `build/p02f4-hotkey/shortcut-before-change.json`；见[验证记录](../docs/verification/p02f4-alt-v-hotkey.md)。
 - [x] P02a｜Quick底部面板与苹方排版基座（2026-11-30实现/隔离完成）：底部无边框透明宿主、DIP边界/屏幕变化、Quick专用苹方选择与视觉参数已完成；原生Qt探针实际PingFang SC，400/500/600与中英标点通过。独立审查P2短卡片滚动RED→GREEN，最终Quick28/0、Widgets14/0、各4CTest/119+107fixture/20原文件哈希通过；本轮仅PrepareOnly，原生多DPI/材质/IME/前台待验承接P02d，未把整个Paste复刻或原P02勾选。见`docs/verification/p02a-panel-typography.md`。
 - [x] P02b｜Paste工具栏与导航视觉（2026-11-30实现/隔离完成）：轻量搜索、胶囊导航/色点与线图标、完整ID元数据已完成；旧31/1定位为QtTest混合时钟，统一测试事件后通过。一次独立审查的窄屏Tab/反向Tab可见、标题/提示纯文本及反向Tab搜索焦点集中修复；最终Quick`354a8c5c`36/0、Widgets`458b1761`14/0，各4CTest/119+107fixture/20原文件哈希通过。仅PrepareOnly，原生待验与P02c/d保留；见`docs/verification/p02b-toolbar-navigation.md`。
 - [x] P02c｜Paste多类型卡片与内容层级（2026-11-30实现/隔离完成）：独立类型卡片、紧凑类型/相对时间/来源图标、文件名数量和安全域名角色完成；旧36/2 RED→38/0，懒MIME和稳定ID不变，图标实际像素后截图。Quick默认`01357357`、Widgets`10eeb986`各4CTest/两次fixture/20原文件哈希通过；图片尾部适配/颜色对比及状态由P02d接续，原生未验。见`docs/verification/p02c-type-cards.md`。
