@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -20,6 +21,9 @@
 #include <QScopeGuard>
 #include <cmath>
 #include <QPainter>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "utils/RuntimeProfile.h"
 #include "app/ClipboardBoardSession.h"
 #include "app/ClipboardApplication.h"
@@ -208,15 +212,37 @@ private slots:
         }
     }
     void quickBoardStoreDoesNotReplaceExistingDocumentWhenCommitFails() {
+#ifndef Q_OS_WIN
+        QSKIP("Windows delete-sharing semantics are required to force QSaveFile replacement failure");
+#else
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
         const QString target=QDir(temporary.path()).filePath("pinboards.json");
-        QVERIFY(QDir().mkpath(target));
-        const QString existing=QDir(target).filePath("existing-document.json");
         const QByteArray original=QByteArrayLiteral("existing bytes must survive");
-        QFile marker(existing);
+        QFile marker(target);
         QVERIFY(marker.open(QIODevice::WriteOnly));
         QCOMPARE(marker.write(original),original.size());
+        marker.close();
+
+        const HANDLE locked=CreateFileW(reinterpret_cast<LPCWSTR>(target.utf16()),GENERIC_READ,
+            FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        QVERIFY2(locked!=INVALID_HANDLE_VALUE,
+            qPrintable(QStringLiteral("CreateFileW failed: %1").arg(GetLastError())));
+        const auto closeLocked=qScopeGuard([locked] { CloseHandle(locked); });
+
+        // Prove this fixture reaches the atomic replacement stage: creating and
+        // writing the sibling temporary file succeeds, while commit cannot
+        // replace the regular destination held without FILE_SHARE_DELETE.
+        {
+            QSaveFile probe(target);
+            probe.setDirectWriteFallback(false);
+            QVERIFY2(probe.open(QIODevice::WriteOnly),qPrintable(probe.errorString()));
+            const QByteArray replacement=QByteArrayLiteral("replacement must not become visible");
+            QCOMPARE(probe.write(replacement),replacement.size());
+            QVERIFY2(!probe.commit(),"Locked regular target unexpectedly allowed atomic replacement");
+        }
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        QCOMPARE(marker.readAll(),original);
         marker.close();
 
         QuickBoardMetadataStore store(target);
@@ -225,9 +251,10 @@ private slots:
             {"11111111-1111-4111-8111-111111111111","Alpha","#E96766"}};
         QVERIFY(!store.save(boards,&error));
         QVERIFY(!error.isEmpty());
-        QVERIFY(QFileInfo(target).isDir());
+        QVERIFY(QFileInfo(target).isFile());
         QVERIFY(marker.open(QIODevice::ReadOnly));
         QCOMPARE(marker.readAll(),original);
+#endif
     }
     void quickPanelVisibilityPolicyKeepsUnactivatedShowVisible() {
         QVERIFY(!QuickPanelVisibilityPolicy::shouldHideAfterInactive(false,false));
