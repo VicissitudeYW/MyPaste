@@ -97,6 +97,7 @@ bool ClipboardBoardSession::addOneItem(const ClipboardItem &source) {
     return true;
 }
 QStringList ClipboardBoardSession::trimExpiredItems() {
+    if(retainAfterHistoryExpiry_) return {};
     const auto removed=service_->trimExpiredItems(MPasteSettings::getInst()->historyRetentionCutoff());
     for(const auto &path:removed) {
         const int row=model_->rowForName(QFileInfo(path).completeBaseName());

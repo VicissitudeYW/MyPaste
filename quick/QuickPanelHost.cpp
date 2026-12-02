@@ -15,8 +15,10 @@
 #include <QTimer>
 #include <QSystemTrayIcon>
 #include <QMenu>
+#include <algorithm>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QMimeData>
 #include <QStyleHints>
 #include <QDir>
 #include <QSet>
@@ -69,6 +71,7 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
                 restoreError=tr("无法恢复 Pinboard：%1").arg(metadata.title);
                 continue;
             }
+            session->setRetainAfterHistoryExpiry(true);
             customBoards_.append(metadata);
         }
     }
@@ -173,6 +176,7 @@ bool QuickPanelHost::createBoard(const QString &title,const QString &color) {
         setStatus(tr("Pinboard 已保存，但无法注册新看板"));
         return false;
     }
+    session->setRetainAfterHistoryExpiry(true);
     customBoards_=next;
     registerBoardModel(id);
     emit navigationBoardsChanged();
@@ -328,6 +332,69 @@ bool QuickPanelHost::moveBoard(const QString &boardId,int direction) {
     customBoards_=updated;
     setStatus({});
     emit navigationBoardsChanged();
+    return true;
+}
+bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId) {
+    if(!application_ || !metadataWritable_ || sourceBoardId.isEmpty() || itemId.isEmpty()
+        || sourceBoardId==targetBoardId) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+
+    auto *sourceSession=application_->board(sourceBoardId);
+    if(!sourceSession) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+    ClipboardItem item=sourceSession->resolve(itemId);
+    if(item.getName().isEmpty()) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+
+    const QUuid targetUuid(targetBoardId);
+    const QString canonicalTargetId=targetUuid.toString(QUuid::WithoutBraces).toLower();
+    if(targetUuid.isNull() || targetBoardId!=canonicalTargetId) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+
+    const auto targetMetadata=std::find_if(customBoards_.cbegin(),customBoards_.cend(),[&](const auto &metadata) {
+        return canonicalBoardId(metadata.id)==targetBoardId && !metadata.archived;
+    });
+    if(targetMetadata==customBoards_.cend()) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+
+    auto *targetSession=application_->board(targetBoardId);
+    if(!targetSession) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+
+    const QMimeData *mimeData=item.getMimeData();
+    if(!mimeData || mimeData->formats().isEmpty()) {
+        ClipboardItem rehydrated=ClipboardItem::rehydrate(item);
+        if(!rehydrated.getName().isEmpty()) {
+            rehydrated.setAlias(item.getAlias());
+            rehydrated.setPinned(item.isPinned());
+            item=rehydrated;
+        }
+    }
+
+    const QByteArray fingerprint=item.fingerprint();
+    if(targetSession->model()->rowForFingerprint(fingerprint)>=0
+        || targetSession->service()->containsFingerprint(fingerprint)) {
+        setStatus(tr("此看板已包含该条目"));
+        return true;
+    }
+    if(!targetSession->addAndSaveItem(item)) {
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
+    }
+
+    setStatus(tr("已加入「%1」").arg(targetMetadata->title));
     return true;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }

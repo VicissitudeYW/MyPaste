@@ -24,4 +24,6 @@ P07c在自定义看板右键菜单加入归档操作，内建板块不显示该�
 
 P07d在自定义看板的右键菜单加入`moveBoardUpMenuItem`与`moveBoardDownMenuItem`，仅活动自定义看板可排序，首尾动作按宿主边界状态禁用。菜单动作通过QuickPanelHost保存并刷新导航，归档项保持原槽位，选择和会话不变。Quick ON构建与定向离屏契约通过，详见[P07d](../docs/verification/p07d-order-pinboards.md)。
 
+P07e在ClipboardCard右键菜单中列出当前来源以外的活动自定义看板，使用稳定`boardId`和`itemId`调用QuickPanelHost复制条目。操作沿用独立看板目录、原始MIME和异步`.mpaste`保存；详见[P07e](../docs/verification/p07e-add-items-to-pinboards.md)。
+
 导航视口使用最后一次延迟测得的完整内容宽度作为ListView缓存范围，确保被裁切的看板委托仍进入Tab焦点链；直接将contentWidth绑定到cacheBuffer会形成尺寸反馈，不采用该路径。

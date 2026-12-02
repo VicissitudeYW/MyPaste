@@ -38,6 +38,7 @@ Rectangle {
         : wechatSource ? tokens.wechatMuted : tokens.muted
     signal chosen()
     signal activated()
+    signal contextMenuRequested(string itemId, point position, var sourceItem)
     radius: tokens.cardRadius
     clip: true
     color: swatch ? displaySwatch : wechatSource ? tokens.wechatCard
@@ -236,6 +237,12 @@ Rectangle {
     }
     HoverHandler { id: hover }
     TapHandler { onTapped: card.chosen(); onDoubleTapped: card.activated() }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: function(eventPoint) {
+            card.contextMenuRequested(card.stableId,eventPoint.position,card)
+        }
+    }
     Accessible.name: typeName + " " + (caption || entry.previewText)
     Accessible.role: Accessible.ListItem
     Accessible.selected: current

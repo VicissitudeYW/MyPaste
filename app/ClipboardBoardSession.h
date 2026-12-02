@@ -23,6 +23,7 @@ public:
     ClipboardBoardService *service() const { return service_; }
     ClipboardBoardService *boardServiceRef() const { return service_; }
     QString getCategory() const { return service_->category(); }
+    void setRetainAfterHistoryExpiry(bool retain) { retainAfterHistoryExpiry_=retain; }
     void bindPresentation(Presentation callbacks) { presentation_=std::move(callbacks); managed_=true; }
     bool appendLoaded(const ClipboardItem &,bool favorite=false);
     ClipboardItem resolve(const QString &) const;
@@ -65,5 +66,6 @@ private:
     ClipboardBoardService *service_;
     Presentation presentation_;
     bool managed_=false;
+    bool retainAfterHistoryExpiry_=false;
     QSet<QByteArray> favorites_;
 };

@@ -538,6 +538,35 @@
         <source>下移</source>
         <translation>下移</translation>
     </message>
+    <message>
+        <location filename="../qml/Main.qml" line="231"/>
+        <source>加入到看板</source>
+        <translation>加入到看板</translation>
+    </message>
+</context>
+<context>
+    <name>QuickPanelHost</name>
+    <message>
+        <location filename="../quick/QuickPanelHost.cpp" line="340"/>
+        <location filename="../quick/QuickPanelHost.cpp" line="346"/>
+        <location filename="../quick/QuickPanelHost.cpp" line="351"/>
+        <location filename="../quick/QuickPanelHost.cpp" line="358"/>
+        <location filename="../quick/QuickPanelHost.cpp" line="366"/>
+        <location filename="../quick/QuickPanelHost.cpp" line="372"/>
+        <location filename="../quick/QuickPanelHost.cpp" line="393"/>
+        <source>无法将条目加入此看板</source>
+        <translation>无法将条目加入此看板</translation>
+    </message>
+    <message>
+        <location filename="../quick/QuickPanelHost.cpp" line="389"/>
+        <source>此看板已包含该条目</source>
+        <translation>此看板已包含该条目</translation>
+    </message>
+    <message>
+        <location filename="../quick/QuickPanelHost.cpp" line="397"/>
+        <source>已加入「%1」</source>
+        <translation>已加入「%1」</translation>
+    </message>
 </context>
 <context>
     <name>PanelEmptyState</name>

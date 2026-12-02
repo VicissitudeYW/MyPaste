@@ -57,6 +57,7 @@ public:
     Q_INVOKABLE bool restoreBoard(const QString &boardId);
     Q_INVOKABLE bool canMoveBoard(const QString &boardId,int direction) const;
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
+    Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();

@@ -1962,6 +1962,124 @@ private slots:
         QVERIFY(QFile::rename(preservedPath,path));
         host.hidePanel();
     }
+    void quickPanelAddsCardToActiveCustomBoard() {
+        auto *settings=MPasteSettings::getInst();
+        const auto retentionValue=settings->getHistoryRetentionValue();
+        const auto retentionUnit=settings->getHistoryRetentionUnit();
+        const auto restoreSettings=qScopeGuard([&] {
+            settings->setHistoryRetentionValue(retentionValue);
+            settings->setHistoryRetentionUnit(retentionUnit);
+        });
+        settings->setHistoryRetentionValue(1);
+        settings->setHistoryRetentionUnit(MPasteSettings::RetentionDays);
+
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString metadataPath=QDir(temporary.path()).filePath("pinboards.json");
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,metadataPath);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        QVERIFY(host.createBoard(QStringLiteral("项目资料"),QStringLiteral("#518FC8")));
+        const QString targetBoardId=host.navigationBoards().constLast().toMap().value("boardId").toString();
+        QVERIFY(host.createBoard(QStringLiteral("稍后整理"),QStringLiteral("#69A77A")));
+        const QString archivedBoardId=host.navigationBoards().constLast().toMap().value("boardId").toString();
+        QVERIFY(host.archiveBoard(archivedBoardId));
+
+        auto pinned=sample("p07e-pinned-item","clipboard source body");
+        pinned.setAlias(QStringLiteral("保留的剪贴内容"));
+        pinned.setPinned(true);
+        pinned.setTime(QDateTime::currentDateTime().addDays(-3));
+        QVERIFY(history.appendLoaded(pinned));
+        auto expired=sample("p07e-expired-item","older clipboard source body");
+        expired.setTime(QDateTime::currentDateTime().addDays(-3));
+        history.service()->saveItemQuiet(expired);
+        const QString expiredSourcePath=history.service()->filePathForName(expired.getName());
+        auto lightExpired=history.service()->loadItemLight(expiredSourcePath,false);
+        QVERIFY(!lightExpired.isMimeDataLoaded());
+        QVERIFY(history.appendLoaded(lightExpired));
+
+        host.selectBoard(QStringLiteral("Clipboard"));
+        host.showPanel();
+        auto *cards=visualItem(host.window()->contentItem(),QStringLiteral("clipList")); QVERIFY(cards);
+        QQuickItem *card=nullptr;
+        QTRY_VERIFY((card=cards->property("currentItem").value<QQuickItem*>()));
+        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
+            visibleSceneRect(card).center().toPoint());
+
+        auto *contextMenu=host.window()->findChild<QObject*>("itemContextMenu"); QVERIFY(contextMenu);
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        auto *targetSubmenu=host.window()->findChild<QObject*>("addItemToBoardMenu"); QVERIFY(targetSubmenu);
+        QVERIFY(QMetaObject::invokeMethod(targetSubmenu,"open",Qt::DirectConnection));
+        QTRY_VERIFY(targetSubmenu->property("opened").toBool());
+        auto *targetAction=host.window()->findChild<QQuickItem*>("addItemToBoardMenuItem:"+targetBoardId);
+        QTRY_VERIFY(targetAction && targetAction->isVisible());
+        QVERIFY(targetAction->property("enabled").toBool());
+        QVERIFY(!host.window()->findChild<QQuickItem*>("addItemToBoardMenuItem:"+archivedBoardId));
+        clickQuickItem(host.window(),targetAction);
+
+        auto *targetSession=application.board(targetBoardId); QVERIFY(targetSession);
+        QTRY_COMPARE(targetSession->model()->rowCount(),1);
+        QCOMPARE(history.model()->rowCount(),2);
+        auto sourceCopy=history.resolve(pinned.getName());
+        QCOMPARE(sourceCopy.getText(),pinned.getText());
+        QCOMPARE(sourceCopy.getAlias(),pinned.getAlias());
+        QVERIFY(sourceCopy.isPinned());
+        QVERIFY(sourceCopy.getMimeData());
+        QCOMPARE(sourceCopy.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        auto assigned=targetSession->resolve(pinned.getName());
+        QCOMPARE(assigned.getAlias(),pinned.getAlias());
+        QVERIFY(assigned.isPinned());
+        QVERIFY(assigned.getMimeData());
+        QCOMPARE(assigned.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        const QString pinnedPath=targetSession->service()->filePathForName(pinned.getName());
+        QTRY_VERIFY(QFileInfo::exists(pinnedPath));
+        auto persisted=targetSession->service()->loadItemLight(pinnedPath,true);
+        persisted.ensureMimeDataLoaded();
+        QCOMPARE(persisted.getAlias(),pinned.getAlias());
+        QVERIFY(persisted.isPinned());
+        QCOMPARE(persisted.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+
+        const auto invokeAdd=[&](const QString &sourceBoardId,const QString &itemId,const QString &destinationBoardId,
+                                 bool *result) {
+            bool accepted=false;
+            const bool invoked=QMetaObject::invokeMethod(&host,"addItemToBoard",Qt::DirectConnection,
+                Q_RETURN_ARG(bool,accepted),Q_ARG(QString,sourceBoardId),Q_ARG(QString,itemId),
+                Q_ARG(QString,destinationBoardId));
+            *result=accepted;
+            return invoked;
+        };
+        bool addResult=false;
+        QVERIFY(invokeAdd(QStringLiteral("Clipboard"),pinned.getName(),targetBoardId,&addResult));
+        QVERIFY(addResult);
+        QCOMPARE(targetSession->model()->rowCount(),1);
+        QVERIFY(invokeAdd(QStringLiteral("Clipboard"),expired.getName(),targetBoardId,&addResult));
+        QVERIFY(addResult);
+        QTRY_COMPARE(targetSession->model()->rowCount(),2);
+        const QString expiredPath=targetSession->service()->filePathForName(expired.getName());
+        QTRY_VERIFY(QFileInfo::exists(expiredPath));
+        auto recovered=targetSession->service()->loadItemLight(expiredPath,true);
+        recovered.ensureMimeDataLoaded();
+        QCOMPARE(recovered.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        QVERIFY(!targetSession->trimExpiredItems().contains(expiredPath));
+
+        for(const auto &invalidTarget:{QStringLiteral("Clipboard"),QStringLiteral("unknown-board"),
+                archivedBoardId,targetBoardId.toUpper()}) {
+            QVERIFY(invokeAdd(QStringLiteral("Clipboard"),expired.getName(),invalidTarget,&addResult));
+            QVERIFY(!addResult);
+        }
+        QVERIFY(invokeAdd(targetBoardId,pinned.getName(),targetBoardId,&addResult));
+        QVERIFY(!addResult);
+        QVERIFY(invokeAdd(QStringLiteral("missing-board"),expired.getName(),targetBoardId,&addResult));
+        QVERIFY(!addResult);
+        QVERIFY(invokeAdd(QStringLiteral("Clipboard"),QStringLiteral("missing-item"),targetBoardId,&addResult));
+        QVERIFY(!addResult);
+        QCOMPARE(targetSession->model()->rowCount(),2);
+        QCOMPARE(history.model()->rowCount(),2);
+        QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
+        host.hidePanel();
+    }
     void toolbarNavigationPreservesOpaqueBoardIds() {
         ClipboardBoardSession history("P02b-history"),favorites("P02b-favorites"),custom("P02b-custom");
         const QString opaque=QStringLiteral("项目/甲：一个需要省略但不能截断命令的长名称");

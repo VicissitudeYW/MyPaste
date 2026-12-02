@@ -44,7 +44,11 @@ ApplicationWindow {
     palette.button: tokens.control
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
-    Shortcut { sequence: "Escape"; enabled: !createBoardDialog.visible && !archivedBoardsDialog.visible; onActivated: panel.hidePanel() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: !createBoardDialog.visible && !archivedBoardsDialog.visible && !itemContextMenu.visible
+        onActivated: panel.hidePanel()
+    }
     Dialog {
         id: createBoardDialog
         objectName: "createBoardDialog"
@@ -210,6 +214,34 @@ ApplicationWindow {
             objectName: "archiveBoardMenuItem"
             text: qsTr("归档看板")
             onTriggered: panel.archiveBoard(boardContextMenu.boardId)
+        }
+    }
+    Menu {
+        id: itemContextMenu
+        objectName: "itemContextMenu"
+        parent: Overlay.overlay
+        property string sourceBoardId: ""
+        property string itemId: ""
+        readonly property var targetBoards: panel.navigationBoards.filter(function(board) {
+            return board.kind === "board" && board.boardId !== itemContextMenu.sourceBoardId
+        })
+        Menu {
+            id: addItemToBoardMenu
+            objectName: "addItemToBoardMenu"
+            title: qsTr("加入到看板")
+            enabled: itemContextMenu.targetBoards.length > 0
+            Instantiator {
+                model: itemContextMenu.targetBoards
+                delegate: MenuItem {
+                    required property var modelData
+                    objectName: "addItemToBoardMenuItem:" + modelData.boardId
+                    text: modelData.title
+                    onTriggered: panel.addItemToBoard(
+                        itemContextMenu.sourceBoardId,itemContextMenu.itemId,modelData.boardId)
+                }
+                onObjectAdded: function(index, object) { addItemToBoardMenu.insertItem(index, object) }
+                onObjectRemoved: function(index, object) { addItemToBoardMenu.removeItem(object) }
+            }
         }
     }
     Dialog {
@@ -390,6 +422,12 @@ ApplicationWindow {
                 onStableIdChanged: panel.preparePreview(stableId)
                 onChosen: { cards.currentIndex = index; toolbar.forceSearchFocus() }
                 onActivated: panel.pasteItem(stableId, false)
+                onContextMenuRequested: function(itemId,position,sourceItem) {
+                    itemContextMenu.sourceBoardId=panel.selectedBoard
+                    itemContextMenu.itemId=itemId
+                    const mapped=itemContextMenu.parent.mapFromItem(sourceItem,position.x,position.y)
+                    itemContextMenu.popup(mapped.x,mapped.y)
+                }
             }
             PanelEmptyState {
                 parent: cards

@@ -28,3 +28,5 @@ P07b只允许用规范形式的小写、无花括号 UUID 更新已登记的自�
 P07c在 Quick 元数据中读取旧版 v1、写入带 `archived` 的 v2。归档看板从普通导航隐藏并在创建对话框的归档列表中保留标题、颜色与 UUID；归档当前看板后回到 Clipboard（不可用时回退到首个内建板块）。恢复保留原会话和条目文件，不主动切换当前板块。归档与恢复仅在原子保存成功后发布状态，失败时保留旧元数据和内存状态。验证边界见[P07c](../docs/verification/p07c-archive-pinboards.md)。
 
 P07d为自定义活动看板右键菜单增加上移/下移，按元数据数组中相邻活动板块调整位置并保留归档项位置。边界、非法方向/ID与原子保存失败不会改变导航、选择、会话或条目；真实菜单契约和验证状态见[P07d](../docs/verification/p07d-order-pinboards.md)。
+
+P07e从Quick卡片右键菜单把当前条目复制到活动自定义看板的UUID目录，使用原有`ClipboardBoardSession::addAndSaveItem`异步保存`.mpaste`并按内容指纹去重；已归类条目跳过Clipboard历史过期清理。来源、目标与归档边界及验证结果见[P07e](../docs/verification/p07e-add-items-to-pinboards.md)。
