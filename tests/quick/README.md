@@ -49,3 +49,5 @@ P07e的`quickPanelAddsCardToActiveCustomBoard`通过隔离Quick窗口的卡片�
 P07f的`quickCardCanBeDraggedToActiveCustomBoard`通过隔离Quick窗口将卡片拖到活动自定义看板导航项，验证复用宿主归类命令、目标持久化和来源条目保留。内建、归档及来源自身不是有效目标；验证结果见[P07f](../../docs/verification/p07f-drag-cards-to-pinboards.md)。
 
 P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向顺序、右上图标和固定底部来源元信息，并检查常规卡片比例；`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色；`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。
+
+P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste` 样本，确认超过 2 MiB 的文本载荷尾部及 HTML 内联标签间短语可由磁盘搜索找到；不打开桌面面板或访问系统剪贴板。

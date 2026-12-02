@@ -495,6 +495,146 @@ bool formatMayContainSearchText(const QString &format) {
         || lower.contains(QStringLiteral("rich text"));
 }
 
+bool formatContainsHtml(const QString &format) {
+    return format.toLower().contains(QStringLiteral("html"));
+}
+
+bool payloadContainsKeyword(const QByteArray &data, const QString &lowerKeyword);
+
+bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyword,
+                  bool stripHtml, bool *readSucceeded) {
+    const qint64 restorePosition = file.pos();
+    if (!file.seek(static_cast<qint64>(offset))) {
+        *readSucceeded = false;
+        return false;
+    }
+
+    constexpr qint64 kChunkSize = 64 * 1024;
+    QByteArray bytes;
+    bytes.reserve(kChunkSize);
+    qint64 remaining = size;
+    QByteArray searchableTail;
+    const qint64 overlap = qMax<qint64>(8, keyword.toUtf8().size() + keyword.size() * 2LL + 8);
+    bool insideTag = false;
+    bool insideComment = false;
+    bool commentOpenCandidate = false;
+    int commentOpenIndex = 0;
+    int commentClosingDashes = 0;
+    bool utf16 = false;
+    ushort quoteCharacter = 0;
+    bool encodingChecked = false;
+
+    while (remaining > 0) {
+        const qint64 requested = qMin(kChunkSize, remaining);
+        bytes = file.read(requested);
+        if (bytes.size() != requested) {
+            *readSucceeded = false;
+            file.seek(restorePosition);
+            return false;
+        }
+        remaining -= bytes.size();
+
+        if (!encodingChecked) {
+            const int probeLength = qMin(bytes.size(), 8);
+            int oddNullBytes = 0;
+            for (int index = 1; index < probeLength; index += 2)
+                if (bytes.at(index) == '\0') ++oddNullBytes;
+            const int probedPairs = probeLength / 2;
+            utf16 = probedPairs >= 2 && oddNullBytes * 2 >= probedPairs;
+            encodingChecked = true;
+        }
+
+        if (!stripHtml) {
+            searchableTail.append(bytes);
+            if (payloadContainsKeyword(searchableTail, keyword)) {
+                file.seek(restorePosition);
+                return true;
+            }
+            qint64 bytesToKeep = qMin<qint64>(overlap, searchableTail.size());
+            if (utf16) bytesToKeep -= bytesToKeep % 2;
+            if (searchableTail.size() > bytesToKeep)
+                searchableTail.remove(0, searchableTail.size() - static_cast<int>(bytesToKeep));
+            continue;
+        }
+
+        QByteArray visibleText;
+        const auto processHtmlCodeUnit = [&](ushort codeUnit, const char *encodedUnit, int encodedSize) {
+            if (insideTag) {
+                if (insideComment) {
+                    if (codeUnit == '-') {
+                        if (commentClosingDashes < 2) ++commentClosingDashes;
+                    } else if (codeUnit == '>' && commentClosingDashes == 2) {
+                        insideComment = false;
+                        insideTag = false;
+                        commentClosingDashes = 0;
+                    } else {
+                        commentClosingDashes = 0;
+                    }
+                    return;
+                }
+
+                static constexpr ushort commentOpening[] = {'!', '-', '-'};
+                if (commentOpenCandidate) {
+                    if (codeUnit == commentOpening[commentOpenIndex]) {
+                        ++commentOpenIndex;
+                        if (commentOpenIndex == 3) {
+                            insideComment = true;
+                            commentOpenCandidate = false;
+                            commentOpenIndex = 0;
+                        }
+                        return;
+                    }
+                    commentOpenCandidate = false;
+                }
+
+                if (quoteCharacter != 0) {
+                    if (codeUnit == quoteCharacter) quoteCharacter = 0;
+                } else if (codeUnit == '"' || codeUnit == '\'') {
+                    quoteCharacter = codeUnit;
+                } else if (codeUnit == '>') {
+                    insideTag = false;
+                }
+                return;
+            }
+
+            if (codeUnit == '<') {
+                insideTag = true;
+                quoteCharacter = 0;
+                commentOpenCandidate = true;
+                commentOpenIndex = 0;
+                return;
+            }
+
+            visibleText.append(encodedUnit, encodedSize);
+        };
+        if (utf16) {
+            const int evenLength = bytes.size() - (bytes.size() % 2);
+            for (int index = 0; index + 1 < evenLength; index += 2) {
+                const ushort codeUnit = static_cast<ushort>(static_cast<unsigned char>(bytes.at(index)))
+                    | (static_cast<ushort>(static_cast<unsigned char>(bytes.at(index + 1))) << 8);
+                processHtmlCodeUnit(codeUnit, bytes.constData() + index, 2);
+            }
+        } else {
+            for (int index = 0; index < bytes.size(); ++index) {
+                processHtmlCodeUnit(static_cast<unsigned char>(bytes.at(index)), bytes.constData() + index, 1);
+            }
+        }
+
+        searchableTail.append(visibleText);
+        if (payloadContainsKeyword(searchableTail, keyword)) {
+            file.seek(restorePosition);
+            return true;
+        }
+        qint64 bytesToKeep = qMin<qint64>(overlap, searchableTail.size());
+        if (utf16) bytesToKeep -= bytesToKeep % 2;
+        if (searchableTail.size() > bytesToKeep)
+            searchableTail.remove(0, searchableTail.size() - static_cast<int>(bytesToKeep));
+    }
+
+    if (!file.seek(restorePosition)) *readSucceeded = false;
+    return false;
+}
+
 bool payloadContainsKeyword(const QByteArray &data, const QString &lowerKeyword) {
     if (data.isEmpty() || lowerKeyword.isEmpty()) {
         return false;
@@ -620,8 +760,11 @@ bool LocalSaver::mimeSectionContainsKeyword(const QString &filePath, quint64 off
         return false;
     }
 
-    constexpr quint32 kMaxSearchBytes = 2 * 1024 * 1024;
-    QList<QByteArray> uniqueBlobs;
+    struct BlobLocation {
+        quint64 offset = 0;
+        quint32 size = 0;
+    };
+    QList<BlobLocation> uniqueBlobs;
     for (quint32 i = 0; i < formatCount; ++i) {
         QString format;
         quint32 dataIndex = 0;
@@ -636,29 +779,56 @@ bool LocalSaver::mimeSectionContainsKeyword(const QString &filePath, quint64 off
             return false;
         }
 
-        while (uniqueBlobs.size() <= static_cast<int>(dataIndex)) {
-            uniqueBlobs.append(QByteArray());
-        }
-
-        const bool shouldInspect = formatMayContainSearchText(format);
-        QByteArray data;
-        if (!readByteArrayWithLimit(in, shouldInspect ? kMaxSearchBytes : 0, &data)) {
+        quint32 dataSize = 0;
+        in >> dataSize;
+        if (in.status() != QDataStream::Ok) {
             file.close();
             return false;
         }
+        while (uniqueBlobs.size() <= static_cast<int>(dataIndex)) uniqueBlobs.append(BlobLocation{});
+        const bool shouldInspect = formatMayContainSearchText(format);
 
-        if (!data.isEmpty()) {
-            uniqueBlobs[dataIndex] = data;
+        // Null and empty byte arrays carry no MIME payload. For a first
+        // occurrence, retain only its file range so later duplicate formats
+        // can scan it without keeping large data blobs in memory.
+        if (dataSize == 0 || dataSize == 0xFFFFFFFF) {
+            const auto &blob = uniqueBlobs.at(static_cast<int>(dataIndex));
+            if (shouldInspect && blob.size > 0) {
+                bool readSucceeded = true;
+                const bool matched = scanMimeBlob(file, blob.offset, blob.size, lowerKeyword,
+                    formatContainsHtml(format), &readSucceeded);
+                if (!readSucceeded) {
+                    file.close();
+                    return false;
+                }
+                if (matched) {
+                    file.close();
+                    return true;
+                }
+            }
+            continue;
         }
 
-        QByteArray payload = data;
-        if (payload.isEmpty() && static_cast<int>(dataIndex) < uniqueBlobs.size()) {
-            payload = uniqueBlobs[dataIndex];
-        }
-
-        if (shouldInspect && payloadContainsKeyword(payload, lowerKeyword)) {
+        const quint64 payloadOffset = static_cast<quint64>(file.pos());
+        if (payloadOffset + dataSize > static_cast<quint64>(file.size())
+            || !skipBytes(&file, dataSize)) {
             file.close();
-            return true;
+            return false;
+        }
+        uniqueBlobs[static_cast<int>(dataIndex)] = {payloadOffset, dataSize};
+
+        if (shouldInspect) {
+            bool readSucceeded = true;
+            const bool matched = scanMimeBlob(file, payloadOffset, dataSize, lowerKeyword,
+                formatContainsHtml(format), &readSucceeded);
+            if (!readSucceeded) {
+                file.close();
+                return false;
+            }
+            if (matched) {
+                file.close();
+                return true;
+            }
         }
     }
 

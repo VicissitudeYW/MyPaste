@@ -28,6 +28,7 @@
 #endif
 #include "utils/RuntimeProfile.h"
 #include "utils/WindowsHotkeyKey.h"
+#include "data/LocalSaver.h"
 #include "app/ClipboardBoardSession.h"
 #include "app/ClipboardApplication.h"
 #include "app/UiHostSelection.h"
@@ -175,6 +176,43 @@ private slots:
     }
 
 #ifdef MPASTE_ENABLE_QUICK_UI
+    void persistedSearchScansLargeMimeAndHtmlAcrossTags() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        LocalSaver saver;
+
+        const QByteArray largeNeedle = QByteArrayLiteral("P06-LARGE-TAIL-NEEDLE");
+        constexpr int chunkSize = 64 * 1024;
+        QByteArray largeText(2 * 1024 * 1024 + chunkSize - 8, 'x');
+        largeText += largeNeedle;
+        QMimeData largeMime;
+        largeMime.setData(QStringLiteral("text/plain"), largeText);
+        ClipboardItem largeItem(QPixmap(), &largeMime);
+        largeItem.setName(QStringLiteral("large-search-payload"));
+        const QString largePath = QDir(temporary.path()).filePath(QStringLiteral("large-search-payload.mpaste"));
+        QVERIFY(saver.saveToFile(largeItem, largePath));
+        const auto savedLarge = saver.loadFromFileLight(largePath, false);
+        QVERIFY(!savedLarge.getName().isEmpty());
+        QVERIFY(LocalSaver::mimeSectionContainsKeyword(savedLarge.sourceFilePath(),
+            savedLarge.mimeDataFileOffset(), QStringLiteral("P06-LARGE-TAIL-NEEDLE")));
+
+        QMimeData htmlMime;
+        htmlMime.setHtml(QStringLiteral("<html><body><p>Across<b>Inline</b>Tags</p>"
+                                        "<span title=\">hidden-attribute\">visible</span>"
+                                        "<!-- author's note -->CommentAfterHtmlComment</body></html>"));
+        ClipboardItem htmlItem(QPixmap(), &htmlMime);
+        htmlItem.setName(QStringLiteral("html-search-payload"));
+        const QString htmlPath = QDir(temporary.path()).filePath(QStringLiteral("html-search-payload.mpaste"));
+        QVERIFY(saver.saveToFile(htmlItem, htmlPath));
+        const auto savedHtml = saver.loadFromFileLight(htmlPath, false);
+        QVERIFY(!savedHtml.getName().isEmpty());
+        QVERIFY(LocalSaver::mimeSectionContainsKeyword(savedHtml.sourceFilePath(),
+            savedHtml.mimeDataFileOffset(), QStringLiteral("AcrossInlineTags")));
+        QVERIFY(!LocalSaver::mimeSectionContainsKeyword(savedHtml.sourceFilePath(),
+            savedHtml.mimeDataFileOffset(), QStringLiteral("hidden-attribute")));
+        QVERIFY(LocalSaver::mimeSectionContainsKeyword(savedHtml.sourceFilePath(),
+            savedHtml.mimeDataFileOffset(), QStringLiteral("CommentAfterHtmlComment")));
+    }
     void quickBoardStoreRoundTripsOrderedVersionOneMetadata() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
