@@ -1,5 +1,5 @@
 // input: Explicit metadata document path and ordered custom-board descriptors.
-// output: Strict version-1 metadata loading and atomic ordered persistence.
+// output: Strict version-1 through version-3 metadata loading and atomic persistence.
 // pos: Quick-only persistence boundary; clipboard payload files remain unchanged.
 // update: Keep quick/README.md and application contracts in sync.
 #pragma once
@@ -13,6 +13,7 @@ struct QuickBoardMetadata {
     QString title;
     QString color;
     bool archived = false;
+    QStringList itemOrder;
 };
 
 class QuickBoardMetadataStore {

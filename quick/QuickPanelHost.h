@@ -58,6 +58,8 @@ public:
     Q_INVOKABLE bool canMoveBoard(const QString &boardId,int direction) const;
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
+    Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
+        const QString &targetItemId,bool before);
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
@@ -77,6 +79,7 @@ private:
     static constexpr int kMotionDurationMs=140;
     void setStatus(const QString &);
     bool boardMoveIndices(const QString &boardId,int direction,int *boardIndex,int *neighborIndex) const;
+    void applyStoredBoardItemOrder(const QString &boardId);
     void setPresentationVisible(bool);
     void hideWindowImmediately();
     bool conflictsWithBuiltinTitle(const QString &title) const;

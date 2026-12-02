@@ -153,8 +153,10 @@ void QuickPanelHost::registerBoardModel(const QString &id) {
     connect(service,&ClipboardBoardService::pendingCountChanged,this,updateLoading);
     connect(service,&ClipboardBoardService::indexReady,this,updateLoading);
     connect(service,&ClipboardBoardService::deferredLoadCompleted,this,[this,id] {
+        applyStoredBoardItemOrder(id);
         loadingBoards_[id]=false; if(id==selectedBoard_) emit loadingChanged();
     });
+    applyStoredBoardItemOrder(id);
 }
 bool QuickPanelHost::createBoard(const QString &title,const QString &color) {
     if(!metadataWritable_) {
@@ -336,6 +338,56 @@ bool QuickPanelHost::moveBoard(const QString &boardId,int direction) {
     customBoards_=updated;
     setStatus({});
     emit navigationBoardsChanged();
+    return true;
+}
+void QuickPanelHost::applyStoredBoardItemOrder(const QString &boardId) {
+    const auto metadata=std::find_if(customBoards_.cbegin(),customBoards_.cend(),[&](const auto &board) {
+        return canonicalBoardId(board.id)==boardId;
+    });
+    auto *session=application_ ? application_->board(boardId) : nullptr;
+    if(metadata!=customBoards_.cend() && session) session->applyItemOrder(metadata->itemOrder);
+}
+bool QuickPanelHost::moveItemWithinBoard(const QString &boardId,const QString &itemId,
+        const QString &targetItemId,bool before) {
+    const QUuid uuid(boardId);
+    const QString id=uuid.toString(QUuid::WithoutBraces).toLower();
+    if(uuid.isNull() || boardId!=id || itemId.isEmpty() || targetItemId.isEmpty()
+        || itemId==targetItemId || !metadataWritable_ || !application_) return false;
+
+    int boardIndex=-1;
+    for(int i=0;i<customBoards_.size();++i) {
+        if(canonicalBoardId(customBoards_.at(i).id)==id && !customBoards_.at(i).archived) {
+            boardIndex=i;
+            break;
+        }
+    }
+    auto *session=application_->board(id);
+    if(boardIndex<0 || selectedBoard_!=id || !session || session->service()->deferredLoadActive())
+        return false;
+
+    QStringList nextOrder=session->itemNamesInOrder();
+    const int sourceIndex=nextOrder.indexOf(itemId);
+    const int targetIndex=nextOrder.indexOf(targetItemId);
+    if(sourceIndex<0 || targetIndex<0) return false;
+
+    nextOrder.removeAt(sourceIndex);
+    int insertionIndex=nextOrder.indexOf(targetItemId);
+    if(insertionIndex<0) return false;
+    if(!before) ++insertionIndex;
+    nextOrder.insert(insertionIndex,itemId);
+    if(nextOrder==session->itemNamesInOrder()) return true;
+
+    QList<QuickBoardMetadata> updated=customBoards_;
+    updated[boardIndex].itemOrder=nextOrder;
+    QString error;
+    if(!metadataStore_.save(updated,&error)) {
+        setStatus(tr("无法保存看板条目顺序：%1").arg(error));
+        return false;
+    }
+
+    customBoards_=updated;
+    session->applyItemOrder(nextOrder);
+    setStatus({});
     return true;
 }
 bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId) {

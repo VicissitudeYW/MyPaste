@@ -1,4 +1,4 @@
-// input: QuickBoardMetadataStore API calls and version-1/version-2 JSON documents.
+// input: QuickBoardMetadataStore API calls and version-1 through version-3 JSON documents.
 // output: Validated ordered descriptors or atomically committed metadata bytes.
 // pos: Quick-only metadata persistence; never reads or writes .mpaste payloads.
 // update: Keep quick/README.md and application contracts in sync.
@@ -46,6 +46,13 @@ bool validateBoards(const QList<QuickBoardMetadata> &boards,QString *error) {
         titles.insert(foldedTitle);
 
         if(!palette.contains(board.color)) return fail(error,QStringLiteral("Invalid board color"));
+
+        QSet<QString> itemIds;
+        for(const QString &itemId:board.itemOrder) {
+            if(itemId.isEmpty()) return fail(error,QStringLiteral("Invalid item order ID"));
+            if(itemIds.contains(itemId)) return fail(error,QStringLiteral("Duplicate item order ID"));
+            itemIds.insert(itemId);
+        }
     }
     return true;
 }
@@ -83,7 +90,7 @@ bool QuickBoardMetadataStore::load(QList<QuickBoardMetadata> *boards,QString *er
         return fail(error,QStringLiteral("Unsupported or invalid board metadata schema"));
 
     const double versionValue=root.value(QStringLiteral("version")).toDouble(-1.0);
-    if(versionValue!=1.0 && versionValue!=2.0)
+    if(versionValue!=1.0 && versionValue!=2.0 && versionValue!=3.0)
         return fail(error,QStringLiteral("Unsupported or invalid board metadata schema"));
     const int version=static_cast<int>(versionValue);
 
@@ -95,17 +102,31 @@ bool QuickBoardMetadataStore::load(QList<QuickBoardMetadata> *boards,QString *er
         const QJsonObject object=value.toObject();
         const QStringList v1Keys{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color")};
         const QStringList v2Keys{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color"),QStringLiteral("archived")};
+        const QStringList v3Keys{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color"),
+            QStringLiteral("archived"),QStringLiteral("itemOrder")};
         if((version==1 && !hasExactKeys(object,v1Keys))
             || (version==2 && !hasExactKeys(object,v2Keys))
+            || (version==3 && !hasExactKeys(object,v3Keys))
             || !object.value(QStringLiteral("id")).isString()
             || !object.value(QStringLiteral("title")).isString()
             || !object.value(QStringLiteral("color")).isString()
-            || (version==2 && !object.value(QStringLiteral("archived")).isBool()))
+            || (version>=2 && !object.value(QStringLiteral("archived")).isBool())
+            || (version==3 && !object.value(QStringLiteral("itemOrder")).isArray()))
             return fail(error,QStringLiteral("Invalid board metadata fields"));
+
+        QStringList itemOrder;
+        if(version==3) {
+            const QJsonArray orderArray=object.value(QStringLiteral("itemOrder")).toArray();
+            itemOrder.reserve(orderArray.size());
+            for(const QJsonValue &itemId:orderArray) {
+                if(!itemId.isString()) return fail(error,QStringLiteral("Invalid item order entry"));
+                itemOrder.append(itemId.toString());
+            }
+        }
         parsed.append({object.value(QStringLiteral("id")).toString(),
             object.value(QStringLiteral("title")).toString(),
             object.value(QStringLiteral("color")).toString(),
-            version==2 && object.value(QStringLiteral("archived")).toBool()});
+            version>=2 && object.value(QStringLiteral("archived")).toBool(),itemOrder});
     }
     if(!validateBoards(parsed,error)) return false;
     *boards=parsed;
@@ -117,11 +138,14 @@ bool QuickBoardMetadataStore::save(const QList<QuickBoardMetadata> &boards,QStri
     if(!validateBoards(boards,error)) return false;
 
     QJsonArray array;
-    for(const QuickBoardMetadata &board:boards)
+    for(const QuickBoardMetadata &board:boards) {
+        QJsonArray itemOrder;
+        for(const QString &itemId:board.itemOrder) itemOrder.append(itemId);
         array.append(QJsonObject{{QStringLiteral("id"),board.id},
             {QStringLiteral("title"),board.title},{QStringLiteral("color"),board.color},
-            {QStringLiteral("archived"),board.archived}});
-    const QJsonDocument document(QJsonObject{{QStringLiteral("version"),2},
+            {QStringLiteral("archived"),board.archived},{QStringLiteral("itemOrder"),itemOrder}});
+    }
+    const QJsonDocument document(QJsonObject{{QStringLiteral("version"),3},
         {QStringLiteral("boards"),array}});
 
     QSaveFile file(filePath_);

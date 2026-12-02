@@ -7,6 +7,7 @@
 #include "utils/MPasteSettings.h"
 #include "data/LocalSaver.h"
 #include <QFileInfo>
+#include <QSet>
 ClipboardBoardSession::ClipboardBoardSession(const QString &c,QObject *p)
     :QObject(p),model_(new ClipboardBoardModel(this)),service_(new ClipboardBoardService(c,this)) {
     connect(service_,&ClipboardBoardService::itemsLoaded,this,[this](const auto &items) {
@@ -169,6 +170,33 @@ int ClipboardBoardSession::promoteItem(const QString &name) {
     if(!item.isPinned()) while(target<model_->rowCount() && model_->itemAt(target).isPinned()) ++target;
     if(target!=row && target<model_->rowCount()) model_->moveItemToRow(row,target);
     return target;
+}
+QStringList ClipboardBoardSession::itemNamesInOrder() const {
+    QStringList names;
+    names.reserve(model_->rowCount());
+    for(int row=0;row<model_->rowCount();++row) names.append(model_->itemAt(row).getName());
+    return names;
+}
+void ClipboardBoardSession::applyItemOrder(const QStringList &requestedOrder) {
+    QStringList desiredOrder;
+    desiredOrder.reserve(model_->rowCount());
+    QSet<QString> included;
+    for(const QString &name:requestedOrder) {
+        if(name.isEmpty() || included.contains(name)) continue;
+        if(model_->rowForName(name)<0) continue;
+        desiredOrder.append(name);
+        included.insert(name);
+    }
+    for(const QString &name:itemNamesInOrder()) {
+        if(!included.contains(name)) {
+            desiredOrder.append(name);
+            included.insert(name);
+        }
+    }
+    for(int targetRow=0;targetRow<desiredOrder.size();++targetRow) {
+        const int currentRow=model_->rowForName(desiredOrder.at(targetRow));
+        if(currentRow>=0 && currentRow!=targetRow) model_->moveItemToRow(currentRow,targetRow);
+    }
 }
 void ClipboardBoardSession::moveItemByNameToFirst(const QString &name) {
     if(presentation_.move) presentation_.move(name); else promoteItem(name);

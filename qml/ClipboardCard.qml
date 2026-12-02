@@ -14,6 +14,7 @@ Rectangle {
     property bool current: false
     property bool keyboardFocused: false
     property bool compact: false
+    property bool reorderEnabled: false
     readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
@@ -41,6 +42,7 @@ Rectangle {
         : wechatSource ? tokens.wechatMuted : tokens.muted
     signal chosen()
     signal activated()
+    signal reorderRequested(string itemId, string targetItemId, bool before)
     signal contextMenuRequested(string itemId, point position, var sourceItem)
     radius: tokens.cardRadius
     clip: true
@@ -54,6 +56,26 @@ Rectangle {
     Drag.supportedActions: Qt.CopyAction
     Drag.source: card
     Drag.hotSpot: card.mapFromItem(null, cardDragHandler.centroid.scenePosition)
+
+    DropArea {
+        objectName: "cardReorderDropArea:" + card.stableId
+        anchors.fill: parent
+        enabled: card.reorderEnabled
+        keys: ["mpaste-card"]
+        onDropped: function(drop) {
+            const source = drop.source
+            if (!source || source === card || source.sourceBoardId !== card.sourceBoardId)
+                return
+            card.reorderRequested(source.stableId, card.stableId, drop.x < width / 2)
+            drop.acceptProposedAction()
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: card.radius
+            color: tokens.accent
+            opacity: parent.containsDrag ? 0.16 : 0
+        }
+    }
 
     function relativeTime(stamp) {
         const seconds = Math.max(0, (Date.now() - new Date(stamp).getTime()) / 1000)

@@ -432,6 +432,7 @@ ApplicationWindow {
                 entry: model
                 sourceBoardId: panel.selectedBoard
                 compact: root.shortPanel
+                reorderEnabled: root.boardKind === "board"
                 tokens: root.presentationTokens
                 current: ListView.isCurrentItem
                 keyboardFocused: cards.activeFocus
@@ -442,6 +443,10 @@ ApplicationWindow {
                 onStableIdChanged: panel.preparePreview(stableId)
                 onChosen: { cards.currentIndex = index; toolbar.forceSearchFocus() }
                 onActivated: panel.pasteItem(stableId, false)
+                onReorderRequested: function(itemId,targetItemId,before) {
+                    if (root.boardKind === "board")
+                        panel.moveItemWithinBoard(panel.selectedBoard,itemId,targetItemId,before)
+                }
                 onContextMenuRequested: function(itemId,position,sourceItem) {
                     itemContextMenu.sourceBoardId=panel.selectedBoard
                     itemContextMenu.itemId=itemId

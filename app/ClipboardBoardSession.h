@@ -4,6 +4,7 @@
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
 #include <QObject>
+#include <QStringList>
 #include <functional>
 #include "widget/ClipboardBoardModel.h"
 #include "utils/ClipboardBoardService.h"
@@ -31,6 +32,8 @@ public:
     void applyThumbnail(const QString &,const QPixmap &);
     bool addOneItem(const ClipboardItem &);
     int promoteItem(const QString &);
+    QStringList itemNamesInOrder() const;
+    void applyItemOrder(const QStringList &);
     bool addAndSaveItem(const ClipboardItem &);
     QStringList trimExpiredItems();
     void loadFromSaveDirDeferred();

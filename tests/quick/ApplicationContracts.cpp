@@ -213,7 +213,7 @@ private slots:
         QVERIFY(LocalSaver::mimeSectionContainsKeyword(savedHtml.sourceFilePath(),
             savedHtml.mimeDataFileOffset(), QStringLiteral("CommentAfterHtmlComment")));
     }
-    void quickBoardStoreRoundTripsOrderedVersionOneMetadata() {
+    void quickBoardStoreWritesVersionThreeAndRoundTripsItemOrder() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
         const QString path=QDir(temporary.path()).filePath("pinboards.json");
@@ -223,7 +223,8 @@ private slots:
             "#42A9A5","#518FC8","#8071BD","#B56B9D"}));
 
         const QList<QuickBoardMetadata> expected{
-            {"11111111-1111-4111-8111-111111111111",QStringLiteral("工作"),"#518FC8"},
+            {"11111111-1111-4111-8111-111111111111",QStringLiteral("工作"),"#518FC8",false,
+                {QStringLiteral("work-item-b"),QStringLiteral("work-item-a")}},
             {"22222222-2222-4222-8222-222222222222",QStringLiteral("稍后阅读"),"#69A77A"}};
         QString error;
         QVERIFY2(store.save(expected,&error),qPrintable(error));
@@ -233,16 +234,22 @@ private slots:
         const auto serialized=QJsonDocument::fromJson(file.readAll());
         QVERIFY(serialized.isObject());
         QCOMPARE(serialized.object().size(),2);
-        QCOMPARE(serialized.object().value(QStringLiteral("version")).toInt(),1);
+        QCOMPARE(serialized.object().value(QStringLiteral("version")).toInt(),3);
         const auto serializedBoards=serialized.object().value(QStringLiteral("boards")).toArray();
         QCOMPARE(serializedBoards.size(),expected.size());
         for(int index=0;index<expected.size();++index) {
             const auto entry=serializedBoards.at(index).toObject();
-            QCOMPARE(entry.size(),3);
+            QCOMPARE(entry.size(),5);
             QCOMPARE(entry.value(QStringLiteral("id")).toString(),expected.at(index).id);
             QCOMPARE(entry.value(QStringLiteral("title")).toString(),expected.at(index).title);
             QCOMPARE(entry.value(QStringLiteral("color")).toString(),expected.at(index).color);
+            QCOMPARE(entry.value(QStringLiteral("archived")).toBool(),expected.at(index).archived);
+            QStringList itemOrder;
+            for(const auto &itemId:entry.value(QStringLiteral("itemOrder")).toArray())
+                itemOrder.append(itemId.toString());
+            QCOMPARE(itemOrder,expected.at(index).itemOrder);
         }
+        file.close();
 
         QList<QuickBoardMetadata> loaded{{"ffffffff-ffff-4fff-8fff-ffffffffffff","stale","#E96766"}};
         QVERIFY2(store.load(&loaded,&error),qPrintable(error));
@@ -253,6 +260,21 @@ private slots:
         QCOMPARE(loaded.at(1).id,expected.at(1).id);
         QCOMPARE(loaded.at(1).title,expected.at(1).title);
         QCOMPARE(loaded.at(1).color,expected.at(1).color);
+        QCOMPARE(loaded.at(0).itemOrder,expected.at(0).itemOrder);
+        QCOMPARE(loaded.at(1).itemOrder,expected.at(1).itemOrder);
+
+        const QJsonObject versionTwoBoard{{QStringLiteral("id"),expected.at(0).id},
+            {QStringLiteral("title"),expected.at(0).title},{QStringLiteral("color"),expected.at(0).color},
+            {QStringLiteral("archived"),false}};
+        const QJsonDocument versionTwo(QJsonObject{{QStringLiteral("version"),2},
+            {QStringLiteral("boards"),QJsonArray{versionTwoBoard}}});
+        QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));
+        const QByteArray versionTwoBytes=versionTwo.toJson(QJsonDocument::Compact);
+        QCOMPARE(file.write(versionTwoBytes),versionTwoBytes.size());
+        file.close();
+        QVERIFY2(store.load(&loaded,&error),qPrintable(error));
+        QCOMPARE(loaded.size(),1);
+        QVERIFY(loaded.first().itemOrder.isEmpty());
 
         QuickBoardMetadataStore missing(QDir(temporary.path()).filePath("missing.json"));
         loaded=expected;
@@ -273,7 +295,7 @@ private slots:
         const QString firstId=QStringLiteral("11111111-1111-4111-8111-111111111111");
         const QList<QByteArray> rejected{
             QByteArrayLiteral("{not-json"),
-            json({},2),
+            json({},4),
             json(QJsonArray{record(QStringLiteral("not-a-uuid"),QStringLiteral("Alpha"),QStringLiteral("#E96766"))}),
             json(QJsonArray{record(firstId,QStringLiteral("　\t"),QStringLiteral("#E96766"))}),
             json(QJsonArray{record(firstId,QString(41,QLatin1Char('x')),QStringLiteral("#E96766"))}),
@@ -1802,7 +1824,7 @@ private slots:
         QVERIFY(metadata.open(QIODevice::ReadOnly));
         auto serialized=QJsonDocument::fromJson(metadata.readAll()).object();
         metadata.close();
-        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),2);
+        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),3);
         auto serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),true);
 
@@ -1830,7 +1852,7 @@ private slots:
         QVERIFY(metadata.open(QIODevice::ReadOnly));
         serialized=QJsonDocument::fromJson(metadata.readAll()).object();
         metadata.close();
-        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),2);
+        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),3);
         serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
         QCOMPARE(serializedBoard.value(QStringLiteral("id")).toString(),boardId);
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
@@ -1867,7 +1889,7 @@ private slots:
         serialized=QJsonDocument::fromJson(metadata.readAll()).object();
         metadata.close();
         serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
-        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),2);
+        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),3);
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
         host.hidePanel();
     }
@@ -2199,6 +2221,126 @@ private slots:
         persisted.ensureMimeDataLoaded();
         QCOMPARE(persisted.getText(),source.getText());
         QCOMPARE(persisted.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        host.hidePanel();
+    }
+    void quickPanelReordersCardsAndPersistsCustomBoardOrder() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString metadataPath=QDir(temporary.path()).filePath("pinboards.json");
+        const QString boardId=QUuid::createUuid().toString(QUuid::WithoutBraces).toLower();
+        const QString firstId=QStringLiteral("p07g-first-")+QUuid::createUuid().toString(QUuid::Id128);
+        const QString secondId=QStringLiteral("p07g-second-")+QUuid::createUuid().toString(QUuid::Id128);
+        const QuickBoardMetadata board{boardId,QStringLiteral("拖排测试"),QStringLiteral("#518FC8"),false,
+            {QStringLiteral("stale-item-id"),secondId}};
+        QuickBoardMetadataStore metadataStore(metadataPath);
+        QString error;
+        QVERIFY2(metadataStore.save({board},&error),qPrintable(error));
+
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        auto *session=application.createBoardSession(boardId); QVERIFY(session);
+        const auto first=sample(firstId,QStringLiteral("第一个条目保留原始内容"));
+        const auto second=sample(secondId,QStringLiteral("第二个条目保留原始内容"));
+        session->service()->saveItemQuiet(first);
+        session->service()->saveItemQuiet(second);
+        const QString firstPath=session->service()->filePathForName(firstId);
+        const QString secondPath=session->service()->filePathForName(secondId);
+        QTRY_VERIFY(QFileInfo::exists(firstPath));
+        QTRY_VERIFY(QFileInfo::exists(secondPath));
+        QVERIFY(session->appendLoaded(first));
+        QVERIFY(session->appendLoaded(second));
+        QCOMPARE(session->itemNamesInOrder(),QStringList({firstId,secondId}));
+
+        QuickPanelHost host(&application,nullptr,metadataPath);
+        QCOMPARE(session->itemNamesInOrder(),QStringList({secondId,firstId}));
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        host.selectBoard(boardId);
+        host.showPanel();
+        host.window()->resize(1200,420);
+
+        const auto dragCardToCard=[&](const QString &sourceId,const QString &targetId,bool before,QString *failure) {
+            auto *sourceArea=visualItem(host.window()->contentItem(),"cardReorderDropArea:"+sourceId);
+            auto *targetArea=visualItem(host.window()->contentItem(),"cardReorderDropArea:"+targetId);
+            if(!sourceArea || !targetArea) {
+                *failure=QStringLiteral("card reorder DropArea was not created");
+                return false;
+            }
+            auto *sourceCard=sourceArea->parentItem();
+            auto *targetCard=targetArea->parentItem();
+            auto *dragHandler=sourceCard ? sourceCard->findChild<QObject*>("cardDragHandler") : nullptr;
+            if(!sourceCard || !targetCard || !dragHandler) {
+                *failure=QStringLiteral("source card drag handler was not available");
+                return false;
+            }
+            const QRectF sourceRect=visibleSceneRect(sourceCard);
+            const QPoint start=(sourceRect.topLeft()+QPointF(30,24)).toPoint();
+            QTest::mousePress(host.window(),Qt::LeftButton,Qt::NoModifier,start);
+            QTest::mouseMove(host.window(),start+QPoint(20,0),100);
+            if(!dragHandler->property("active").toBool()) {
+                QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,start+QPoint(20,0));
+                *failure=QStringLiteral("card DragHandler did not activate");
+                return false;
+            }
+            const QRectF targetRect=visibleSceneRect(targetCard);
+            const qreal targetX=targetRect.left()+targetRect.width()*(before ? 0.25 : 0.75);
+            const QPoint dropPosition=QPointF(targetX,targetRect.center().y()).toPoint();
+            QTest::mouseMove(host.window(),dropPosition,100);
+            if(!targetArea->property("containsDrag").toBool()) {
+                QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,dropPosition);
+                *failure=QStringLiteral("target card did not receive the active drag");
+                return false;
+            }
+            QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,dropPosition);
+            return true;
+        };
+
+        const auto readFileBytes=[](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray firstPayloadBefore=readFileBytes(firstPath);
+        const QByteArray secondPayloadBefore=readFileBytes(secondPath);
+        QVERIFY(!firstPayloadBefore.isEmpty());
+        QVERIFY(!secondPayloadBefore.isEmpty());
+
+        QString dragFailure;
+        QVERIFY2(dragCardToCard(firstId,secondId,true,&dragFailure),qPrintable(dragFailure));
+        const QStringList firstReorder{firstId,secondId};
+        QTRY_COMPARE(session->itemNamesInOrder(),firstReorder);
+        QVERIFY2(dragCardToCard(firstId,secondId,false,&dragFailure),qPrintable(dragFailure));
+        const QStringList storedOrder{secondId,firstId};
+        QTRY_COMPARE(session->itemNamesInOrder(),storedOrder);
+
+        QList<QuickBoardMetadata> savedBoards;
+        QVERIFY2(metadataStore.load(&savedBoards,&error),qPrintable(error));
+        QCOMPARE(savedBoards.size(),1);
+        QCOMPARE(savedBoards.first().itemOrder,storedOrder);
+        QCOMPARE(readFileBytes(firstPath),firstPayloadBefore);
+        QCOMPARE(readFileBytes(secondPath),secondPayloadBefore);
+        QCOMPARE(session->resolve(firstId).getText(),first.getText());
+        QCOMPARE(session->resolve(secondId).getText(),second.getText());
+
+        QVERIFY(!host.moveItemWithinBoard(boardId,firstId,QStringLiteral("unknown-item"),true));
+        QVERIFY(!host.moveItemWithinBoard(boardId,firstId,firstId,true));
+        QCOMPARE(session->itemNamesInOrder(),storedOrder);
+
+        const QString preservedPath=QDir(temporary.path()).filePath("pinboards.preserved.json");
+        const QByteArray metadataBeforeFailure=readFileBytes(metadataPath);
+        QVERIFY(QFile::rename(metadataPath,preservedPath));
+        QVERIFY(QDir().mkdir(metadataPath));
+        QVERIFY(!host.moveItemWithinBoard(boardId,firstId,secondId,true));
+        QCOMPARE(session->itemNamesInOrder(),storedOrder);
+        QCOMPARE(readFileBytes(preservedPath),metadataBeforeFailure);
+        QVERIFY(QDir().rmdir(metadataPath));
+        QVERIFY(QFile::rename(preservedPath,metadataPath));
+
+        QSignalSpy loadCompleted(session->service(),&ClipboardBoardService::deferredLoadCompleted);
+        session->loadFromSaveDirDeferred();
+        QTRY_COMPARE(loadCompleted.count(),1);
+        QCOMPARE(session->model()->rowCount(),2);
+        QCOMPARE(session->itemNamesInOrder(),storedOrder);
+        QVERIFY2(metadataStore.load(&savedBoards,&error),qPrintable(error));
+        QCOMPARE(savedBoards.first().itemOrder,storedOrder);
         host.hidePanel();
     }
     void toolbarNavigationPreservesOpaqueBoardIds() {
