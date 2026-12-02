@@ -2666,6 +2666,7 @@ private slots:
     void focusedSearchRoutesShiftEnterToPlainTextCommand() {
         ClipboardBoardSession board("P02-key-command");
         QVERIFY(board.appendLoaded(sample("command-item","keyboard command")));
+        QVERIFY(board.appendLoaded(sample("second-command-item","second keyboard command")));
         ClipboardQuickModel model(&board);
         QScopedPointer<QObject> probe;
         QQmlApplicationEngine engine;
@@ -2683,9 +2684,22 @@ private slots:
                 property string searchQuery: ""
                 property bool loading: false
                 property bool animationsEnabled: false
+                property bool presentationVisible: true
                 property var itemModel
+                property var archivedBoards: []
                 signal pasteCommand(string itemId, bool plainText)
                 function pasteItem(id, plain) { pasteCommand(id, plain); return true }
+                function itemIdAtFilteredIndex(index) {
+                    const ids = ["command-item", "second-command-item"]
+                    return index >= 0 && index < ids.length ? ids[index] : ""
+                }
+                function canMoveBoard(id, direction) { return false }
+                function moveBoard(id, direction) { return false }
+                function createBoard(title, color) { return false }
+                function updateBoardMetadata(id, title, color) { return false }
+                function archiveBoard(id) { return false }
+                function restoreBoard(id) { return false }
+                function addItemToBoard(source, item, target) { return false }
                 function preparePreview(id) {}
                 function setSearch(text) {}
                 function selectBoard(id) { selectedBoard = id }
@@ -2709,6 +2723,8 @@ private slots:
         auto *search=window->findChild<QQuickItem*>("searchField"); QVERIFY(search);
         search->forceActiveFocus();
         QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
+        QCOMPARE(commands.count(),0);
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
         QTRY_COMPARE(commands.count(),1);
         QCOMPARE(commands.at(0).at(0).toString(),QString("command-item"));
@@ -2724,6 +2740,28 @@ private slots:
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
         QTRY_COMPARE(commands.count(),3);
         QCOMPARE(commands.at(2).at(1).toBool(),true);
+        auto *cards=visualItem(window->contentItem(),"clipList"); QVERIFY(cards);
+        cards->forceActiveFocus();
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
+        QTRY_COMPARE(commands.count(),4);
+        QCOMPARE(commands.at(3).at(0).toString(),QStringLiteral("command-item"));
+        QCOMPARE(commands.at(3).at(1).toBool(),false);
+        QTest::keyClick(window,Qt::Key_2,Qt::AltModifier|Qt::ShiftModifier);
+        QTRY_COMPARE(commands.count(),5);
+        QCOMPARE(commands.at(4).at(0).toString(),QStringLiteral("second-command-item"));
+        QCOMPARE(commands.at(4).at(1).toBool(),true);
+        QTest::keyClick(window,Qt::Key_9,Qt::AltModifier);
+        QCOMPARE(commands.count(),5);
+        QInputMethodEvent shortcutComposition(QStringLiteral("中"),{});
+        QCoreApplication::sendEvent(search,&shortcutComposition);
+        QVERIFY(search->property("inputMethodComposing").toBool());
+        QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
+        QCOMPARE(commands.count(),5);
+        QInputMethodEvent finishComposition;
+        finishComposition.setCommitString(QString());
+        QCoreApplication::sendEvent(search,&finishComposition);
+        QTRY_VERIFY(!search->property("inputMethodComposing").toBool());
         // Viewport measurement is deferred after the model/layout updates;
         // wait for the real delegate before exercising the unchanged click.
         QQuickItem *favorite=nullptr;
@@ -2732,14 +2770,14 @@ private slots:
         QTRY_COMPARE(probe->property("selectedBoard").toString(),QString("favorites"));
         QTRY_VERIFY(search->hasActiveFocus());
         QTest::keyClick(window,Qt::Key_Return);
-        QTRY_COMPARE(commands.count(),4);
-        QCOMPARE(commands.at(3).at(0).toString(),QString("command-item"));
-        QCOMPARE(commands.at(3).at(1).toBool(),false);
+        QTRY_COMPARE(commands.count(),6);
+        QCOMPARE(commands.at(5).at(0).toString(),QString("command-item"));
+        QCOMPARE(commands.at(5).at(1).toBool(),false);
         QInputMethodEvent composing(QStringLiteral("中"),{});
         QCoreApplication::sendEvent(search,&composing);
         QVERIFY(search->property("inputMethodComposing").toBool());
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
-        QCOMPARE(commands.count(),4);
+        QCOMPARE(commands.count(),6);
     }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
@@ -2766,6 +2804,8 @@ private slots:
         QCoreApplication::sendEvent(search,&commit);
         QTRY_COMPARE(host.filterText(),QStringLiteral("中文"));
         QCOMPARE(host.displayModel()->rowCount(),1);
+        QCOMPARE(host.itemIdAtFilteredIndex(0),QStringLiteral("zh"));
+        QVERIFY(host.itemIdAtFilteredIndex(1).isEmpty());
         const bool autoPaste=MPasteSettings::getInst()->isAutoPaste();
         MPasteSettings::getInst()->setAutoPaste(false);
         QVERIFY(host.pasteItem("zh",false));

@@ -13,6 +13,7 @@
 - [ ] P04｜卡片视觉与内容预览：文字、图片、链接、文件、颜色、元信息和选中状态。
 - [x] P04a｜按卡片层级要求收敛 Quick 版式：两行类型/时间头部、右上应用图标、正文/元信息分区、常规窗口较近方比例和选中边框，覆盖图片失败、短窗及深浅主题。只呈现当前支持的内容类型。见 `qml/ClipboardCard.qml`、`qml/PanelTokens.qml`、`qml/Main.qml`。
 - [ ] P05｜导航与快捷操作：键盘导航、快捷选择、搜索入口、右键菜单和拖出内容。
+- [x] P05a｜Quick 卡片焦点下支持 Alt+1–9 粘贴当前过滤结果，Shift 组合以纯文本粘贴，不截获搜索输入或 IME；聚焦离屏契约通过。见`docs/verification/p05a-quick-keyboard-paste.md`。
 - [ ] P06｜搜索与过滤：全文、类型、来源、时间和组合条件、回到历史位置；覆盖单段大于 2 MiB MIME 与 HTML 跨标签匹配边界。
 - [x] P06a｜磁盘全文搜索完整扫描超过 2 MiB 的文本 MIME，并让 HTML 标签间的文本可连续匹配；Quick ON 构建及聚焦离屏契约通过。见`docs/verification/p06a-large-mime-search.md`。
 - [ ] P07｜Pinboards 整理：条目归属、排序、重命名、颜色、归档和拖放；保持历史格式兼容并覆盖跨页排序。
@@ -42,6 +43,7 @@
 - [x] P07e｜Quick 卡片右键将条目复制到其他活动自定义看板，保留原始 MIME/别名/置顶状态并跳过历史过期清理。Quick ON 构建、单项离屏契约（3 passed/0 failed）和差异检查通过，详见 `docs/verification/p07e-add-items-to-pinboards.md`。
 - [x] P07f｜Quick 卡片拖到活动自定义看板时以复制语义归类，来源条目保持不变；Quick ON 构建和单项离屏契约通过，详见 `docs/verification/p07f-drag-cards-to-pinboards.md`。
 - [x] P04a｜Quick 卡片将类型/时间、滚动正文和固定来源元信息分区，右上保留应用图标；常规高度接近方形，短窗收缩正文行数，图片失败使用主题预览底色。Quick ON 构建与三项聚焦离屏契约通过，详见 `docs/verification/p04a-quick-card-layout.md`。
+- [x] P03a–P06a｜Quick Windows DWM acrylic、卡片 Alt+1–9 / Shift 纯文本快捷粘贴及磁盘大 MIME / HTML 跨标签全文搜索均已实现；Quick ON Windows 构建通过，三项聚焦离屏契约 5 passed / 0 failed。P03a 未打开可见窗口检查真实 DWM 材质，见`docs/verification/`对应报告。
 - [x] P02 原生导出回归子项｜Windows 特殊热键映射及显式跨进程 MIME 检查已完成，Quick/Widgets 两轮共 24 次读回通过。完整 P02 仍待其余桌面矩阵。
 
 # 经验与交接
@@ -55,6 +57,7 @@
 - **P07e（2026-12-03）**：Quick 卡片右键菜单可复制到其他活动自定义看板，来源和目标按稳定 ID 解析；懒加载条目通过既有 MIME loader 恢复后沿用异步 `.mpaste` 保存。自定义会话跳过 Clipboard 历史过期清理。初次聚焦契约暴露夹具误调用 `getMimeData()` 会主动完成懒加载，改用 `isMimeDataLoaded()` 后验证通过。
 - **P07f（2026-12-03）**：卡片拖动开始时显式启动 Qt Quick internal drag，释放时调用`Drag.drop()`，让 DropArea 在释放后发出`dropped`并复制条目。定向契约最初使用导航布局重排前的缓存目标坐标，更新为拖动开始后读取目标位置；Quick ON 构建与单项离屏契约通过，来源 MIME 与独立看板持久化回读一致。独立加载卡片的预览契约夹具也需初始化必填`sourceBoardId`。未打开可见桌面窗口，详见`docs/verification/p07f-drag-cards-to-pinboards.md`。
 - **P04a（2026-12-03）**：卡片头部按类型/时间上下排布，正文与来源应用信息分离；常规窗口利用高度收窄卡片，短窗保留较宽内容区域并减少正文行数。图片加载中/失败提示放入主题预览底色，现有选中框和深浅主题 token 保留。以文字需求和现有 Quick 界面为参照，未取得独立的 Mac 产品视觉稿；离屏图片保存在构建 profile，三项定向契约与 Quick ON 构建通过。
+- **P03a/P05a/P06a（2026-12-03）**：Quick 顶层窗口复用 Windows acrylic helper，QML 保留半透明可读回退；卡片 Alt+1–9 只在卡片列表焦点时将过滤序号映射到稳定 ID，Shift 请求纯文本。磁盘 MIME 按 64 KiB 有界块扫描并流式跳过 HTML 标签，3 项聚焦契约 5/0 通过；P05 README 仅描述实际覆盖的快捷键行为，DWM 材质未目视验收。
 - **导航回归**：`Text.contentWidth` 在 `ElideRight` 后会反映省略后的宽度，完整性断言使用 `Text.truncated`，并确认按钮位于视口内。Quick `showPanel()` 会异步恢复初始几何，窄屏测试等尺寸稳定后再操作。
 - **Windows 构建**：缺少 `libwinpthread-1.dll` 会使 `cc1plus` 以 `0xC0000135` 静默退出；使用 `tools/windows/build.ps1` 注入工具链 PATH。静默构建失败时核对原始子进程退出码。
 - **样本与日常数据**：P02f5 报告记录隔离 profile 和日常目录的保留样本。清理时先按报告核对边界，不读取或覆盖来源未明条目。

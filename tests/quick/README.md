@@ -42,6 +42,8 @@ P02g的`entranceMotionNeverDelaysHideAndCanBeDisabled`与`dismissalMotionCanReve
 
 P07c的`quickPanelArchivesAndRestoresCustomBoardWithoutMovingItems`使用版本1初始元数据和临时元数据路径，通过真实Quick窗口及Main.qml菜单归档、从创建对话框打开归档列表并恢复固定UUID的自定义看板；随后覆盖原子保存失败与宿主API重试。测试检查导航回退、元数据v2状态、会话指针及条目行数。归档菜单由真实工具栏编辑意图信号打开，实际右键到菜单的事件链由P07b定向契约验证。P07c单项最终日志为3 passed/0 failed；构建、日志路径和不覆盖的桌面验收见[P07c验证](../../docs/verification/p07c-archive-pinboards.md)。
 
+P05a契约覆盖Main.qml卡片焦点下Alt+1至Alt+9映射、Shift组合纯文本命令、搜索焦点/IME预编辑不触发和越界无操作；独立宿主契约检查当前搜索结果到稳定条目ID的映射。QML同时对对话框和上下文菜单设置拦截门限，未由本契约单独打开验证。使用Quick离屏窗口、合成条目和命令探针，不调用真实粘贴发布或系统剪贴板。
+
 P07d的`quickPanelReordersCustomBoardsAndPreservesArchivedEntries`在全新临时目录写入交错的三项活动板块和一项归档板块，通过离屏Quick窗口与工具栏编辑意图打开上下移菜单，验证两次移动、两端禁用、JSON次序及归档槽位、选择/会话/Clipboard与Favorites条目稳定、非法ID/方向拒绝和原子写入失败不改状态。Quick ON构建和定向离屏契约通过，真实桌面交互与视觉未在该切片中验收。
 
 P07e的`quickPanelAddsCardToActiveCustomBoard`通过隔离Quick窗口的卡片右键菜单，把Clipboard条目复制到活动自定义看板。契约覆盖目标菜单、原始MIME/别名/置顶元数据、来源与目标数据、指纹去重、非法或归档目标、独立`.mpaste`路径和历史过期边界；验证状态见[P07e](../../docs/verification/p07e-add-items-to-pinboards.md)。

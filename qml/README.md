@@ -10,6 +10,8 @@ PanelToolbar消费navigationBoards中的boardId/title/kind/color，只发已有�
 
 只消费QuickPanelHost和安全roles，以board内稳定item ID发命令，不拼装MIME/原生发送。图片经image://clipboard/<version>，不读本地正文文件；预览Text.PlainText。预编辑时不提交筛选/Enter动作，下键进入卡片，Enter/双击原格式，搜索框及卡片焦点下Shift+Enter纯文本，Esc、Alt+V及既有失焦路径取消等待。
 
+卡片ListView持有键盘焦点时，Alt+1至Alt+9按当前过滤结果顺序读取条目稳定ID并复用QuickPanelHost粘贴命令；Alt+Shift+1至Alt+Shift+9请求纯文本。搜索框输入、IME预编辑、模态对话框或上下文菜单期间不触发数字粘贴，快捷序号超出过滤结果时无操作。
+
 ClipboardCard.qml承接P02c类型卡片：紧凑类型/相对时间/来源图标，文字与富文本纯文本分层、图片缓存预览、链接域名、文件图形/名称/数量、真实颜色及可读前景。微信、WeChat和Weixin来源名统一映射到PanelTokens中的微信绿主题色，不依赖图标像素；颜色卡继续显示内容真实颜色，未知来源继续使用类型色。品牌卡文字按深浅主题分别配色并保持AA对比度。所有别名/来源/文件名/标题显式PlainText，图像只用既有image provider URL，悬停/选中/键盘焦点一致。悬停遮罩和选中边框宽度也随系统动效偏好过渡。来源和完整时间保留在可纵滚内容中；小宽度卡片不超过列表视口。无新外网抓取或MIME解码路径。
 
 QInputMethodEvent只证明本层保护，真实选词须桌面观察。P02a完成外壳/排版基座，P02b完成工具栏；P02c/d实施与验证见[统一前端方案](../docs/superpowers/plans/2026-11-30-paste-cards-states.md)，原生材质与整屏桌面验收仍须单列，不称像素一致。见[P02a验证](../docs/verification/p02a-panel-typography.md)。

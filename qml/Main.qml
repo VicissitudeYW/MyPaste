@@ -412,6 +412,20 @@ ApplicationWindow {
             Keys.onReturnPressed: function(event) {
                 if (!toolbar.inputMethodComposing && currentItem) panel.pasteItem(currentItem.stableId, event.modifiers & Qt.ShiftModifier)
             }
+            Keys.onPressed: function(event) {
+                if (!activeFocus || toolbar.inputMethodComposing || createBoardDialog.visible
+                    || archivedBoardsDialog.visible || boardContextMenu.visible || itemContextMenu.visible)
+                    return
+                if (!(event.modifiers & Qt.AltModifier)
+                    || (event.modifiers & ~(Qt.AltModifier | Qt.ShiftModifier)))
+                    return
+                const index = event.key - Qt.Key_1
+                if (index < 0 || index > 8) return
+                event.accepted = true
+                const itemId = panel.itemIdAtFilteredIndex(index)
+                if (itemId.length > 0)
+                    panel.pasteItem(itemId, (event.modifiers & Qt.ShiftModifier) !== 0)
+            }
             delegate: ClipboardCard {
                 required property var model
                 required property int index

@@ -472,6 +472,10 @@ void QuickPanelHost::setSearch(const QString &text) {
     if(application_) application_->cancelPublication();
     filterText_=text; filter_->setFilterFixedString(text); emit searchChanged();
 }
+QString QuickPanelHost::itemIdAtFilteredIndex(int index) const {
+    if(index<0 || index>=filter_->rowCount()) return {};
+    return filter_->data(filter_->index(index,0),ClipboardQuickModel::ItemIdRole).toString();
+}
 void QuickPanelHost::bindScreen(QScreen *screen) {
     if(geometryScreen_!=screen) {
         disconnect(availableGeometryConnection_);
