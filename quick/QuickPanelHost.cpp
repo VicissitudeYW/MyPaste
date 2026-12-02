@@ -29,6 +29,7 @@
 #include "utils/MPasteSettings.h"
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
+#include "widget/WindowBlurHelper.h"
 
 namespace {
 QString resolvedMetadataPath(const QString &path) {
@@ -86,6 +87,9 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     for(const QString &id:boardIds()) registerBoardModel(id);
     connect(MPasteSettings::getInst(),&MPasteSettings::themeModeChanged,this,&QuickPanelHost::appearanceChanged);
     connect(QGuiApplication::styleHints(),&QStyleHints::colorSchemeChanged,this,&QuickPanelHost::appearanceChanged);
+    connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
+        if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark());
+    });
     connect(application,&ClipboardApplication::publicationFailed,this,[this] { setStatus(tr("剪贴板暂时不可用，请按 Enter 重试")); });
     const auto ids=application->boardIds();
     if(!ids.isEmpty()) selectBoard(ids.contains(MPasteSettings::CLIPBOARD_CATEGORY_NAME) ? MPasteSettings::CLIPBOARD_CATEGORY_NAME : ids.first());
@@ -509,6 +513,7 @@ void QuickPanelHost::showPanel() {
     setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged();
     setPresentationVisible(true);
     window_->show();
+    WindowBlurHelper::enableBlurBehind(window_,dark());
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     window_->requestActivate();
     if(window_->isActive()) activatedThisShow_=true;

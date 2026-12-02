@@ -34,3 +34,5 @@ P07e从Quick卡片右键菜单把当前条目复制到活动自定义看板的UU
 P07f允许把卡片拖到PanelToolbar中的活动自定义看板，以复制语义添加条目并保留来源。拖放复用QuickPanelHost.addItemToBoard与现有持久化路径，内建、归档和来源板块不接受投放；验证状态见[P07f](../docs/verification/p07f-drag-cards-to-pinboards.md)。
 
 P04a把类型/时间、可滚动正文和固定来源应用元信息分成三块，应用图标置于右上角。常规布局按内容高度调整宽度以贴近方形，短窗保持较宽卡片并减少文本行数；预览不可用时保留图标和文案，并使用主题预览底色。原选中边框与深浅主题 palette 不变，验证见[P04a](../docs/verification/p04a-quick-card-layout.md)。
+
+`WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.

@@ -9,6 +9,7 @@
 - [ ] P02f5｜完成隔离样本清理并验证 Win+V 双向交互：外部复制的唯一标记已由用户确认出现在 Win+V 面板，MyPaste 发布到 Windows History 尚未验证。旧隔离 profile 的 7 条标记样本已备份但未删除，4 条无标记样本保留；后续 profile 中新增的 4 条来源未明记录与日常目录中的 `1796103061163.mpaste` 均保留未读。见 `docs/verification/p02f5-winv-sync.md`。
 - [ ] C01｜前端完成后统一清理：用户要求届时提供一条最终删除命令。清理范围限 P02b/c/d 临时文件和全 DONE CSV；保留源码、正式报告、可用构建、手工 profile、原运行包及日常数据。清理尚未开始。
 - [ ] P03｜主面板与窗口行为：屏幕边缘布局、材质、尺寸、多显示器/DPI、唤起隐藏与焦点恢复。
+- [x] P03a｜Quick Windows 主面板接入原生 DWM acrylic，保留不可用时的 QML 半透明底色回退；构建通过，未打开窗口实看。见`docs/verification/p03a-quick-panel-material.md`。
 - [ ] P04｜卡片视觉与内容预览：文字、图片、链接、文件、颜色、元信息和选中状态。
 - [x] P04a｜按卡片层级要求收敛 Quick 版式：两行类型/时间头部、右上应用图标、正文/元信息分区、常规窗口较近方比例和选中边框，覆盖图片失败、短窗及深浅主题。只呈现当前支持的内容类型。见 `qml/ClipboardCard.qml`、`qml/PanelTokens.qml`、`qml/Main.qml`。
 - [ ] P05｜导航与快捷操作：键盘导航、快捷选择、搜索入口、右键菜单和拖出内容。

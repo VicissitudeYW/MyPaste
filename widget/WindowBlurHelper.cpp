@@ -42,13 +42,8 @@ DWORD accentColorFromArgb(const QColor &color) {
         | static_cast<DWORD>(color.red());
 }
 
-} // anonymous namespace
-#endif
-
-void WindowBlurHelper::enableBlurBehind(QWidget *widget, bool dark, bool extendFrame) {
-#ifdef Q_OS_WIN
-    if (!widget) return;
-    HWND hwnd = reinterpret_cast<HWND>(widget->winId());
+bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame) {
+    if (!hwnd) return false;
 
     if (extendFrame) {
         MARGINS margins = {-1, -1, -1, -1};
@@ -59,28 +54,47 @@ void WindowBlurHelper::enableBlurBehind(QWidget *widget, bool dark, bool extendF
     DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
 
     auto user32 = GetModuleHandleW(L"user32.dll");
-    if (!user32) return;
+    if (!user32) return false;
     auto setWCA = reinterpret_cast<pfnSetWindowCompositionAttribute>(
         GetProcAddress(user32, "SetWindowCompositionAttribute"));
-    if (!setWCA) return;
+    if (!setWCA) return false;
 
     const QColor tint = dark ? QColor(30, 40, 55, 18) : QColor(235, 235, 245, 1);
-    DWORD tintVal = accentColorFromArgb(tint);
-
     ACCENT_POLICY accent{};
     accent.AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND;
     accent.AccentFlags = 2;
-    accent.GradientColor = tintVal;
+    accent.GradientColor = accentColorFromArgb(tint);
 
     WINDOWCOMPOSITIONATTRIBDATA data{};
     data.Attrib = WCA_ACCENT_POLICY;
     data.pvData = &accent;
     data.cbData = sizeof(accent);
-    setWCA(hwnd, &data);
+    return setWCA(hwnd, &data) == TRUE;
+}
+
+} // anonymous namespace
+#endif
+
+void WindowBlurHelper::enableBlurBehind(QWidget *widget, bool dark, bool extendFrame) {
+#ifdef Q_OS_WIN
+    if (!widget) return;
+    HWND hwnd = reinterpret_cast<HWND>(widget->winId());
+    enableWindowsAcrylic(hwnd, dark, extendFrame);
 #else
     enableNativeBlur(widget);
     Q_UNUSED(dark);
     Q_UNUSED(extendFrame);
+#endif
+}
+
+bool WindowBlurHelper::enableBlurBehind(QWindow *window, bool dark, bool extendFrame) {
+    if (!window) return false;
+#ifdef Q_OS_WIN
+    return enableWindowsAcrylic(reinterpret_cast<HWND>(window->winId()), dark, extendFrame);
+#else
+    Q_UNUSED(dark);
+    Q_UNUSED(extendFrame);
+    return false;
 #endif
 }
 

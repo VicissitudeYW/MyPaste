@@ -3,11 +3,16 @@
 #define MPASTE_WINDOWBLURHELPER_H
 
 #include <QWidget>
+#include <QWindow>
 
 namespace WindowBlurHelper {
     /// Enable acrylic blur behind a widget.
     /// Set extendFrame=false for popup menus to avoid DWM shadow.
     void enableBlurBehind(QWidget *widget, bool dark, bool extendFrame = true);
+
+    /// Apply the same native acrylic backdrop to a QWindow surface.
+    /// Returns false when the platform or Windows composition API is unavailable.
+    bool enableBlurBehind(QWindow *window, bool dark, bool extendFrame = true);
 
     /// Backdrop for a window that paints its own rounded body of `radius`, `inset`
     /// from its edges. Linux blurs exactly that shape. Windows gets no acrylic:
