@@ -2080,6 +2080,62 @@ private slots:
         QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
         host.hidePanel();
     }
+    void quickCardCanBeDraggedToActiveCustomBoard() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString metadataPath=QDir(temporary.path()).filePath("pinboards.json");
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,metadataPath);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        QVERIFY(host.createBoard(QStringLiteral("项目资料"),QStringLiteral("#518FC8")));
+        const QString targetBoardId=host.navigationBoards().constLast().toMap().value("boardId").toString();
+        auto source=sample("p07f-drag-source",QStringLiteral("保留在来源板块的拖放条目"));
+        QVERIFY(history.appendLoaded(source));
+        auto *targetSession=application.board(targetBoardId); QVERIFY(targetSession);
+        host.selectBoard(QStringLiteral("Clipboard"));
+        host.showPanel();
+
+        auto *cards=visualItem(host.window()->contentItem(),QStringLiteral("clipList")); QVERIFY(cards);
+        QQuickItem *card=nullptr;
+        QTRY_VERIFY((card=cards->property("currentItem").value<QQuickItem*>()));
+        auto *boardButton=visualItem(host.window()->contentItem(),"boardButton:"+targetBoardId);
+        QVERIFY(boardButton);
+        const QRectF cardRect=visibleSceneRect(card);
+        const QPoint from=(cardRect.topLeft()+QPointF(30,24)).toPoint();
+        auto *dragHandler=card->findChild<QObject*>("cardDragHandler"); QVERIFY(dragHandler);
+        auto *dropArea=visualItem(host.window()->contentItem(),"boardDropArea:"+targetBoardId);
+        QVERIFY(dropArea);
+        QTest::mousePress(host.window(),Qt::LeftButton,Qt::NoModifier,from);
+        QTest::mouseMove(host.window(),from+QPoint(20,0),100);
+        QVERIFY2(dragHandler->property("active").toBool(),"card DragHandler did not activate for the header drag");
+        const QPoint dropPosition=visibleSceneRect(boardButton).center().toPoint();
+        QVERIFY(visibleSceneRect(dropArea).contains(dropPosition));
+        QTest::mouseMove(host.window(),dropPosition,100);
+        QVERIFY2(dropArea->property("containsDrag").toBool(),"target DropArea did not receive the active card drag");
+        QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,dropPosition);
+
+        QTRY_COMPARE(targetSession->model()->rowCount(),1);
+        QCOMPARE(dropArea->property("keys").toStringList(),QStringList{QStringLiteral("mpaste-card")});
+        QCOMPARE(history.model()->rowCount(),1);
+        auto sourceAfter=history.resolve(source.getName());
+        QCOMPARE(sourceAfter.getText(),source.getText());
+        sourceAfter.ensureMimeDataLoaded();
+        QVERIFY(sourceAfter.getMimeData());
+        QCOMPARE(sourceAfter.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        const auto assigned=targetSession->resolve(source.getName());
+        QCOMPARE(assigned.getText(),source.getText());
+        QVERIFY(assigned.getMimeData());
+        QCOMPARE(assigned.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        const QString persistedPath=targetSession->service()->filePathForName(source.getName());
+        QTRY_VERIFY(QFileInfo::exists(persistedPath));
+        auto persisted=targetSession->service()->loadItemLight(persistedPath,true);
+        persisted.ensureMimeDataLoaded();
+        QCOMPARE(persisted.getText(),source.getText());
+        QCOMPARE(persisted.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        host.hidePanel();
+    }
     void toolbarNavigationPreservesOpaqueBoardIds() {
         ClipboardBoardSession history("P02b-history"),favorites("P02b-favorites"),custom("P02b-custom");
         const QString opaque=QStringLiteral("项目/甲：一个需要省略但不能截断命令的长名称");

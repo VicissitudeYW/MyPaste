@@ -16,6 +16,7 @@
 - [ ] P07｜Pinboards 整理：条目归属、排序、重命名、颜色、归档和拖放；保持历史格式兼容并覆盖跨页排序。
   - [x] P07d｜Quick 自定义看板排序：活动板块右键上下移动，原子持久化并保持归档项、会话和条目不变。
 - [x] P07e｜Quick 卡片条目加入自定义看板：按复制语义保存至独立 UUID 目录，并跳过历史过期清理。
+  - [x] P07f｜Quick 卡片拖放到活动自定义看板时复制归类，来源卡片保持不变。
 - [ ] P08｜直接与多选粘贴：原格式、纯文本、组合内容及 Windows 目标窗口恢复。
 - [ ] P09｜Paste Stack：独立收集/消费队列、重排、撤销、逐项与全部粘贴。
 - [ ] P10｜详情编辑与变换：展开预览、新建条目、重命名、正文编辑及图片/颜色操作。
@@ -37,6 +38,7 @@
 - [x] P07c｜Quick 自定义看板归档与恢复完成。v1 元数据读兼容、v2 原子写入；归档隐藏但不删除会话/条目，创建表单可打开归档清单恢复，详见 `docs/verification/p07c-archive-pinboards.md`。
 - [x] P07d｜Quick 自定义看板右键上移/下移，仅重排活动板块并原子保存；归档槽位、选择、会话及条目保持不变。Quick ON 构建、离屏契约（3 passed/0 failed）和差异检查通过，详见 `docs/verification/p07d-order-pinboards.md`。
 - [x] P07e｜Quick 卡片右键将条目复制到其他活动自定义看板，保留原始 MIME/别名/置顶状态并跳过历史过期清理。Quick ON 构建、单项离屏契约（3 passed/0 failed）和差异检查通过，详见 `docs/verification/p07e-add-items-to-pinboards.md`。
+- [x] P07f｜Quick 卡片拖到活动自定义看板时以复制语义归类，来源条目保持不变；Quick ON 构建和单项离屏契约通过，详见 `docs/verification/p07f-drag-cards-to-pinboards.md`。
 - [x] P02 原生导出回归子项｜Windows 特殊热键映射及显式跨进程 MIME 检查已完成，Quick/Widgets 两轮共 24 次读回通过。完整 P02 仍待其余桌面矩阵。
 
 # 经验与交接
@@ -48,6 +50,7 @@
 - **P07c（2026-12-03）**：Quick Pinboard 元数据 v1 读取后兼容映射为未归档，所有更新写 v2。归档看板隐藏于普通导航但保留会话/条目，恢复不自动改变选择；最后一项恢复会关闭归档对话框。端到端单项契约通过。恢复按钮回调在宿主发出列表变更后不能再次读取可能已销毁的 delegate `modelData`，由 QML 通知统一关闭空列表。
 - **P07d（2026-12-03）**：右键上移/下移只交换相邻活动自定义板块，归档项留在原数组槽位；非法 ID、方向和边界请求不改变状态文本。契约首次运行时发现 v2 活动条目必须包含 `archived: false`，修正测试夹具后 Quick ON 构建及契约通过。
 - **P07e（2026-12-03）**：Quick 卡片右键菜单可复制到其他活动自定义看板，来源和目标按稳定 ID 解析；懒加载条目通过既有 MIME loader 恢复后沿用异步 `.mpaste` 保存。自定义会话跳过 Clipboard 历史过期清理。初次聚焦契约暴露夹具误调用 `getMimeData()` 会主动完成懒加载，改用 `isMimeDataLoaded()` 后验证通过。
+- **P07f（2026-12-03）**：卡片拖动开始时显式启动 Qt Quick internal drag，释放时调用`Drag.drop()`，让 DropArea 在释放后发出`dropped`并复制条目。定向契约最初使用导航布局重排前的缓存目标坐标，更新为拖动开始后读取目标位置；Quick ON 构建与单项离屏契约通过，来源 MIME 与独立看板持久化回读一致。未打开可见桌面窗口，详见`docs/verification/p07f-drag-cards-to-pinboards.md`。
 - **导航回归**：`Text.contentWidth` 在 `ElideRight` 后会反映省略后的宽度，完整性断言使用 `Text.truncated`，并确认按钮位于视口内。Quick `showPanel()` 会异步恢复初始几何，窄屏测试等尺寸稳定后再操作。
 - **Windows 构建**：缺少 `libwinpthread-1.dll` 会使 `cc1plus` 以 `0xC0000135` 静默退出；使用 `tools/windows/build.ps1` 注入工具链 PATH。静默构建失败时核对原始子进程退出码。
 - **样本与日常数据**：P02f5 报告记录隔离 profile 和日常目录的保留样本。清理时先按报告核对边界，不读取或覆盖来源未明条目。

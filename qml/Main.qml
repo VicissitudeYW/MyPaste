@@ -392,6 +392,9 @@ ApplicationWindow {
                 const mapped=boardContextMenu.parent.mapFromItem(toolbar,position.x,position.y)
                 boardContextMenu.popup(mapped.x,mapped.y)
             }
+            onItemDropped: function(sourceBoardId,itemId,targetBoardId) {
+                panel.addItemToBoard(sourceBoardId,itemId,targetBoardId)
+            }
         }
         ListView {
             id: cards
@@ -413,6 +416,7 @@ ApplicationWindow {
                 required property var model
                 required property int index
                 entry: model
+                sourceBoardId: panel.selectedBoard
                 tokens: root.presentationTokens
                 current: ListView.isCurrentItem
                 keyboardFocused: cards.activeFocus

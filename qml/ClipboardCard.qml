@@ -10,6 +10,7 @@ Rectangle {
     id: card
     required property var entry
     required property var tokens
+    required property string sourceBoardId
     property bool current: false
     property bool keyboardFocused: false
     readonly property string stableId: entry.itemId
@@ -47,6 +48,10 @@ Rectangle {
     Behavior on border.width { enabled: tokens.motionEnabled; NumberAnimation { duration: 100 } }
     border.color: current ? tokens.accent : tokens.cardBorder
     Behavior on border.color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
+    Drag.keys: ["mpaste-card"]
+    Drag.supportedActions: Qt.CopyAction
+    Drag.source: card
+    Drag.hotSpot: card.mapFromItem(null, cardDragHandler.centroid.scenePosition)
 
     function relativeTime(stamp) {
         const seconds = Math.max(0, (Date.now() - new Date(stamp).getTime()) / 1000)
@@ -77,6 +82,8 @@ Rectangle {
             height: Math.max(implicitHeight, viewport.height)
             spacing: 10
             RowLayout {
+                id: cardHeader
+                objectName: "cardDragHandle"
                 Layout.fillWidth: true
                 spacing: 6
                 Label {
@@ -236,6 +243,19 @@ Rectangle {
         anchors.margins: 5
     }
     HoverHandler { id: hover }
+    DragHandler {
+        id: cardDragHandler
+        objectName: "cardDragHandler"
+        parent: cardHeader
+        acceptedButtons: Qt.LeftButton
+        target: null
+        onActiveChanged: {
+            if (active)
+                card.Drag.start()
+            else if (card.Drag.active)
+                card.Drag.drop()
+        }
+    }
     TapHandler { onTapped: card.chosen(); onDoubleTapped: card.activated() }
     TapHandler {
         acceptedButtons: Qt.RightButton

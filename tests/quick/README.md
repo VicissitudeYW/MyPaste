@@ -45,3 +45,5 @@ P07c的`quickPanelArchivesAndRestoresCustomBoardWithoutMovingItems`使用版本1
 P07d的`quickPanelReordersCustomBoardsAndPreservesArchivedEntries`在全新临时目录写入交错的三项活动板块和一项归档板块，通过离屏Quick窗口与工具栏编辑意图打开上下移菜单，验证两次移动、两端禁用、JSON次序及归档槽位、选择/会话/Clipboard与Favorites条目稳定、非法ID/方向拒绝和原子写入失败不改状态。Quick ON构建和定向离屏契约通过，真实桌面交互与视觉未在该切片中验收。
 
 P07e的`quickPanelAddsCardToActiveCustomBoard`通过隔离Quick窗口的卡片右键菜单，把Clipboard条目复制到活动自定义看板。契约覆盖目标菜单、原始MIME/别名/置顶元数据、来源与目标数据、指纹去重、非法或归档目标、独立`.mpaste`路径和历史过期边界；验证状态见[P07e](../../docs/verification/p07e-add-items-to-pinboards.md)。
+
+P07f的`quickCardCanBeDraggedToActiveCustomBoard`通过隔离Quick窗口将卡片拖到活动自定义看板导航项，验证复用宿主归类命令、目标持久化和来源条目保留。内建、归档及来源自身不是有效目标；验证结果见[P07f](../../docs/verification/p07f-drag-cards-to-pinboards.md)。

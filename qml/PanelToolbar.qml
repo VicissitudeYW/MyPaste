@@ -43,6 +43,7 @@ Item {
     signal moveToCards()
     signal createBoardRequested()
     signal editBoardRequested(string boardId, point position)
+    signal itemDropped(string sourceBoardId, string itemId, string targetBoardId)
     implicitHeight: tokens.toolbarHeight
 
     function forceSearchFocus() { search.forceActiveFocus() }
@@ -193,6 +194,7 @@ Item {
                 checkable: true
                 autoExclusive: true
                 checked: toolbar.selectedBoard === modelData.boardId
+                property bool dropTargeted: false
                 enabled: !search.inputMethodComposing
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
@@ -245,10 +247,11 @@ Item {
                     + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9)
                 background: Rectangle {
                     radius: height / 2
-                    color: boardButton.down ? toolbar.tokens.toolbarPressed
+                    color: boardButton.dropTargeted ? toolbar.tokens.navigationSelected
+                        : boardButton.down ? toolbar.tokens.toolbarPressed
                         : boardButton.checked ? toolbar.tokens.navigationSelected
                         : boardButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                    border.width: boardButton.visualFocus ? 1 : 0
+                    border.width: boardButton.dropTargeted ? 2 : boardButton.visualFocus ? 1 : 0
                     border.color: toolbar.tokens.accent
                 }
                 TapHandler {
@@ -259,6 +262,27 @@ Item {
                         const position = boardButton.mapToItem(toolbar,
                             eventPoint.position.x, eventPoint.position.y)
                         toolbar.editBoardRequested(boardButton.modelData.boardId, position)
+                    }
+                }
+                DropArea {
+                    objectName: "boardDropArea:" + boardButton.modelData.boardId
+                    anchors.fill: parent
+                    enabled: boardButton.enabled && boardButton.modelData.kind === "board"
+                    keys: ["mpaste-card"]
+                    onEntered: function(drag) {
+                        if (!drag.source || drag.source.sourceBoardId === boardButton.modelData.boardId)
+                            return
+                        boardButton.dropTargeted = true
+                        drag.acceptProposedAction()
+                    }
+                    onExited: boardButton.dropTargeted = false
+                    onDropped: function(drag) {
+                        boardButton.dropTargeted = false
+                        if (!drag.source || drag.source.sourceBoardId === boardButton.modelData.boardId)
+                            return
+                        toolbar.itemDropped(drag.source.sourceBoardId, drag.source.stableId,
+                            boardButton.modelData.boardId)
+                        drag.acceptProposedAction()
                     }
                 }
                 onActiveFocusChanged: if (activeFocus) Qt.callLater(toolbar.revealCurrentBoard)
