@@ -39,3 +39,5 @@ P07b的 `quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 使用真实Qui
 P02f6的`sourceApplicationCardsUseStableAccessibleBrandTint`使用真实QML卡片与合成图标，验证微信/WeChat/Weixin名称在不同图标下同色、深浅主题文字对比、未知来源类型色回退，以及颜色卡保留真实色值；离屏图片保存于独立测试profile，不打开桌面窗口。
 
 P02g的`entranceMotionNeverDelaysHideAndCanBeDisabled`与`dismissalMotionCanReverseBeforeNativeHide`覆盖普通隐藏动画、系统关闭动画时即时隐藏，以及Alt+V在隐藏动画中反向唤起。两者用隔离offscreen QML窗口，不涉及日常桌面、EmEditor或系统剪贴板。
+
+P07c的`quickPanelArchivesAndRestoresCustomBoardWithoutMovingItems`使用版本1初始元数据和临时元数据路径，通过真实Quick窗口及Main.qml菜单归档、从创建对话框打开归档列表并恢复固定UUID的自定义看板；随后覆盖原子保存失败与宿主API重试。测试检查导航回退、元数据v2状态、会话指针及条目行数。归档菜单由真实工具栏编辑意图信号打开，实际右键到菜单的事件链由P07b定向契约验证。P07c单项最终日志为3 passed/0 failed；构建、日志路径和不覆盖的桌面验收见[P07c验证](../../docs/verification/p07c-archive-pinboards.md)。

@@ -44,7 +44,7 @@ ApplicationWindow {
     palette.button: tokens.control
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
-    Shortcut { sequence: "Escape"; enabled: !createBoardDialog.visible; onActivated: panel.hidePanel() }
+    Shortcut { sequence: "Escape"; enabled: !createBoardDialog.visible && !archivedBoardsDialog.visible; onActivated: panel.hidePanel() }
     Dialog {
         id: createBoardDialog
         objectName: "createBoardDialog"
@@ -158,6 +158,14 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 Accessible.role: Accessible.StaticText
             }
+            Button {
+                objectName: "openArchivedBoardsButton"
+                Layout.fillWidth: true
+                visible: !createBoardDialog.editing && panel.archivedBoards.length > 0
+                text: qsTr("归档看板")
+                Layout.preferredHeight: 28
+                onClicked: archivedBoardsDialog.open()
+            }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 Button {
@@ -185,6 +193,96 @@ ApplicationWindow {
             objectName: "editBoardMenuItem"
             text: qsTr("重命名和配色")
             onTriggered: createBoardDialog.openForBoard(boardContextMenu.boardId)
+        }
+        MenuItem {
+            objectName: "archiveBoardMenuItem"
+            text: qsTr("归档看板")
+            onTriggered: panel.archiveBoard(boardContextMenu.boardId)
+        }
+    }
+    Dialog {
+        id: archivedBoardsDialog
+        objectName: "archivedBoardsDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(360, root.width - 16)
+        height: Math.min(implicitHeight, root.height - 16)
+        padding: 14
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        property bool attempted: false
+        onOpened: attempted = false
+        onClosed: {
+            if (createBoardDialog.visible) boardTitle.forceActiveFocus()
+            else toolbar.forceSearchFocus()
+        }
+        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                text: qsTr("归档看板")
+                color: tokens.ink
+                font.pixelSize: tokens.titleSize
+                font.weight: Font.Medium
+            }
+            ListView {
+                id: archivedBoardsList
+                objectName: "archivedBoardsList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, Math.max(48, root.height - 160))
+                Layout.minimumHeight: Math.min(count * 44, 44)
+                clip: true
+                model: panel.archivedBoards
+                spacing: 4
+                delegate: RowLayout {
+                    required property var modelData
+                    width: archivedBoardsList.width
+                    height: 40
+                    spacing: 8
+                    Rectangle {
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
+                        radius: 8
+                        color: modelData.color
+                        border.color: tokens.cardBorder
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.title
+                        color: tokens.ink
+                        elide: Text.ElideRight
+                    }
+                    Button {
+                        objectName: "restoreBoard:" + modelData.boardId
+                        text: qsTr("恢复")
+                        Layout.preferredHeight: 28
+                        onClicked: {
+                            archivedBoardsDialog.attempted = true
+                            panel.restoreBoard(modelData.boardId)
+                        }
+                    }
+                }
+            }
+            Label {
+                objectName: "archivedBoardsStatus"
+                Layout.fillWidth: true
+                visible: archivedBoardsDialog.attempted && panel.status.length > 0
+                text: panel.status
+                textFormat: Text.PlainText
+                color: tokens.error
+                font.pixelSize: tokens.smallSize
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+        }
+        Connections {
+            target: panel
+            function onNavigationBoardsChanged() {
+                if (archivedBoardsDialog.visible && panel.archivedBoards.length === 0)
+                    archivedBoardsDialog.close()
+            }
         }
     }
     onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()

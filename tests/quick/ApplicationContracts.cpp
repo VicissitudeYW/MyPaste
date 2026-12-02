@@ -20,6 +20,7 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QScopeGuard>
+#include <algorithm>
 #include <cmath>
 #include <QPainter>
 #ifdef Q_OS_WIN
@@ -1678,6 +1679,131 @@ private slots:
         QCOMPARE(restoredBoard.value("title").toString(),QStringLiteral("重试后保存"));
         QCOMPARE(restoredBoard.value("color").toString(),QString("#DBBF45"));
         QCOMPARE(application.board(boardId),session);
+        host.hidePanel();
+    }
+    void quickPanelArchivesAndRestoresCustomBoardWithoutMovingItems() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        const QString boardId=QStringLiteral("11111111-2222-4333-8444-555555555555");
+        const QJsonObject board{{QStringLiteral("id"),boardId},
+            {QStringLiteral("title"),QStringLiteral("待归档")},
+            {QStringLiteral("color"),QStringLiteral("#518FC8")}};
+        const QJsonObject versionOne{{QStringLiteral("version"),1},
+            {QStringLiteral("boards"),QJsonArray{board}}};
+        QFile metadata(path);
+        QVERIFY(metadata.open(QIODevice::WriteOnly));
+        const QByteArray versionOneBytes=QJsonDocument(versionOne).toJson(QJsonDocument::Compact);
+        QCOMPARE(metadata.write(versionOneBytes),versionOneBytes.size());
+        metadata.close();
+
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        auto *session=application.board(boardId);
+        QVERIFY(session);
+        QVERIFY(session->appendLoaded(sample("archive-contract-item","item remains in its original board")));
+        QCOMPARE(session->model()->rowCount(),1);
+        host.selectBoard(boardId);
+        host.showPanel();
+
+        QQuickItem *boardButton=nullptr;
+        QTRY_VERIFY((boardButton=visualItem(host.window()->contentItem(),"boardButton:"+boardId)));
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        QSignalSpy editRequested(toolbar,SIGNAL(editBoardRequested(QString,QPointF)));
+        QVERIFY(editRequested.isValid());
+        const auto boardPosition=boardButton->mapToItem(toolbar,QPointF(boardButton->width()/2,boardButton->height()/2));
+        QVERIFY(QMetaObject::invokeMethod(toolbar,"editBoardRequested",Qt::DirectConnection,
+            Q_ARG(QString,boardId),Q_ARG(QPointF,boardPosition)));
+        QCOMPARE(editRequested.count(),1);
+        auto *contextMenu=host.window()->findChild<QObject*>("boardContextMenu"); QVERIFY(contextMenu);
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        auto *archiveAction=host.window()->findChild<QQuickItem*>("archiveBoardMenuItem");
+        QTRY_VERIFY(archiveAction && archiveAction->isVisible());
+        clickQuickItem(host.window(),archiveAction);
+
+        const auto navigationContainsBoard=[&host,&boardId] {
+            const auto navigation=host.navigationBoards();
+            return std::any_of(navigation.cbegin(),navigation.cend(),[&boardId](const QVariant &entry) {
+                return entry.toMap().value("boardId").toString()==boardId;
+            });
+        };
+        QTRY_VERIFY(!navigationContainsBoard());
+        QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
+        QCOMPARE(application.board(boardId),session);
+        QCOMPARE(session->model()->rowCount(),1);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        auto serialized=QJsonDocument::fromJson(metadata.readAll()).object();
+        metadata.close();
+        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),2);
+        auto serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
+        QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),true);
+
+        auto *plusButton=host.window()->findChild<QQuickItem*>("createBoardButton");
+        QTRY_VERIFY(plusButton && plusButton->isVisible());
+        clickQuickItem(host.window(),plusButton);
+        auto *createDialog=host.window()->findChild<QObject*>("createBoardDialog"); QVERIFY(createDialog);
+        QTRY_VERIFY(createDialog->property("opened").toBool());
+        auto *openArchived=host.window()->findChild<QQuickItem*>("openArchivedBoardsButton");
+        QTRY_VERIFY(openArchived && openArchived->isVisible());
+        clickQuickItem(host.window(),openArchived);
+        auto *archivedDialog=host.window()->findChild<QObject*>("archivedBoardsDialog"); QVERIFY(archivedDialog);
+        QTRY_VERIFY(archivedDialog->property("opened").toBool());
+        auto *archivedList=visualItem(host.window()->contentItem(),"archivedBoardsList"); QVERIFY(archivedList);
+        QTRY_COMPARE(archivedList->property("count").toInt(),1);
+        QQuickItem *restoreAction=nullptr;
+        QTRY_VERIFY((restoreAction=visualItem(host.window()->contentItem(),"restoreBoard:"+boardId))
+            && restoreAction->isVisible());
+        clickQuickItem(host.window(),restoreAction);
+
+        QTRY_VERIFY(navigationContainsBoard());
+        QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
+        QCOMPARE(application.board(boardId),session);
+        QCOMPARE(session->model()->rowCount(),1);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        serialized=QJsonDocument::fromJson(metadata.readAll()).object();
+        metadata.close();
+        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),2);
+        serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
+        QCOMPARE(serializedBoard.value(QStringLiteral("id")).toString(),boardId);
+        QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
+
+        const QVariantList navigationBeforeFailure=host.navigationBoards();
+        const QString selectedBeforeFailure=host.selectedBoard();
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const QByteArray bytesBeforeFailure=metadata.readAll();
+        metadata.close();
+        const QString preservedPath=QDir(temporary.path()).filePath("pinboards.preserved.json");
+        QVERIFY(QFile::rename(path,preservedPath));
+        QVERIFY(QDir().mkdir(path));
+        QVERIFY(!host.archiveBoard(boardId));
+        QVERIFY(!host.status().isEmpty());
+        QCOMPARE(host.navigationBoards(),navigationBeforeFailure);
+        QCOMPARE(host.selectedBoard(),selectedBeforeFailure);
+        QCOMPARE(application.board(boardId),session);
+        QCOMPARE(session->model()->rowCount(),1);
+        QFile preserved(preservedPath); QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(),bytesBeforeFailure);
+        preserved.close();
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(QFile::rename(preservedPath,path));
+
+        QVERIFY2(host.archiveBoard(boardId),qPrintable(host.status()));
+        QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
+        QCOMPARE(application.board(boardId),session);
+        QCOMPARE(session->model()->rowCount(),1);
+        QVERIFY(host.restoreBoard(boardId));
+        QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
+        QCOMPARE(application.board(boardId),session);
+        QCOMPARE(session->model()->rowCount(),1);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        serialized=QJsonDocument::fromJson(metadata.readAll()).object();
+        metadata.close();
+        serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
+        QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),2);
+        QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
         host.hidePanel();
     }
     void toolbarNavigationPreservesOpaqueBoardIds() {

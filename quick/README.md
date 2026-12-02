@@ -24,3 +24,5 @@ P07a的QML创建入口使用QuickPanelHost.createBoard(title,color)的布尔结�
 P07a把最右侧收起按钮替换为创建加号；Escape、Alt+V和现有失焦路径继续负责关闭面板。导航缓存覆盖最后测得的完整内容宽度，使裁切视口外的看板也能参与Tab导航并滚入视口。
 
 P07b只允许用规范形式的小写、无花括号 UUID 更新已登记的自定义看板。宿主复制元数据列表并调用 `QuickBoardMetadataStore::save`，后者经 `QSaveFile` 校验后提交文件；成功后才替换内存列表并发出 `navigationBoardsChanged`。失败不发布候选状态，当前板块会话、选择及 UUID 保持不变。内建板块和非规范/未知 ID 均不能编辑，详见[P07b验证](../docs/verification/p07b-edit-pinboard.md)。
+
+P07c在 Quick 元数据中读取旧版 v1、写入带 `archived` 的 v2。归档看板从普通导航隐藏并在创建对话框的归档列表中保留标题、颜色与 UUID；归档当前看板后回到 Clipboard（不可用时回退到首个内建板块）。恢复保留原会话和条目文件，不主动切换当前板块。归档与恢复仅在原子保存成功后发布状态，失败时保留旧元数据和内存状态。验证边界见[P07c](../docs/verification/p07c-archive-pinboards.md)。

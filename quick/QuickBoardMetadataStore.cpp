@@ -1,4 +1,4 @@
-// input: QuickBoardMetadataStore API calls and version-1 JSON documents.
+// input: QuickBoardMetadataStore API calls and version-1/version-2 JSON documents.
 // output: Validated ordered descriptors or atomically committed metadata bytes.
 // pos: Quick-only metadata persistence; never reads or writes .mpaste payloads.
 // update: Keep quick/README.md and application contracts in sync.
@@ -79,9 +79,13 @@ bool QuickBoardMetadataStore::load(QList<QuickBoardMetadata> *boards,QString *er
     const QJsonObject root=document.object();
     if(!hasExactKeys(root,{QStringLiteral("version"),QStringLiteral("boards")})
         || !root.value(QStringLiteral("version")).isDouble()
-        || root.value(QStringLiteral("version")).toInt()!=1
         || !root.value(QStringLiteral("boards")).isArray())
         return fail(error,QStringLiteral("Unsupported or invalid board metadata schema"));
+
+    const double versionValue=root.value(QStringLiteral("version")).toDouble(-1.0);
+    if(versionValue!=1.0 && versionValue!=2.0)
+        return fail(error,QStringLiteral("Unsupported or invalid board metadata schema"));
+    const int version=static_cast<int>(versionValue);
 
     QList<QuickBoardMetadata> parsed;
     const QJsonArray array=root.value(QStringLiteral("boards")).toArray();
@@ -89,14 +93,19 @@ bool QuickBoardMetadataStore::load(QList<QuickBoardMetadata> *boards,QString *er
     for(const QJsonValue &value:array) {
         if(!value.isObject()) return fail(error,QStringLiteral("Invalid board metadata entry"));
         const QJsonObject object=value.toObject();
-        if(!hasExactKeys(object,{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color")})
+        const QStringList v1Keys{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color")};
+        const QStringList v2Keys{QStringLiteral("id"),QStringLiteral("title"),QStringLiteral("color"),QStringLiteral("archived")};
+        if((version==1 && !hasExactKeys(object,v1Keys))
+            || (version==2 && !hasExactKeys(object,v2Keys))
             || !object.value(QStringLiteral("id")).isString()
             || !object.value(QStringLiteral("title")).isString()
-            || !object.value(QStringLiteral("color")).isString())
+            || !object.value(QStringLiteral("color")).isString()
+            || (version==2 && !object.value(QStringLiteral("archived")).isBool()))
             return fail(error,QStringLiteral("Invalid board metadata fields"));
         parsed.append({object.value(QStringLiteral("id")).toString(),
             object.value(QStringLiteral("title")).toString(),
-            object.value(QStringLiteral("color")).toString()});
+            object.value(QStringLiteral("color")).toString(),
+            version==2 && object.value(QStringLiteral("archived")).toBool()});
     }
     if(!validateBoards(parsed,error)) return false;
     *boards=parsed;
@@ -110,8 +119,9 @@ bool QuickBoardMetadataStore::save(const QList<QuickBoardMetadata> &boards,QStri
     QJsonArray array;
     for(const QuickBoardMetadata &board:boards)
         array.append(QJsonObject{{QStringLiteral("id"),board.id},
-            {QStringLiteral("title"),board.title},{QStringLiteral("color"),board.color}});
-    const QJsonDocument document(QJsonObject{{QStringLiteral("version"),1},
+            {QStringLiteral("title"),board.title},{QStringLiteral("color"),board.color},
+            {QStringLiteral("archived"),board.archived}});
+    const QJsonDocument document(QJsonObject{{QStringLiteral("version"),2},
         {QStringLiteral("boards"),array}});
 
     QSaveFile file(filePath_);

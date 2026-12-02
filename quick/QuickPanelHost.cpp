@@ -97,7 +97,7 @@ QStringList QuickPanelHost::boardIds() const {
     QStringList ids=baseBoardIds_;
     for(const QuickBoardMetadata &metadata:customBoards_) {
         const QString id=canonicalBoardId(metadata.id);
-        if(application_ && application_->board(id) && !ids.contains(id)) ids.append(id);
+        if(!metadata.archived && application_ && application_->board(id) && !ids.contains(id)) ids.append(id);
     }
     return ids;
 }
@@ -114,9 +114,18 @@ QVariantList QuickPanelHost::navigationBoards() const {
     }
     for(const QuickBoardMetadata &metadata:customBoards_) {
         const QString id=canonicalBoardId(metadata.id);
-        if(application_ && application_->board(id))
+        if(!metadata.archived && application_ && application_->board(id))
             boards.append(QVariantMap{{"boardId",id},{"title",metadata.title},
                 {"kind",QStringLiteral("board")},{"color",metadata.color}});
+    }
+    return boards;
+}
+QVariantList QuickPanelHost::archivedBoards() const {
+    QVariantList boards;
+    for(const QuickBoardMetadata &metadata:customBoards_) {
+        const QString id=canonicalBoardId(metadata.id);
+        if(metadata.archived && application_ && application_->board(id))
+            boards.append(QVariantMap{{"boardId",id},{"title",metadata.title},{"color",metadata.color}});
     }
     return boards;
 }
@@ -206,6 +215,71 @@ bool QuickPanelHost::updateBoardMetadata(const QString &boardId,const QString &t
         return false;
     }
     customBoards_=updated;
+    setStatus({});
+    emit navigationBoardsChanged();
+    return true;
+}
+bool QuickPanelHost::archiveBoard(const QString &boardId) {
+    const QUuid uuid(boardId);
+    const QString id=uuid.toString(QUuid::WithoutBraces).toLower();
+    if(uuid.isNull() || boardId!=id || !metadataWritable_) {
+        setStatus(metadataWritable_ ? tr("无法归档此看板") : tr("Pinboard 元数据无法读取，未归档看板"));
+        return false;
+    }
+    int boardIndex=-1;
+    for(int i=0;i<customBoards_.size();++i) {
+        if(canonicalBoardId(customBoards_.at(i).id)==id) { boardIndex=i; break; }
+    }
+    if(boardIndex<0 || customBoards_.at(boardIndex).archived
+        || !application_ || !application_->board(id)) {
+        setStatus(tr("无法归档此看板"));
+        return false;
+    }
+
+    QList<QuickBoardMetadata> updated=customBoards_;
+    updated[boardIndex].archived=true;
+    QString error;
+    if(!metadataStore_.save(updated,&error)) {
+        setStatus(tr("无法归档看板：%1").arg(error));
+        return false;
+    }
+    customBoards_=updated;
+    if(selectedBoard_==id) {
+        const QString clipboardId=MPasteSettings::CLIPBOARD_CATEGORY_NAME;
+        const QString fallback=baseBoardIds_.contains(clipboardId) ? clipboardId
+            : (baseBoardIds_.isEmpty() ? QString() : baseBoardIds_.first());
+        if(!fallback.isEmpty()) selectBoard(fallback);
+    }
+    setStatus({});
+    emit navigationBoardsChanged();
+    return true;
+}
+bool QuickPanelHost::restoreBoard(const QString &boardId) {
+    const QUuid uuid(boardId);
+    const QString id=uuid.toString(QUuid::WithoutBraces).toLower();
+    if(uuid.isNull() || boardId!=id || !metadataWritable_) {
+        setStatus(metadataWritable_ ? tr("无法恢复此看板") : tr("Pinboard 元数据无法读取，未恢复看板"));
+        return false;
+    }
+    int boardIndex=-1;
+    for(int i=0;i<customBoards_.size();++i) {
+        if(canonicalBoardId(customBoards_.at(i).id)==id) { boardIndex=i; break; }
+    }
+    if(boardIndex<0 || !customBoards_.at(boardIndex).archived
+        || !application_ || !application_->board(id)) {
+        setStatus(tr("无法恢复此看板"));
+        return false;
+    }
+
+    QList<QuickBoardMetadata> updated=customBoards_;
+    updated[boardIndex].archived=false;
+    QString error;
+    if(!metadataStore_.save(updated,&error)) {
+        setStatus(tr("无法恢复看板：%1").arg(error));
+        return false;
+    }
+    customBoards_=updated;
+    registerBoardModel(id);
     setStatus({});
     emit navigationBoardsChanged();
     return true;

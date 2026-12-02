@@ -16,6 +16,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList navigationBoards READ navigationBoards NOTIFY navigationBoardsChanged)
+    Q_PROPERTY(QVariantList archivedBoards READ archivedBoards NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QStringList boardPalette READ boardPalette CONSTANT)
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
@@ -35,6 +36,7 @@ public:
     QString filterText() const { return filterText_; }
     QStringList boardIds() const;
     QVariantList navigationBoards() const;
+    QVariantList archivedBoards() const;
     QStringList boardPalette() const { return QuickBoardMetadataStore::colorPalette(); }
     QString selectedBoard() const { return selectedBoard_; }
     QString status() const { return status_; }
@@ -51,6 +53,8 @@ public:
     Q_INVOKABLE void completeAnimatedHide();
     Q_INVOKABLE bool createBoard(const QString &title,const QString &color);
     Q_INVOKABLE bool updateBoardMetadata(const QString &boardId,const QString &title,const QString &color);
+    Q_INVOKABLE bool archiveBoard(const QString &boardId);
+    Q_INVOKABLE bool restoreBoard(const QString &boardId);
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();

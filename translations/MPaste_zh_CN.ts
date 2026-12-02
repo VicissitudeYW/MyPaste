@@ -475,6 +475,18 @@
 <context>
     <name>Main</name>
     <message>
+        <location filename="../qml/Main.qml" line="165"/>
+        <location filename="../qml/Main.qml" line="199"/>
+        <location filename="../qml/Main.qml" line="224"/>
+        <source>归档看板</source>
+        <translation>归档看板</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="258"/>
+        <source>恢复</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
         <location filename="../qml/PanelToolbar.qml" line="260"/>
         <location filename="../qml/PanelToolbar.qml" line="264"/>
         <source>新建看板</source>

@@ -12,6 +12,7 @@ struct QuickBoardMetadata {
     QString id;
     QString title;
     QString color;
+    bool archived = false;
 };
 
 class QuickBoardMetadataStore {
