@@ -24,6 +24,18 @@ Set-ItemProperty -LiteralPath 'HKCU:\Software\MPaste\MPaste\main' -Name shortcut
 
 `Alt+V` 是系统级快捷键，应用运行时可能截获其他软件的 `Alt+V` 菜单操作。系统剪贴板与 Windows 剪贴板历史在本切片中未读取或修改；P02f5 的测试样本清理与 Win+V 同步验证尚未开始。
 
+## 2026-12-02 快捷键冲突处理
+
+EmEditor 的正文插入焦点在唤起后移至菜单栏。用户提出尝试 `Ctrl+Win+V`，但当前 Windows 会话中 `RegisterHotKey(MOD_CONTROL | MOD_WIN, VK_V)` 返回 1409，该组合不可用。改用先前已确认可注册的 `Ctrl+Win+Shift+V`。当前用户的 `HKCU\Software\MPaste\MPaste\main\shortcut` 已从 `Alt+V` 更新为 Qt 持久格式 `Ctrl+Meta+Shift+V`；修改前的值和类型保存在 `build/p02f4-hotkey/shortcut-before-ctrl-win-shift-v.json`。没有运行中的 MyPaste 进程，设置在下次启动时生效。
+
+Windows 新建配置默认值也更新为 `Ctrl+Meta+Shift+V`，其他平台仍为 `Alt+Q`。组合的注册/释放已在隔离 Quick 进程中检查。Quick ON 构建和单项 `application_contracts` 通过，`git diff --check` 通过。没有启动桌面窗口，物理按键和 EmEditor 正文焦点尚未重新验收。
+
+回滚当前用户设置：
+
+```powershell
+Set-ItemProperty -LiteralPath 'HKCU:\Software\MPaste\MPaste\main' -Name shortcut -Value 'Alt+V' -Type String
+```
+
 ## 检查
 
 这是当前用户设置切换，不包含业务代码改动，因此没有重建应用。以真实 Win32 快捷键输入、窗口可见性、前台 PID、注册冲突码和运行二进制身份完成验证；文档与任务记录通过 `git diff --check` 检查。

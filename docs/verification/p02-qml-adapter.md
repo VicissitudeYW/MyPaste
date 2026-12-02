@@ -115,7 +115,7 @@ p02.ps1 -PrepareOnly只种4条合成样本并保留JSON/手测表/启动命令�
 ./tools/windows/p02.ps1 -BuildDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build' -Ui quick -ProfileDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build\p02-manual-f90b5b61e6d64300807610f75374b06f\synthetic-profile'
 ```
 
-当前候选为 `Ctrl+Win+Shift+V`。面板启动后先按 Esc 隐藏，切到 EmEditor 空白文档并点击正文确认插入光标，按候选快捷键唤起面板后再按 Esc，输入一个测试字符以确认正文焦点。此路径已增加 Windows 原生目标焦点恢复，但仍需实体复验。另一次唤起后搜索“中文”并按 Enter，确认粘贴位置。快捷键提示从隔离 profile 的 `settings.ini` 读取。结束时从测试托盘选择退出，Esc 只隐藏面板。记录物理按键是否唤起、Esc后的焦点位置以及Enter的粘贴位置。
+当前用户设置和 Windows 新配置默认快捷键为 `Ctrl+Win+Shift+V`。面板启动后先按 Esc 隐藏，切到 EmEditor 空白文档并点击正文确认插入光标，按快捷键唤起面板后再按 Esc，输入一个测试字符以确认正文焦点。此路径已增加 Windows 原生目标焦点恢复，但仍需实体复验。另一次唤起后搜索“中文”并按 Enter，确认粘贴位置。结束时从测试托盘选择退出，Esc 只隐藏面板。记录物理按键是否唤起、Esc后的焦点位置以及Enter的粘贴位置。
 
 本轮已准备的profile及使用方法（先退出冲突实例；第二次启动前从托盘退出第一个宿主）：
 

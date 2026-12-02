@@ -65,7 +65,11 @@ MPasteSettings::MPasteSettings()
 
     this->autoPaste = true;
     this->pasteShortcutMode = AutoPasteShortcut;
+#ifdef Q_OS_WIN
+    this->shortcutStr = "Ctrl+Meta+Shift+V";
+#else
     this->shortcutStr = "Alt+Q";
+#endif
     this->itemScale = 100;
     this->playSound = true;
     this->themeMode = ThemeDark;
