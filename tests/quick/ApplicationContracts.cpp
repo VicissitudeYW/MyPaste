@@ -1149,7 +1149,8 @@ private slots:
         tokens->setProperty("uiFontFamily",QApplication::font().family());
         QQmlComponent component(&engine,QUrl("qrc:/p02/qml/ClipboardCard.qml"));
         QTest::ignoreMessage(QtWarningMsg,QRegularExpression(".*Failed to get image from provider: image://clipboard/expired-token.*"));
-        QScopedPointer<QObject> object(component.createWithInitialProperties({{"entry",entry},{"tokens",QVariant::fromValue(tokens.data())}}));
+        QScopedPointer<QObject> object(component.createWithInitialProperties({{"entry",entry},{"tokens",QVariant::fromValue(tokens.data())},
+            {"sourceBoardId",QStringLiteral("Clipboard")}}));
         QVERIFY2(object,qPrintable(component.errorString()));
         auto *card=qobject_cast<QQuickItem*>(object.data()); QVERIFY(card);
         QQuickWindow window; window.resize(238,240); card->setParentItem(window.contentItem()); card->setSize(QSizeF(238,240)); window.show();

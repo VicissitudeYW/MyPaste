@@ -50,7 +50,7 @@
 - **P07c（2026-12-03）**：Quick Pinboard 元数据 v1 读取后兼容映射为未归档，所有更新写 v2。归档看板隐藏于普通导航但保留会话/条目，恢复不自动改变选择；最后一项恢复会关闭归档对话框。端到端单项契约通过。恢复按钮回调在宿主发出列表变更后不能再次读取可能已销毁的 delegate `modelData`，由 QML 通知统一关闭空列表。
 - **P07d（2026-12-03）**：右键上移/下移只交换相邻活动自定义板块，归档项留在原数组槽位；非法 ID、方向和边界请求不改变状态文本。契约首次运行时发现 v2 活动条目必须包含 `archived: false`，修正测试夹具后 Quick ON 构建及契约通过。
 - **P07e（2026-12-03）**：Quick 卡片右键菜单可复制到其他活动自定义看板，来源和目标按稳定 ID 解析；懒加载条目通过既有 MIME loader 恢复后沿用异步 `.mpaste` 保存。自定义会话跳过 Clipboard 历史过期清理。初次聚焦契约暴露夹具误调用 `getMimeData()` 会主动完成懒加载，改用 `isMimeDataLoaded()` 后验证通过。
-- **P07f（2026-12-03）**：卡片拖动开始时显式启动 Qt Quick internal drag，释放时调用`Drag.drop()`，让 DropArea 在释放后发出`dropped`并复制条目。定向契约最初使用导航布局重排前的缓存目标坐标，更新为拖动开始后读取目标位置；Quick ON 构建与单项离屏契约通过，来源 MIME 与独立看板持久化回读一致。未打开可见桌面窗口，详见`docs/verification/p07f-drag-cards-to-pinboards.md`。
+- **P07f（2026-12-03）**：卡片拖动开始时显式启动 Qt Quick internal drag，释放时调用`Drag.drop()`，让 DropArea 在释放后发出`dropped`并复制条目。定向契约最初使用导航布局重排前的缓存目标坐标，更新为拖动开始后读取目标位置；Quick ON 构建与单项离屏契约通过，来源 MIME 与独立看板持久化回读一致。独立加载卡片的预览契约夹具也需初始化必填`sourceBoardId`。未打开可见桌面窗口，详见`docs/verification/p07f-drag-cards-to-pinboards.md`。
 - **导航回归**：`Text.contentWidth` 在 `ElideRight` 后会反映省略后的宽度，完整性断言使用 `Text.truncated`，并确认按钮位于视口内。Quick `showPanel()` 会异步恢复初始几何，窄屏测试等尺寸稳定后再操作。
 - **Windows 构建**：缺少 `libwinpthread-1.dll` 会使 `cc1plus` 以 `0xC0000135` 静默退出；使用 `tools/windows/build.ps1` 注入工具链 PATH。静默构建失败时核对原始子进程退出码。
 - **样本与日常数据**：P02f5 报告记录隔离 profile 和日常目录的保留样本。清理时先按报告核对边界，不读取或覆盖来源未明条目。
