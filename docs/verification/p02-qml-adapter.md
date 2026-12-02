@@ -1,5 +1,7 @@
 # P02应用接口与QML适配验证
 
+P02f6同来源应用卡片品牌色的方案、截图与定向回归见[独立记录](p02f6-source-brand-color.md)。本切片只验证Quick卡片呈现，不覆盖P02中的真实快捷键、EmEditor正文焦点或系统粘贴验收。
+
 ## 2026-12-02 原生粘贴等待 Esc 取消
 
 `WindowsPasteSession` 现在在原生焦点恢复/按键释放等待期间检查 Escape；按下后以 `Cancelled` 完成本次会话，不发送粘贴组合。新增 `escapeCancelsModifierWaitWithoutSending` 行为回归，修复前精确失败为 `ModifiersTimeout`，修复后单项通过；完整 `paste_focus_tests.exe` 结果为 24/0。

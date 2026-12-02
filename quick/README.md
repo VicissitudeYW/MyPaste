@@ -9,6 +9,8 @@
 
 P02a使用无边框透明Tool窗口，唤起仍按原有光标屏幕选择并在显示前固定外部目标；显示后的单次几何校正、当前窗口屏幕/工作区变化不重新捕获目标。QML基础参数见PanelTokens，小工作区的卡片内容可纵向滚动。P02b完成轻量搜索、胶囊导航和收起图标，268×168搜索展开后的导航滚轮、点击与正反Tab/Space契约已通过；显示名称/提示按纯文本，命令ID不变。实现和验证边界见[P02b](../docs/verification/p02b-toolbar-navigation.md)。类型卡片归P02c。原生字体探针与离屏布局证据分开，见[P02a](../docs/verification/p02a-panel-typography.md)。
 
+ClipboardCard按`sourceApp`稳定识别“微信”“WeChat”和“Weixin”，同名应用即使图标不同也使用相同的主题化品牌绿底色与高对比文字。未知来源保留内容类型颜色，颜色卡保留剪贴板真实色值；深浅主题截图和对比契约见[P02f6](../docs/verification/p02f6-source-brand-color.md)。
+
 P02f2恢复搜索、导航和收起控件作为一个居中组合，导航名称使用自然宽度；名称无法全部落入窄视口时仍可横向滚动并自动揭示选中项/焦点项。底部状态栏仅在存在实际状态或错误信息时显示，不再提供左下角快捷键说明。截图与隔离回归见[P02f2验证](../docs/verification/p02f2-toolbar-centered-labels.md)。
 
 engine拥有provider；模型/provider共享缓存状态，不持有易悬空的provider指针。请求线程不读盘/懒MIME/QPixmap。淘汰图片可在显示时重新准备，URL不含正文/路径。Windows非部署Quick构建生成build-local qt.conf，部署开启时windeployqt扫描qml，包实测留P15。当前搜索限载入预览，P02a–d承接P03/P04视觉范围而不自动勾选整片。见[工具](../tools/windows/README.md)及[验证](../docs/verification/p02-qml-adapter.md)。

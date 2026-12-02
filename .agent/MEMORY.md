@@ -7,7 +7,6 @@
 - [ ] P02｜C++ 应用接口与 QML 适配：共享 application/session、原始 MIME、稳定 ID 和 Widgets/Quick 入口已实现，中文 IME/Esc 手测及原生跨进程 MIME 导出/同 profile 重启回归通过；Windows 默认及当前用户快捷键改为 `Ctrl+Win+Shift+V`，Quick 主动隐藏会安全恢复原窗口；原生等待阶段现在可由 Esc 取消且聚焦回归通过，实体快捷键、EmEditor 正文焦点、目标粘贴和同 profile 重启仍待桌面复核。三次当前系统短锁回归失败后已停止该诊断分支，见 `docs/verification/p02-qml-adapter.md`。
 - [ ] P02f3r｜日常窗口可见时复验窄屏导航标题：359 DIP 收起搜索、204 DIP 展开搜索的隔离契约通过，全宽 Quick 原生截图已取得，日常窗口窄屏视觉复核仍待完成。见 `docs/verification/p02f3-toolbar-title-visibility.md`。
 - [ ] P02f5｜完成隔离样本清理并验证 Win+V 双向交互：外部复制的唯一标记已由用户确认出现在 Win+V 面板，MyPaste 发布到 Windows History 尚未验证。旧隔离 profile 的 7 条标记样本已备份但未删除，4 条无标记样本保留；后续 profile 中新增的 4 条来源未明记录与日常目录中的 `1796103061163.mpaste` 均保留未读。见 `docs/verification/p02f5-winv-sync.md`。
-- [ ] P02f6｜评估同来源应用卡片品牌色：微信来源卡片统一微信绿是用户建议，需复核视觉证据并确定方案后实施，覆盖同 App 多图标、未知来源与文字对比。
 - [ ] P02g｜收敛 Paste 面板与内容动效：覆盖面板进出、卡片选择、快速 Alt+V、Esc、切窗、中途反向和系统减少动画；真实桌面需核对关键帧。发布成功后的焦点恢复与定向发送保持即时，不公开推断曲线或时长。
 - [ ] C01｜前端完成后统一清理：用户要求届时提供一条最终删除命令。清理范围限 P02b/c/d 临时文件和全 DONE CSV；保留源码、正式报告、可用构建、手工 profile、原运行包及日常数据。清理尚未开始。
 - [ ] P03｜主面板与窗口行为：屏幕边缘布局、材质、尺寸、多显示器/DPI、唤起隐藏与焦点恢复。
@@ -31,13 +30,14 @@
 ## 已完成里程碑
 
 - [x] P01 系列｜Windows 构建、隔离回归、粘贴焦点与发布恢复已完成。P01d/e 的联合桌面验收通过；历史故障的详细证据保存在各 `docs/verification/` 报告中。
-- [x] P02a–P02d、P02f1–P02f4｜Quick 面板、导航、卡片、状态与窄屏布局已实现并通过隔离验证；日常快捷键为 Alt+V，回滚记录见 `build/p02f4-hotkey/shortcut-before-change.json`。总体 P02 的桌面验收仍未完成。
+- [x] P02a–P02d、P02f1–P02f4、P02f6｜Quick 面板、导航、卡片、状态、窄屏布局与同来源品牌色已实现并通过隔离验证；日常快捷键为 Alt+V，回滚记录见 `build/p02f4-hotkey/shortcut-before-change.json`。总体 P02 的桌面验收仍未完成。
 - [x] P07a｜Quick 自定义 Pinboard 创建和元数据持久化已完成，窄屏焦点回归通过。完整结果见 `docs/verification/p07a-create-pinboard.md`。更多 Pinboard 管理能力仍在 P07。
 - [x] P02 原生导出回归子项｜Windows 特殊热键映射及显式跨进程 MIME 检查已完成，Quick/Widgets 两轮共 24 次读回通过。完整 P02 仍待其余桌面矩阵。
 
 # 经验与交接
 
 - **最近完成**：`ef5b768` 收录了 P07a 创建流程。此前关于 Task 4 暂停、焦点间歇失败和三轮停止的交接已被后续诊断及回归解决，不再作为当前状态。
+- **P02f6（2026-12-02）**：Quick卡片按`sourceApp`将微信/WeChat/Weixin映射到深浅主题品牌绿，颜色卡和未知来源回退保持原规则。定向契约红绿通过并保存离屏截图，未打开桌面窗口或访问系统剪贴板，详见`docs/verification/p02f6-source-brand-color.md`。
 - **导航回归**：`Text.contentWidth` 在 `ElideRight` 后会反映省略后的宽度，完整性断言使用 `Text.truncated`，并确认按钮位于视口内。Quick `showPanel()` 会异步恢复初始几何，窄屏测试等尺寸稳定后再操作。
 - **Windows 构建**：缺少 `libwinpthread-1.dll` 会使 `cc1plus` 以 `0xC0000135` 静默退出；使用 `tools/windows/build.ps1` 注入工具链 PATH。静默构建失败时核对原始子进程退出码。
 - **样本与日常数据**：P02f5 报告记录隔离 profile 和日常目录的保留样本。清理时先按报告核对边界，不读取或覆盖来源未明条目。

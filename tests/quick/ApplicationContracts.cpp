@@ -993,6 +993,97 @@ private slots:
         }
         host.hidePanel();
     }
+    void sourceApplicationCardsUseStableAccessibleBrandTint() {
+        const auto luminance=[](QColor color) {
+            const auto linear=[](double value) { return value<=0.04045 ? value/12.92 : std::pow((value+0.055)/1.055,2.4); };
+            return 0.2126*linear(color.redF())+0.7152*linear(color.greenF())+0.0722*linear(color.blueF());
+        };
+        const auto contrast=[&](QColor foreground,QColor background) {
+            const auto a=luminance(foreground),b=luminance(background);
+            return (qMax(a,b)+0.05)/(qMin(a,b)+0.05);
+        };
+
+        auto imageCache=std::make_shared<ClipboardImageCache>();
+        QImage firstIcon(8,8,QImage::Format_ARGB32); firstIcon.fill(QColor("#2563eb"));
+        QImage secondIcon(8,8,QImage::Format_ARGB32); secondIcon.fill(QColor("#e11d48"));
+        const QString firstIconUrl="image://clipboard/"+imageCache->publish("wechat-blue-icon",firstIcon);
+        const QString secondIconUrl="image://clipboard/"+imageCache->publish("wechat-red-icon",secondIcon);
+        QVERIFY(firstIconUrl!=secondIconUrl);
+
+        QQmlEngine engine;
+        engine.addImageProvider("clipboard",new ClipboardImageProvider(imageCache));
+        QQmlComponent tokensComponent(&engine,QUrl("qrc:/p02/qml/PanelTokens.qml"));
+        QScopedPointer<QObject> tokens(tokensComponent.create());
+        QVERIFY2(tokens,qPrintable(tokensComponent.errorString()));
+        tokens->setProperty("uiFontFamily",QApplication::font().family());
+        QQmlComponent cardComponent(&engine,QUrl("qrc:/p02/qml/ClipboardCard.qml"));
+        QVERIFY2(cardComponent.isReady(),qPrintable(cardComponent.errorString()));
+
+        QVector<QObject*> cards;
+        const auto cleanup=qScopeGuard([&] { for(QObject *card:cards) delete card; });
+        const auto createCard=[&](const QString &sourceApp,const QString &iconUrl,int contentType,QColor itemColor) {
+            QVariantMap entry{{"itemId",sourceApp+iconUrl},{"contentType",contentType},
+                {"previewText",QStringLiteral("synthetic clipboard text")},{"title",QString()},
+                {"alias",QString()},{"sourceApp",sourceApp},{"copiedAt",QDateTime::currentDateTime()},
+                {"pinned",false},{"previewState",0},{"imageUrl",QString()},
+                {"iconUrl",iconUrl},{"faviconUrl",QString()},{"itemColor",itemColor},
+                {"displayDetail",QString()},{"fileCount",0}};
+            QObject *card=cardComponent.createWithInitialProperties({
+                {"entry",entry},{"tokens",QVariant::fromValue(tokens.data())}});
+            if(card) cards.append(card);
+            return card;
+        };
+
+        for(const bool dark:{false,true}) {
+            tokens->setProperty("dark",dark);
+            QObject *chineseName=createCard(QStringLiteral("微信"),firstIconUrl,1,QColor());
+            QObject *englishName=createCard(QStringLiteral("  WeChAt  "),secondIconUrl,1,QColor());
+            QObject *weixinName=createCard(QStringLiteral("WEIXIN"),firstIconUrl,1,QColor());
+            QObject *unknownName=createCard(QStringLiteral("Unlisted Editor"),firstIconUrl,1,QColor());
+            QObject *emptyName=createCard(QString(),QString(),1,QColor());
+            QObject *swatch=createCard(QStringLiteral("微信"),secondIconUrl,6,QColor("#7b49a7"));
+            for(QObject *card:{chineseName,englishName,weixinName,unknownName,emptyName,swatch})
+                QVERIFY2(card,qPrintable(cardComponent.errorString()));
+
+            QQuickWindow window;
+            window.resize(500,232);
+            window.setColor(dark ? QColor("#25252b") : QColor("#edf2f2f5"));
+            auto *chineseItem=qobject_cast<QQuickItem*>(chineseName);
+            auto *englishItem=qobject_cast<QQuickItem*>(englishName);
+            QVERIFY(chineseItem && englishItem);
+            chineseItem->setParentItem(window.contentItem());
+            chineseItem->setPosition(QPointF(0,0));
+            chineseItem->setSize(QSizeF(238,220));
+            englishItem->setParentItem(window.contentItem());
+            englishItem->setPosition(QPointF(262,0));
+            englishItem->setSize(QSizeF(238,220));
+            window.show();
+            QCoreApplication::processEvents();
+            const QImage rendered=window.grabWindow();
+            QVERIFY(!rendered.isNull());
+            const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+            QVERIFY(QDir().mkpath(artifacts));
+            const QString themeName=dark ? QStringLiteral("dark") : QStringLiteral("light");
+            QVERIFY(rendered.save(artifacts+QStringLiteral("/p02f6-wechat-%1.png").arg(themeName)));
+            chineseItem->setParentItem(nullptr);
+            englishItem->setParentItem(nullptr);
+            window.hide();
+
+            const QColor expectedBrand=dark ? QColor("#185A38") : QColor("#D9F4E1");
+            QCOMPARE(chineseName->property("color").value<QColor>(),expectedBrand);
+            QCOMPARE(englishName->property("color").value<QColor>(),expectedBrand);
+            QCOMPARE(weixinName->property("color").value<QColor>(),expectedBrand);
+            QCOMPARE(unknownName->property("color").value<QColor>(),dark ? QColor("#3c392f") : QColor("#fff4d0"));
+            QCOMPARE(emptyName->property("color").value<QColor>(),dark ? QColor("#3c392f") : QColor("#fff4d0"));
+            QCOMPARE(swatch->property("color").value<QColor>(),QColor("#7b49a7"));
+
+            const QColor cardBackground=chineseName->property("color").value<QColor>();
+            for(const QString &role:{QStringLiteral("foreground"),QStringLiteral("secondary")}) {
+                const QColor textColor=chineseName->property(role.toUtf8().constData()).value<QColor>();
+                QVERIFY2(contrast(textColor,cardBackground)>=4.5,qPrintable(role));
+            }
+        }
+    }
     void previewLoadingAndUnavailableStatesAreVisible() {
         ClipboardBoardSession history("P02d-preview");
         QImage pixels(24,24,QImage::Format_ARGB32); pixels.fill(Qt::blue); QMimeData mime; mime.setImageData(pixels);

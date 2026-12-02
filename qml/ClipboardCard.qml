@@ -23,19 +23,25 @@ Rectangle {
     readonly property bool imageLoading: entry.previewState === 2 || (hasImage && previewImage.status === Image.Loading)
     readonly property string caption: entry["alias"] || entry.title || (link ? entry.previewText : "")
     readonly property color swatchColor: entry.itemColor
+    readonly property string normalizedSourceApp: String(entry.sourceApp || "").trim().toLowerCase()
+    readonly property bool wechatSource: !swatch && (normalizedSourceApp === "微信"
+        || normalizedSourceApp === "wechat" || normalizedSourceApp === "weixin")
     function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
     readonly property color displaySwatch: Qt.rgba(
         swatchColor.r * swatchColor.a + tokens.card.r * (1 - swatchColor.a),
         swatchColor.g * swatchColor.a + tokens.card.g * (1 - swatchColor.a),
         swatchColor.b * swatchColor.a + tokens.card.b * (1 - swatchColor.a), 1)
     readonly property real swatchLuminance: 0.2126 * linear(displaySwatch.r) + 0.7152 * linear(displaySwatch.g) + 0.0722 * linear(displaySwatch.b)
-    readonly property color foreground: swatch ? (swatchLuminance > 0.179 ? "#000000" : "#ffffff") : tokens.ink
-    readonly property color secondary: swatch ? foreground : tokens.muted
+    readonly property color foreground: swatch ? (swatchLuminance > 0.179 ? "#000000" : "#ffffff")
+        : wechatSource ? tokens.wechatInk : tokens.ink
+    readonly property color secondary: swatch ? foreground
+        : wechatSource ? tokens.wechatMuted : tokens.muted
     signal chosen()
     signal activated()
     radius: tokens.cardRadius
     clip: true
-    color: swatch ? displaySwatch : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
+    color: swatch ? displaySwatch : wechatSource ? tokens.wechatCard
+        : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
     border.width: current ? 3 : 1
     border.color: current ? tokens.accent : tokens.cardBorder
     Behavior on border.color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
