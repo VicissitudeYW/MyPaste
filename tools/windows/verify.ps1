@@ -7,6 +7,7 @@
 param(
     [string]$ToolchainRoot = (Join-Path $env:LOCALAPPDATA 'MyPasteDev\toolchains'),
     [switch]$SystemClipboard,
+    [switch]$NativeClipboard,
     [switch]$CleanupProfiles,
     [string]$BuildDirectory = 'build'
 )
@@ -40,7 +41,9 @@ $validationState = @{
     baselinePassed = $false
     status = 'running'
     runId = [IO.Path]::GetFileName($runRoot)
-    systemClipboardRequested = [bool]$SystemClipboard
+    systemClipboardRequested = [bool]($SystemClipboard -or $NativeClipboard)
+    systemPasteRequested = [bool]$SystemClipboard
+    nativeClipboardRequested = [bool]$NativeClipboard
     startedAt = [DateTimeOffset]::Now.ToString('o')
     cleaned = $false
     profileRetained = $false
@@ -145,7 +148,7 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $buildRoot 'profile_tests.exe'))) {
         throw "Build first: ./tools/windows/build.ps1 -WithTests with the same -BuildDirectory ($buildRoot)"
     }
-    if ($SystemClipboard) { Assert-NoClipboardManager }
+    if ($SystemClipboard -or $NativeClipboard) { Assert-NoClipboardManager }
     New-Item -ItemType Directory -Path $runRoot | Out-Null
     Set-Content -LiteralPath (Join-Path $runRoot '.mypaste-owned-run') -Value 'MyPaste P01 disposable run' -Encoding utf8
     $env:PATH = "$($manifest.mingwBin);$($manifest.qtRoot)\bin;$previousPath"
@@ -206,6 +209,32 @@ try {
         $allLongTailMatched = $allLongTailMatched -and $longTail[0].uiMatched -and $longTail[0].payloadMatched
     }
     $validationState.fullLongTextSearchVerified = [bool]$allLongTailMatched
+    if ($NativeClipboard) {
+        Assert-NoClipboardManager
+        $nativeProfile = Join-Path $runRoot 'p02-native-fixture'
+        $cmakeCache = Get-Content -LiteralPath (Join-Path $buildRoot 'CMakeCache.txt') -Raw
+        $nativeHosts = @(if ($cmakeCache -match '(?m)^MPASTE_ENABLE_QUICK_UI:BOOL=ON\s*$') { 'quick','widgets' } else { 'widgets' })
+        $nativeRuns = @()
+        foreach ($pass in 1,2) {
+            foreach ($hostName in $nativeHosts) {
+                $nativeArtifacts = Join-Path $nativeProfile 'artifacts'
+                $beforeReports = @(Get-ChildItem -LiteralPath $nativeArtifacts -Filter "native-clipboard-$hostName-*.json" -ErrorAction SilentlyContinue | ForEach-Object Name)
+                Invoke-Checked $binary @('--test-profile',$nativeProfile,'--test-system-clipboard',"--ui=$hostName",'--p02-native-clipboard-smoke') (Join-Path $reportRoot "native-$pass-$hostName.txt")
+                $newReports = @(Get-ChildItem -LiteralPath $nativeArtifacts -Filter "native-clipboard-$hostName-*.json" | Where-Object Name -NotIn $beforeReports)
+                if ($newReports.Count -ne 1) { throw 'Native clipboard run must produce exactly one new report' }
+                $nativeResult = Get-Content -LiteralPath $newReports[0].FullName -Raw | ConvertFrom-Json
+                Copy-Item -LiteralPath $newReports[0].FullName -Destination (Join-Path $reportRoot "native-$pass-$hostName.json")
+                $expectedSeed = $pass -eq 1 -and $hostName -eq $nativeHosts[0]
+                if (-not $nativeResult.passed -or $nativeResult.ui -ne $hostName -or $nativeResult.readbacks.Count -ne 4 -or
+                    $nativeResult.seedCreated -ne $expectedSeed) { throw 'Native clipboard MIME/restart verification failed' }
+                $nativeRuns += [ordered]@{ pass=$pass; ui=$hostName; seedCreated=$nativeResult.seedCreated; report=$newReports[0].FullName }
+            }
+        }
+        $validationState.nativeClipboardRuns = $nativeRuns
+        $validationState.nativeClipboardExportsVerified = $true
+        $validationState.nativeClipboardRestartVerified = $true
+        $validationState.nativeClipboardHosts = $nativeHosts
+    }
     if ($SystemClipboard) {
         Assert-NoClipboardManager
         Write-Host 'Testing synthetic system clipboard data and paste into a controlled receiver window.'

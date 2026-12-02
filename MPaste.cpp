@@ -45,6 +45,7 @@
 #include "tests/windows/FixtureSmoke.h"
 #ifdef Q_OS_WIN
 #include "tests/windows/ManualPasteProfile.h"
+#include "tests/windows/NativeClipboardSmoke.h"
 #endif
 #endif
 
@@ -232,6 +233,20 @@ int main(int argc, char* argv[]) {
     if(uiHost.isEmpty()) { std::cerr << hostError.toStdString() << std::endl; return 2; }
     const bool applicationContracts=startupArguments.contains(QStringLiteral("--application-contracts"));
     const bool quickSmoke=startupArguments.contains(QStringLiteral("--quick-host-smoke"));
+    const bool nativeClipboardSmoke=startupArguments.contains(QStringLiteral("--p02-native-clipboard-smoke"));
+    const bool nativeClipboardReadback=startupArguments.contains(QStringLiteral("--p02-native-clipboard-readback"));
+    if(nativeClipboardSmoke || nativeClipboardReadback) {
+#if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
+        if(!RuntimeProfile::isTest() || !RuntimeProfile::systemClipboardEnabled() || RuntimeProfile::isInteractive()
+            || applicationContracts || quickSmoke || (nativeClipboardSmoke && nativeClipboardReadback)
+            || startupArguments.contains("--fixture-smoke") || startupArguments.contains("--prepare-manual-profile")) {
+            std::cerr<<"Native clipboard checks require only an isolated profile and explicit system clipboard permission"<<std::endl;
+            return 2;
+        }
+#else
+        std::cerr<<"Native clipboard checks require a Windows test build"<<std::endl; return 2;
+#endif
+    }
     if(quickSmoke) {
 #if defined(MPASTE_BUILD_TESTS) && defined(MPASTE_ENABLE_QUICK_UI)
         if(!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled() || uiHost!="quick" || applicationContracts
@@ -310,6 +325,10 @@ int main(int argc, char* argv[]) {
     configureApplicationFont(app);
 #ifdef MPASTE_BUILD_TESTS
     if(applicationContracts) return runApplicationContracts();
+#ifdef Q_OS_WIN
+    if(nativeClipboardReadback) return runNativeClipboardReadback();
+    if(nativeClipboardSmoke) return runNativeClipboardSmoke(uiHost);
+#endif
 #endif
     SingleApplication singleApp(RuntimeProfile::instanceId());
 

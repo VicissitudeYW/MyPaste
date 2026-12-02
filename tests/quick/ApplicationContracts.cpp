@@ -26,6 +26,7 @@
 #include <qt_windows.h>
 #endif
 #include "utils/RuntimeProfile.h"
+#include "utils/WindowsHotkeyKey.h"
 #include "app/ClipboardBoardSession.h"
 #include "app/ClipboardApplication.h"
 #include "app/UiHostSelection.h"
@@ -126,6 +127,52 @@ public:
 class ApplicationContracts : public QObject {
     Q_OBJECT
 private slots:
+#ifdef Q_OS_WIN
+    void nativeClipboardSmokeRequiresExplicitPermission_data() {
+        QTest::addColumn<QStringList>("options");
+        QTest::newRow("smoke-without-permission")<<QStringList{"--p02-native-clipboard-smoke"};
+        QTest::newRow("reader-without-permission")<<QStringList{"--p02-native-clipboard-readback"};
+        QTest::newRow("conflicting-native-modes")<<QStringList{"--test-system-clipboard",
+            "--p02-native-clipboard-smoke","--p02-native-clipboard-readback"};
+        QTest::newRow("conflicting-fixture")<<QStringList{"--test-system-clipboard",
+            "--p02-native-clipboard-smoke","--fixture-smoke"};
+        QTest::newRow("conflicting-application-contracts")<<QStringList{"--test-system-clipboard",
+            "--p02-native-clipboard-smoke","--application-contracts"};
+    }
+    void nativeClipboardSmokeRequiresExplicitPermission() {
+        QFETCH(QStringList,options);
+        const QString profile=QDir(RuntimeProfile::rootDir()).filePath(
+            "native-boundary-"+QUuid::createUuid().toString(QUuid::Id128));
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(),
+            QStringList{"--test-profile",profile}+options);
+        QVERIFY(child.waitForStarted(3000));
+        const bool finished=child.waitForFinished(2500);
+        if(!finished) { child.kill(); child.waitForFinished(3000); }
+        QVERIFY2(finished,"Native clipboard smoke must reject missing system permission before starting a host");
+        QCOMPARE(child.exitCode(),2);
+        QVERIFY(child.readAllStandardError().contains("Native clipboard checks require"));
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("settings.ini")));
+    }
+#endif
+    void windowsVirtualKeyMappingCoversFunctionAndNavigationKeys() {
+        const auto assertMapping = [](int qtKey, unsigned int expectedVirtualKey) {
+            const auto actual = WindowsHotkeyKey::virtualKeyFromQtKey(qtKey);
+            QVERIFY(actual.has_value());
+            QCOMPARE(*actual, expectedVirtualKey);
+        };
+
+        assertMapping(Qt::Key_F1, 0x70);
+        assertMapping(Qt::Key_F12, 0x7B);
+        assertMapping(Qt::Key_F24, 0x87);
+        assertMapping(Qt::Key_Escape, 0x1B);
+        assertMapping(Qt::Key_PageUp, 0x21);
+        assertMapping(Qt::Key_Left, 0x25);
+        assertMapping(Qt::Key_Print, 0x2C);
+        assertMapping(Qt::Key_V, 0x56);
+        QVERIFY(!WindowsHotkeyKey::virtualKeyFromQtKey(Qt::Key_unknown).has_value());
+    }
+
 #ifdef MPASTE_ENABLE_QUICK_UI
     void quickBoardStoreRoundTripsOrderedVersionOneMetadata() {
         QTemporaryDir temporary;

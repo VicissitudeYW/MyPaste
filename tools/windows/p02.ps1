@@ -99,7 +99,9 @@ try {
         Write-Host "记录：$reportFile"
         return
     }
-    Write-Host '现在启动所选宿主；系统剪贴板会替换为合成种子。Win+Alt+V 唤起，Esc 隐藏，托盘退出。'
+    $shortcutSetting = [regex]::Match((Get-Content -LiteralPath (Join-Path $profile 'settings.ini') -Raw), '(?m)^shortcut=([^\r\n]*)').Groups[1].Value.Trim()
+    $shortcutHint = if ($shortcutSetting) { $shortcutSetting.Replace('Meta','Win') } else { '当前快捷键' }
+    Write-Host "现在启动所选宿主；系统剪贴板会替换为合成种子。$shortcutHint 唤起，Esc 隐藏，托盘退出。"
     $start=StartInfo @('--test-profile',$profile,'--test-system-clipboard','--test-interactive',"--ui=$Ui",'--show') 'windows'
     $process=[Diagnostics.Process]::Start($start)
     $report.processId=$process.Id

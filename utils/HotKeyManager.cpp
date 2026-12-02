@@ -4,6 +4,7 @@
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // HotKeyManager.cpp
 #include "HotKeyManager.h"
+#include "WindowsHotkeyKey.h"
 #include <QApplication>
 #include <QAbstractNativeEventFilter>
 
@@ -83,12 +84,26 @@ public:
         if (qtMods & Qt::MetaModifier)
             modifiers |= MOD_WIN;
 
-        // Get the key
-        int key = keySequence[0] & ~Qt::KeyboardModifierMask;
+        // Translate Qt's key enum to the virtual-key namespace expected by Win32.
+        const int qtKey = keySequence[0] & ~Qt::KeyboardModifierMask;
+        auto key = WindowsHotkeyKey::virtualKeyFromQtKey(qtKey);
+        if (!key && qtKey >= Qt::Key_Space && qtKey <= Qt::Key_ydiaeresis) {
+            const SHORT layoutMapping = VkKeyScanExW(static_cast<WCHAR>(qtKey), GetKeyboardLayout(0));
+            if (layoutMapping != -1) {
+                const BYTE requiredModifiers = HIBYTE(layoutMapping);
+                if (requiredModifiers & 0x01) modifiers |= MOD_SHIFT;
+                if (requiredModifiers & 0x02) modifiers |= MOD_CONTROL;
+                if (requiredModifiers & 0x04) modifiers |= MOD_ALT;
+                key = LOBYTE(layoutMapping);
+            }
+        }
+        if (!key) {
+            return false;
+        }
 
         // Register hotkey
         hotkeyId = 1;  // You might want to generate unique IDs
-        return RegisterHotKey(nullptr, hotkeyId, modifiers, key);
+        return RegisterHotKey(nullptr, hotkeyId, modifiers, *key);
 
 #elif defined(Q_OS_LINUX)
         if (GnomeBridge::needsDesktopShortcut()) {

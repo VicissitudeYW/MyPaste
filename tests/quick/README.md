@@ -4,6 +4,10 @@ P02c增加文件名/数量、安全域名及磁盘轻MIME未加载断言；真�
 
 ApplicationContracts编入测试主程序，通过--application-contracts在主窗口/IPC/桌面集成前执行，需要隔离profile并拒绝系统剪贴板许可。
 
+Windows入口契约还验证原生剪贴板检查缺少显式系统许可时立即退出2，且不创建设置或启动宿主。真实跨进程MIME检查使用独立的显式入口，说明见 `tests/windows/README.md`。
+
+全平台契约入口也覆盖 Windows 虚拟键映射的纯函数规则，验证 F1/F12/F24、常见导航键和未知键，不注册系统热键或注入输入。
+
 OFF也测共享会话、稳定ID/MIME、Widgets兼容/宿主参数；ON增加安全角色、QAbstractItemModelTester、缓存失效/容量、独立窗口、预编辑保护、失败保留和真实main子进程。
 
 P02a增加底部矩形负坐标/大屏无宽度上限/极小工作区/空区域、苹方别名及已安装回退策略、无边框透明宿主、Quick字体传播且Widgets全局字体不变、显示后360高度校正。固定合成样本输出深浅色1440×360和300×200 PNG，先等Quick实际surface完成尺寸更新；268×168窗口另用真实Quick滚轮事件验证正文和时间可滚入视口。这些不证明原生任务栏/DPI/IME/前台恢复。字体数据库缺少苹方的offscreen使用原有msyh.ttc回退，不能称为原生苹方截图。见[P02a](../../docs/verification/p02a-panel-typography.md)。

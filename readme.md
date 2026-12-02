@@ -2,6 +2,8 @@
 
 P02 adds an optional independent Qt Quick host (MPASTE_ENABLE_QUICK_UI=ON, --ui=quick) backed by the same C++ sessions/application as the default Widgets UI. Build with -WithTests -WithQuick in build/p02-qml-build; --ui=widgets selects the fallback. Real Quick desktop acceptance and Paste visual parity remain pending. See [P02 verification](docs/verification/p02-qml-adapter.md) and tools/windows/p02.ps1 -PrepareOnly for synthetic comparison.
 
+Windows test builds also support `tools/windows/verify.ps1 -NativeClipboard` for opt-in cross-process text, HTML, plain-text and image export checks through the available hosts and a repeated synthetic profile. The check replaces the shared clipboard with synthetic content and retains readback reports. Physical hotkeys and foreground paste acceptance remain separate checks.
+
 A modern clipboard manager for Windows and Linux, inspired by [Paste](https://pasteapp.io/) for macOS.
 
 > MPaste has no affiliation with Paste for Mac. It is a Qt implementation inspired by that workflow and visual style.

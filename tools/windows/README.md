@@ -4,7 +4,7 @@ P02d前端整合与P02e日常交付：日常版使用`build.ps1 -WithQuick -Conf
 
 P02a Quick美化构建使用`-BuildDirectory 'build/p02a-ui-build'`，不要启动默认旧目录。`p02.ps1 -BuildDirectory 'build/p02a-ui-build' -Ui quick -PrepareOnly`只准备合成profile；打印的Quick/Widgets后续命令均保留解析后的绝对构建目录并转义路径单引号。实际启动还须先从托盘退出冲突实例，不由脚本自动结束；详见[P02a](../../docs/verification/p02a-panel-typography.md)。
 
-P02：bootstrap.ps1 -WithQuick 补齐并校验同版本 QML/Quick；build.ps1 -WithTests -WithQuick -BuildDirectory 'build/p02-qml-build' 构建可选宿主，默认不传 -WithQuick 仍独立构建 Widgets。p02.ps1 -PrepareOnly 只准备双宿主合成 profile；后续 -Ui quick/widgets -ProfileDirectory '<准备所得绝对目录>' 使用同一历史对照。实际启动会替换系统剪贴板为合成种子，须先退出冲突实例；脚本不结束现有进程。详见 [P02记录](../../docs/verification/p02-qml-adapter.md)。
+P02：bootstrap.ps1 -WithQuick 补齐并校验同版本 QML/Quick；build.ps1 -WithTests -WithQuick -BuildDirectory 'build/p02-qml-build' 构建可选宿主，默认不传 -WithQuick 仍独立构建 Widgets。p02.ps1 -PrepareOnly 只准备双宿主合成 profile；后续 -Ui quick/widgets -ProfileDirectory '<准备所得绝对目录>' 使用同一历史对照，并从 profile 的 settings.ini 显示实际唤起快捷键（将 Meta 显示为 Win）。实际启动会替换系统剪贴板为合成种子，须先退出冲突实例；脚本不结束现有进程。详见 [P02记录](../../docs/verification/p02-qml-adapter.md)。
 
 - `bootstrap.ps1`：下载并校验发布工作流同源的 Qt 6.11.2、MinGW 13.1，以及官方便携版 CMake 3.31.6。默认安装到 `%LOCALAPPDATA%\MyPasteDev\toolchains`，不修改系统 PATH、不覆盖仓库根运行包；需要已有的 `7z` 兼容解压器（如 NanaZip）。Qt 归档按官方 `.sha1` 校验，并在本地 manifest 记录 SHA-256；CMake 使用固定 SHA-256。
 - `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。`-BuildDirectory` 可指定仓库内其他构建目录，默认仍为 `build`。
@@ -30,6 +30,8 @@ P02：bootstrap.ps1 -WithQuick 补齐并校验同版本 QML/Quick；build.ps1 -W
 build/verify 的 `-BuildDirectory` 接受相对仓库根目录的路径或仓库内绝对路径；规范化后拒绝仓库根、仓库外、空路径及含链接目录的路径。两次调用须指定相同目录；verify 从该目录读取 EXE/CTest，并将本轮 profile 和验证报告写入该目录，原有清理标记与范围检查保持有效。默认验证不访问系统剪贴板，也不会结束已有实例。`manual.ps1` 仍使用默认 `build/MPaste.exe`；显式 `-SystemClipboard` 仍要求使用者手动退出冲突实例。
 
 ## 隔离验证
+
+P02可用 `./tools/windows/verify.ps1 -BuildDirectory 'build/p02-qml-build' -NativeClipboard` 追加原生跨进程MIME检查。该选项会替换共享Windows剪贴板，先检查冲突实例，并通过可用的Quick/Widgets宿主发布中文、HTML、纯文本与图片，再用独立进程检查摘要，第二轮复用同一合成历史验证重启读取。面板与读回进程结束即退出，报告及profile保留。默认不带此选项时继续使用隔离回归。原生导出结果的范围见 `tests/windows/README.md`。
 
 手动产品检查入口（PowerShell 7，仓库根目录）：
 

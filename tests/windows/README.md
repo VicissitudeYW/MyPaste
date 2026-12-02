@@ -2,6 +2,12 @@
 
 P02 新增 application_contracts CTest，覆盖两配置的应用会话/稳定身份/MIME/Widgets兼容，Quick开启时另覆盖安全显示模型、图片缓存、IME预编辑与实际独立启动。全程使用合成 profile，默认不访问系统剪贴板。见 [Quick契约](../quick/README.md)；真实桌面不由离屏通过替代。
 
+`NativeClipboardSmoke` 通过显式 `--p02-native-clipboard-smoke --test-profile <独立目录> --test-system-clipboard --ui=quick|widgets` 检查真实Windows剪贴板导出。三类合成历史只在全新profile种入，重启读取已有样本，Quick使用稳定ID命令，Widgets使用既有板块发布信号，关闭自动发送后验证中文、HTML、纯文本与图片四项。每项由独立主程序子进程通过Qt原生平台读取系统剪贴板，读载荷前核对发布PID与初始序号，读取后再次核对PID，保存文本/HTML/自定义MIME/图片像素的SHA-256摘要。Windows延迟渲染可能改变序号，前后序号均记录。该入口不执行系统键盘注入，实体热键和目标编辑器粘贴仍须另外验收。
+
+读回子进程使用 `--p02-native-clipboard-readback --native-owner <PID> --native-sequence <序号>` 与独立profile，只允许显式系统剪贴板模式。所有原生入口在应用/IPC/设置初始化前拒绝缺少许可或冲突模式，默认应用契约覆盖拒绝边界。正常非测试构建拒绝这些入口。`verify.ps1 -NativeClipboard` 顺序运行可用宿主并重复同profile，保存逐次报告；进程内读回等待继续泵送事件以服务Windows延迟渲染，结束关闭本轮面板及读回子进程。
+
+Windows `HotkeyManager` 将 Qt 键值转换为 Win32 虚拟键码；`application_contracts` 覆盖函数键、导航键及未知键映射，不注入真实键盘组合。
+
 P02a扩展同一契约入口：纯DIP几何和字体别名策略、Quick透明无边框与字体继承、Widgets应用字体保留，以及固定深浅色/小窗口截图；268×168窗口用QtTest滚轮事件证明正文/时间可滚入有效裁切区域。使用独立`build/p02a-ui-build`和`build/p02a-widgets-build`默认verify，不加`-SystemClipboard`；原生苹方QFontInfo/QRawFont探针只创建无窗口QGuiApplication，不启用采集/热键/发送。范围与证据见[P02a](../../docs/verification/p02a-panel-typography.md)。
 
 P02b新增工具栏导航ID、搜索焦点/IME、窄屏可达及真实状态截图契约；点击/滚轮混合时钟问题已在测试工具中修正。一次独立审查后补齐正反Tab/Space、搜索可见焦点、标题/提示字面标记及零图片加载；Quick应用契约36/0、Widgets14/0，两配置各4/4 CTest及119/107项fixture通过。构建使用build/p02b-ui-build及build/p02b-widgets-build；未重复运行系统剪贴板验收，原生矩阵继续待验，见[P02b](../../docs/verification/p02b-toolbar-navigation.md)。

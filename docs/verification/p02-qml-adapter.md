@@ -1,5 +1,51 @@
 # P02应用接口与QML适配验证
 
+## 2026-12-02 原生剪贴板导出与重启回归
+
+Windows 热键映射修复已覆盖 F1–F24、常见导航键、PrintScreen 和未知键，PrintScreen 的回归先以错误的 `VK_PRINT` 失败，再改为 `VK_SNAPSHOT` 通过。`Win+Shift+F12` 的原始问题来自 Qt 特殊键枚举直接传入 `RegisterHotKey`，具体实体快捷键与 EmEditor 复核状态见下文。
+
+新增 `verify.ps1 -NativeClipboard`，通过实际 Quick/Widgets 发布入口导出三个合成历史条目，分别验证中文、完整 HTML、转纯文本和图片。每次发布启动独立读回进程，读取前核对发布 PID 与序号，读取后再次核对 PID，按全部文本、HTML、自定义 MIME 和图片像素摘要比较。同一 profile 第二轮只回读已有历史。
+
+| 构建 | 最终报告，位于对应 build/p01-verification 下 | CTest | 应用契约 | 原生读回 |
+|---|---|---|---|---|
+| Quick ON，Quick/Widgets 两宿主 | `p01-run-bb96ce731b8147bc902c7e1dd13e5331/summary.json` | 4/4 | 68/0 | 16/16 |
+| Quick OFF，Widgets | `p01-run-6c6929f76093484aaf663c14e6285065/summary.json` | 4/4 | 23/0 | 8/8 |
+
+两份汇总均为 `passed=true`、`systemClipboardRequested=true`、`nativeClipboardRequested=true`、`nativeClipboardExportsVerified=true`、`nativeClipboardRestartVerified=true`、`systemPasteRequested=false`。20 个原运行文件哈希未变，结束核验 MPaste 和 paste_receiver 进程均为零。系统剪贴板保留合成内容，原值未读取或备份。
+
+首次原生 HTML 比较发现 Qt 6.11.2 在 Windows CF_HTML 读取路径中返回带 `StartFragment`/`EndFragment` 注释的完整 HTML。测试据精确版本源码比较全部转换后字节，覆盖第二段正文与自定义 MIME。源码证据保存在 `build/p02-work/qt-6.11.2-qwindowsmimeregistry.cpp`。[Qt 6.11.2 官方源码](https://code.qt.io/cgit/qt/qtbase.git/plain/src/plugins/platforms/windows/qwindowsmimeregistry.cpp?h=6.11.2)
+
+Widgets 首轮四项原生读回均成功，但汇总脚本将单宿主列表展开为字符串，首次种子断言错误比较了单个字符。使用显式数组后完整复跑通过，失败证据保留在 `p01-run-0c903f676e4744fc905a8795b077aee9`。默认契约另覆盖五种缺许可/冲突入口，均在设置和宿主初始化前退出 2。
+
+原生导出检查关闭自动粘贴，目标编辑器中的前台恢复、实体快捷键及等待取消仍待继续完成，P02 保持未勾选。复跑命令如下。
+
+```powershell
+./tools/windows/verify.ps1 -BuildDirectory 'build/p02-qml-build' -NativeClipboard
+./tools/windows/verify.ps1 -BuildDirectory 'build/p02-widgets-build' -NativeClipboard
+```
+
+## 2026-12-02 当前工作树回归与原生窗口复核（未完成）
+
+- Quick ON 当前工作树构建通过。`tools/windows/verify.ps1`默认隔离验证通过，报告为`build/p02-qml-build/p01-verification/p01-run-3c00bae838344e41918bfe56395c6a2f/summary.json`；4项CTest通过且`systemClipboardRequested=false`。随后Widgets OFF构建及默认回归也通过，报告为`build/p02-widgets-build/p01-verification/p01-run-5d0c89b90874460784c11822669ebf81/summary.json`，4项CTest全通过且20个原运行文件未变。
+- 独立重跑`application_contracts`为1/1通过。当前测试profile的`artifacts/application-contracts.txt`记录62项通过、0失败，包括`independentQuickHostRendersAndDefersImeSearchAndFailedPaste`的合成输入法预编辑契约，以及窄屏选中导航标题和键盘可达性契约。
+- 2026-12-02继续核对时，Quick build下4项CTest全部通过，耗时15.15秒；该结果仍不覆盖真实桌面输入和粘贴。
+- `p02.ps1 -PrepareOnly`准备的新合成profile为`build/p02-qml-build/p02-manual-7f0394c09bb64548b3c6265ad0f680d8/synthetic-profile`。截图证实测试面板确实曾显示；2026-12-02再次启动Quick后，PID63024报告有效主窗口句柄7669956和标题`MyPaste — Qt Quick`，运行日志也记录窗口可见。CUA的`listWindows`仍未列出该窗口，`getApp({windowId:7669956})`返回窗口不存在，因而无法经桌面自动化取得可交互截图或发送真实IME输入。这是自动化窗口绑定限制，不能据此判定产品失败。
+- 随后尝试独立的Windows桌面入口`@oai/sky`，本轮Quick PID64088启动后，其`list_apps`与`list_windows`仍未返回该窗口。两个入口都没有可绑定的目标窗口；PID63024与PID64088均已核验后关闭。
+- 两个自动化入口均未能绑定Quick顶层窗口，PID63024与PID64088已关闭；此前真实IME和其它原生矩阵仍待用户手测。P02继续未勾选。
+- 用户提出可由其手工操作完成桌面测试。为避免复用此前启动后可能捕获后续剪贴板变更的profile，本轮重新运行`p02.ps1 -PrepareOnly`，创建干净profile `build/p02-qml-build/p02-manual-2bb51260501a4acca5ac68f3c7600f89/synthetic-profile`；只生成4条已知合成样本，未打开窗口、未启用监听器或改写系统剪贴板。启动命令如下；启动时会把Windows共享剪贴板写为合成种子，测试结束从测试托盘选择退出。
+
+```powershell
+./tools/windows/p02.ps1 -BuildDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build' -Ui quick -ProfileDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build\p02-manual-2bb51260501a4acca5ac68f3c7600f89\synthetic-profile'
+```
+- 用户2026-12-02手测报告：Esc可关闭面板；真实中文输入法提交“中文”后能搜索到`P01e-A-中文`。按Win+Alt+V时EmEditor插入光标离开正文，Quick关闭后焦点仍位于文件/编辑等菜单；用户明确说明粘贴本身正常，其他应用Enter粘贴可用。PID41480已关闭，剪贴板可能仍保留合成启动样本。源码当前仅用`RegisterHotKey`接收全局组合，并在Alt松开后打开Quick；“Alt+V触发EmEditor菜单”仍是假设，尚未改动产品代码。
+- 为区分快捷键菜单冲突与Quick焦点恢复，本轮另建干净诊断profile `build/p02-qml-build/p02-manual-94097625f9d74dc1be62d5a6efa6c512/synthetic-profile`，将快捷键改为`Meta+Shift+F12`（Win+Shift+F12），不含Alt。只改隔离profile的`settings.ini`和标记，4条样本未变，未启动桌面或改写系统剪贴板。若用户愿意，可用它在EmEditor空白文档中对照菜单/插入焦点；不要改日常快捷键配置。
+- 2026-12-02用户报告该快捷键不能唤起面板。隔离进程确实占用了 `MOD_WIN|MOD_SHIFT` 与 Qt 编码的 `Qt::Key_F12`，而 Win32 探针仍能注册正确的 `VK_F12`，错误点是 `HotKeyManager` 把 Qt 特殊键值原样传给 `RegisterHotKey`。新增映射契约先以7项失败复现，再通过。
+- 修复后Quick和Widgets两种Windows测试构建、默认隔离验证均通过。最新验证目录分别为 `build/p02-qml-build/p01-verification/p01-run-8e3a91d9638b4602ba5311fd25eb0dfe` 和 `build/p02-widgets-build/p01-verification/p01-run-f2529ddaeb0f4ceab3d2e26fa9c52147`，两份报告均为 `passed=true` 且 `systemClipboardRequested=false`。新profile `build/p02-qml-build/p02-manual-697ea07d318e4e47b97413ee34b52fc7/synthetic-profile` 用于实际Quick运行；正确组合在应用运行时返回重复注册错误1409，向其线程投递 `WM_HOTKEY` 两次后面板可见状态依次变为隐藏、显示。PID 62472 已结束。此处验证了 Win32 注册及应用事件处理，未模拟物理 Win 键输入。
+- 该手测入口启动时把共享Windows剪贴板替换为合成种子，原值未读取或备份；目前系统剪贴板保留合成内容。物理 `Win+Shift+F12` 和 EmEditor 编辑焦点仍需按下方手测步骤确认。P02 保持未完成。
+- 用户随后要求试 `Ctrl+Win+V`。原生 `RegisterHotKey(MOD_CONTROL|MOD_WIN, VK_V)` 在测试进程启动前后均返回错误1409。微软当前快捷键表将该组合列为打开声音输出设置，与本机占用结果一致。Context7 的 Win32 文档确认重复组合通常无法注册；另经网页搜索及微软官方原页交叉核对。原页同时注明 F12 为调试器保留，因此后续手测使用字母组合。
+- 本轮自行选择 `Ctrl+Win+Shift+V` 作为隔离候选，将既有合成 profile `p02-manual-f90b5b61e6d64300807610f75374b06f/synthetic-profile` 的设置及标记同步为 `Ctrl+Meta+Shift+V`。该候选在启动前可注册且成功释放，Quick PID24080运行时重复注册返回1409，结束后再次可注册且成功释放。已核验 PID24080退出、当前MPaste进程数为0。证据保存在 `build/p02-qml-build/p02-manual-649f0c5e9952428b930c1cc5f140fe2a/ctrl-win-v-probe.json`，此结果只覆盖注册与释放。
+- 启动通过现有 `p02.ps1` 执行，共享剪贴板再次写入合成种子。受 computer-use 技能的Windows键自动输入限制，实体组合键、Esc后的EmEditor正文焦点仍待用户手测。当前工具没有 `update_plan`，进度继续在根目录CSV中跟踪。
+
 2026-11-30 P02b收尾更新：工具栏与导航、一次独立审查及集中修复完成，最终Quick36/0、Widgets14/0，各4CTest/119+107fixture/20原运行文件哈希通过。旧31/1已定位为测试鼠标/滚轮时钟混用，未放松可达或完整ID断言；原P02真实桌面矩阵仍未完成。当前美化版构建与PrepareOnly入口为`build/p02b-ui-build`，使用方法见[P02b验证](p02b-toolbar-navigation.md)，下方旧P02入口作为当时的对照记录保留。
 
 2026-11-30。12行方案已批准，实现基线283c95b；P01d/e用户联合通过仍为e1e7837c，不重跑/覆盖。本片实现、独立审查修复及隔离验证已完成，真实桌面尚未验收，P02保持未勾选，不进入P03。
@@ -58,7 +104,17 @@
 
 ## 桌面待验
 
-p02.ps1 -PrepareOnly只种4条合成样本并保留JSON/手测表/启动命令。用同ProfileDirectory分别-Ui quick/widgets启动，切换前托盘退出；实际启动会替换共享剪贴板为合成种子，开放Win+Alt+V/托盘/追踪，先手动退出冲突管理器。
+p02.ps1 -PrepareOnly只种4条合成样本并保留JSON/手测表/启动命令。用同ProfileDirectory分别-Ui quick/widgets启动，切换前托盘退出；实际启动会替换共享剪贴板为合成种子，输出该profile中配置的快捷键，开放托盘/追踪，先手动退出冲突管理器。
+
+## 物理快捷键与 EmEditor 手测
+
+运行本轮已准备的隔离 profile，启动时会再次把系统剪贴板设置为合成种子：
+
+```powershell
+./tools/windows/p02.ps1 -BuildDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build' -Ui quick -ProfileDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build\p02-manual-f90b5b61e6d64300807610f75374b06f\synthetic-profile'
+```
+
+当前候选为 `Ctrl+Win+Shift+V`。面板启动后先按 Esc 隐藏，切到 EmEditor 空白文档并点击正文确认插入光标，按候选快捷键唤起面板后再按 Esc，输入一个测试字符以确认正文焦点。另一次唤起后搜索“中文”并按 Enter，确认粘贴位置。快捷键提示从隔离 profile 的 `settings.ini` 读取。结束时从测试托盘选择退出，Esc 只隐藏面板。记录物理按键是否唤起、Esc后的焦点位置以及Enter的粘贴位置。
 
 本轮已准备的profile及使用方法（先退出冲突实例；第二次启动前从托盘退出第一个宿主）：
 
