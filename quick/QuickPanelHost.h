@@ -55,6 +55,8 @@ public:
     Q_INVOKABLE bool updateBoardMetadata(const QString &boardId,const QString &title,const QString &color);
     Q_INVOKABLE bool archiveBoard(const QString &boardId);
     Q_INVOKABLE bool restoreBoard(const QString &boardId);
+    Q_INVOKABLE bool canMoveBoard(const QString &boardId,int direction) const;
+    Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();
@@ -72,6 +74,7 @@ protected:
 private:
     static constexpr int kMotionDurationMs=140;
     void setStatus(const QString &);
+    bool boardMoveIndices(const QString &boardId,int direction,int *boardIndex,int *neighborIndex) const;
     void setPresentationVisible(bool);
     void hideWindowImmediately();
     bool conflictsWithBuiltinTitle(const QString &title) const;

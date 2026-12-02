@@ -528,6 +528,16 @@
         <source>重命名和配色</source>
         <translation>重命名和配色</translation>
     </message>
+    <message>
+        <location filename="../qml/Main.qml" line="198"/>
+        <source>上移</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="204"/>
+        <source>下移</source>
+        <translation>下移</translation>
+    </message>
 </context>
 <context>
     <name>PanelEmptyState</name>

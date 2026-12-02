@@ -1806,6 +1806,162 @@ private slots:
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
         host.hidePanel();
     }
+    void quickPanelReordersCustomBoardsAndPreservesArchivedEntries() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        const QString firstId=QStringLiteral("aaaaaaaa-2222-4333-8444-555555555551");
+        const QString archivedId=QStringLiteral("bbbbbbbb-2222-4333-8444-555555555552");
+        const QString secondId=QStringLiteral("cccccccc-2222-4333-8444-555555555553");
+        const QString thirdId=QStringLiteral("dddddddd-2222-4333-8444-555555555554");
+        const auto board=[](const QString &id,const QString &title,bool archived=false) {
+            QJsonObject result{{QStringLiteral("id"),id},
+                {QStringLiteral("title"),title},{QStringLiteral("color"),QStringLiteral("#518FC8")},
+                {QStringLiteral("archived"),archived}};
+            return result;
+        };
+        const QJsonObject initial{{QStringLiteral("version"),2},
+            {QStringLiteral("boards"),QJsonArray{board(firstId,QStringLiteral("第一")),
+                board(archivedId,QStringLiteral("归档"),true),
+                board(secondId,QStringLiteral("第二")),board(thirdId,QStringLiteral("第三"))}}};
+        QFile metadata(path);
+        QVERIFY(metadata.open(QIODevice::WriteOnly));
+        const QByteArray initialBytes=QJsonDocument(initial).toJson(QJsonDocument::Compact);
+        QCOMPARE(metadata.write(initialBytes),initialBytes.size());
+        metadata.close();
+
+        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        auto *firstSession=application.board(firstId); QVERIFY(firstSession);
+        auto *secondSession=application.board(secondId); QVERIFY(secondSession);
+        auto *thirdSession=application.board(thirdId); QVERIFY(thirdSession);
+        auto *archivedSession=application.board(archivedId); QVERIFY(archivedSession);
+        QVERIFY(firstSession->appendLoaded(sample("first-item","first board item")));
+        QVERIFY(secondSession->appendLoaded(sample("second-item","second board item")));
+        QVERIFY(thirdSession->appendLoaded(sample("third-item","third board item")));
+        QVERIFY(archivedSession->appendLoaded(sample("archived-item","archived board item")));
+        QVERIFY(history.appendLoaded(sample("history-item","history row")));
+        QVERIFY(favorites.appendLoaded(sample("favorite-item","favorite row")));
+        host.selectBoard(secondId);
+        const QString selectedId=host.selectedBoard();
+        const QVariantList originalNavigation=host.navigationBoards();
+        QCOMPARE(originalNavigation.size(),5);
+        QSignalSpy navigationChanged(&host,&QuickPanelHost::navigationBoardsChanged);
+        host.showPanel();
+
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        auto *contextMenu=host.window()->findChild<QObject*>("boardContextMenu"); QVERIFY(contextMenu);
+        const auto openContextMenu=[&](const QString &boardId) {
+            auto *button=visualItem(host.window()->contentItem(),"boardButton:"+boardId);
+            if(!button) return false;
+            const auto position=button->mapToItem(toolbar,QPointF(button->width()/2,button->height()/2));
+            return QMetaObject::invokeMethod(toolbar,"editBoardRequested",Qt::DirectConnection,
+                Q_ARG(QString,boardId),Q_ARG(QPointF,position));
+        };
+        QVERIFY(openContextMenu(firstId));
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        auto *moveDown=host.window()->findChild<QQuickItem*>("moveBoardDownMenuItem");
+        QTRY_VERIFY(moveDown && moveDown->isVisible());
+        auto *moveUp=host.window()->findChild<QQuickItem*>("moveBoardUpMenuItem");
+        QTRY_VERIFY(moveUp && moveUp->isVisible());
+        QVERIFY(moveUp->property("enabled").isValid());
+        QVERIFY(!moveUp->property("enabled").toBool());
+        QVERIFY(moveDown->property("enabled").toBool());
+        clickQuickItem(host.window(),moveDown);
+
+        QCOMPARE(host.navigationBoards().at(2).toMap().value("boardId").toString(),secondId);
+        QCOMPARE(host.navigationBoards().at(3).toMap().value("boardId").toString(),firstId);
+        QCOMPARE(host.navigationBoards().at(4).toMap().value("boardId").toString(),thirdId);
+        QCOMPARE(host.selectedBoard(),selectedId);
+        QCOMPARE(navigationChanged.count(),1);
+        QVERIFY(!contextMenu->property("opened").toBool());
+
+        QVERIFY(openContextMenu(thirdId));
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        QTRY_VERIFY((moveUp=host.window()->findChild<QQuickItem*>("moveBoardUpMenuItem")) && moveUp->isVisible());
+        QTRY_VERIFY((moveDown=host.window()->findChild<QQuickItem*>("moveBoardDownMenuItem")) && moveDown->isVisible());
+        QVERIFY(moveUp->property("enabled").toBool());
+        QVERIFY(!moveDown->property("enabled").toBool());
+        clickQuickItem(host.window(),moveUp);
+
+        const QStringList expectedOrder{secondId,thirdId,firstId};
+        QStringList actualOrder;
+        for(int index=2;index<host.navigationBoards().size();++index)
+            actualOrder.append(host.navigationBoards().at(index).toMap().value("boardId").toString());
+        QCOMPARE(actualOrder,expectedOrder);
+        QCOMPARE(host.selectedBoard(),selectedId);
+        QCOMPARE(navigationChanged.count(),2);
+        QCOMPARE(application.board(firstId),firstSession);
+        QCOMPARE(application.board(secondId),secondSession);
+        QCOMPARE(application.board(thirdId),thirdSession);
+        QCOMPARE(application.board(archivedId),archivedSession);
+        QCOMPARE(firstSession->model()->rowCount(),1);
+        QCOMPARE(secondSession->model()->rowCount(),1);
+        QCOMPARE(thirdSession->model()->rowCount(),1);
+        QCOMPARE(archivedSession->model()->rowCount(),1);
+        QCOMPARE(history.model()->rowCount(),1);
+        QCOMPARE(favorites.model()->rowCount(),1);
+
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        auto serialized=QJsonDocument::fromJson(metadata.readAll()).object();
+        metadata.close();
+        const auto serializedBoards=serialized.value(QStringLiteral("boards")).toArray();
+        QCOMPARE(serializedBoards.size(),4);
+        QCOMPARE(serializedBoards.at(0).toObject().value(QStringLiteral("id")).toString(),secondId);
+        QCOMPARE(serializedBoards.at(1).toObject().value(QStringLiteral("id")).toString(),archivedId);
+        QVERIFY(serializedBoards.at(1).toObject().value(QStringLiteral("archived")).toBool());
+        QCOMPARE(serializedBoards.at(2).toObject().value(QStringLiteral("id")).toString(),thirdId);
+        QCOMPARE(serializedBoards.at(3).toObject().value(QStringLiteral("id")).toString(),firstId);
+
+        const QStringList invalidIds{QStringLiteral("{")+firstId+QStringLiteral("}"),
+            firstId.toUpper(),QStringLiteral("not-a-uuid"),QStringLiteral("Clipboard"),
+            QStringLiteral("Stared"),archivedId};
+        const QVariantList navigationBeforeInvalid=host.navigationBoards();
+        const QString selectedBeforeInvalid=host.selectedBoard();
+        const QString statusBeforeInvalid=host.status();
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const QByteArray bytesBeforeInvalid=metadata.readAll(); metadata.close();
+        for(const auto &invalidId:invalidIds) {
+            QVERIFY(!host.canMoveBoard(invalidId,-1));
+            QVERIFY(!host.moveBoard(invalidId,1));
+        }
+        QVERIFY(!host.canMoveBoard(firstId,0));
+        QVERIFY(!host.moveBoard(firstId,2));
+        QVERIFY(!host.canMoveBoard(secondId,-1));
+        QVERIFY(!host.moveBoard(secondId,-1));
+        QVERIFY(!host.canMoveBoard(firstId,1));
+        QVERIFY(!host.moveBoard(firstId,1));
+        QCOMPARE(host.navigationBoards(),navigationBeforeInvalid);
+        QCOMPARE(host.selectedBoard(),selectedBeforeInvalid);
+        QCOMPARE(host.status(),statusBeforeInvalid);
+        QCOMPARE(navigationChanged.count(),2);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        QCOMPARE(metadata.readAll(),bytesBeforeInvalid); metadata.close();
+
+        const QString preservedPath=path+QStringLiteral(".preserved");
+        QVERIFY(QFile::rename(path,preservedPath));
+        QVERIFY(QDir().mkdir(path));
+        QVERIFY(!host.moveBoard(secondId,1));
+        QCOMPARE(host.navigationBoards(),navigationBeforeInvalid);
+        QCOMPARE(host.selectedBoard(),selectedBeforeInvalid);
+        QCOMPARE(navigationChanged.count(),2);
+        QCOMPARE(application.board(firstId),firstSession);
+        QCOMPARE(application.board(secondId),secondSession);
+        QCOMPARE(application.board(thirdId),thirdSession);
+        QCOMPARE(application.board(archivedId),archivedSession);
+        QCOMPARE(firstSession->model()->rowCount(),1);
+        QCOMPARE(secondSession->model()->rowCount(),1);
+        QCOMPARE(thirdSession->model()->rowCount(),1);
+        QCOMPARE(archivedSession->model()->rowCount(),1);
+        QFile preserved(preservedPath); QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(),bytesBeforeInvalid); preserved.close();
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(QFile::rename(preservedPath,path));
+        host.hidePanel();
+    }
     void toolbarNavigationPreservesOpaqueBoardIds() {
         ClipboardBoardSession history("P02b-history"),favorites("P02b-favorites"),custom("P02b-custom");
         const QString opaque=QStringLiteral("项目/甲：一个需要省略但不能截断命令的长名称");

@@ -41,3 +41,5 @@ P02f6的`sourceApplicationCardsUseStableAccessibleBrandTint`使用真实QML卡�
 P02g的`entranceMotionNeverDelaysHideAndCanBeDisabled`与`dismissalMotionCanReverseBeforeNativeHide`覆盖普通隐藏动画、系统关闭动画时即时隐藏，以及Alt+V在隐藏动画中反向唤起。两者用隔离offscreen QML窗口，不涉及日常桌面、EmEditor或系统剪贴板。
 
 P07c的`quickPanelArchivesAndRestoresCustomBoardWithoutMovingItems`使用版本1初始元数据和临时元数据路径，通过真实Quick窗口及Main.qml菜单归档、从创建对话框打开归档列表并恢复固定UUID的自定义看板；随后覆盖原子保存失败与宿主API重试。测试检查导航回退、元数据v2状态、会话指针及条目行数。归档菜单由真实工具栏编辑意图信号打开，实际右键到菜单的事件链由P07b定向契约验证。P07c单项最终日志为3 passed/0 failed；构建、日志路径和不覆盖的桌面验收见[P07c验证](../../docs/verification/p07c-archive-pinboards.md)。
+
+P07d的`quickPanelReordersCustomBoardsAndPreservesArchivedEntries`在全新临时目录写入交错的三项活动板块和一项归档板块，通过离屏Quick窗口与工具栏编辑意图打开上下移菜单，验证两次移动、两端禁用、JSON次序及归档槽位、选择/会话/Clipboard与Favorites条目稳定、非法ID/方向拒绝和原子写入失败不改状态。Quick ON构建和定向离屏契约通过，真实桌面交互与视觉未在该切片中验收。

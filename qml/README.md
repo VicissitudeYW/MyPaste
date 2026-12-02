@@ -22,4 +22,6 @@ P07b为自定义看板按钮添加右键菜单，复用创建表单进入编辑�
 
 P07c在自定义看板右键菜单加入归档操作，内建板块不显示该入口。创建看板对话框提供归档列表入口，独立对话框展示已归档看板并逐项恢复；归档不改变加号的创建操作，也不改变恢复后的当前选择。`archiveBoardMenuItem`、`openArchivedBoardsButton`、`archivedBoardsDialog` 和 `restoreBoard:<boardId>` 为真实 QML 行为契约的稳定定位名。验证状态见[P07c](../docs/verification/p07c-archive-pinboards.md)。
 
+P07d在自定义看板的右键菜单加入`moveBoardUpMenuItem`与`moveBoardDownMenuItem`，仅活动自定义看板可排序，首尾动作按宿主边界状态禁用。菜单动作通过QuickPanelHost保存并刷新导航，归档项保持原槽位，选择和会话不变。Quick ON构建与定向离屏契约通过，详见[P07d](../docs/verification/p07d-order-pinboards.md)。
+
 导航视口使用最后一次延迟测得的完整内容宽度作为ListView缓存范围，确保被裁切的看板委托仍进入Tab焦点链；直接将contentWidth绑定到cacheBuffer会形成尺寸反馈，不采用该路径。

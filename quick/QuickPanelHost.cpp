@@ -284,6 +284,52 @@ bool QuickPanelHost::restoreBoard(const QString &boardId) {
     emit navigationBoardsChanged();
     return true;
 }
+bool QuickPanelHost::boardMoveIndices(const QString &boardId,int direction,int *boardIndex,int *neighborIndex) const {
+    const QUuid uuid(boardId);
+    const QString id=uuid.toString(QUuid::WithoutBraces).toLower();
+    if(uuid.isNull() || boardId!=id || (direction!=-1 && direction!=1)
+        || !metadataWritable_ || !application_ || !application_->board(id)) return false;
+
+    int target=-1;
+    for(int i=0;i<customBoards_.size();++i) {
+        if(canonicalBoardId(customBoards_.at(i).id)==id && !customBoards_.at(i).archived) {
+            target=i;
+            break;
+        }
+    }
+    if(target<0) return false;
+
+    int neighbor=-1;
+    for(int i=target+direction;i>=0 && i<customBoards_.size();i+=direction) {
+        if(!customBoards_.at(i).archived) {
+            neighbor=i;
+            break;
+        }
+    }
+    if(neighbor<0) return false;
+    if(boardIndex) *boardIndex=target;
+    if(neighborIndex) *neighborIndex=neighbor;
+    return true;
+}
+bool QuickPanelHost::canMoveBoard(const QString &boardId,int direction) const {
+    return boardMoveIndices(boardId,direction,nullptr,nullptr);
+}
+bool QuickPanelHost::moveBoard(const QString &boardId,int direction) {
+    int boardIndex=-1,neighborIndex=-1;
+    if(!boardMoveIndices(boardId,direction,&boardIndex,&neighborIndex)) return false;
+
+    QList<QuickBoardMetadata> updated=customBoards_;
+    updated.swapItemsAt(boardIndex,neighborIndex);
+    QString error;
+    if(!metadataStore_.save(updated,&error)) {
+        setStatus(tr("无法保存看板顺序：%1").arg(error));
+        return false;
+    }
+    customBoards_=updated;
+    setStatus({});
+    emit navigationBoardsChanged();
+    return true;
+}
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
 bool QuickPanelHost::animationsEnabled() const {
 #ifdef Q_OS_WIN

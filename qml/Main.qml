@@ -195,6 +195,18 @@ ApplicationWindow {
             onTriggered: createBoardDialog.openForBoard(boardContextMenu.boardId)
         }
         MenuItem {
+            objectName: "moveBoardUpMenuItem"
+            text: qsTr("上移")
+            enabled: panel.canMoveBoard(boardContextMenu.boardId, -1)
+            onTriggered: panel.moveBoard(boardContextMenu.boardId, -1)
+        }
+        MenuItem {
+            objectName: "moveBoardDownMenuItem"
+            text: qsTr("下移")
+            enabled: panel.canMoveBoard(boardContextMenu.boardId, 1)
+            onTriggered: panel.moveBoard(boardContextMenu.boardId, 1)
+        }
+        MenuItem {
             objectName: "archiveBoardMenuItem"
             text: qsTr("归档看板")
             onTriggered: panel.archiveBoard(boardContextMenu.boardId)
