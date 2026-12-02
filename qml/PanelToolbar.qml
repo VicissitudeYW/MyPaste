@@ -15,8 +15,25 @@ Item {
     readonly property bool searchExpanded: searchRequested || search.text.length > 0
         || search.preeditText.length > 0 || search.inputMethodComposing
     readonly property bool inputMethodComposing: search.inputMethodComposing
+    readonly property string selectedBoardTitle: {
+        for (let i = 0; i < navigationBoards.length; ++i)
+            if (navigationBoards[i].boardId === selectedBoard) return navigationBoards[i].title
+        return ""
+    }
+    readonly property string selectedBoardKind: {
+        for (let i = 0; i < navigationBoards.length; ++i)
+            if (navigationBoards[i].boardId === selectedBoard) return navigationBoards[i].kind
+        return ""
+    }
+    readonly property real navigationButtonPadding: 12
+    readonly property real navigationButtonSpacing: 7
+    readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
+        + 2 * navigationButtonPadding + navigationButtonSpacing
+        + (selectedBoardKind === "history" ? tokens.toolbarIconSize : 9) + 2
     readonly property real searchWidth: searchExpanded
-        ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43))
+        ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43,
+            Math.max(tokens.toolbarPillHeight, width - selectedBoardButtonWidth
+                - tokens.toolbarPillHeight - 2 * tokens.toolbarGap)))
         : tokens.toolbarPillHeight
     readonly property real availableNavigationWidth: Math.max(0,
         width - searchWidth - tokens.toolbarPillHeight - 2 * tokens.toolbarGap)
@@ -47,6 +64,14 @@ Item {
     }
     onSelectedBoardChanged: Qt.callLater(revealCurrentBoard)
     Component.onCompleted: Qt.callLater(revealCurrentBoard)
+
+    TextMetrics {
+        id: selectedBoardTitleMetrics
+        text: toolbar.selectedBoardTitle
+        font.family: toolbar.tokens.uiFontFamily
+        font.pixelSize: toolbar.tokens.bodySize
+        font.weight: Font.Medium
+    }
 
     Row {
         id: contentRow
@@ -159,11 +184,11 @@ Item {
                 objectName: "boardButton:" + modelData.boardId
                 width: Math.min(implicitWidth, toolbar.availableNavigationWidth)
                 height: toolbar.tokens.toolbarPillHeight
-                leftPadding: 12
-                rightPadding: 12
+                leftPadding: toolbar.navigationButtonPadding
+                rightPadding: toolbar.navigationButtonPadding
                 topPadding: 0
                 bottomPadding: 0
-                spacing: 7
+                spacing: toolbar.navigationButtonSpacing
                 checkable: true
                 autoExclusive: true
                 checked: toolbar.selectedBoard === modelData.boardId
@@ -202,6 +227,7 @@ Item {
                         color: boardButton.modelData.color
                     }
                     Text {
+                        id: boardTitle
                         width: Math.max(0, boardButton.availableWidth - (boardButton.modelData.kind === "history"
                             ? toolbar.tokens.toolbarIconSize : 9) - boardButton.spacing)
                         anchors.verticalCenter: parent.verticalCenter
@@ -214,9 +240,8 @@ Item {
                         elide: Text.ElideRight
                     }
                 }
-                implicitWidth: boardLabelMetrics.width + leftPadding + rightPadding + spacing
+                implicitWidth: boardTitle.implicitWidth + leftPadding + rightPadding + spacing
                     + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9)
-                TextMetrics { id: boardLabelMetrics; text: boardButton.text; font.family: toolbar.tokens.uiFontFamily; font.pixelSize: toolbar.tokens.bodySize; font.weight: boardButton.checked ? Font.Medium : Font.Normal }
                 background: Rectangle {
                     radius: height / 2
                     color: boardButton.down ? toolbar.tokens.toolbarPressed

@@ -1605,6 +1605,99 @@ private slots:
                 .arg(title->width()).arg(title->property("contentWidth").toReal()).arg(button->width())),1000);
         host.hidePanel();
     }
+    void toolbarSelectedBoardTitlesStayReadableInCompactSearchLayout() {
+        ClipboardBoardSession history("P02f3-compact-history"),favorites("P02f3-compact-favorites");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QCoreApplication::processEvents();
+        host.window()->resize(QSize(426,200));
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        QTRY_COMPARE(host.window()->width(),426);
+        QTRY_COMPARE(toolbar->width(),390.0);
+        auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+        auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
+        auto *navigation=visualItem(toolbar,"boardNavigation"); QVERIFY(navigation);
+        auto *row=search->parentItem(); QVERIFY(row);
+        const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        QVERIFY(QDir().mkpath(artifacts));
+        const auto fullyVisible=[](QQuickItem *item) {
+            const auto rect=item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1);
+            return visibleSceneRect(item).contains(rect);
+        };
+        const auto centered=[&]() {
+            const auto left=search->mapToItem(toolbar,QPointF()).x();
+            const auto right=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
+            return qAbs((left+right)/2-toolbar->width()/2)<1;
+        };
+        for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
+                                qMakePair(QStringLiteral("Stared"),QStringLiteral("收藏"))}) {
+            host.selectBoard(entry.first);
+            QQuickItem *button=nullptr;
+            QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+entry.first)));
+            auto *title=visualText(button,entry.second); QVERIFY(title);
+            QVERIFY(title->property("truncated").isValid());
+            QTRY_VERIFY_WITH_TIMEOUT(button->property("checked").toBool(),1000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!title->property("truncated").toBool(),
+                qPrintable(QString("wide board=%1 titleWidth=%2 contentWidth=%3 availableNavigation=%4")
+                    .arg(entry.first).arg(title->width()).arg(title->property("contentWidth").toReal())
+                    .arg(toolbar->property("availableNavigationWidth").toReal())),1000);
+            QTRY_VERIFY2_WITH_TIMEOUT(fullyVisible(button),
+                qPrintable(QString("board=%1 button=%2 navigation=%3 contentX=%4")
+                    .arg(entry.first).arg(button->width()).arg(navigation->width())
+                    .arg(navigation->property("contentX").toReal())),1000);
+        }
+        QVERIFY(host.window()->grabWindow().save(artifacts+"/p02f3-toolbar-wide-labels.png"));
+
+        // Match the user's roughly 391 px desktop capture: the full window is
+        // narrower than the earlier 426 px fixture, but search is still closed.
+        host.window()->resize(QSize(395,200));
+        QTRY_COMPARE(host.window()->width(),395);
+        QTRY_COMPARE(toolbar->width(),359.0);
+        QVERIFY(!toolbar->property("searchExpanded").toBool());
+        for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
+                                qMakePair(QStringLiteral("Stared"),QStringLiteral("收藏"))}) {
+            host.selectBoard(entry.first);
+            QQuickItem *button=nullptr;
+            QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+entry.first)));
+            auto *title=visualText(button,entry.second); QVERIFY(title);
+            QTRY_VERIFY(button->property("checked").toBool());
+            const auto details=QString("391px-like board=%1 toolbar=%2 button=%3 text=%4 implicit=%5 truncated=%6")
+                .arg(entry.first).arg(toolbar->width()).arg(button->width()).arg(title->width())
+                .arg(title->property("implicitWidth").toReal()).arg(title->property("truncated").toBool());
+            QTRY_VERIFY2_WITH_TIMEOUT(!title->property("truncated").toBool(),qPrintable(details),1000);
+            QTRY_VERIFY2_WITH_TIMEOUT(fullyVisible(button),qPrintable(details),1000);
+        }
+        QVERIFY(host.window()->grabWindow().save(artifacts+"/p02f3-toolbar-user-width.png"));
+
+        host.window()->resize(QSize(240,200));
+        QTRY_COMPARE(host.window()->width(),240);
+        QTRY_VERIFY(toolbar->width()<220);
+        toolbar->setProperty("searchRequested",true);
+        QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
+        QTRY_VERIFY2_WITH_TIMEOUT(centered(),qPrintable(QString("compact row=%1 toolbar=%2 search=%3 hideRight=%4")
+            .arg(row->width()).arg(toolbar->width()).arg(search->mapToItem(toolbar,QPointF()).x())
+            .arg(plus->mapToItem(toolbar,QPointF(plus->width(),0)).x())),1000);
+        for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
+                                qMakePair(QStringLiteral("Stared"),QStringLiteral("收藏"))}) {
+            host.selectBoard(entry.first);
+            QQuickItem *button=nullptr;
+            QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+entry.first)));
+            auto *title=visualText(button,entry.second); QVERIFY(title);
+            QVERIFY(title->property("truncated").isValid());
+            QTRY_VERIFY_WITH_TIMEOUT(button->property("checked").toBool(),1000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!title->property("truncated").toBool(),
+                qPrintable(QString("compact board=%1 titleWidth=%2 contentWidth=%3 availableNavigation=%4")
+                    .arg(entry.first).arg(title->width()).arg(title->property("contentWidth").toReal())
+                    .arg(toolbar->property("availableNavigationWidth").toReal())),1000);
+            QTRY_VERIFY2_WITH_TIMEOUT(fullyVisible(button),
+                qPrintable(QString("compact board=%1 button=%2 navigation=%3 contentX=%4")
+                    .arg(entry.first).arg(button->width()).arg(navigation->width())
+                    .arg(navigation->property("contentX").toReal())),1000);
+        }
+        QVERIFY(host.window()->grabWindow().save(artifacts+"/p02f3-toolbar-compact-search.png"));
+        host.hidePanel();
+    }
     void toolbarOmitsShortcutFooterWhenNoStatusMessageExists() {
         ClipboardBoardSession history("P02f2-no-footer");
         QVERIFY(history.appendLoaded(sample("footer","body")));
