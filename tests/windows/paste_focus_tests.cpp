@@ -13,13 +13,14 @@ class FakeBackend : public Session::Backend {
 public:
     Session::Target identity{101, 10, 11};
     quintptr fg = 202;
-    bool released = true, allowActivate = true, allowSend = true;
+    bool released = true, allowActivate = true, allowSend = true, escape = false;
     int sent = 0, activated = 0;
     MPasteSettings::PasteShortcutMode sentMode = MPasteSettings::AutoPasteShortcut;
     std::function<void()> afterActivate;
     Session::Target identify(quintptr window) override { return window == identity.window ? identity : Session::Target{}; }
     quintptr foreground() override { return fg; }
     bool keysReleased() override { return released; }
+    bool escapePressed() override { return escape; }
     void activate(const Session::Target &target) override {
         ++activated; if (allowActivate) fg = target.window;
         if (afterActivate) afterActivate();
@@ -105,6 +106,14 @@ private slots:
         Session session(std::move(native), nullptr,70,5); QSignalSpy done(&session,&Session::completed);
         session.start(101, MPasteSettings::CtrlVShortcut);
         QVERIFY(done.wait(400)); QCOMPARE(done[0][0].value<Session::Result>(), Session::Result::ModifiersTimeout); QCOMPARE(b->sent,0);
+    }
+    void escapeCancelsModifierWaitWithoutSending() {
+        auto native=std::make_unique<FakeBackend>(); auto *b=native.get(); b->released=false;
+        Session session(std::move(native), nullptr,150,5); QSignalSpy done(&session,&Session::completed);
+        session.start(101, MPasteSettings::CtrlVShortcut);
+        QTimer::singleShot(25,&session,[b](){b->escape=true;});
+        QVERIFY(done.wait(400)); QCOMPARE(done[0][0].value<Session::Result>(),Session::Result::Cancelled);
+        QCOMPARE(b->sent,0); QVERIFY(!session.active());
     }
     void canSendAfterModifiersRelease() {
         auto native=std::make_unique<FakeBackend>(); auto *b=native.get(); b->released=false;

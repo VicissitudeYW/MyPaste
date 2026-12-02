@@ -4,7 +4,7 @@
 
 ## 未完成切片
 
-- [ ] P02｜C++ 应用接口与 QML 适配：共享 application/session、原始 MIME、稳定 ID 和 Widgets/Quick 入口已实现，中文 IME/Esc 手测及原生跨进程 MIME 导出/同 profile 重启回归通过；Windows 默认及当前用户快捷键改为 `Ctrl+Win+Shift+V`，Quick 主动隐藏会安全恢复原窗口；实体快捷键、EmEditor 正文焦点、目标粘贴和原生等待取消仍待验。三次当前系统短锁回归失败后已停止该诊断分支，见 `docs/verification/p02-qml-adapter.md`。
+- [ ] P02｜C++ 应用接口与 QML 适配：共享 application/session、原始 MIME、稳定 ID 和 Widgets/Quick 入口已实现，中文 IME/Esc 手测及原生跨进程 MIME 导出/同 profile 重启回归通过；Windows 默认及当前用户快捷键改为 `Ctrl+Win+Shift+V`，Quick 主动隐藏会安全恢复原窗口；原生等待阶段现在可由 Esc 取消且聚焦回归通过，实体快捷键、EmEditor 正文焦点、目标粘贴和同 profile 重启仍待桌面复核。三次当前系统短锁回归失败后已停止该诊断分支，见 `docs/verification/p02-qml-adapter.md`。
 - [ ] P02f3r｜日常窗口可见时复验窄屏导航标题：359 DIP 收起搜索、204 DIP 展开搜索的隔离契约通过，全宽 Quick 原生截图已取得，日常窗口窄屏视觉复核仍待完成。见 `docs/verification/p02f3-toolbar-title-visibility.md`。
 - [ ] P02f5｜完成隔离样本清理并验证 Win+V 双向交互：外部复制的唯一标记已由用户确认出现在 Win+V 面板，MyPaste 发布到 Windows History 尚未验证。旧隔离 profile 的 7 条标记样本已备份但未删除，4 条无标记样本保留；后续 profile 中新增的 4 条来源未明记录与日常目录中的 `1796103061163.mpaste` 均保留未读。见 `docs/verification/p02f5-winv-sync.md`。
 - [ ] P02f6｜评估同来源应用卡片品牌色：微信来源卡片统一微信绿是用户建议，需复核视觉证据并确定方案后实施，覆盖同 App 多图标、未知来源与文字对比。
@@ -50,5 +50,6 @@
 - **P02 原生导出（2026-12-02）**：`verify.ps1 -NativeClipboard` 在 Quick ON 构建运行两宿主两轮，在 Widgets OFF 构建运行两轮，24 次跨进程中文/完整 HTML/转纯文本/图片读回通过。最终报告为 `p01-run-bb96ce731b8147bc902c7e1dd13e5331` 与 `p01-run-6c6929f76093484aaf663c14e6285065`，两配置各 4/4 CTest，应用契约 68/0 与 23/0，20 个原运行文件哈希未变，无测试进程残留。Qt 6.11.2 的 CF_HTML 会给完整原 HTML 添加片段注释；测试比较转换后的全部字节。Widgets 首次汇总因 PowerShell 单元素数组展开而误判，已修复复验。此入口关闭自动发送，尚不覆盖目标粘贴和等待取消；系统剪贴板保留合成内容。
 - **P02 Quick 焦点恢复（2026-12-02）**：Windows Quick 面板由自身前台主动隐藏时，先确认目标 HWND 仍属原 PID/TID，再在隐藏后恢复目标；失焦后切到其他应用不会抢焦点，发布成功仍交给粘贴会话。Quick ON 构建及单项 `application_contracts` 通过；没有做 EmEditor 实体焦点复验。改动和手测入口见 `docs/verification/p02-qml-adapter.md`。
 - **P02 快捷键切换（2026-12-02）**：`Ctrl+Win+V` 在本机被系统占用，注册返回1409。保留回滚备份后，将当前用户设置从 `Alt+V` 切为 `Ctrl+Win+Shift+V`，Windows 新配置默认值同步更新，其他平台默认不变。隔离注册/释放检查此前已通过；实体按键与 EmEditor 正文焦点仍未验。回滚值备份见 `build/p02f4-hotkey/shortcut-before-ctrl-win-shift-v.json`，变更记录见 `docs/verification/p02f4-alt-v-hotkey.md`。
+- **P02 原生等待取消（2026-12-02）**：`WindowsPasteSession` 现每个会话计时 tick 读取 Escape 状态，按下后返回 `Cancelled` 并停止输入。`escapeCancelsModifierWaitWithoutSending` 修复前为 `ModifiersTimeout`、修复后通过；完整 `paste_focus_tests.exe` 为24/0，Quick ON `MPaste` 构建通过。测试没启动桌面面板或访问系统剪贴板；实体快捷键和 EmEditor 焦点仍待手测。
 - **P02 短锁系统恢复交接（2026-12-02）**：按 systematic-debugging 三轮上限停止试改租约。40ms下发布返回Sent但正文空且receiver没有输入事件；180ms和120ms下第三次原生发布分别阻塞722ms/754ms，超过预算。三轮均通过单次拒绝、持续锁耗尽和等待时切到decoy，但未进入10轮。另两次握手超时没有发送正文。当前测试源恢复既有180ms实现，历史同构建通过记录仍在 `p01-run-e1e7837c490b4134b93b45daa4d0e255`，不能反推当前环境同样通过。接手时先诊断native clipboard阻塞与receiver读回差异，不继续盲改租约。详见 `docs/verification/p02-qml-adapter.md`。
 - **P02f3r 当前视觉复核（2026-12-02）**：Quick `application_contracts` 1/1通过；隔离359/204 DIP截图可见。独立Quick HWND无法由Sky绑定，测试profile的原生桌面截图为2528×360全宽布局；窄屏日常视觉验收仍待完成。PID9364已关闭。另发现已安装Release D57B2D39的qrc_qml.cpp时间10:16早于源码qml/PanelToolbar.qml时间22:18，无法确认Release包含修复，撤回2026-12-01先前结论。详见P02f3r报告。

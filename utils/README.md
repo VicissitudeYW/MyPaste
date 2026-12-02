@@ -15,7 +15,7 @@ P01e使 `WindowsPasteSession::start(Target, mode)` 接受发布等待之前捕�
 
 P01d 保持 `ClipboardMonitor` 的采集/隐私实现不变，将既有connect/disconnect及self-paste guard三个方法作为可替换的生命周期边界，用于默认fixture验证控制器在发布拒绝时立即恢复监听、清掉本次失败guard。真实失败清理复用 `setSelfPasteGuardFromMimeData(nullptr)`，不读取或恢复原剪贴板；没有新增平台采集分支。
 
-P01b 增加 Windows 专用 `WindowsPasteSession`：固定目标 HWND/PID/TID，15ms 轮询且最多等待 1.5 秒，最多尝试 3 次正常前台恢复；目标失效、身份改变、转入其他前台、物理修饰键/V/Insert 持续按下或输入失败均终止，不向任意前台回退。发送前再次检查目标身份、原生前台及按键状态，一批发送完整选定快捷键，检查 `SendInput` 入队数量；部分入队只补释放本次未配对按键，不重试正文粘贴。保留五种模式和终端 Auto 模式映射，不再强制释放/重按物理 Alt。`PlatformRelated` 仅为控制器创建会话，旧即时 Windows 发送也必须有明确已追踪目标并通过相同原生发送检查。Linux 分支保持原路径。
+P01b 增加 Windows 专用 `WindowsPasteSession`：固定目标 HWND/PID/TID，15ms 轮询且最多等待 1.5 秒，最多尝试 3 次正常前台恢复；目标失效、身份改变、转入其他前台、Esc、物理修饰键/V/Insert 持续按下或输入失败均终止，不向任意前台回退。发送前再次检查目标身份、原生前台及按键状态，一批发送完整选定快捷键，检查 `SendInput` 入队数量；部分入队只补释放本次未配对按键，不重试正文粘贴。保留五种模式和终端 Auto 模式映射，不再强制释放/重按物理 Alt。`PlatformRelated` 仅为控制器创建会话，旧即时 Windows 发送也必须有明确已追踪目标并通过相同原生发送检查。Linux 分支保持原路径。
 
 `Backend` 为 QtTest 提供原生边界替身，测试拒绝路径不会注入系统按键。`Sent` 只表示输入完整入队；Windows 全局输入队列不能原子绑定 HWND，发送前检查也不能取代接收正文读回，不能将它解释成任意应用均已粘贴成功。
 

@@ -42,7 +42,7 @@ reset回复使用独立`resetVerified`检查连接、reset动作、非零同轮�
 
 系统点击握手后、第1轮发送前，receiver准备空正文，以 `OpenClipboard(target HWND)` 持有3秒上限的受控锁；不清空、读取或改变原内容。只有已点击握手、同父PID/nonce/run/round的命令可持锁，退出或租约到期关闭。父进程调用真实setClipboard须返回false、fingerprint为空、无会话开始且双正文仍空，再显式释放锁。`publicationRefusalVerified` 独立标记这项回归；它不允许把十轮中的任何发布失败改记为通过，完整系统成功同时要求原全部契约和原生拒绝回归通过。
 
-P01b 新增 `paste_focus_tests.cpp`（CTest `windows_paste_focus`）：用真实会话和可控原生边界验证无效/重用目标、恢复超时、物理键等待、前台变化、发送失败、五种快捷键/终端映射及替换/取消收尾；不发送真实系统按键。`paste_receiver.cpp` 是测试构建专用的独立接收进程，只接受显式系统启用的 test profile 和本轮私有 local socket，在两个受控窗口读回合成正文。`PasteFocusSmoke.cpp` 在系统模式中执行 10 轮面板隐藏→目标恢复→正文读回，检查 decoy 为空，并在请求后切换到 decoy 验证拒绝发送。报告 `pasteRounds`、逐轮 `rounds` 和 `foregroundChangeRejected`；`Sent` 不代替正文读回。
+P01b 新增 `paste_focus_tests.cpp`（CTest `windows_paste_focus`）：用真实会话和可控原生边界验证无效/重用目标、恢复超时、物理键等待、Esc 在等待期间取消且不发送、前台变化、发送失败、五种快捷键/终端映射及替换/取消收尾；不发送真实系统按键。`paste_receiver.cpp` 是测试构建专用的独立接收进程，只接受显式系统启用的 test profile 和本轮私有 local socket，在两个受控窗口读回合成正文。`PasteFocusSmoke.cpp` 在系统模式中执行 10 轮面板隐藏→目标恢复→正文读回，检查 decoy 为空，并在请求后切换到 decoy 验证拒绝发送。报告 `pasteRounds`、逐轮 `rounds` 和 `foregroundChangeRejected`；`Sent` 不代替正文读回。
 
 系统测试先在 receiver 内显示明确的“开始验证”按钮。父进程显示 `P01B_WAIT_START` 后，须在 120 秒内点击该按钮；只有本窗口鼠标释放事件、`GetForegroundWindow`、HWND/PID/TID、每轮随机 nonce、正文控件焦点及本轮具体父 PID 的 `AllowSetForegroundWindow` 授权均通过，父进程复核后才进入十轮。`startHandshakeVerified=true` 独立于正文读回；未点击、前台不符或授权失败时不发送粘贴。Qt active/focus 和 API 激活返回值都不能替代原生前台断言。此授权仅针对具体进程，不改 OS 安全设置，且不用于生产发送路径。前提失败在 `prerequisite` 单独记录，外层 fixture 将整体状态归为 `failed`，0 轮不能当作通过。辅助进程退出后不保留后台服务。
 

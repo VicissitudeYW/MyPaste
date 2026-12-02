@@ -32,6 +32,7 @@ public:
             if (GetAsyncKeyState(key) & 0x8000) return false;
         return true;
     }
+    bool escapePressed() override { return (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0; }
     void activate(const WindowsPasteSession::Target &target) override {
         auto hwnd = reinterpret_cast<HWND>(target.window);
         if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
@@ -133,6 +134,7 @@ void WindowsPasteSession::tick() {
     if (!active_) return;
     if (!target_.window) { finish(Result::InvalidTarget); return; }
     if (!(backend_->identify(target_.window) == target_)) { finish(Result::TargetChanged); return; }
+    if (backend_->escapePressed()) { finish(Result::Cancelled); return; }
     const quintptr foreground = backend_->foreground();
     if (foreground != target_.window && ((targetSeen_ && foreground != target_.window)
         || (foreground && foreground != origin_))) {

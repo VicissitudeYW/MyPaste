@@ -1,5 +1,11 @@
 # P02应用接口与QML适配验证
 
+## 2026-12-02 原生粘贴等待 Esc 取消
+
+`WindowsPasteSession` 现在在原生焦点恢复/按键释放等待期间检查 Escape；按下后以 `Cancelled` 完成本次会话，不发送粘贴组合。新增 `escapeCancelsModifierWaitWithoutSending` 行为回归，修复前精确失败为 `ModifiersTimeout`，修复后单项通过；完整 `paste_focus_tests.exe` 结果为 24/0。
+
+Quick ON 的 `MPaste` 目标构建通过。构建输出包含 Qt 6.11.2 的弃用 API、未使用函数和未检查 `qWaitFor` 返回值警告。验证使用注入边界，没有启动桌面面板或访问系统剪贴板。真实快捷键、EmEditor 焦点、目标正文粘贴与同 profile 重启仍待桌面复核，P02保持未勾选。
+
 ## 2026-12-02 原生剪贴板导出与重启回归
 
 Windows 热键映射修复已覆盖 F1–F24、常见导航键、PrintScreen 和未知键，PrintScreen 的回归先以错误的 `VK_PRINT` 失败，再改为 `VK_SNAPSHOT` 通过。`Win+Shift+F12` 的原始问题来自 Qt 特殊键枚举直接传入 `RegisterHotKey`，具体实体快捷键与 EmEditor 复核状态见下文。

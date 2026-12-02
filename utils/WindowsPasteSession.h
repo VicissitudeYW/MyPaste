@@ -32,6 +32,7 @@ public:
         virtual Target identify(quintptr window) = 0;
         virtual quintptr foreground() = 0;
         virtual bool keysReleased() = 0;
+        virtual bool escapePressed() = 0;
         virtual void activate(const Target &target) = 0;
         virtual bool send(const Target &target, MPasteSettings::PasteShortcutMode mode) = 0;
     };
