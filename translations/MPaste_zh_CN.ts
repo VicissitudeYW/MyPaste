@@ -501,6 +501,21 @@
         <source>创建</source>
         <translation>创建</translation>
     </message>
+    <message>
+        <location filename="../qml/Main.qml" line="95"/>
+        <source>编辑看板</source>
+        <translation>编辑看板</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="171"/>
+        <source>保存</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="186"/>
+        <source>重命名和配色</source>
+        <translation>重命名和配色</translation>
+    </message>
 </context>
 <context>
     <name>PanelEmptyState</name>

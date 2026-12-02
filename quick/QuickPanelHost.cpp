@@ -170,6 +170,46 @@ bool QuickPanelHost::createBoard(const QString &title,const QString &color) {
     selectBoard(id);
     return true;
 }
+bool QuickPanelHost::updateBoardMetadata(const QString &boardId,const QString &title,const QString &color) {
+    if(!metadataWritable_) {
+        setStatus(tr("Pinboard 元数据无法读取，未保存看板修改"));
+        return false;
+    }
+    const QUuid uuid(boardId);
+    if(uuid.isNull() || boardId!=uuid.toString(QUuid::WithoutBraces).toLower()) {
+        setStatus(tr("无法编辑此看板"));
+        return false;
+    }
+    const QString id=uuid.toString(QUuid::WithoutBraces).toLower();
+    int boardIndex=-1;
+    for(int i=0;i<customBoards_.size();++i) {
+        if(canonicalBoardId(customBoards_.at(i).id)==id) {
+            boardIndex=i;
+            break;
+        }
+    }
+    if(boardIndex<0) {
+        setStatus(tr("无法编辑此看板"));
+        return false;
+    }
+    if(conflictsWithBuiltinTitle(title)) {
+        setStatus(tr("看板名称不能与内建看板重复"));
+        return false;
+    }
+
+    QList<QuickBoardMetadata> updated=customBoards_;
+    updated[boardIndex].title=title;
+    updated[boardIndex].color=color;
+    QString error;
+    if(!metadataStore_.save(updated,&error)) {
+        setStatus(tr("无法保存 Pinboard 修改：%1").arg(error));
+        return false;
+    }
+    customBoards_=updated;
+    setStatus({});
+    emit navigationBoardsChanged();
+    return true;
+}
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
 bool QuickPanelHost::animationsEnabled() const {
 #ifdef Q_OS_WIN

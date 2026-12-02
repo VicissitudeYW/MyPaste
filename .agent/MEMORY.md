@@ -31,6 +31,7 @@
 - [x] P01 系列｜Windows 构建、隔离回归、粘贴焦点与发布恢复已完成。P01d/e 的联合桌面验收通过；历史故障的详细证据保存在各 `docs/verification/` 报告中。
 - [x] P02a–P02d、P02f1–P02f4、P02f6–P02g｜Quick 面板、导航、卡片、状态、窄屏布局、同来源品牌色与可反向收起动效已实现并通过隔离验证；日常快捷键为 Alt+V，回滚记录见 `build/p02f4-hotkey/shortcut-before-change.json`。P02g真实桌面关键帧仍待验，总体 P02 的桌面验收仍未完成。
 - [x] P07a｜Quick 自定义 Pinboard 创建和元数据持久化已完成，窄屏焦点回归通过。完整结果见 `docs/verification/p07a-create-pinboard.md`。更多 Pinboard 管理能力仍在 P07。
+- [x] P07b｜Quick 自定义 Pinboard 支持右键编辑名称与八色配色；更新仅接受规范 UUID，经 `QuickBoardMetadataStore` 原子保存成功后发布，失败保留表单及原状态。定向契约覆盖内建板块入口、选择/会话稳定、重名与写入失败、恢复重试及重载，详见 `docs/verification/p07b-edit-pinboard.md`。
 - [x] P02 原生导出回归子项｜Windows 特殊热键映射及显式跨进程 MIME 检查已完成，Quick/Widgets 两轮共 24 次读回通过。完整 P02 仍待其余桌面矩阵。
 
 # 经验与交接
@@ -38,6 +39,7 @@
 - **最近完成**：`ef5b768` 收录了 P07a 创建流程。此前关于 Task 4 暂停、焦点间歇失败和三轮停止的交接已被后续诊断及回归解决，不再作为当前状态。
 - **P02f6（2026-12-02）**：Quick卡片按`sourceApp`将微信/WeChat/Weixin映射到深浅主题品牌绿，颜色卡和未知来源回退保持原规则。定向契约红绿通过并保存离屏截图，未打开桌面窗口或访问系统剪贴板，详见`docs/verification/p02f6-source-brand-color.md`。
 - **P02g（2026-12-02）**：普通关闭先取消等待并开始可反向的Quick层状态过渡，Alt+V再次唤起会恢复同一过渡；成功发布保留既有即时隐藏/焦点恢复。关闭Windows客户区动画或Quick动效时立即结束，卡片选中宽度与悬停遮罩加入主题动效。离屏行为契约已通过，真实桌面关键帧仍待验，详见`docs/verification/p02g-motion.md`。
+- **P07b（2026-12-03）**：内建看板不启用右键编辑，自定义看板复用创建表单修改标题/颜色；规范UUID作为接口输入边界，存储层原子提交成功后更新导航。Quick ON 构建、offscreen 单项契约（3 passed/0 failed）和`git diff --check`通过；测试未打开日常窗口、EmEditor或系统剪贴板。
 - **导航回归**：`Text.contentWidth` 在 `ElideRight` 后会反映省略后的宽度，完整性断言使用 `Text.truncated`，并确认按钮位于视口内。Quick `showPanel()` 会异步恢复初始几何，窄屏测试等尺寸稳定后再操作。
 - **Windows 构建**：缺少 `libwinpthread-1.dll` 会使 `cc1plus` 以 `0xC0000135` 静默退出；使用 `tools/windows/build.ps1` 注入工具链 PATH。静默构建失败时核对原始子进程退出码。
 - **样本与日常数据**：P02f5 报告记录隔离 profile 和日常目录的保留样本。清理时先按报告核对边界，不读取或覆盖来源未明条目。

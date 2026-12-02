@@ -22,3 +22,5 @@ P02d新增searchQuery/loading通知、设置/系统色系变更刷新，装载�
 P07a的QML创建入口使用QuickPanelHost.createBoard(title,color)的布尔结果控制表单关闭；boardPalette提供八色，navigationBoards通知成功创建后的动态导航，选择始终使用稳定UUID。保存失败的panel.status显示在模态表单内，输入保持可重试；打开时仅禁用QML根Escape隐藏快捷键，宿主Alt+V/失焦与粘贴路由保持既有行为。自定义空板显示后续归类提示，不借用历史或收藏内容。
 
 P07a把最右侧收起按钮替换为创建加号；Escape、Alt+V和现有失焦路径继续负责关闭面板。导航缓存覆盖最后测得的完整内容宽度，使裁切视口外的看板也能参与Tab导航并滚入视口。
+
+P07b只允许用规范形式的小写、无花括号 UUID 更新已登记的自定义看板。宿主复制元数据列表并调用 `QuickBoardMetadataStore::save`，后者经 `QSaveFile` 校验后提交文件；成功后才替换内存列表并发出 `navigationBoardsChanged`。失败不发布候选状态，当前板块会话、选择及 UUID 保持不变。内建板块和非规范/未知 ID 均不能编辑，详见[P07b验证](../docs/verification/p07b-edit-pinboard.md)。

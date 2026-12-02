@@ -1549,6 +1549,137 @@ private slots:
         QCOMPARE(paste.count(),0); QCOMPARE(failed.count(),0);
         QVERIFY(host.window()->isVisible()); host.hidePanel();
     }
+    void quickPanelEditsCustomBoardTitleAndColorFromContextMenu() {
+        QTemporaryDir temporary; QVERIFY(temporary.isValid());
+        const QString path=QDir(temporary.path()).filePath("pinboards.json");
+        ClipboardBoardSession history("P07b-history"),favorites("P07b-favorites");
+        ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
+        QuickPanelHost host(&application,nullptr,path);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error));
+        QVERIFY(host.createBoard(QStringLiteral("待整理"),QStringLiteral("#518FC8")));
+        QVERIFY(host.createBoard(QStringLiteral("临时"),QStringLiteral("#69A77A")));
+        const auto customBoards=host.navigationBoards();
+        QCOMPARE(customBoards.size(),4);
+        const QString boardId=customBoards.at(2).toMap().value("boardId").toString();
+        const QString selectedBoardId=customBoards.at(3).toMap().value("boardId").toString();
+        auto *session=application.board(boardId); QVERIFY(session);
+        host.selectBoard(selectedBoardId);
+        QFile metadata(path); QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const QByteArray bytesBeforeInvalidId=metadata.readAll(); metadata.close();
+        QVERIFY(!host.updateBoardMetadata("{"+boardId.toUpper()+"}",QStringLiteral("不应保存"),QStringLiteral("#8071BD")));
+        QCOMPARE(host.navigationBoards(),customBoards);
+        QCOMPARE(host.selectedBoard(),selectedBoardId);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        QCOMPARE(metadata.readAll(),bytesBeforeInvalidId); metadata.close();
+        QSignalSpy navigationChanged(&host,&QuickPanelHost::navigationBoardsChanged);
+        host.showPanel();
+
+        QQuickItem *boardButton=nullptr;
+        QTRY_VERIFY((boardButton=visualItem(host.window()->contentItem(),"boardButton:"+boardId)));
+        auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+        QSignalSpy editRequested(toolbar,SIGNAL(editBoardRequested(QString,QPointF)));
+        QVERIFY(editRequested.isValid());
+        auto *contextMenu=host.window()->findChild<QObject*>("boardContextMenu"); QVERIFY(contextMenu);
+        auto *builtInButton=visualItem(toolbar,"boardButton:Clipboard"); QVERIFY(builtInButton);
+        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
+            visibleSceneRect(builtInButton).center().toPoint());
+        QCOMPARE(editRequested.count(),0);
+        QVERIFY(!contextMenu->property("opened").toBool());
+        QCOMPARE(host.selectedBoard(),selectedBoardId);
+
+        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
+            visibleSceneRect(boardButton).center().toPoint());
+        QTRY_VERIFY(editRequested.count()>0);
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        QQuickItem *editItem=nullptr;
+        QTRY_VERIFY((editItem=host.window()->findChild<QQuickItem*>("editBoardMenuItem")) && editItem->isVisible());
+        clickQuickItem(host.window(),editItem);
+
+        auto *dialog=host.window()->findChild<QObject*>("createBoardDialog"); QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("editingBoardId").toString(),boardId);
+        auto *title=visualItem(host.window()->contentItem(),"boardTitleField"); QVERIFY(title);
+        QCOMPARE(title->property("text").toString(),QStringLiteral("待整理"));
+        QCOMPARE(dialog->property("selectedColor").toString(),QStringLiteral("#518FC8"));
+        title->setProperty("text",QStringLiteral("研究资料"));
+        auto *swatch=visualItem(host.window()->contentItem(),"boardColor:6"); QVERIFY(swatch);
+        clickQuickItem(host.window(),swatch);
+        QCOMPARE(dialog->property("selectedColor").toString(),QStringLiteral("#8071BD"));
+        auto *save=visualItem(host.window()->contentItem(),"confirmCreateBoardButton"); QVERIFY(save);
+        clickQuickItem(host.window(),save);
+
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        const auto updated=host.navigationBoards().at(2).toMap();
+        QCOMPARE(updated.value("boardId").toString(),boardId);
+        QCOMPARE(updated.value("title").toString(),QStringLiteral("研究资料"));
+        QCOMPARE(updated.value("color").toString(),QStringLiteral("#8071BD"));
+        QCOMPARE(host.selectedBoard(),selectedBoardId);
+        QCOMPARE(application.board(boardId),session);
+        QCOMPARE(navigationChanged.count(),1);
+        QCOMPARE(host.status(),QString());
+
+        QList<QuickBoardMetadata> saved;
+        QuickBoardMetadataStore store(path);
+        QVERIFY2(store.load(&saved,&error),qPrintable(error));
+        QCOMPARE(saved.at(0).id,boardId);
+        QCOMPARE(saved.at(0).title,QStringLiteral("研究资料"));
+        QCOMPARE(saved.at(0).color,QStringLiteral("#8071BD"));
+
+        const QVariantList navigationBeforeDuplicate=host.navigationBoards();
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const QByteArray bytesBeforeDuplicate=metadata.readAll(); metadata.close();
+        QTRY_VERIFY((boardButton=visualItem(host.window()->contentItem(),"boardButton:"+boardId)));
+        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
+            visibleSceneRect(boardButton).center().toPoint());
+        QTRY_VERIFY((editItem=host.window()->findChild<QQuickItem*>("editBoardMenuItem")) && editItem->isVisible());
+        clickQuickItem(host.window(),editItem);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        title->setProperty("text",QStringLiteral("临时"));
+        clickQuickItem(host.window(),save);
+        QTRY_VERIFY(!host.status().isEmpty());
+        QVERIFY(dialog->property("opened").toBool());
+        QCOMPARE(title->property("text").toString(),QStringLiteral("临时"));
+        QCOMPARE(dialog->property("selectedColor").toString(),QStringLiteral("#8071BD"));
+        QCOMPARE(host.navigationBoards(),navigationBeforeDuplicate);
+        QCOMPARE(host.selectedBoard(),selectedBoardId);
+        QCOMPARE(navigationChanged.count(),1);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        QCOMPARE(metadata.readAll(),bytesBeforeDuplicate);
+        metadata.close();
+
+        title->setProperty("text",QStringLiteral("重试后保存"));
+        auto *retryColor=visualItem(host.window()->contentItem(),"boardColor:2"); QVERIFY(retryColor);
+        clickQuickItem(host.window(),retryColor);
+        QCOMPARE(dialog->property("selectedColor").toString(),QStringLiteral("#DBBF45"));
+        const QString preservedMetadataPath=path+QStringLiteral(".preserved");
+        QVERIFY(QFile::rename(path,preservedMetadataPath));
+        QVERIFY(QDir().mkdir(path));
+        clickQuickItem(host.window(),save);
+        QTRY_VERIFY(host.status().startsWith(QStringLiteral("无法保存 Pinboard 修改：")));
+        QVERIFY(dialog->property("opened").toBool());
+        QCOMPARE(title->property("text").toString(),QStringLiteral("重试后保存"));
+        QCOMPARE(dialog->property("selectedColor").toString(),QStringLiteral("#DBBF45"));
+        QCOMPARE(host.navigationBoards(),navigationBeforeDuplicate);
+        QCOMPARE(host.selectedBoard(),selectedBoardId);
+        QCOMPARE(navigationChanged.count(),1);
+        QFile preservedMetadata(preservedMetadataPath); QVERIFY(preservedMetadata.open(QIODevice::ReadOnly));
+        QCOMPARE(preservedMetadata.readAll(),bytesBeforeDuplicate); preservedMetadata.close();
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(QFile::rename(preservedMetadataPath,path));
+
+        clickQuickItem(host.window(),save);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(host.status(),QString());
+        QCOMPARE(navigationChanged.count(),2);
+
+        QuickPanelHost restored(&application,nullptr,path);
+        const auto restoredBoard=restored.navigationBoards().at(2).toMap();
+        QCOMPARE(restoredBoard.value("boardId").toString(),boardId);
+        QCOMPARE(restoredBoard.value("title").toString(),QStringLiteral("重试后保存"));
+        QCOMPARE(restoredBoard.value("color").toString(),QString("#DBBF45"));
+        QCOMPARE(application.board(boardId),session);
+        host.hidePanel();
+    }
     void toolbarNavigationPreservesOpaqueBoardIds() {
         ClipboardBoardSession history("P02b-history"),favorites("P02b-favorites"),custom("P02b-custom");
         const QString opaque=QStringLiteral("项目/甲：一个需要省略但不能截断命令的长名称");

@@ -34,6 +34,8 @@ P07a两项真实Main.qml契约quickPanelPlusOpensAndCancelsCreateBoardDialogWith
 
 P07a键盘回归还覆盖裁切视口外的长标题自定义板块：点击搜索后焦点必须落在搜索框，单次Tab必须让目标按钮立即获得焦点，随后焦点揭示将按钮滚入视口且不改变选中板块。失败诊断记录activeFocusItem、委托实例、ListView宽度/内容宽度/滚动位置；测试不重发按键或用延长超时掩盖焦点链缺口。
 
+P07b的 `quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 使用真实Quick导航按钮和隔离元数据文件，验证内建板块右键不显示菜单、自定义板块右键打开编辑表单、中文名称及调色板颜色更新、当前选择/会话/规范UUID保留、重名和原子保存失败不改磁盘与导航、失败保留输入且恢复路径后重试成功，以及新宿主重新读取已保存值。该用例的Quick ON offscreen定向契约日志为3 passed/0 failed；此证据不覆盖EmEditor、日常窗口或系统剪贴板。完整边界见[P07b验证](../../docs/verification/p07b-edit-pinboard.md)。
+
 P02f6的`sourceApplicationCardsUseStableAccessibleBrandTint`使用真实QML卡片与合成图标，验证微信/WeChat/Weixin名称在不同图标下同色、深浅主题文字对比、未知来源类型色回退，以及颜色卡保留真实色值；离屏图片保存于独立测试profile，不打开桌面窗口。
 
 P02g的`entranceMotionNeverDelaysHideAndCanBeDisabled`与`dismissalMotionCanReverseBeforeNativeHide`覆盖普通隐藏动画、系统关闭动画时即时隐藏，以及Alt+V在隐藏动画中反向唤起。两者用隔离offscreen QML窗口，不涉及日常桌面、EmEditor或系统剪贴板。

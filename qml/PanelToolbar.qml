@@ -42,6 +42,7 @@ Item {
     signal pasteRequested(bool plainText)
     signal moveToCards()
     signal createBoardRequested()
+    signal editBoardRequested(string boardId, point position)
     implicitHeight: tokens.toolbarHeight
 
     function forceSearchFocus() { search.forceActiveFocus() }
@@ -249,6 +250,16 @@ Item {
                         : boardButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
                     border.width: boardButton.visualFocus ? 1 : 0
                     border.color: toolbar.tokens.accent
+                }
+                TapHandler {
+                    objectName: "boardContextClickHandler:" + boardButton.modelData.boardId
+                    enabled: boardButton.modelData.kind === "board"
+                    acceptedButtons: Qt.RightButton
+                    onTapped: function(eventPoint) {
+                        const position = boardButton.mapToItem(toolbar,
+                            eventPoint.position.x, eventPoint.position.y)
+                        toolbar.editBoardRequested(boardButton.modelData.boardId, position)
+                    }
                 }
                 onActiveFocusChanged: if (activeFocus) Qt.callLater(toolbar.revealCurrentBoard)
                 onClicked: { toolbar.boardSelected(modelData.boardId); toolbar.forceSearchFocus() }

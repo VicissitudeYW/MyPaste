@@ -61,19 +61,38 @@ ApplicationWindow {
         closePolicy: Popup.CloseOnEscape
         property string selectedColor: panel.boardPalette[0]
         property bool attempted: false
+        property string editingBoardId: ""
+        readonly property bool editing: editingBoardId.length > 0
+        function openForBoard(boardId) {
+            const board = panel.navigationBoards.find(function(value) { return value.boardId === boardId })
+            if (!board || board.kind !== "board") return
+            editingBoardId = boardId
+            open()
+        }
         function submit() {
             if (boardTitle.inputMethodComposing || boardTitle.text.trim().length === 0) return
             attempted = true
-            if (panel.createBoard(boardTitle.text, selectedColor)) close()
+            const saved = editing
+                ? panel.updateBoardMetadata(editingBoardId, boardTitle.text, selectedColor)
+                : panel.createBoard(boardTitle.text, selectedColor)
+            if (saved) close()
         }
-        onOpened: { boardTitle.clear(); selectedColor = panel.boardPalette[0]; attempted = false; boardTitle.forceActiveFocus() }
-        onClosed: toolbar.forceSearchFocus()
+        onOpened: {
+            const board = editing
+                ? panel.navigationBoards.find(function(value) { return value.boardId === editingBoardId })
+                : null
+            boardTitle.text = board ? board.title : ""
+            selectedColor = board ? board.color : panel.boardPalette[0]
+            attempted = false
+            boardTitle.forceActiveFocus()
+        }
+        onClosed: { editingBoardId = ""; toolbar.forceSearchFocus() }
         background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
         contentItem: ColumnLayout {
             spacing: root.shortPanel ? 4 : 10
             Label {
                 visible: !root.shortPanel
-                text: qsTr("新建看板")
+                text: createBoardDialog.editing ? qsTr("编辑看板") : qsTr("新建看板")
                 color: tokens.ink
                 font.pixelSize: tokens.titleSize
                 font.weight: Font.Medium
@@ -149,12 +168,23 @@ ApplicationWindow {
                 }
                 Button {
                     objectName: "confirmCreateBoardButton"
-                    text: qsTr("创建")
+                    text: createBoardDialog.editing ? qsTr("保存") : qsTr("创建")
                     Layout.preferredHeight: 28
                     enabled: boardTitle.text.trim().length > 0 && !boardTitle.inputMethodComposing
                     onClicked: createBoardDialog.submit()
                 }
             }
+        }
+    }
+    Menu {
+        id: boardContextMenu
+        objectName: "boardContextMenu"
+        parent: Overlay.overlay
+        property string boardId: ""
+        MenuItem {
+            objectName: "editBoardMenuItem"
+            text: qsTr("重命名和配色")
+            onTriggered: createBoardDialog.openForBoard(boardContextMenu.boardId)
         }
     }
     onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
@@ -215,6 +245,11 @@ ApplicationWindow {
             }
             onMoveToCards: cards.forceActiveFocus()
             onCreateBoardRequested: createBoardDialog.open()
+            onEditBoardRequested: function(boardId,position) {
+                boardContextMenu.boardId=boardId
+                const mapped=boardContextMenu.parent.mapFromItem(toolbar,position.x,position.y)
+                boardContextMenu.popup(mapped.x,mapped.y)
+            }
         }
         ListView {
             id: cards

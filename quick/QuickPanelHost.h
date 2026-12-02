@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE void hidePanel();
     Q_INVOKABLE void completeAnimatedHide();
     Q_INVOKABLE bool createBoard(const QString &title,const QString &color);
+    Q_INVOKABLE bool updateBoardMetadata(const QString &boardId,const QString &title,const QString &color);
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();
