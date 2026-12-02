@@ -1,0 +1,6 @@
+"id","item","status","done_at","notes"
+"1","Confirm the card hierarchy and supported-content constraints","DONE","2026-12-03T04:45:00+08:00","Use the existing Quick card surface and explicit P04a requirements"
+"2","Separate the type/time header, content region, and source metadata","DONE","2026-12-03T05:15:00+08:00","Card header, scrollable content, and fixed source metadata are separate"
+"3","Preserve square proportions and short-window, failed-image, selection, and theme states","DONE","2026-12-03T05:15:00+08:00","3 focused contracts passed across supported types, image states, both themes, and 300x200 layout"
+"4","Update slice records and run one focused Quick contract plus build","DONE","2026-12-03T07:30:00+08:00","Build passed and focused contracts passed; reports and Memory updated"
+"5","Review and commit only P04a files","IN_PROGRESS","","Leave existing P02 changes untouched"

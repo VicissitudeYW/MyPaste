@@ -28,4 +28,6 @@ P07e在ClipboardCard右键菜单中列出当前来源以外的活动自定义看
 
 P07f支持将卡片拖到活动自定义看板按钮，以复制语义加入目标板块并保留来源条目。投放复用`QuickPanelHost::addItemToBoard`；内建、归档和来源自身不可作为目标，验证状态见[P07f](../docs/verification/p07f-drag-cards-to-pinboards.md)。
 
+P04a将卡片类型和相对时间上下分层，应用图标与置顶状态留在右上角；正文/预览位于独立滚动区，来源应用名固定在底部元信息区。常规窗口的卡片宽度随内容高度收敛到近方形，短窗保留较宽卡片并收缩正文行数；加载中和失败的图片使用主题化预览底色。支持的内容类型、选中描边和深浅主题规则保持不变，详见[P04a验证](../docs/verification/p04a-quick-card-layout.md)。
+
 导航视口使用最后一次延迟测得的完整内容宽度作为ListView缓存范围，确保被裁切的看板委托仍进入Tab焦点链；直接将contentWidth绑定到cacheBuffer会形成尺寸反馈，不采用该路径。

@@ -13,7 +13,10 @@ QtObject {
     readonly property int panelPadding: 18
     readonly property int groupGap: 14
     readonly property int cardWidth: 238
+    readonly property int cardMinimumWidth: 184
     readonly property int cardRadius: 18
+    readonly property int cardSectionGap: 8
+    readonly property int cardContentGap: 10
     readonly property int smallSize: 12
     readonly property int bodySize: 14
     readonly property int titleSize: 16

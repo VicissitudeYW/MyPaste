@@ -13,6 +13,8 @@ Rectangle {
     required property string sourceBoardId
     property bool current: false
     property bool keyboardFocused: false
+    property bool compact: false
+    readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
     readonly property bool photo: kind === 3
@@ -66,26 +68,23 @@ Rectangle {
         : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
         : kind === 4 ? qsTr("富文本") : qsTr("文本")
 
-    Flickable {
-        id: viewport
+    ColumnLayout {
+        id: cardLayout
         anchors.fill: parent
         anchors.margins: Math.min(14, card.width / 8, card.height / 8)
-        contentWidth: width
-        contentHeight: content.height
-        clip: true
-        flickableDirection: Flickable.VerticalFlick
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-        ColumnLayout {
-            id: content
-            width: viewport.width
-            height: Math.max(implicitHeight, viewport.height)
-            spacing: 10
-            RowLayout {
-                id: cardHeader
-                objectName: "cardDragHandle"
+        spacing: card.shortCard ? 5 : tokens.cardSectionGap
+
+        RowLayout {
+            id: cardHeader
+            objectName: "cardDragHandle"
+            Layout.fillWidth: true
+            Layout.preferredHeight: card.shortCard ? 32 : 38
+            spacing: 8
+
+            ColumnLayout {
+                objectName: "cardTypeTime"
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 0
                 Label {
                     objectName: "cardType"
                     text: card.typeName
@@ -93,8 +92,11 @@ Rectangle {
                     color: card.foreground
                     font.pixelSize: tokens.bodySize
                     font.weight: Font.Medium
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                 }
                 Label {
+                    objectName: "cardTime"
                     text: card.relativeTime(entry.copiedAt)
                     textFormat: Text.PlainText
                     color: card.secondary
@@ -102,134 +104,179 @@ Rectangle {
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
-                PanelIcon { visible: entry.pinned; name: "pin"; color: card.foreground; size: 14 }
-                Image {
-                    source: entry.iconUrl
-                    visible: source.toString().length > 0
-                    sourceSize: Qt.size(22,22)
-                    Layout.preferredWidth: 22
-                    Layout.preferredHeight: 22
-                    fillMode: Image.PreserveAspectFit
-                    Accessible.name: entry.sourceApp
-                }
-                PanelIcon { visible: entry.iconUrl.length === 0; name: "clipboard"; size: 18; color: card.secondary }
+            }
+            PanelIcon {
+                visible: entry.pinned
+                name: "pin"
+                color: card.foreground
+                size: 14
             }
             Image {
-                id: previewImage
-                objectName: "cardImage"
-                source: entry.imageUrl
-                visible: card.imageAvailable
-                asynchronous: true
-                cache: false
-                fillMode: card.photo ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                sourceSize: Qt.size(480,400)
-                clip: true
-                Layout.fillWidth: true
-                Layout.fillHeight: card.photo && visible
-                Layout.preferredHeight: card.photo ? Math.max(72, viewport.height - (card.caption.length > 0 ? 90 : 32)) : 96
-                Layout.minimumHeight: visible ? 72 : 0
-                Accessible.name: card.caption || card.typeName
+                objectName: "cardSourceAppIcon"
+                source: entry.iconUrl
+                visible: source.toString().length > 0
+                sourceSize: Qt.size(22,22)
+                Layout.preferredWidth: 22
+                Layout.preferredHeight: 22
+                fillMode: Image.PreserveAspectFit
+                Accessible.name: entry.sourceApp
             }
-            Item {
-                visible: (card.photo && !card.imageAvailable) || card.file || (card.link && !card.imageAvailable)
-                Layout.fillWidth: true
-                Layout.fillHeight: card.file || card.photo
-                Layout.minimumHeight: card.file ? 56 : card.photo ? 88 : 48
-                PanelIcon {
-                    anchors.centerIn: parent
-                    name: card.file ? "file" : card.photo ? "image" : "link"
-                    size: card.file ? 68 : 36
-                    color: tokens.muted
+            PanelIcon {
+                objectName: "cardSourceFallbackIcon"
+                visible: entry.iconUrl.length === 0
+                name: "clipboard"
+                size: 18
+                color: card.secondary
+            }
+        }
+
+        Flickable {
+            id: viewport
+            objectName: "cardContentViewport"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            contentWidth: width
+            contentHeight: content.height
+            clip: true
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ColumnLayout {
+                id: content
+                width: viewport.width
+                height: Math.max(implicitHeight, viewport.height)
+                spacing: card.shortCard ? 6 : tokens.cardContentGap
+                Image {
+                    id: previewImage
+                    objectName: "cardImage"
+                    source: entry.imageUrl
+                    visible: card.imageAvailable
+                    asynchronous: true
+                    cache: false
+                    fillMode: card.photo ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                    sourceSize: Qt.size(480,400)
+                    clip: true
+                    Layout.fillWidth: true
+                    Layout.fillHeight: card.photo && visible
+                    Layout.preferredHeight: card.photo ? Math.max(72, viewport.height - (card.caption.length > 0 ? 90 : 32)) : 96
+                    Layout.minimumHeight: visible ? 72 : 0
+                    Accessible.name: card.caption || card.typeName
+                }
+                Item {
+                    visible: (card.photo && !card.imageAvailable) || card.file || (card.link && !card.imageAvailable)
+                    Layout.fillWidth: true
+                    Layout.fillHeight: card.file || card.photo
+                    Layout.minimumHeight: card.file ? 56 : card.photo ? 88 : 48
+                    Rectangle {
+                        objectName: "previewWell"
+                        anchors.fill: parent
+                        radius: 10
+                        color: tokens.previewWell
+                        visible: card.photo || (card.link && !card.imageAvailable)
+                    }
+                    PanelIcon {
+                        anchors.centerIn: parent
+                        name: card.file ? "file" : card.photo ? "image" : "link"
+                        size: card.file ? 68 : 36
+                        color: tokens.muted
+                    }
+                    Label {
+                        objectName: "previewMessage"
+                        visible: card.photo && !card.imageAvailable
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        text: card.imageLoading ? qsTr("正在载入预览") : qsTr("预览暂不可用")
+                        textFormat: Text.PlainText
+                        color: tokens.muted
+                        font.pixelSize: tokens.smallSize
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                    }
                 }
                 Label {
-                    objectName: "previewMessage"
-                    visible: card.photo && !card.imageAvailable
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    text: card.imageLoading ? qsTr("正在载入预览") : qsTr("预览暂不可用")
+                    visible: card.caption.length > 0 && !card.swatch
+                    text: card.caption
                     textFormat: Text.PlainText
-                    color: tokens.muted
-                    font.pixelSize: tokens.smallSize
-                    horizontalAlignment: Text.AlignHCenter
+                    color: card.foreground
+                    font.pixelSize: tokens.titleSize
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
                     elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Label {
+                    visible: card.file
+                    text: entry.displayDetail || entry.previewText || qsTr("文件")
+                    textFormat: Text.PlainText
+                    color: card.foreground
+                    font.pixelSize: tokens.bodySize
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WrapAnywhere
+                    maximumLineCount: 2
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                }
+                Label {
+                    visible: card.link || (card.file && entry.fileCount > 1)
+                    text: card.link ? entry.displayDetail : qsTr("%1 个文件").arg(entry.fileCount)
+                    textFormat: Text.PlainText
+                    color: card.secondary
+                    font.pixelSize: tokens.smallSize
+                    horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Label {
+                    objectName: "cardText"
+                    visible: !card.file && !card.link && !card.photo && !card.swatch && !card.imageAvailable
+                    text: entry.previewText
+                    textFormat: Text.PlainText
+                    color: card.foreground
+                    font.pixelSize: tokens.bodySize
+                    lineHeight: tokens.bodyLineHeight
+                    wrapMode: Text.Wrap
+                    maximumLineCount: card.shortCard ? 3 : 6
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    Layout.fillHeight: visible
+                    Layout.minimumHeight: implicitHeight
+                }
+                Item { visible: card.swatch; Layout.fillHeight: true; Layout.minimumHeight: 52 }
+                Label {
+                    visible: card.swatch
+                    text: card.swatchColor.toString().toUpperCase()
+                    textFormat: Text.PlainText
+                    color: card.foreground
+                    font.pixelSize: 24
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
                 }
             }
+        }
+
+        Rectangle {
+            objectName: "cardMetadataDivider"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: card.secondary
+            opacity: 0.28
+        }
+        RowLayout {
+            objectName: "cardMetadata"
+            Layout.fillWidth: true
+            spacing: 6
             Label {
-                visible: card.caption.length > 0 && !card.swatch
-                text: card.caption
-                textFormat: Text.PlainText
-                color: card.foreground
-                font.pixelSize: tokens.titleSize
-                font.weight: Font.DemiBold
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            Label {
-                visible: card.file
-                text: entry.displayDetail || entry.previewText || qsTr("文件")
-                textFormat: Text.PlainText
-                color: card.foreground
-                font.pixelSize: tokens.bodySize
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WrapAnywhere
-                maximumLineCount: 2
-                elide: Text.ElideMiddle
-                Layout.fillWidth: true
-            }
-            Label {
-                visible: card.link || (card.file && entry.fileCount > 1)
-                text: card.link ? entry.displayDetail : qsTr("%1 个文件").arg(entry.fileCount)
-                textFormat: Text.PlainText
-                color: card.secondary
-                font.pixelSize: tokens.smallSize
-                horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            Label {
-                objectName: "cardText"
-                visible: !card.file && !card.link && !card.photo && !card.swatch && !card.imageAvailable
-                text: entry.previewText
-                textFormat: Text.PlainText
-                color: card.foreground
-                font.pixelSize: tokens.bodySize
-                lineHeight: tokens.bodyLineHeight
-                wrapMode: Text.Wrap
-                maximumLineCount: 6
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-                Layout.fillHeight: visible
-                Layout.minimumHeight: implicitHeight
-            }
-            Item { visible: card.swatch; Layout.fillHeight: true; Layout.minimumHeight: 52 }
-            Label {
-                visible: card.swatch
-                text: card.swatchColor.toString().toUpperCase()
-                textFormat: Text.PlainText
-                color: card.foreground
-                font.pixelSize: 24
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            Label {
-                visible: !card.photo
+                objectName: "cardSourceApp"
                 text: entry.sourceApp || qsTr("剪贴板")
                 textFormat: Text.PlainText
                 color: card.secondary
                 font.pixelSize: tokens.smallSize
                 elide: Text.ElideRight
                 Layout.fillWidth: true
-            }
-            Label {
-                visible: viewport.height < 100
-                text: Qt.formatDateTime(entry.copiedAt, "MM-dd hh:mm")
-                textFormat: Text.PlainText
-                color: card.secondary
-                font.pixelSize: tokens.smallSize
             }
         }
     }

@@ -417,10 +417,12 @@ ApplicationWindow {
                 required property int index
                 entry: model
                 sourceBoardId: panel.selectedBoard
+                compact: root.shortPanel
                 tokens: root.presentationTokens
                 current: ListView.isCurrentItem
                 keyboardFocused: cards.activeFocus
-                width: Math.min(tokens.cardWidth, cards.width)
+                width: Math.min(tokens.cardWidth, cards.width,
+                    Math.max(tokens.cardMinimumWidth, cards.height * 0.94))
                 height: Math.max(1, cards.height - (cards.height > 80 ? 10 : 0))
                 Component.onCompleted: panel.preparePreview(stableId)
                 onStableIdChanged: panel.preparePreview(stableId)

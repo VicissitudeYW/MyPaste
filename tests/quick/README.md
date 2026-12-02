@@ -47,3 +47,5 @@ P07d的`quickPanelReordersCustomBoardsAndPreservesArchivedEntries`在全新临�
 P07e的`quickPanelAddsCardToActiveCustomBoard`通过隔离Quick窗口的卡片右键菜单，把Clipboard条目复制到活动自定义看板。契约覆盖目标菜单、原始MIME/别名/置顶元数据、来源与目标数据、指纹去重、非法或归档目标、独立`.mpaste`路径和历史过期边界；验证状态见[P07e](../../docs/verification/p07e-add-items-to-pinboards.md)。
 
 P07f的`quickCardCanBeDraggedToActiveCustomBoard`通过隔离Quick窗口将卡片拖到活动自定义看板导航项，验证复用宿主归类命令、目标持久化和来源条目保留。内建、归档及来源自身不是有效目标；验证结果见[P07f](../../docs/verification/p07f-drag-cards-to-pinboards.md)。
+
+P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向顺序、右上图标和固定底部来源元信息，并检查常规卡片比例；`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色；`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。

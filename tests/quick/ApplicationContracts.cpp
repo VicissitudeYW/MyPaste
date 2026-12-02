@@ -855,7 +855,25 @@ private slots:
             auto *type=visualItem(card,"cardType"); QVERIFY2(type,"A compact type/time header must be visible");
             QCOMPARE(type->property("text").toString(),types.at(i));
             QVERIFY(visibleSceneRect(type).height()>0);
+            auto *time=visualItem(card,"cardTime"); QVERIFY(time);
+            QVERIFY(!time->property("text").toString().isEmpty());
+            QVERIFY(visibleSceneRect(time).top()>=visibleSceneRect(type).bottom()-0.5);
+            auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
+            auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
+            auto *fallbackIcon=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallbackIcon);
+            auto *activeIcon=sourceIcon->isVisible() ? sourceIcon : fallbackIcon;
+            QVERIFY(activeIcon->isVisible());
+            QVERIFY(visibleSceneRect(activeIcon).center().x()>visibleSceneRect(type).center().x());
+            auto *metadata=visualItem(card,"cardMetadata"); QVERIFY(metadata);
+            auto *sourceApp=visualItem(card,"cardSourceApp"); QVERIFY(sourceApp);
+            QVERIFY(visibleSceneRect(metadata).contains(visibleSceneRect(sourceApp).center()));
+            QVERIFY(visibleSceneRect(metadata).top()>visibleSceneRect(header).top());
+            if(!card->property("shortCard").toBool()) {
+                const qreal aspect=card->width()/card->height();
+                QVERIFY(aspect>=0.75 && aspect<=1.25);
+            }
             if(i==0) {
+                QCOMPARE(sourceApp->property("text").toString(),QStringLiteral("Notes"));
                 auto *title=visualText(card,QStringLiteral("<b>旅行计划</b>")); QVERIFY(title);
                 QCOMPARE(title->property("textFormat").toInt(),int(Qt::PlainText));
                 auto *preview=visualItem(card,"cardText"); QVERIFY(preview);
@@ -1094,12 +1112,14 @@ private slots:
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         QQuickItem *card=nullptr; QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
         auto *message=visualItem(card,"previewMessage"); QVERIFY(message);
+        auto *well=visualItem(card,"previewWell"); QVERIFY(well);
         history.model()->setPreviewState(0,ClipboardBoardModel::PreviewLoading);
         QTRY_COMPARE(message->property("text").toString(),QStringLiteral("正在载入预览"));
-        QVERIFY(message->isVisible());
+        QVERIFY(message->isVisible()); QVERIFY(well->isVisible());
         history.model()->setPreviewState(0,ClipboardBoardModel::PreviewUnavailable);
         QTRY_COMPARE(message->property("text").toString(),QStringLiteral("预览暂不可用"));
-        QVERIFY(message->isVisible()); QCOMPARE(history.resolve("without-preview").getContentType(),Image);
+        QVERIFY(message->isVisible()); QVERIFY(well->isVisible());
+        QCOMPARE(history.resolve("without-preview").getContentType(),Image);
         host.hidePanel();
     }
     void entranceMotionNeverDelaysHideAndCanBeDisabled() {
@@ -1157,6 +1177,7 @@ private slots:
         auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),3);
         auto *message=visualItem(card,"previewMessage"); QVERIFY(message);
         QTRY_VERIFY(message->isVisible()); QCOMPARE(message->property("text").toString(),QStringLiteral("预览暂不可用"));
+        auto *well=visualItem(card,"previewWell"); QVERIFY(well); QVERIFY(well->isVisible());
         window.hide(); card->setParentItem(nullptr);
     }
     void frontEndVisualMatrixUsesOnlySyntheticContent() {
@@ -1193,7 +1214,12 @@ private slots:
                 QTest::qWait(70); // Canvas/image preparation, never a correctness or foreground wait.
                 QVERIFY(host.window()->grabWindow().save(directory+QString("/p02d-%1-%2x%3.png").arg(name).arg(size.width()).arg(size.height())));
                 auto *list=visualItem(host.window()->contentItem(),"clipList"); QVERIFY(list);
-                if(size.height()<=200) QVERIFY(list->height()>=72);
+                if(size.height()<=200) {
+                    QVERIFY(list->height()>=72);
+                    auto *card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()); QVERIFY(card);
+                    QVERIFY(card->property("shortCard").toBool());
+                    auto *metadata=visualItem(card,"cardMetadata"); QVERIFY(metadata); QVERIFY(metadata->isVisible());
+                }
                 auto *card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()); QVERIFY(card);
                 QVERIFY(card->width()<=list->width()+0.5);
             }
