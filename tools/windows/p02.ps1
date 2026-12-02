@@ -73,6 +73,17 @@ try {
     }
     $marker=Get-Content -LiteralPath (Join-Path $profile 'manual-profile.json') -Raw | ConvertFrom-Json
     if($marker.kind -ne 'mypaste-manual') { throw 'Synthetic profile marker is missing.' }
+    if(-not $ProfileDirectory) {
+        $shortcut='Ctrl+Meta+Shift+V'
+        $settingsPath=Join-Path $profile 'settings.ini'
+        $settingsContent=[IO.File]::ReadAllText($settingsPath)
+        $shortcutPattern=[regex]::new('(?m)^shortcut=[^\r\n]*')
+        if($shortcutPattern.Matches($settingsContent).Count -ne 1) { throw 'Synthetic profile must contain exactly one shortcut setting.' }
+        $settingsContent=$shortcutPattern.Replace($settingsContent,"shortcut=$shortcut",1)
+        [IO.File]::WriteAllText($settingsPath,$settingsContent,[Text.UTF8Encoding]::new($false))
+        $marker.shortcut=$shortcut
+        $marker | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $profile 'manual-profile.json') -Encoding utf8
+    }
     $report.status='prepared'; Save-Report
     @'
 # P02 双宿主桌面记录
