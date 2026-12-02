@@ -37,7 +37,8 @@ Widgets 首轮四项原生读回均成功，但汇总脚本将单宿主列表展
 ```powershell
 ./tools/windows/p02.ps1 -BuildDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build' -Ui quick -ProfileDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build\p02-manual-2bb51260501a4acca5ac68f3c7600f89\synthetic-profile'
 ```
-- 用户2026-12-02手测报告：Esc可关闭面板；真实中文输入法提交“中文”后能搜索到`P01e-A-中文`。按Win+Alt+V时EmEditor插入光标离开正文，Quick关闭后焦点仍位于文件/编辑等菜单；用户明确说明粘贴本身正常，其他应用Enter粘贴可用。PID41480已关闭，剪贴板可能仍保留合成启动样本。源码当前仅用`RegisterHotKey`接收全局组合，并在Alt松开后打开Quick；“Alt+V触发EmEditor菜单”仍是假设，尚未改动产品代码。
+- 用户2026-12-02手测报告：Esc可关闭面板；真实中文输入法提交“中文”后能搜索到`P01e-A-中文`。按Win+Alt+V时EmEditor插入光标离开正文，Quick关闭后焦点仍位于文件/编辑等菜单；用户明确说明粘贴本身正常，其他应用Enter粘贴可用。PID41480已关闭，剪贴板可能仍保留合成启动样本。当时源码仅用`RegisterHotKey`接收全局组合，并在Alt松开后打开Quick；“Alt+V触发EmEditor菜单”仍是假设，未改动产品代码。后续已补充的目标焦点恢复见下文。
+- Quick 的 Windows 隐藏路径现在仅在面板仍是原生前台时恢复唤起目标，并校验 HWND、PID、TID，避免失焦后切换到其他应用时抢回焦点；发布成功隐藏仍由粘贴会话负责恢复。隔离 profile 和 EmEditor 上的 Esc 后正文焦点尚未复验。
 - 为区分快捷键菜单冲突与Quick焦点恢复，本轮另建干净诊断profile `build/p02-qml-build/p02-manual-94097625f9d74dc1be62d5a6efa6c512/synthetic-profile`，将快捷键改为`Meta+Shift+F12`（Win+Shift+F12），不含Alt。只改隔离profile的`settings.ini`和标记，4条样本未变，未启动桌面或改写系统剪贴板。若用户愿意，可用它在EmEditor空白文档中对照菜单/插入焦点；不要改日常快捷键配置。
 - 2026-12-02用户报告该快捷键不能唤起面板。隔离进程确实占用了 `MOD_WIN|MOD_SHIFT` 与 Qt 编码的 `Qt::Key_F12`，而 Win32 探针仍能注册正确的 `VK_F12`，错误点是 `HotKeyManager` 把 Qt 特殊键值原样传给 `RegisterHotKey`。新增映射契约先以7项失败复现，再通过。
 - 修复后Quick和Widgets两种Windows测试构建、默认隔离验证均通过。最新验证目录分别为 `build/p02-qml-build/p01-verification/p01-run-8e3a91d9638b4602ba5311fd25eb0dfe` 和 `build/p02-widgets-build/p01-verification/p01-run-f2529ddaeb0f4ceab3d2e26fa9c52147`，两份报告均为 `passed=true` 且 `systemClipboardRequested=false`。新profile `build/p02-qml-build/p02-manual-697ea07d318e4e47b97413ee34b52fc7/synthetic-profile` 用于实际Quick运行；正确组合在应用运行时返回重复注册错误1409，向其线程投递 `WM_HOTKEY` 两次后面板可见状态依次变为隐藏、显示。PID 62472 已结束。此处验证了 Win32 注册及应用事件处理，未模拟物理 Win 键输入。
@@ -114,7 +115,7 @@ p02.ps1 -PrepareOnly只种4条合成样本并保留JSON/手测表/启动命令�
 ./tools/windows/p02.ps1 -BuildDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build' -Ui quick -ProfileDirectory 'D:\Projects\Cpp\MyPaste\build\p02-qml-build\p02-manual-f90b5b61e6d64300807610f75374b06f\synthetic-profile'
 ```
 
-当前候选为 `Ctrl+Win+Shift+V`。面板启动后先按 Esc 隐藏，切到 EmEditor 空白文档并点击正文确认插入光标，按候选快捷键唤起面板后再按 Esc，输入一个测试字符以确认正文焦点。另一次唤起后搜索“中文”并按 Enter，确认粘贴位置。快捷键提示从隔离 profile 的 `settings.ini` 读取。结束时从测试托盘选择退出，Esc 只隐藏面板。记录物理按键是否唤起、Esc后的焦点位置以及Enter的粘贴位置。
+当前候选为 `Ctrl+Win+Shift+V`。面板启动后先按 Esc 隐藏，切到 EmEditor 空白文档并点击正文确认插入光标，按候选快捷键唤起面板后再按 Esc，输入一个测试字符以确认正文焦点。此路径已增加 Windows 原生目标焦点恢复，但仍需实体复验。另一次唤起后搜索“中文”并按 Enter，确认粘贴位置。快捷键提示从隔离 profile 的 `settings.ini` 读取。结束时从测试托盘选择退出，Esc 只隐藏面板。记录物理按键是否唤起、Esc后的焦点位置以及Enter的粘贴位置。
 
 本轮已准备的profile及使用方法（先退出冲突实例；第二次启动前从托盘退出第一个宿主）：
 

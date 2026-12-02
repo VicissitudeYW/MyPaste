@@ -4,7 +4,7 @@
 
 ## 未完成切片
 
-- [ ] P02｜C++ 应用接口与 QML 适配：共享 application/session、原始 MIME、稳定 ID 和 Widgets/Quick 入口已实现，中文 IME/Esc 手测及原生跨进程 MIME 导出/同 profile 重启回归通过；尚需实体快捷键、EmEditor 正文焦点、目标粘贴和原生等待取消。见 `docs/verification/p02-qml-adapter.md`。
+- [ ] P02｜C++ 应用接口与 QML 适配：共享 application/session、原始 MIME、稳定 ID 和 Widgets/Quick 入口已实现，中文 IME/Esc 手测及原生跨进程 MIME 导出/同 profile 重启回归通过；Quick Windows 主动隐藏现会在安全核验后恢复原窗口，实体快捷键与 EmEditor 正文焦点仍待复验，目标粘贴和原生等待取消待验。见 `docs/verification/p02-qml-adapter.md`。
 - [ ] P02f3r｜日常窗口可见时复验窄屏导航标题：359 DIP 收起搜索、204 DIP 展开搜索的隔离契约通过，桌面截图仍待完成。见 `docs/verification/p02f3-toolbar-title-visibility.md`。
 - [ ] P02f5｜完成隔离样本清理并验证 Win+V 双向交互：外部复制的唯一标记已由用户确认出现在 Win+V 面板，MyPaste 发布到 Windows History 尚未验证。旧隔离 profile 的 7 条标记样本已备份但未删除，4 条无标记样本保留；后续 profile 中新增的 4 条来源未明记录与日常目录中的 `1796103061163.mpaste` 均保留未读。见 `docs/verification/p02f5-winv-sync.md`。
 - [ ] P02f6｜评估同来源应用卡片品牌色：微信来源卡片统一微信绿是用户建议，需复核视觉证据并确定方案后实施，覆盖同 App 多图标、未知来源与文字对比。
@@ -48,3 +48,4 @@
 - **P02 Win+Shift+F12 根因（2026-12-02）**：Windows `RegisterHotKey` 收到的是 Qt 编码的 `Qt::Key_F12` 而非 `VK_F12`，导致错误组合被注册、真实 F12 不触发。`WindowsHotkeyKey` 映射 F1–F24、常见导航键及 ASCII 字母数字；Windows 可打印字符按当前键盘布局解析，未知键拒绝注册。application_contracts 先红后绿，Quick/Widgets默认验证通过。运行时确认正确组合已注册，`WM_HOTKEY` 可隐藏/显示Quick，PID62472已关闭；真实物理按键和EmEditor光标恢复仍待用户手测。系统剪贴板保留了合成种子，供后续手测另准备新 profile `build/p02-qml-build/p02-manual-f90b5b61e6d64300807610f75374b06f/synthetic-profile`，快捷键设为 `Meta+Shift+F12`，尚未启动。
 - **P02 Ctrl+Win+V 对照（2026-12-02）**：用户指定组合在本机注册返回1409，微软当前快捷键表对应声音输出设置。自行选用可注册的 `Ctrl+Win+Shift+V`，将上述合成profile的设置及标记同步为 `Ctrl+Meta+Shift+V`。启动前可注册、Quick PID24080运行时已占用、退出后可再次注册并释放；PID24080已退出，当前无MPaste进程。证据为 `build/p02-qml-build/p02-manual-649f0c5e9952428b930c1cc5f140fe2a/ctrl-win-v-probe.json`。该profile现已启动过，来源未明后续记录不读取；系统剪贴板再次写入合成种子。实体按键及EmEditor焦点仍待手测，当前候选与入口见P02报告。
 - **P02 原生导出（2026-12-02）**：`verify.ps1 -NativeClipboard` 在 Quick ON 构建运行两宿主两轮，在 Widgets OFF 构建运行两轮，24 次跨进程中文/完整 HTML/转纯文本/图片读回通过。最终报告为 `p01-run-bb96ce731b8147bc902c7e1dd13e5331` 与 `p01-run-6c6929f76093484aaf663c14e6285065`，两配置各 4/4 CTest，应用契约 68/0 与 23/0，20 个原运行文件哈希未变，无测试进程残留。Qt 6.11.2 的 CF_HTML 会给完整原 HTML 添加片段注释；测试比较转换后的全部字节。Widgets 首次汇总因 PowerShell 单元素数组展开而误判，已修复复验。此入口关闭自动发送，尚不覆盖目标粘贴和等待取消；系统剪贴板保留合成内容。
+- **P02 Quick 焦点恢复（2026-12-02）**：Windows Quick 面板由自身前台主动隐藏时，先确认目标 HWND 仍属原 PID/TID，再在隐藏后恢复目标；失焦后切到其他应用不会抢焦点，发布成功仍交给粘贴会话。Quick ON 构建及单项 `application_contracts` 通过；没有做 EmEditor 实体焦点复验。改动和手测入口见 `docs/verification/p02-qml-adapter.md`。

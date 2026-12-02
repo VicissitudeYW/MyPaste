@@ -80,6 +80,8 @@ private:
     QPointer<QScreen> geometryScreen_;
     QMetaObject::Connection availableGeometryConnection_;
     WId target_=0;
+    quint32 targetProcessId_=0;
+    quint32 targetThreadId_=0;
     bool publicationHide_=false;
     bool activatedThisShow_=false;
     quint64 showCycle_=0;

@@ -254,6 +254,17 @@ void QuickPanelHost::showPanel() {
     // Capture the external target before showing this window; never refresh it on selection.
     target_=PlatformRelated::previousActiveWindow();
     if(!target_) target_=PlatformRelated::currActiveWindow();
+#ifdef Q_OS_WIN
+    targetProcessId_=0;
+    targetThreadId_=0;
+    const HWND targetWindow=reinterpret_cast<HWND>(target_);
+    if(targetWindow && IsWindow(targetWindow)) {
+        DWORD processId=0;
+        const DWORD threadId=GetWindowThreadProcessId(targetWindow,&processId);
+        targetProcessId_=processId;
+        targetThreadId_=threadId;
+    }
+#endif
     auto *screen=QGuiApplication::screenAt(QCursor::pos()); if(!screen) screen=QGuiApplication::primaryScreen();
     if(screen) {
         window_->setScreen(screen);
@@ -268,8 +279,24 @@ void QuickPanelHost::showPanel() {
 void QuickPanelHost::hidePanel() {
     ++showCycle_;
     activatedThisShow_=false;
+#ifdef Q_OS_WIN
+    const WId panelWindow=window_ ? WId(window_->winId()) : WId(0);
+    const bool restoreTarget=window_ && window_->isVisible() && !publicationHide_
+        && target_ && target_!=panelWindow
+        && PlatformRelated::currActiveWindow()==panelWindow;
+    bool targetIdentityMatches=false;
+    if(restoreTarget) {
+        const HWND targetWindow=reinterpret_cast<HWND>(target_);
+        DWORD processId=0;
+        const DWORD threadId=IsWindow(targetWindow) ? GetWindowThreadProcessId(targetWindow,&processId) : 0;
+        targetIdentityMatches=threadId!=0 && threadId==targetThreadId_ && processId==targetProcessId_;
+    }
+#endif
     if(application_) { if(!publicationHide_) application_->cancelPublication(); application_->setHostVisible(false); }
     if(window_) window_->hide();
+#ifdef Q_OS_WIN
+    if(restoreTarget && targetIdentityMatches) PlatformRelated::activateWindow(target_);
+#endif
 }
 void QuickPanelHost::togglePanel() { if(window_ && window_->isVisible()) hidePanel(); else showPanel(); }
 bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
