@@ -179,6 +179,11 @@ bool QuickPanelHost::animationsEnabled() const {
     return true;
 }
 void QuickPanelHost::setStatus(const QString &status) { if(status_!=status) { status_=status; emit statusChanged(); } }
+void QuickPanelHost::setPresentationVisible(bool visible) {
+    if(presentationVisible_==visible) return;
+    presentationVisible_=visible;
+    emit presentationVisibilityChanged();
+}
 bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
     engine_=std::make_unique<QQmlApplicationEngine>();
@@ -188,6 +193,9 @@ bool QuickPanelHost::initialize(QString *error) {
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }
     window_->installEventFilter(this);
+    connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
+        if(state==Qt::ApplicationActive) emit motionPreferencesChanged();
+    });
     connect(window_,&QWindow::activeChanged,this,[this] {
         if(window_ && window_->isActive()) activatedThisShow_=true;
     });
@@ -249,6 +257,7 @@ void QuickPanelHost::applyPanelGeometry() {
 }
 void QuickPanelHost::showPanel() {
     if(!window_) return;
+    hideAnimationPending_=false;
     ++showCycle_;
     activatedThisShow_=false;
     // Capture the external target before showing this window; never refresh it on selection.
@@ -270,15 +279,41 @@ void QuickPanelHost::showPanel() {
         window_->setScreen(screen);
         bindScreen(screen);
     }
-    setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged(); window_->show();
+    setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged();
+    setPresentationVisible(true);
+    window_->show();
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     window_->requestActivate();
     if(window_->isActive()) activatedThisShow_=true;
     if(application_) application_->setHostVisible(true);
 }
 void QuickPanelHost::hidePanel() {
+    if(!window_ || hideAnimationPending_) return;
     ++showCycle_;
     activatedThisShow_=false;
+    const bool animateDismissal=window_->isVisible() && !publicationHide_
+        && window_->property("motionEnabled").toBool() && animationsEnabled();
+    hideAnimationPending_=animateDismissal;
+    setPresentationVisible(false);
+    if(application_) {
+        if(!publicationHide_) application_->cancelPublication();
+        application_->setHostVisible(false);
+    }
+    if(animateDismissal) {
+        const quint64 dismissalCycle=showCycle_;
+        QTimer::singleShot(motionDuration(),this,[this,dismissalCycle] {
+            if(hideAnimationPending_ && showCycle_==dismissalCycle) completeAnimatedHide();
+        });
+        return;
+    }
+    hideWindowImmediately();
+}
+void QuickPanelHost::completeAnimatedHide() {
+    if(!hideAnimationPending_ || !window_ || !window_->isVisible() || presentationVisible_) return;
+    hideAnimationPending_=false;
+    hideWindowImmediately();
+}
+void QuickPanelHost::hideWindowImmediately() {
 #ifdef Q_OS_WIN
     const WId panelWindow=window_ ? WId(window_->winId()) : WId(0);
     const bool restoreTarget=window_ && window_->isVisible() && !publicationHide_
@@ -292,17 +327,24 @@ void QuickPanelHost::hidePanel() {
         targetIdentityMatches=threadId!=0 && threadId==targetThreadId_ && processId==targetProcessId_;
     }
 #endif
-    if(application_) { if(!publicationHide_) application_->cancelPublication(); application_->setHostVisible(false); }
     if(window_) window_->hide();
 #ifdef Q_OS_WIN
     if(restoreTarget && targetIdentityMatches) PlatformRelated::activateWindow(target_);
 #endif
 }
-void QuickPanelHost::togglePanel() { if(window_ && window_->isVisible()) hidePanel(); else showPanel(); }
+void QuickPanelHost::togglePanel() {
+    if(hideAnimationPending_) showPanel();
+    else if(window_ && window_->isVisible()) hidePanel();
+    else showPanel();
+}
 bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
-    if(object==window_ && event->type()==QEvent::Hide && application_) {
-        if(!publicationHide_) application_->cancelPublication();
-        application_->setHostVisible(false);
+    if(object==window_ && event->type()==QEvent::Hide) {
+        hideAnimationPending_=false;
+        setPresentationVisible(false);
+        if(application_) {
+            if(!publicationHide_) application_->cancelPublication();
+            application_->setHostVisible(false);
+        }
     }
     return QObject::eventFilter(object,event);
 }

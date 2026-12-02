@@ -1108,11 +1108,31 @@ private slots:
         auto *window=host.window(); QVERIFY(window);
         QVERIFY(QQmlProperty(window,"motionEnabled").write(true));
         host.showPanel(); QTRY_VERIFY(window->property("entering").toBool());
-        host.hidePanel(); QVERIFY(!window->isVisible());
+        host.hidePanel(); QVERIFY(window->isVisible());
+        QTRY_VERIFY(!window->isVisible());
         QTRY_VERIFY(!window->property("entering").toBool());
         QVERIFY(QQmlProperty(window,"motionEnabled").write(false));
         host.showPanel(); QVERIFY(!window->property("entering").toBool());
         host.hidePanel(); QVERIFY(!window->isVisible());
+    }
+    void dismissalMotionCanReverseBeforeNativeHide() {
+        ClipboardBoardSession history("P02g-motion-reversal");
+        ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error));
+        auto *window=host.window(); QVERIFY(window);
+        QVERIFY(QQmlProperty(window,"motionEnabled").write(true));
+        host.showPanel(); QTRY_VERIFY(window->property("entering").toBool());
+
+        host.hidePanel();
+        QVERIFY(window->isVisible());
+
+        host.togglePanel();
+        QVERIFY(window->isVisible());
+        QTRY_VERIFY(window->property("presentationVisible").toBool());
+        QTRY_VERIFY(!window->property("entering").toBool());
+
+        host.hidePanel();
+        QTRY_VERIFY(!window->isVisible());
     }
     void missingProviderImageShowsUnavailableInsteadOfBlank() {
         ClipboardBoardSession board("P02d-missing-image");

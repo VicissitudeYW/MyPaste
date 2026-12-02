@@ -43,6 +43,7 @@ Rectangle {
     color: swatch ? displaySwatch : wechatSource ? tokens.wechatCard
         : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
     border.width: current ? 3 : 1
+    Behavior on border.width { enabled: tokens.motionEnabled; NumberAnimation { duration: 100 } }
     border.color: current ? tokens.accent : tokens.cardBorder
     Behavior on border.color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
 
@@ -228,6 +229,7 @@ Rectangle {
         anchors.fill: parent
         radius: card.radius
         color: hover.hovered ? tokens.cardHover : "transparent"
+        Behavior on color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
         border.width: card.keyboardFocused && card.current ? 1 : 0
         border.color: tokens.ink
         anchors.margins: 5

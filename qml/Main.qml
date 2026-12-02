@@ -23,7 +23,11 @@ ApplicationWindow {
     font.weight: Font.Normal
     property bool motionEnabled: panel.animationsEnabled && GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool shortPanel: height < 240
-    readonly property bool entering: entrance.running
+    readonly property bool presentationVisible: panel.presentationVisible
+    readonly property bool entering: motionEnabled && presentationVisible
+        && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
+    readonly property real dismissedOpacity: 0.9
+    readonly property real dismissedOffset: 8
     readonly property string boardKind: {
         const board = panel.navigationBoards.find(function(value) { return value.boardId === panel.selectedBoard })
         return board ? board.kind : "history"
@@ -153,21 +157,25 @@ ApplicationWindow {
             }
         }
     }
-    onVisibleChanged: {
-        entrance.stop()
-        if (visible && motionEnabled) entrance.restart()
-        else { panelLayer.opacity = 1; entranceOffset.y = 0 }
-    }
-    onMotionEnabledChanged: if (!motionEnabled) { entrance.stop(); panelLayer.opacity = 1; entranceOffset.y = 0 }
-    ParallelAnimation {
-        id: entrance
-        NumberAnimation { target: panelLayer; property: "opacity"; from: 0.9; to: 1; duration: 140; easing.type: Easing.OutCubic }
-        NumberAnimation { target: entranceOffset; property: "y"; from: 8; to: 0; duration: 140; easing.type: Easing.OutCubic }
-    }
+    onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
     Item {
     id: panelLayer
+    objectName: "panelLayer"
     anchors.fill: parent
-    transform: Translate { id: entranceOffset }
+    enabled: root.presentationVisible
+    opacity: !root.motionEnabled || root.presentationVisible ? 1 : root.dismissedOpacity
+    Behavior on opacity {
+        enabled: root.motionEnabled
+        NumberAnimation { duration: panel.motionDuration; easing.type: Easing.OutCubic }
+    }
+    transform: Translate {
+        id: entranceOffset
+        y: !root.motionEnabled || root.presentationVisible ? 0 : root.dismissedOffset
+        Behavior on y {
+            enabled: root.motionEnabled
+            NumberAnimation { duration: panel.motionDuration; easing.type: Easing.OutCubic }
+        }
+    }
     Loader {
         anchors.fill: panelSurface
         active: GraphicsInfo.api !== GraphicsInfo.Software

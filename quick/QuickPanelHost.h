@@ -23,6 +23,8 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
+    Q_PROPERTY(bool presentationVisible READ presentationVisible NOTIFY presentationVisibilityChanged)
+    Q_PROPERTY(int motionDuration READ motionDuration CONSTANT)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
 public:
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});
@@ -39,11 +41,14 @@ public:
     bool dark() const;
     bool loading() const { return loadingBoards_.value(selectedBoard_,false); }
     bool animationsEnabled() const;
+    bool presentationVisible() const { return presentationVisible_; }
+    int motionDuration() const { return kMotionDurationMs; }
     QString uiFontFamily() const { return uiFontFamily_; }
     Q_INVOKABLE void selectBoard(const QString &);
     Q_INVOKABLE void setSearch(const QString &);
     Q_INVOKABLE void showPanel();
     Q_INVOKABLE void hidePanel();
+    Q_INVOKABLE void completeAnimatedHide();
     Q_INVOKABLE bool createBoard(const QString &title,const QString &color);
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE void preparePreview(const QString &);
@@ -56,10 +61,14 @@ signals:
     void loadingChanged();
     void appearanceChanged();
     void motionPreferencesChanged();
+    void presentationVisibilityChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
+    static constexpr int kMotionDurationMs=140;
     void setStatus(const QString &);
+    void setPresentationVisible(bool);
+    void hideWindowImmediately();
     bool conflictsWithBuiltinTitle(const QString &title) const;
     void registerBoardModel(const QString &boardId);
     void bindScreen(QScreen *);
@@ -84,5 +93,7 @@ private:
     quint32 targetThreadId_=0;
     bool publicationHide_=false;
     bool activatedThisShow_=false;
+    bool presentationVisible_=false;
+    bool hideAnimationPending_=false;
     quint64 showCycle_=0;
 };
