@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 提供可替换的监听/初始采集生命周期、轻量self-paste guard及GNOME MIME快照接收接口。
+// output: 提供初始和实时剪贴板采集、self-paste guard 与 GNOME MIME 快照接收接口。
 // pos: utils 层中的 ClipboardMonitor 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -49,6 +49,7 @@ public:
 signals:
     void clipboardActivityObserved(int wId);
     void clipboardUpdated(const ClipboardItem &item, int wId);
+    void clipboardCopyCaptured(const ClipboardItem &item, int wId);
     void clipboardMimeCompleted(const QString &itemName, const QMap<QString, QByteArray> &extraFormats);
 
 public slots:
@@ -56,11 +57,11 @@ public slots:
     void captureGnomeClipboard(const QVariantMap &formats, uint window);
 
 private:
-    void beginClipboardCapture(bool emitActivitySignal);
+    void beginClipboardCapture(bool emitActivitySignal, bool liveCopy);
     void checkAndCapture();
     void captureClipboard();
     void cancelPendingImageFetch();
-    void emitCapturedItem(const ClipboardItem &item, int wId);
+    void emitCapturedItem(const ClipboardItem &item, int wId, bool liveCopy);
     static ClipboardItem sourcedItem(WId wId, const QMimeData *mimeData);
     bool isPrivateCopy(const QMimeData *mimeData, WId wId, bool readSystemClipboard) const;
     bool isDuplicateRecentCapture(const ClipboardItem &item, int wId) const;
@@ -90,6 +91,8 @@ private:
     QByteArray lastActivitySignature_;
     bool capturing_ = false;
     bool captureRestartPending_ = false;
+    bool captureRestartIsLiveCopy_ = false;
+    bool captureIsLiveCopy_ = false;
 
     // Self-paste echo suppression — no timeout, cleared only on
     // content change (signature mismatch).

@@ -18,6 +18,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QAbstractItemModel* pasteStackModel READ pasteStackModel CONSTANT)
     Q_PROPERTY(int pasteStackCount READ pasteStackCount NOTIFY pasteStackChanged)
     Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
+    Q_PROPERTY(bool pasteStackCollecting READ isPasteStackCollecting NOTIFY pasteStackCollectingChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList navigationBoards READ navigationBoards NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList archivedBoards READ archivedBoards NOTIFY navigationBoardsChanged)
@@ -41,6 +42,7 @@ public:
     QAbstractItemModel *pasteStackModel() const;
     int pasteStackCount() const;
     bool pasteStackCanUndo() const;
+    bool isPasteStackCollecting() const;
     QString filterText() const { return filterText_; }
     QStringList boardIds() const;
     QVariantList navigationBoards() const;
@@ -77,6 +79,7 @@ public:
     Q_INVOKABLE bool movePasteStackEntry(int fromRow,int toRow);
     Q_INVOKABLE void reversePasteStack();
     Q_INVOKABLE bool undoPasteStackConsumption();
+    Q_INVOKABLE bool setPasteStackCollecting(bool collecting);
     Q_INVOKABLE void clearPasteStack();
     Q_INVOKABLE bool pasteNextFromStack();
     Q_INVOKABLE bool pasteAllFromStack();
@@ -92,6 +95,7 @@ signals:
     void motionPreferencesChanged();
     void presentationVisibilityChanged();
     void pasteStackChanged();
+    void pasteStackCollectingChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:

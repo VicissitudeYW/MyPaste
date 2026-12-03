@@ -1,5 +1,5 @@
 // input: PasteStackSession queue model and standard Qt Widgets controls.
-// output: Queue ordering, undo, clear, and Paste Stack command requests.
+// output: Queue controls and requests to start or stop continuous clipboard collection.
 // pos: Widget-layer view for the temporary Paste Stack queue.
 // update: Keep this header comment current; directory documentation follows the Widgets host design.
 #include "PasteStackWidget.h"
@@ -22,8 +22,13 @@ PasteStackWidget::PasteStackWidget(PasteStackSession *session, QWidget *parent)
     resize(420, 520);
 
     auto *layout = new QVBoxLayout(this);
+    auto *collectionLayout = new QHBoxLayout;
     countLabel_ = new QLabel(this);
-    layout->addWidget(countLabel_);
+    collectionLayout->addWidget(countLabel_, 1);
+    collectButton_ = new QPushButton(this);
+    collectButton_->setAutoDefault(false);
+    collectionLayout->addWidget(collectButton_);
+    layout->addLayout(collectionLayout);
 
     entriesView_ = new QListView(this);
     entriesView_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -56,6 +61,9 @@ PasteStackWidget::PasteStackWidget(PasteStackSession *session, QWidget *parent)
     statusLabel_->setWordWrap(true);
     layout->addWidget(statusLabel_);
 
+    connect(collectButton_, &QPushButton::clicked, this, [this]() {
+        emit collectingRequested(!collecting_);
+    });
     connect(moveUpButton_, &QPushButton::clicked, this, [this]() {
         const int row = entriesView_->currentIndex().row();
         if (session_ && row > 0 && session_->moveEntry(row, row - 1)) {
@@ -105,7 +113,7 @@ PasteStackWidget::PasteStackWidget(PasteStackSession *session, QWidget *parent)
                 [this]() { updateControls(); });
     }
     countLabel_->setText(tr("%1 items").arg(session_ ? session_->count() : 0));
-    updateControls();
+    setCollecting(false);
 }
 
 QString PasteStackWidget::selectedEntryId() const {
@@ -115,6 +123,12 @@ QString PasteStackWidget::selectedEntryId() const {
     const int selectedRow = entriesView_->currentIndex().row();
     const int row = selectedRow >= 0 ? selectedRow : 0;
     return session_->entryIdAt(row);
+}
+
+void PasteStackWidget::setCollecting(bool collecting) {
+    collecting_ = collecting;
+    collectButton_->setText(collecting_ ? tr("Stop Collecting") : tr("Start Collecting"));
+    updateControls();
 }
 
 void PasteStackWidget::setPasteAllEnabled(bool enabled) {
@@ -137,7 +151,7 @@ void PasteStackWidget::updateControls() {
     moveDownButton_->setEnabled(row >= 0 && row + 1 < count);
     pasteNextButton_->setEnabled(count > 0);
     pasteAllButton_->setEnabled(pasteAllAvailable_ && count > 0);
-    clearButton_->setEnabled(count > 0);
+    clearButton_->setEnabled(count > 0 || collecting_);
     undoButton_->setEnabled(session_ && session_->canUndo());
 }
 

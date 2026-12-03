@@ -1,5 +1,5 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Widgets panel and Paste Stack host with publication-completion gates and shared startup capture.
+// output: Widgets panel and Paste Stack host with publication-completion gates and continuous clipboard collection controls.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
@@ -208,6 +208,22 @@ PasteStackWidget *MPasteWidget::ensurePasteStackWidget() {
         return pasteStackWidget_;
     }
     pasteStackWidget_ = new PasteStackWidget(controller_->pasteStack(), this);
+    auto *stackWidget = pasteStackWidget_.data();
+    stackWidget->setCollecting(controller_->isPasteStackCollecting());
+    connect(controller_, &ClipboardApplication::pasteStackCollectingChanged, stackWidget,
+            [this, stackWidget]() { stackWidget->setCollecting(controller_->isPasteStackCollecting()); });
+    connect(stackWidget, &PasteStackWidget::collectingRequested, this, [this, stackWidget](bool collecting) {
+        controller_->setPasteStackCollecting(collecting);
+        if (!collecting || !controller_->isPasteStackCollecting()) return;
+
+        stackWidget->hide();
+        hide();
+        if (ui_.trayIcon && ui_.trayIcon->isVisible()) {
+            ui_.trayIcon->showMessage(tr("Paste Stack"),
+                tr("Copy items in another app. Open Paste Stack to stop collecting."),
+                QSystemTrayIcon::Information, 3000);
+        }
+    });
     connect(pasteStackWidget_, &PasteStackWidget::clearRequested,
             this, &MPasteWidget::clearPasteStack);
     connect(pasteStackWidget_, &PasteStackWidget::pasteEntryRequested,

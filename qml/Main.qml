@@ -285,10 +285,11 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(520, root.width - 24)
         height: Math.min(430, root.height - 24)
-        padding: 14
+        padding: root.shortPanel || narrow ? 8 : 14
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        readonly property bool narrow: width < 290
         property bool preserveQueueOnClose: false
         onClosed: {
             if (!preserveQueueOnClose) panel.clearPasteStack()
@@ -296,8 +297,16 @@ ApplicationWindow {
             toolbar.forceSearchFocus()
         }
         background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+
+        component StackButton: Button {
+            implicitWidth: Math.max(32, implicitContentWidth + leftPadding + rightPadding)
+            implicitHeight: Math.max(28, implicitContentHeight + topPadding + bottomPadding)
+            padding: 4
+            horizontalPadding: 8
+        }
+
         contentItem: ColumnLayout {
-            spacing: 10
+            spacing: root.shortPanel ? 4 : 8
             RowLayout {
                 Layout.fillWidth: true
                 Label {
@@ -308,18 +317,42 @@ ApplicationWindow {
                     font.pixelSize: tokens.titleSize
                     font.weight: Font.Medium
                     Layout.fillWidth: true
+                    elide: Text.ElideRight
                 }
-                Button {
+                StackButton {
                     objectName: "reversePasteStackButton"
                     text: qsTr("逆序")
                     enabled: panel.pasteStackCount > 1
                     onClicked: panel.reversePasteStack()
                 }
-                Button {
+                StackButton {
                     objectName: "undoPasteStackButton"
                     text: qsTr("撤销")
                     enabled: panel.pasteStackCanUndo
                     onClicked: panel.undoPasteStackConsumption()
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                StackButton {
+                    objectName: "collectPasteStackButton"
+                    text: panel.pasteStackCollecting ? qsTr("停止收集") : qsTr("开始收集")
+                    highlighted: panel.pasteStackCollecting
+                    onClicked: {
+                        if (panel.pasteStackCollecting) {
+                            panel.setPasteStackCollecting(false)
+                        } else if (panel.setPasteStackCollecting(true)) {
+                            pasteStackDialog.preserveQueueOnClose = true
+                            pasteStackDialog.close()
+                            panel.hidePanel()
+                        }
+                    }
+                }
+                Label {
+                    visible: panel.pasteStackCollecting
+                    Layout.fillWidth: true
+                    text: qsTr("收集中")
+                    color: tokens.ink
                 }
             }
             ListView {
@@ -369,14 +402,14 @@ ApplicationWindow {
                                 maximumLineCount: 1
                             }
                         }
-                        Button {
+                        StackButton {
                             objectName: "movePasteStackUpButton:" + entryId
                             text: "↑"
                             enabled: index > 0
                             Accessible.name: qsTr("上移")
                             onClicked: panel.movePasteStackEntry(index, index - 1)
                         }
-                        Button {
+                        StackButton {
                             objectName: "movePasteStackDownButton:" + entryId
                             text: "↓"
                             enabled: index + 1 < panel.pasteStackCount
@@ -393,11 +426,14 @@ ApplicationWindow {
                     color: tokens.muted
                 }
             }
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                Button {
+                columns: pasteStackDialog.narrow ? 2 : 5
+                rowSpacing: 4
+                StackButton {
                     objectName: "pasteNextFromStackButton"
                     text: panel.autoPasteEnabled ? qsTr("Paste Next") : qsTr("复制下一项")
+                    Layout.fillWidth: pasteStackDialog.narrow
                     enabled: panel.pasteStackCount > 0
                     onClicked: {
                         if (!panel.pasteNextFromStack()) return
@@ -405,9 +441,10 @@ ApplicationWindow {
                         pasteStackDialog.close()
                     }
                 }
-                Button {
+                StackButton {
                     objectName: "pasteAllFromStackButton"
                     text: qsTr("Paste All")
+                    Layout.fillWidth: pasteStackDialog.narrow
                     enabled: panel.pasteStackCount > 0 && panel.autoPasteEnabled
                     onClicked: {
                         if (!panel.pasteAllFromStack()) return
@@ -415,16 +452,21 @@ ApplicationWindow {
                         pasteStackDialog.close()
                     }
                 }
-                Item { Layout.fillWidth: true }
-                Button {
+                Item {
+                    visible: !pasteStackDialog.narrow
+                    Layout.fillWidth: true
+                }
+                StackButton {
                     objectName: "clearPasteStackButton"
                     text: qsTr("清空")
-                    enabled: panel.pasteStackCount > 0
+                    Layout.fillWidth: pasteStackDialog.narrow
+                    enabled: panel.pasteStackCount > 0 || panel.pasteStackCollecting
                     onClicked: panel.clearPasteStack()
                 }
-                Button {
+                StackButton {
                     objectName: "closePasteStackButton"
                     text: qsTr("关闭")
+                    Layout.fillWidth: pasteStackDialog.narrow
                     onClicked: pasteStackDialog.close()
                 }
             }

@@ -228,6 +228,10 @@
 <context>
     <name>MPasteWidget</name>
     <message>
+        <source>Copy items in another app. Open Paste Stack to stop collecting.</source>
+        <translation>在其他应用中复制内容。要停止收集，请打开粘贴队列。</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation type="vanished">设置</translation>
     </message>
@@ -361,6 +365,14 @@
 </context>
 <context>
     <name>PasteStackWidget</name>
+    <message>
+        <source>Start Collecting</source>
+        <translation>开始收集</translation>
+    </message>
+    <message>
+        <source>Stop Collecting</source>
+        <translation>停止收集</translation>
+    </message>
     <message>
         <location filename="../widget/PasteStackWidget.cpp" line="20"/>
         <source>Paste Stack</source>

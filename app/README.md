@@ -10,6 +10,8 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 
 PasteStackSession在应用生命周期内持有临时队列。入队会物化独立MIME快照并使用独立entry ID；队列排序、消费与撤销不修改来源板块，进程退出后不恢复队列。
 
+开启连续收集后，应用将监控器确认的实时复制顺序追加到队列。后续 MIME 补全按采集条目标识更新对应的实时快照。粘贴、清空或关闭队列会停止收集。
+
 Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。复用widget/中的纯编排辅助类不会创建窗口，本片不移动其文件。验证见[P02](../docs/verification/p02-qml-adapter.md)。
 
 application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。

@@ -144,9 +144,17 @@ void ClipboardApplication::initClipboard() {
             this, &ClipboardApplication::clipboardActivityObserved);
     connect(monitor_, &ClipboardMonitor::clipboardUpdated,
             this, &ClipboardApplication::clipboardUpdated);
+    connect(monitor_, &ClipboardMonitor::clipboardCopyCaptured, this,
+            [this](const ClipboardItem &item, int) {
+        if (!pasteStackCollecting_ || !clipboardWidget_ || pasteController_->isPasting()) return;
+        const QByteArray lastPaste = pasteController_->lastPastedFingerprint();
+        if (!lastPaste.isEmpty() && lastPaste == item.fingerprint()) return;
+        pasteStack_->appendItem(clipboardWidget_->getCategory(), item.getName(), item, true);
+    });
     connect(monitor_, &ClipboardMonitor::clipboardMimeCompleted,
             this, [this](const QString &itemName, const QMap<QString, QByteArray> &extraFormats) {
         if (clipboardWidget_) clipboardWidget_->mergeDeferredMimeFormats(itemName, extraFormats);
+        pasteStack_->mergeCapturedMime(itemName, extraFormats);
     });
 }
 
@@ -431,6 +439,7 @@ bool ClipboardApplication::startPasteStack(QStringList entryIds, WId target, QOb
     if (!host || entryIds.isEmpty() || stackPaste_ || (!target && entryIds.size() > 1)) return false;
     const auto captured = pasteController_->captureBatchTarget(target);
     if (target && !captured.window) return false;
+    setPasteStackCollecting(false);
     stackPaste_.emplace(StackPaste{captured, host, std::move(entryIds), std::move(hideHost),
                                    std::move(finished)});
     publishStackEntry(++stackPasteGeneration_);
@@ -494,8 +503,15 @@ void ClipboardApplication::finishStackPaste(bool success) {
 }
 
 void ClipboardApplication::clearPasteStack() {
+    setPasteStackCollecting(false);
     if (stackPaste_) cancelPublication();
     pasteStack_->clear();
+}
+
+void ClipboardApplication::setPasteStackCollecting(bool collecting) {
+    if (pasteStackCollecting_ == collecting || (collecting && (!clipboardWidget_ || stackPaste_))) return;
+    pasteStackCollecting_ = collecting;
+    emit pasteStackCollectingChanged();
 }
 
 void ClipboardApplication::pasteToTarget(WId targetWindow) {

@@ -9,6 +9,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 P02 将首次剪贴板快照纳入共享 application 的单次启动生命周期；`ClipboardMonitor::primeCurrentClipboard` 与既有连接/断开方法一样可替换。默认平台采集、敏感过滤和 RuntimeProfile 系统许可检查不变，隔离回归以独占 monitor 替身提供合成初始内容。
 
+Paste Stack 的连续收集使用 `clipboardCopyCaptured`。监控器在隐私、自粘贴回流与重复采集检查通过后，为实时复制发送此信号。Qt 启动时的剪贴板快照走历史初始化。
+
 P01e手动入口扩展 `RuntimeProfile`：只有Windows测试构建能接受 `--test-interactive`，同时要求绝对profile路径及 `--test-system-clipboard`，并拒绝与fixture/纯准备混用。`desktopIntegrationEnabled()`仅普通运行或显式手工模式为true；独立INI/history/logs/IPC、路径防逃逸、禁外部同步等隔离不变。
 
 P01e使 `WindowsPasteSession::start(Target, mode)` 接受发布等待之前捕获的完整身份，避免在发布完成后重新接受重用的HWND。P09a 的批次发送可在最后一步校验剪贴板，并要求续项时原目标保持前台。既有 `start(window, mode)` 仍供单次契约和平台入口使用。

@@ -98,6 +98,8 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     connect(application->pasteStack(),&PasteStackSession::canUndoChanged,this,[this] {
         emit pasteStackChanged();
     });
+    connect(application, &ClipboardApplication::pasteStackCollectingChanged,
+            this, &QuickPanelHost::pasteStackCollectingChanged);
     const auto ids=application->boardIds();
     if(!ids.isEmpty()) selectBoard(ids.contains(MPasteSettings::CLIPBOARD_CATEGORY_NAME) ? MPasteSettings::CLIPBOARD_CATEGORY_NAME : ids.first());
     if(!restoreError.isEmpty()) setStatus(tr("无法加载 Pinboard 元数据：%1").arg(restoreError));
@@ -710,6 +712,9 @@ int QuickPanelHost::pasteStackCount() const {
 bool QuickPanelHost::pasteStackCanUndo() const {
     return application_ && application_->pasteStack()->canUndo();
 }
+bool QuickPanelHost::isPasteStackCollecting() const {
+    return application_ && application_->isPasteStackCollecting();
+}
 QStringList QuickPanelHost::itemIdsInDisplayOrder(const QStringList &itemIds) const {
     QSet<QString> wanted;
     for(const QString &itemId:itemIds) if(!itemId.isEmpty()) wanted.insert(itemId);
@@ -738,6 +743,11 @@ void QuickPanelHost::reversePasteStack() {
 }
 bool QuickPanelHost::undoPasteStackConsumption() {
     return application_ && application_->pasteStack()->undoLastConsume();
+}
+bool QuickPanelHost::setPasteStackCollecting(bool collecting) {
+    if (!application_) return false;
+    application_->setPasteStackCollecting(collecting);
+    return isPasteStackCollecting() == collecting;
 }
 void QuickPanelHost::clearPasteStack() {
     if (application_) application_->clearPasteStack();

@@ -43,4 +43,6 @@ P04a把类型/时间、可滚动正文和固定来源应用元信息分成三块
 
 P09 Quick 工具栏显示临时 Paste Stack 数量，卡片右键可将当前单条或多选按当前过滤结果顺序加入队列。队列视图可重排、逆序、撤销、逐项或顺序 Paste All；消费只通过 ClipboardApplication 共享队列和粘贴生命周期，发布失败保留当前及剩余项。自动粘贴关闭时提供单项复制，不允许 Paste All；显式关闭队列视图会清空，粘贴过程中收起视图则保留队列。
 
+Quick 队列的连续收集状态来自 `ClipboardApplication`，开始收集会收起面板。停止后可继续整理队列或粘贴已收集的条目。
+
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.

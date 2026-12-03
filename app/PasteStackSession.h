@@ -7,6 +7,7 @@
 
 #include <QAbstractListModel>
 #include <QList>
+#include <QMap>
 #include <QString>
 
 #include "data/ClipboardItem.h"
@@ -37,7 +38,9 @@ public:
     bool canUndo() const { return !consumedEntries_.isEmpty(); }
     QString entryIdAt(int row) const;
     ClipboardItem itemForEntryId(const QString &entryId) const;
-    bool appendItem(const QString &sourceBoardId, const QString &sourceItemId, const ClipboardItem &item);
+    bool appendItem(const QString &sourceBoardId, const QString &sourceItemId, const ClipboardItem &item,
+                    bool fromLiveCopy = false);
+    void mergeCapturedMime(const QString &sourceItemId, const QMap<QString, QByteArray> &formats);
     bool moveEntry(int fromRow, int toRow);
     void reverseOrder();
     bool consumeEntry(const QString &entryId);
@@ -54,6 +57,7 @@ private:
         QString sourceBoardId;
         QString sourceItemId;
         ClipboardItem item;
+        bool fromLiveCopy = false;
     };
 
     struct ConsumedEntry {

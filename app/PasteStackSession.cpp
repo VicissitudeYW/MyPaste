@@ -61,7 +61,7 @@ ClipboardItem PasteStackSession::itemForEntryId(const QString &entryId) const {
 }
 
 bool PasteStackSession::appendItem(const QString &sourceBoardId, const QString &sourceItemId,
-        const ClipboardItem &item) {
+        const ClipboardItem &item, bool fromLiveCopy) {
     if (sourceBoardId.isEmpty() || sourceItemId.isEmpty() || item.getName().isEmpty()) {
         return false;
     }
@@ -79,10 +79,26 @@ bool PasteStackSession::appendItem(const QString &sourceBoardId, const QString &
     const int row = entries_.size();
     beginInsertRows(QModelIndex(), row, row);
     entries_.append({QUuid::createUuid().toString(QUuid::WithoutBraces).toLower(),
-                     sourceBoardId, sourceItemId, snapshot});
+                     sourceBoardId, sourceItemId, snapshot, fromLiveCopy});
     endInsertRows();
     emit countChanged();
     return true;
+}
+
+void PasteStackSession::mergeCapturedMime(const QString &sourceItemId,
+        const QMap<QString, QByteArray> &formats) {
+    if (sourceItemId.isEmpty() || formats.isEmpty()) return;
+    const auto merge = [&](Entry &entry) {
+        if (!entry.fromLiveCopy || entry.sourceItemId != sourceItemId) return false;
+        for (auto format = formats.cbegin(); format != formats.cend(); ++format)
+            entry.item.setMimeFormat(format.key(), format.value());
+        entry.item.reclassifyContentType();
+        return true;
+    };
+    for (auto &consumed : consumedEntries_) merge(consumed.entry);
+    for (int row = 0; row < entries_.size(); ++row) {
+        if (merge(entries_[row])) emit dataChanged(index(row), index(row), {ContentTypeRole, PreviewTextRole});
+    }
 }
 
 bool PasteStackSession::moveEntry(int fromRow, int toRow) {

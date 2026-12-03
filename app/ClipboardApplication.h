@@ -54,6 +54,8 @@ public:
     ClipboardBoardSession *createBoardSession(const QString &boardId);
     ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
     PasteStackSession *pasteStack() const { return pasteStack_; }
+    bool isPasteStackCollecting() const { return pasteStackCollecting_; }
+    void setPasteStackCollecting(bool collecting);
     int addToPasteStack(const QString &boardId, const QStringList &itemIds);
     bool startPasteStack(QStringList entryIds, WId target, QObject *host,
                          std::function<void()> hideHost, std::function<void(bool)> finished);
@@ -84,6 +86,7 @@ signals:
     /// Board intent; the widget captures the target and waits for confirmed publication.
     void pasteRequested(const ClipboardItem &item, bool plainText, ClipboardBoardSession *reorderBoard);
     void publicationFailed();
+    void pasteStackCollectingChanged();
 
     /// OCR result ready — manual trigger only; auto-OCR is silent.
     void ocrCompleted(const QString &text);
@@ -119,6 +122,7 @@ private:
     void releaseHeldCapture();
     ClipboardBoardSession *staredWidget_;
     PasteStackSession *pasteStack_ = nullptr;
+    bool pasteStackCollecting_ = false;
     struct StackPaste {
         ClipboardPasteController::BatchTarget target;
         QPointer<QObject> host;

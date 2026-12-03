@@ -485,6 +485,39 @@ private slots:
         QCOMPARE(stack->itemForEntryId(repeatedEntry).getMimeData()->text(),QString("first stack item"));
         QCOMPARE(stack->itemForEntryId(firstEntry).getMimeData()->text(),QString("first stack item"));
     }
+    void pasteStackCollectsOnlyOptedInLiveCopies() {
+        ClipboardBoardSession history("P09b-history"), favorites("P09b-favorites");
+        const ClipboardItem first = sample("live-a", "first copy");
+        const ClipboardItem second = sample("live-b", "second copy");
+        QVERIFY(history.appendLoaded(first));
+        auto monitor = std::make_unique<InitialCaptureMonitor>();
+        auto *captures = monitor.get();
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}},
+                                         &history, &favorites, std::move(monitor));
+        auto *stack = application.pasteStack();
+        QSignalSpy collectingChanged(&application, &ClipboardApplication::pasteStackCollectingChanged);
+        emit captures->clipboardCopyCaptured(first, 0);
+        QCOMPARE(stack->count(), 0);
+        QCOMPARE(application.addToPasteStack("history", {"live-a"}), 1);
+        application.setPasteStackCollecting(true);
+        captures->primeCurrentClipboard();
+        emit captures->clipboardCopyCaptured(first, 0);
+        emit captures->clipboardCopyCaptured(second, 0);
+        QCOMPARE(stack->count(), 3);
+        const QString mime = QStringLiteral("application/x-mypaste-deferred");
+        emit captures->clipboardMimeCompleted("live-a", {{mime, "extra"}});
+        QVERIFY(!stack->itemForEntryId(stack->entryIdAt(0)).getMimeData()->hasFormat(mime));
+        QCOMPARE(stack->itemForEntryId(stack->entryIdAt(1)).getMimeData()->data(mime), QByteArray("extra"));
+        QCOMPARE(stack->itemForEntryId(stack->entryIdAt(2)).getText(), QString("second copy"));
+        application.setPasteStackCollecting(false);
+        emit captures->clipboardCopyCaptured(second, 0);
+        QCOMPARE(stack->count(), 3);
+        application.setPasteStackCollecting(true);
+        application.clearPasteStack();
+        QVERIFY(!application.isPasteStackCollecting());
+        QCOMPARE(stack->count(), 0);
+        QCOMPARE(collectingChanged.count(), 4);
+    }
     void recognizesStandaloneHexColorsWithoutChangingTextMime() {
         for (const QString &text : {QString("#1A2B3C"), QString("  1a2b3c  "), QString("#123456")}) {
             QMimeData mime;
