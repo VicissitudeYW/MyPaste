@@ -10,7 +10,7 @@ PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面�
 
 PanelToolbar消费navigationBoards中的boardId/title/kind/color，只发已有切板、搜索、粘贴、卡片焦点及创建看板意图。搜索、导航与新建看板加号控件作为一组居中显示；导航按钮按实际Text渲染宽度排布；窄视口中当前选中分组获得完整按钮空间，展开搜索会先收缩空搜索栏；其他分组仍保留横向滚动与焦点揭示。超长自定义名称在空间不足时省略，并保留完整可访问名称和悬停提示。PanelIcon用Canvas绘制搜索/历史/清除/收起线形图标。空搜索默认接收键入，点击、文字或预编辑展开；清除/导航后返回searchField，提示仍为“搜索已载入条目”。按钮保留悬停/按下/键盘焦点与完整可访问名称；Tab/反向Tab自动揭示焦点而不切组，布局回调优先保留焦点可见，Space才激活。名称及提示contentItem均为PlainText，收起搜索支持正反Tab可见边框；无状态时不显示快捷键说明，仅在有状态/错误消息时显示状态栏；不提供尚未实现的筛选操作。
 
-只消费QuickPanelHost和安全roles，以board内稳定item ID发命令，不拼装MIME/原生发送。图片经image://clipboard/<version>，不读本地正文文件；预览Text.PlainText。预编辑时不提交筛选/Enter动作，下键进入卡片，Enter/双击原格式，搜索框及卡片焦点下Shift+Enter纯文本，Esc、Alt+V及既有失焦路径取消等待。
+Quick 面板用看板内的稳定条目 ID 发出命令，图片经 `image://clipboard/<version>` 加载，文本预览使用 `Text.PlainText`。输入法预编辑期间暂停筛选和 Enter 动作。查询有结果时，从搜索框按 Return 或小键盘 Enter 进入结果，再按一次粘贴。空查询可直接按 Enter 粘贴，Shift+Enter 请求纯文本，下键切到卡片，双击卡片按原格式粘贴。
 
 卡片ListView持有键盘焦点时，Alt+1至Alt+9按当前过滤结果顺序读取条目稳定ID并复用QuickPanelHost粘贴命令；Alt+Shift+1至Alt+Shift+9请求纯文本。搜索框输入、IME预编辑、模态对话框或上下文菜单期间不触发数字粘贴，快捷序号超出过滤结果时无操作。
 

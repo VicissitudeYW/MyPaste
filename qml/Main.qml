@@ -51,8 +51,10 @@ ApplicationWindow {
             panel.pasteItems(selectedItemIds.slice())
         } else if (selectedItemIds.length === 1) {
             panel.pasteItem(selectedItemIds[0], plainText)
-        } else if (cards.currentItem) {
-            panel.pasteItem(cards.currentItem.stableId, plainText)
+        } else if (cards.count > 0) {
+            const index = cards.currentIndex >= 0 && cards.currentIndex < cards.count ? cards.currentIndex : 0
+            const itemId = panel.itemIdAtFilteredIndex(index)
+            if (itemId) panel.pasteItem(itemId, plainText)
         }
     }
     PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily; motionEnabled: root.motionEnabled }
@@ -649,6 +651,20 @@ ApplicationWindow {
             selectedBoard: panel.selectedBoard
             onBoardSelected: function(boardId) { root.clearSelectedItems(); panel.selectBoard(boardId) }
             onSearchCommitted: function(text) { panel.setSearch(text) }
+            onSearchReturnRequested: function(text) {
+                // An IME commit can reach the field before its deferred search update.
+                if (text !== panel.searchQuery) panel.setSearch(text)
+                if (panel.searchQuery.length === 0) {
+                    root.pasteSelectedOrCurrent(false)
+                    return
+                }
+                cards.forceLayout()
+                if (cards.count === 0) return
+                if (cards.currentIndex < 0 || cards.currentIndex >= cards.count)
+                    cards.currentIndex = 0
+                cards.positionViewAtIndex(cards.currentIndex, ListView.Contain)
+                cards.forceActiveFocus()
+            }
             onPasteRequested: function(plainText) { root.pasteSelectedOrCurrent(plainText) }
             pasteStackCount: panel.pasteStackCount
             onPasteStackRequested: pasteStackDialog.open()
@@ -676,12 +692,17 @@ ApplicationWindow {
             currentIndex: count > 0 ? 0 : -1
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-            Keys.onReturnPressed: function(event) {
-                if (!toolbar.inputMethodComposing && (root.selectedItemIds.length > 0 || currentItem)) {
-                    event.accepted = true
-                    root.pasteSelectedOrCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
-                }
+            function pasteFromKey(event) {
+                if (toolbar.inputMethodComposing || (root.selectedItemIds.length === 0 && count === 0))
+                    return
+                event.accepted = true
+                if (event.isAutoRepeat && panel.searchQuery.length > 0
+                    && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)
+                    return
+                root.pasteSelectedOrCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
             }
+            Keys.onReturnPressed: function(event) { pasteFromKey(event) }
+            Keys.onEnterPressed: function(event) { pasteFromKey(event) }
             Keys.onPressed: function(event) {
                 if (!activeFocus || toolbar.inputMethodComposing || createBoardDialog.visible
                     || archivedBoardsDialog.visible || boardContextMenu.visible || itemContextMenu.visible

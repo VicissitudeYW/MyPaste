@@ -40,6 +40,7 @@ Item {
         width - searchWidth - 2 * tokens.toolbarPillHeight - 3 * tokens.toolbarGap)
     signal boardSelected(string boardId)
     signal searchCommitted(string text)
+    signal searchReturnRequested(string text)
     signal pasteRequested(bool plainText)
     signal moveToCards()
     signal createBoardRequested()
@@ -124,13 +125,17 @@ Item {
             }
             onTextChanged: commitSearch()
             onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(commitSearch)
-            function pasteFromKey(event) {
+            function acceptSearchKey(event) {
                 event.accepted = true
-                if (!inputMethodComposing)
-                    toolbar.pasteRequested((event.modifiers & Qt.ShiftModifier) !== 0)
+                if (inputMethodComposing) return
+                const modifiers = event.modifiers & ~Qt.KeypadModifier
+                if (modifiers === Qt.NoModifier)
+                    toolbar.searchReturnRequested(text)
+                else
+                    toolbar.pasteRequested((modifiers & Qt.ShiftModifier) !== 0)
             }
-            Keys.onReturnPressed: function(event) { pasteFromKey(event) }
-            Keys.onEnterPressed: function(event) { pasteFromKey(event) }
+            Keys.onReturnPressed: function(event) { acceptSearchKey(event) }
+            Keys.onEnterPressed: function(event) { acceptSearchKey(event) }
             Keys.onDownPressed: function(event) {
                 event.accepted = true
                 if (!inputMethodComposing) toolbar.moveToCards()

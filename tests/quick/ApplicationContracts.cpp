@@ -47,6 +47,7 @@
 #include <QScreen>
 #include <QCursor>
 #include <QInputMethodEvent>
+#include <QSortFilterProxyModel>
 #include <QtTest/qtestwheel.h>
 #include <QAbstractItemModelTester>
 #include <QQmlApplicationEngine>
@@ -2929,6 +2930,9 @@ private slots:
             Q_RETURN_ARG(QString,combined),Q_ARG(QStringList,selectedIds)));
         QCOMPARE(combined,QStringLiteral("keyboard command\n\nsecond keyboard command\n\nrich command\n\nhttps://example.com/path"));
         ClipboardQuickModel model(&board);
+        QSortFilterProxyModel filter;
+        filter.setFilterRole(ClipboardQuickModel::PreviewTextRole);
+        filter.setSourceModel(&model);
         QScopedPointer<QObject> probe;
         QQmlApplicationEngine engine;
         QQmlComponent probeComponent(&engine);
@@ -2950,6 +2954,9 @@ private slots:
                 property var archivedBoards: []
                 property int multiPasteCallCount: 0
                 property var lastMultiPasteIds: []
+                property int pasteStackCount: 0
+                property bool pasteStackCanUndo: false
+                property bool pasteStackCollecting: false
                 signal pasteCommand(string itemId, bool plainText)
                 signal boardChanged()
                 signal searchChanged()
@@ -2975,6 +2982,7 @@ private slots:
                 function setSearch(text) {
                     if (searchQuery === text) return
                     searchQuery = text
+                    itemModel.setFilterFixedString(text)
                     searchChanged()
                 }
                 function selectBoard(id) { selectedBoard = id; boardChanged() }
@@ -2983,7 +2991,7 @@ private slots:
         probe.reset(probeComponent.create());
         QVERIFY2(probe,qPrintable(probeComponent.errorString()));
         probe->setProperty("boardPalette",QStringList{QStringLiteral("#E96766")});
-        probe->setProperty("itemModel",QVariant::fromValue<QObject*>(&model));
+        probe->setProperty("itemModel",QVariant::fromValue<QObject*>(&filter));
         probe->setProperty("uiFontFamily",QApplication::font().family());
         probe->setProperty("navigationBoards",QVariantList{
             QVariantMap{{"boardId","history"},{"title",QStringLiteral("历史")},{"kind","history"},{"color","#4a90e2"}},
@@ -2996,10 +3004,14 @@ private slots:
         auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window); window->show();
         auto *search=window->findChild<QQuickItem*>("searchField"); QVERIFY(search);
+        auto *cards=visualItem(window->contentItem(),"clipList"); QVERIFY(cards);
+        QTRY_COMPARE(cards->property("count").toInt(), model.rowCount());
         search->forceActiveFocus();
         QTRY_VERIFY(search->hasActiveFocus());
-        QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
+        QKeyEvent altDigit(QEvent::KeyPress, Qt::Key_1, Qt::AltModifier);
+        QCoreApplication::sendEvent(window, &altDigit);
         QCOMPARE(commands.count(),0);
+        QCOMPARE(search->property("text").toString(), QString());
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
         QTRY_COMPARE(commands.count(),1);
         QCOMPARE(commands.at(0).at(0).toString(),QString("command-item"));
@@ -3015,7 +3027,6 @@ private slots:
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
         QTRY_COMPARE(commands.count(),3);
         QCOMPARE(commands.at(2).at(1).toBool(),true);
-        auto *cards=visualItem(window->contentItem(),"clipList"); QVERIFY(cards);
         cards->forceActiveFocus();
         QTRY_VERIFY(cards->hasActiveFocus());
         QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
@@ -3072,7 +3083,49 @@ private slots:
         QCoreApplication::sendEvent(search,&composing);
         QVERIFY(search->property("inputMethodComposing").toBool());
         QTest::keyClick(window,Qt::Key_Return,Qt::ShiftModifier);
+        QTest::keyClick(window,Qt::Key_Enter,Qt::KeypadModifier);
+        QVERIFY(search->hasActiveFocus());
         QCOMPARE(commands.count(),6);
+
+        QInputMethodEvent searchCommit;
+        searchCommit.setCommitString(QStringLiteral("keyboard"));
+        QCoreApplication::sendEvent(search,&searchCommit);
+        QTRY_COMPARE(probe->property("searchQuery").toString(),QStringLiteral("keyboard"));
+        QTRY_COMPARE(cards->property("count").toInt(),2);
+        QVERIFY(cards->setProperty("currentIndex",1));
+        QTest::keyClick(window,Qt::Key_Return);
+        QCOMPARE(commands.count(),6);
+        QVERIFY(cards->hasActiveFocus());
+        QCOMPARE(cards->property("currentIndex").toInt(),1);
+        QKeyEvent repeatedReturn(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier,QStringLiteral("\r"),true);
+        QCoreApplication::sendEvent(window,&repeatedReturn);
+        QCOMPARE(commands.count(),6);
+        QTest::keyClick(window,Qt::Key_Enter,Qt::KeypadModifier);
+        QTRY_COMPARE(commands.count(),7);
+        QCOMPARE(commands.at(6).at(0).toString(),QStringLiteral("second-command-item"));
+        QCOMPARE(commands.at(6).at(1).toBool(),false);
+
+        search->forceActiveFocus();
+        QVERIFY(cards->setProperty("currentIndex",-1));
+        QTest::keyClick(window,Qt::Key_Enter,Qt::KeypadModifier);
+        QCOMPARE(commands.count(),7);
+        QVERIFY(cards->hasActiveFocus());
+        QCOMPARE(cards->property("currentIndex").toInt(),0);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(commands.count(),8);
+        QCOMPARE(commands.at(7).at(0).toString(),QStringLiteral("command-item"));
+        QCOMPARE(commands.at(7).at(1).toBool(),false);
+
+        search->forceActiveFocus();
+        QTest::keyClick(window,Qt::Key_Enter,Qt::KeypadModifier|Qt::ShiftModifier);
+        QTRY_COMPARE(commands.count(),9);
+        QCOMPARE(commands.at(8).at(1).toBool(),true);
+        QVERIFY(search->hasActiveFocus());
+        QVERIFY(search->setProperty("text",QStringLiteral("no matching result")));
+        QTRY_COMPARE(cards->property("count").toInt(),0);
+        QTest::keyClick(window,Qt::Key_Return);
+        QVERIFY(search->hasActiveFocus());
+        QCOMPARE(commands.count(),9);
     }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
