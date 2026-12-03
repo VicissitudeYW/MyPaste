@@ -493,9 +493,19 @@ ApplicationWindow {
         padding: root.shortPanel || narrow ? 8 : 14
         modal: true
         focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        closePolicy: nativeEntryDragInProgress ? Popup.NoAutoClose
+                                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         readonly property bool narrow: width < 290
         property bool preserveQueueOnClose: false
+        property bool nativeEntryDragInProgress: false
+        function startEntryDrag(entryId, handle) {
+            nativeEntryDragInProgress = true
+            try {
+                panel.startNativePasteStackEntryDrag(entryId, handle)
+            } finally {
+                nativeEntryDragInProgress = false
+            }
+        }
         onClosed: {
             if (!preserveQueueOnClose) panel.clearPasteStack()
             preserveQueueOnClose = false
@@ -584,6 +594,54 @@ ApplicationWindow {
                         id: rowLayout
                         anchors.fill: parent
                         anchors.margins: 6
+                        Rectangle {
+                            visible: !!panel.nativeItemDragEnabled
+                            Layout.preferredWidth: 24
+                            Layout.fillHeight: true
+                            color: stackDragHandle.containsMouse ? tokens.navigationSelected : "transparent"
+                            radius: 4
+                            Accessible.name: ToolTip.text
+                            ToolTip.visible: stackDragHandle.containsMouse && !stackDragHandle.pressed
+                            ToolTip.delay: 600
+                            ToolTip.text: qsTr("拖动条目到其他应用")
+                            Text {
+                                anchors.centerIn: parent
+                                text: "⋮⋮"
+                                color: tokens.muted
+                                font.family: tokens.uiFontFamily
+                            }
+                            MouseArea {
+                                id: stackDragHandle
+                                objectName: "pasteStackDragHandle:" + entryId
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                hoverEnabled: true
+                                preventStealing: true
+                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                property point pressPosition: Qt.point(0, 0)
+                                property string pressedEntryId: ""
+                                onPressed: function(mouse) {
+                                    pressPosition = Qt.point(mouse.x, mouse.y)
+                                    pressedEntryId = entryId
+                                }
+                                onReleased: pressedEntryId = ""
+                                onCanceled: pressedEntryId = ""
+                                onPositionChanged: function(mouse) {
+                                    if (!pressed || pressedEntryId.length === 0) return
+                                    const distance = Math.abs(mouse.x - pressPosition.x)
+                                                   + Math.abs(mouse.y - pressPosition.y)
+                                    if (distance <= Qt.styleHints.startDragDistance) return
+
+                                    const draggedEntryId = pressedEntryId
+                                    pressedEntryId = ""
+                                    // Leave MouseArea's event handler before handing off to QDrag.
+                                    Qt.callLater(function() {
+                                        if (stackDragHandle.pressed && draggedEntryId === entryId)
+                                            pasteStackDialog.startEntryDrag(draggedEntryId, stackDragHandle)
+                                    })
+                                }
+                            }
+                        }
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2

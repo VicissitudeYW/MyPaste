@@ -1,13 +1,15 @@
-// input: PasteStackSession queue model and Qt Widgets controls.
-// output: Displays the temporary Paste Stack queue and its collection control for the Widgets host.
+// input: ClipboardApplication queue commands and Qt Widgets controls.
+// output: Displays the temporary Paste Stack queue with collection and native drag controls.
 // pos: Widget-layer view owned by MPasteWidget.
 // update: Keep this header comment current; directory documentation follows the Widgets host design.
 #ifndef MPASTE_PASTESTACKWIDGET_H
 #define MPASTE_PASTESTACKWIDGET_H
 
 #include <QDialog>
+#include <QPointer>
 #include <QString>
 
+class ClipboardApplication;
 class QLabel;
 class QListView;
 class QPushButton;
@@ -17,7 +19,7 @@ class PasteStackWidget final : public QDialog {
     Q_OBJECT
 
 public:
-    explicit PasteStackWidget(PasteStackSession *session, QWidget *parent = nullptr);
+    explicit PasteStackWidget(ClipboardApplication *application, QWidget *parent = nullptr);
 
     QString selectedEntryId() const;
     void setCollecting(bool collecting);
@@ -38,7 +40,8 @@ protected:
 private:
     void updateControls();
 
-    PasteStackSession *session_ = nullptr;
+    QPointer<ClipboardApplication> application_;
+    QPointer<PasteStackSession> session_;
     QListView *entriesView_ = nullptr;
     QLabel *countLabel_ = nullptr;
     QLabel *statusLabel_ = nullptr;

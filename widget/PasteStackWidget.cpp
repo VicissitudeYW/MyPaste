@@ -1,22 +1,74 @@
-// input: PasteStackSession queue model and standard Qt Widgets controls.
-// output: Queue controls and requests to start or stop continuous clipboard collection.
+// input: ClipboardApplication queue commands and standard Qt Widgets controls.
+// output: Queue controls, continuous clipboard collection requests and native entry drags.
 // pos: Widget-layer view for the temporary Paste Stack queue.
 // update: Keep this header comment current; directory documentation follows the Widgets host design.
 #include "PasteStackWidget.h"
 
 #include <QAbstractItemView>
 #include <QCloseEvent>
+#include <QDrag>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QListView>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <utility>
 
-#include "app/PasteStackSession.h"
+#include "app/ClipboardApplication.h"
+#include "utils/RuntimeProfile.h"
 
-PasteStackWidget::PasteStackWidget(PasteStackSession *session, QWidget *parent)
-    : QDialog(parent), session_(session) {
+namespace {
+
+class PasteStackListView final : public QListView {
+public:
+    PasteStackListView(ClipboardApplication *application, QWidget *parent)
+        : QListView(parent), application_(application) {
+        if (RuntimeProfile::desktopIntegrationEnabled()
+            && QGuiApplication::platformName() != QStringLiteral("offscreen")) {
+            setDragDropMode(QAbstractItemView::DragOnly);
+        }
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override {
+        pressedEntryId_ = event->button() == Qt::LeftButton
+            ? indexAt(event->position().toPoint()).data(PasteStackSession::EntryIdRole).toString()
+            : QString();
+        QListView::mousePressEvent(event);
+    }
+
+    void startDrag(Qt::DropActions) override {
+        const QString entryId = std::exchange(pressedEntryId_, QString());
+        if (entryId.isEmpty()) return;
+
+        // QAbstractItemView still uses the view after startDrag returns.
+        QMetaObject::invokeMethod(this, [this, entryId]() {
+            if (!application_ || !isVisible() || !(QGuiApplication::mouseButtons() & Qt::LeftButton)) return;
+
+            const QPointer<ClipboardApplication> application(application_);
+            auto mime = application->beginPasteStackEntryDrag(entryId);
+            if (!mime) return;
+
+            // The platform may process events that destroy the view during exec().
+            auto *drag = new QDrag(QGuiApplication::instance());
+            drag->setMimeData(mime.release());
+            const auto action = drag->exec(Qt::CopyAction, Qt::CopyAction);
+            if (application) application->finishPasteStackEntryDrag(entryId, action);
+        }, Qt::QueuedConnection);
+    }
+
+private:
+    QPointer<ClipboardApplication> application_;
+    QString pressedEntryId_;
+};
+
+} // namespace
+
+PasteStackWidget::PasteStackWidget(ClipboardApplication *application, QWidget *parent)
+    : QDialog(parent), application_(application), session_(application ? application->pasteStack() : nullptr) {
     setWindowTitle(tr("Paste Stack"));
     setAttribute(Qt::WA_DeleteOnClose, false);
     resize(420, 520);
@@ -30,9 +82,10 @@ PasteStackWidget::PasteStackWidget(PasteStackSession *session, QWidget *parent)
     collectionLayout->addWidget(collectButton_);
     layout->addLayout(collectionLayout);
 
-    entriesView_ = new QListView(this);
+    entriesView_ = new PasteStackListView(application, this);
     entriesView_->setSelectionMode(QAbstractItemView::SingleSelection);
     entriesView_->setModel(session_);
+    if (entriesView_->dragEnabled()) entriesView_->setToolTip(tr("Drag an item to another app"));
     layout->addWidget(entriesView_, 1);
 
     auto *orderLayout = new QHBoxLayout;
@@ -156,6 +209,7 @@ void PasteStackWidget::updateControls() {
 }
 
 void PasteStackWidget::reject() {
+    if (application_ && application_->isPasteStackEntryDragInProgress()) return;
     emit clearRequested();
     QDialog::reject();
 }

@@ -207,7 +207,7 @@ PasteStackWidget *MPasteWidget::ensurePasteStackWidget() {
     if (pasteStackWidget_) {
         return pasteStackWidget_;
     }
-    pasteStackWidget_ = new PasteStackWidget(controller_->pasteStack(), this);
+    pasteStackWidget_ = new PasteStackWidget(controller_, this);
     auto *stackWidget = pasteStackWidget_.data();
     stackWidget->setCollecting(controller_->isPasteStackCollecting());
     connect(controller_, &ClipboardApplication::pasteStackCollectingChanged, stackWidget,

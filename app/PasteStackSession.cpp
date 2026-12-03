@@ -51,6 +51,11 @@ QHash<int, QByteArray> PasteStackSession::roleNames() const {
     return roles;
 }
 
+Qt::ItemFlags PasteStackSession::flags(const QModelIndex &index) const {
+    const auto flags = QAbstractListModel::flags(index);
+    return index.isValid() ? flags | Qt::ItemIsDragEnabled : flags;
+}
+
 QString PasteStackSession::entryIdAt(int row) const {
     return row >= 0 && row < entries_.size() ? entries_.at(row).id : QString();
 }

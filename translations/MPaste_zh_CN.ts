@@ -366,6 +366,10 @@
 <context>
     <name>PasteStackWidget</name>
     <message>
+        <source>Drag an item to another app</source>
+        <translation>拖动条目到其他应用</translation>
+    </message>
+    <message>
         <source>Start Collecting</source>
         <translation>开始收集</translation>
     </message>

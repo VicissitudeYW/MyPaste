@@ -4,6 +4,7 @@
 // update: Keep quick/README.md in sync.
 #pragma once
 #include <QObject>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSortFilterProxyModel>
 #include <QAbstractItemModel>
@@ -101,6 +102,7 @@ public:
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
     Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE bool startNativePasteStackEntryDrag(const QString &entryId, QQuickItem *handle);
     Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
         const QString &targetItemId,bool before);
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
@@ -157,6 +159,8 @@ private:
     QList<QPair<QString, QString>> searchEntriesInDisplayOrder(const QVariantList &entries) const;
     bool pasteCombinedText(const QString &text);
     bool startStackPaste(QStringList entryIds);
+    bool canStartNativeDrag() const;
+    Qt::DropAction executeNativeCopyDrag(QObject *source, std::unique_ptr<QMimeData> mime);
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
     QMap<QString,ClipboardQuickModel*> models_;

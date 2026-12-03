@@ -486,6 +486,39 @@ private slots:
         QCOMPARE(stack->itemForEntryId(repeatedEntry).getMimeData()->text(),QString("first stack item"));
         QCOMPARE(stack->itemForEntryId(firstEntry).getMimeData()->text(),QString("first stack item"));
     }
+    void pasteStackDragConsumesOnlyAnAcceptedCopyAndCanBeUndone() {
+        ClipboardBoardSession history("P09c-drag-history");
+        QMimeData source;
+        source.setText(QStringLiteral("队列拖出"));
+        source.setHtml(QStringLiteral("<b>队列拖出</b>"));
+        source.setData("application/x-mypaste-drag", QByteArray("stack-original"));
+        ClipboardItem item(QPixmap(), &source);
+        item.setName("stack-drag");
+        QVERIFY(history.appendLoaded(item));
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QCOMPARE(application.addToPasteStack("history", {"stack-drag", "stack-drag"}), 2);
+        auto *stack = application.pasteStack();
+        const QString first = stack->entryIdAt(0);
+        const QString second = stack->entryIdAt(1);
+        QVERIFY(first != second);
+        const auto mime = application.beginPasteStackEntryDrag(first);
+        QVERIFY(mime);
+        QCOMPARE(mime->text(), source.text());
+        QCOMPARE(mime->html(), source.html());
+        QCOMPARE(mime->data("application/x-mypaste-drag"), QByteArray("stack-original"));
+        QVERIFY(!application.beginPasteStackEntryDrag(second));
+        QVERIFY(!application.finishPasteStackEntryDrag(second, Qt::CopyAction));
+        QVERIFY(!application.finishPasteStackEntryDrag(first, Qt::IgnoreAction));
+        QCOMPARE(stack->count(), 2);
+        QVERIFY(!stack->canUndo());
+        QVERIFY(application.beginPasteStackEntryDrag(second));
+        QVERIFY(application.finishPasteStackEntryDrag(second, Qt::CopyAction));
+        QCOMPARE(stack->count(), 1);
+        QCOMPARE(stack->entryIdAt(0), first);
+        QVERIFY(stack->undoLastConsume());
+        QCOMPARE(stack->entryIdAt(1), second);
+        QCOMPARE(history.model()->rowCount(), 1);
+    }
     void pasteStackCollectsOnlyOptedInLiveCopies() {
         ClipboardBoardSession history("P09b-history"), favorites("P09b-favorites");
         const ClipboardItem first = sample("live-a", "first copy");

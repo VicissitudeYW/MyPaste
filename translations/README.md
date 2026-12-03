@@ -21,3 +21,5 @@ P07a只补充lupdate从Main/PanelToolbar/PanelEmptyState检出的本切片新文
 P09为Widgets Paste Stack的新增窗口、菜单及状态文本补充简体中文翻译；未批量更新其他未完成条目。
 
 P09b 增加 Widgets 粘贴队列的开始收集、停止收集及托盘提示译文。
+
+P09c 增加 Widgets 粘贴队列的跨应用拖动提示译文。

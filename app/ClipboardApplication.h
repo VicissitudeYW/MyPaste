@@ -57,6 +57,9 @@ public:
     bool isPasteStackCollecting() const { return pasteStackCollecting_; }
     void setPasteStackCollecting(bool collecting);
     int addToPasteStack(const QString &boardId, const QStringList &itemIds);
+    std::unique_ptr<QMimeData> beginPasteStackEntryDrag(const QString &entryId);
+    bool finishPasteStackEntryDrag(const QString &entryId, Qt::DropAction action);
+    bool isPasteStackEntryDragInProgress() const { return !stackDragEntryId_.isEmpty(); }
     bool startPasteStack(QStringList entryIds, WId target, QObject *host,
                          std::function<void()> hideHost, std::function<void(bool)> finished);
     void clearPasteStack();
@@ -123,6 +126,7 @@ private:
     ClipboardBoardSession *staredWidget_;
     PasteStackSession *pasteStack_ = nullptr;
     bool pasteStackCollecting_ = false;
+    QString stackDragEntryId_;
     struct StackPaste {
         ClipboardPasteController::BatchTarget target;
         QPointer<QObject> host;

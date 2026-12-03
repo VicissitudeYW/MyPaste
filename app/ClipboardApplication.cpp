@@ -17,6 +17,7 @@
 #include "ClipboardBoardSession.h"
 #include "widget/SyncWatcher.h"
 #include "utils/ClipboardBoardService.h"
+#include "utils/ClipboardExportService.h"
 #include "widget/ClipboardPasteController.h"
 #include "data/LocalSaver.h"
 #include "utils/ClipboardMonitor.h"
@@ -434,9 +435,26 @@ void ClipboardApplication::cancelPublication() {
     pasteController_->cancelPublication();
 }
 
+std::unique_ptr<QMimeData> ClipboardApplication::beginPasteStackEntryDrag(const QString &entryId) {
+    if (entryId.isEmpty() || isPasteStackEntryDragInProgress() || stackPaste_) return {};
+
+    const ClipboardItem item = pasteStack_->itemForEntryId(entryId);
+    std::unique_ptr<QMimeData> mime(ClipboardExportService::buildMimeData(item));
+    if (mime) stackDragEntryId_ = entryId;
+    return mime;
+}
+
+bool ClipboardApplication::finishPasteStackEntryDrag(const QString &entryId, Qt::DropAction action) {
+    if (!isPasteStackEntryDragInProgress() || stackDragEntryId_ != entryId) return false;
+
+    const QString draggedEntryId = std::exchange(stackDragEntryId_, QString());
+    return action == Qt::CopyAction && pasteStack_->consumeEntry(draggedEntryId);
+}
+
 bool ClipboardApplication::startPasteStack(QStringList entryIds, WId target, QObject *host,
         std::function<void()> hideHost, std::function<void(bool)> finished) {
-    if (!host || entryIds.isEmpty() || stackPaste_ || (!target && entryIds.size() > 1)) return false;
+    if (!host || entryIds.isEmpty() || stackPaste_ || isPasteStackEntryDragInProgress()
+        || (!target && entryIds.size() > 1)) return false;
     const auto captured = pasteController_->captureBatchTarget(target);
     if (target && !captured.window) return false;
     setPasteStackCollecting(false);
