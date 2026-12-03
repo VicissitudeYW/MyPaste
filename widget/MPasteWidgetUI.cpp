@@ -1,4 +1,4 @@
-// output: Builds the panel UI; automatic profiles hide the tray, manual profiles expose a labeled exit without a fixed shortcut hint.
+// output: Builds the panel UI and exposes Paste Stack from panel and tray menus.
 // MPasteWidgetUI.cpp — UI initialisation, theming, and page-selector logic.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -375,17 +375,21 @@ void MPasteWidget::initMenu() {
         this);
     connect(ui_.settingsAction, &QAction::triggered, this, [this]() { showSettingsPage(0); });
 
+    auto *pasteStackAction = new QAction(tr("Paste Stack"), this);
+    connect(pasteStackAction, &QAction::triggered, this, &MPasteWidget::showPasteStack);
+
     ui_.quitAction = new QAction(
         QIcon(QStringLiteral(":/resources/resources/quit.svg")),
         menuText("Quit", QString::fromUtf16(u"\u9000\u51FA")),
         this);
     connect(ui_.quitAction, &QAction::triggered, this, []() { qApp->exit(0); });
 
-    const auto addActions = [this](QMenu *menu) {
+    const auto addActions = [this, pasteStackAction](QMenu *menu) {
         if (!menu) {
             return;
         }
         menu->addAction(ui_.settingsAction);
+        menu->addAction(pasteStackAction);
         menu->addSeparator();
         menu->addAction(ui_.quitAction);
     };
@@ -393,6 +397,7 @@ void MPasteWidget::initMenu() {
     // The tray menu goes without icons: the same entries as text alone.
     if (ui_.trayMenu) {
         ui_.trayMenu->addAction(ui_.settingsAction->text(), ui_.settingsAction, &QAction::trigger);
+        ui_.trayMenu->addAction(pasteStackAction->text(), pasteStackAction, &QAction::trigger);
         ui_.trayMenu->addSeparator();
         ui_.trayMenu->addAction(ui_.quitAction->text(), ui_.quitAction, &QAction::trigger);
     }

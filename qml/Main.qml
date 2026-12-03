@@ -69,7 +69,8 @@ ApplicationWindow {
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
     Shortcut {
         sequence: "Escape"
-        enabled: !createBoardDialog.visible && !archivedBoardsDialog.visible && !itemContextMenu.visible
+        enabled: !createBoardDialog.visible && !archivedBoardsDialog.visible
+            && !itemContextMenu.visible && !pasteStackDialog.visible
         onActivated: panel.hidePanel()
     }
     Dialog {
@@ -245,6 +246,16 @@ ApplicationWindow {
         parent: Overlay.overlay
         property string sourceBoardId: ""
         property string itemId: ""
+        property var itemIds: []
+        MenuItem {
+            objectName: "addItemsToPasteStackMenuItem"
+            text: itemContextMenu.itemIds.length > 1
+                ? qsTr("加入 Paste Stack（%1 项）").arg(itemContextMenu.itemIds.length)
+                : qsTr("加入 Paste Stack")
+            enabled: itemContextMenu.itemIds.length > 0
+            onTriggered: panel.addItemsToPasteStack(itemContextMenu.itemIds)
+        }
+        MenuSeparator {}
         readonly property var targetBoards: panel.navigationBoards.filter(function(board) {
             return board.kind === "board" && board.boardId !== itemContextMenu.sourceBoardId
         })
@@ -264,6 +275,158 @@ ApplicationWindow {
                 }
                 onObjectAdded: function(index, object) { addItemToBoardMenu.insertItem(index, object) }
                 onObjectRemoved: function(index, object) { addItemToBoardMenu.removeItem(object) }
+            }
+        }
+    }
+    Dialog {
+        id: pasteStackDialog
+        objectName: "pasteStackDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(520, root.width - 24)
+        height: Math.min(430, root.height - 24)
+        padding: 14
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        property bool preserveQueueOnClose: false
+        onClosed: {
+            if (!preserveQueueOnClose) panel.clearPasteStack()
+            preserveQueueOnClose = false
+            toolbar.forceSearchFocus()
+        }
+        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        contentItem: ColumnLayout {
+            spacing: 10
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    objectName: "pasteStackTitle"
+                    text: qsTr("Paste Stack（%1 项）").arg(panel.pasteStackCount)
+                    color: tokens.ink
+                    font.family: tokens.uiFontFamily
+                    font.pixelSize: tokens.titleSize
+                    font.weight: Font.Medium
+                    Layout.fillWidth: true
+                }
+                Button {
+                    objectName: "reversePasteStackButton"
+                    text: qsTr("逆序")
+                    enabled: panel.pasteStackCount > 1
+                    onClicked: panel.reversePasteStack()
+                }
+                Button {
+                    objectName: "undoPasteStackButton"
+                    text: qsTr("撤销")
+                    enabled: panel.pasteStackCanUndo
+                    onClicked: panel.undoPasteStackConsumption()
+                }
+            }
+            ListView {
+                id: pasteStackList
+                objectName: "pasteStackList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: panel.pasteStackModel
+                currentIndex: count > 0 ? 0 : -1
+                delegate: Rectangle {
+                    required property int index
+                    required property string entryId
+                    required property string name
+                    required property string previewText
+                    width: pasteStackList.width
+                    height: Math.max(48, rowLayout.implicitHeight + 8)
+                    radius: 8
+                    color: index === pasteStackList.currentIndex ? tokens.navigationSelected : tokens.control
+                    border.width: 1
+                    border.color: tokens.cardBorder
+                    RowLayout {
+                        id: rowLayout
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                Layout.fillWidth: true
+                                text: name
+                                textFormat: Text.PlainText
+                                color: tokens.ink
+                                font.family: tokens.uiFontFamily
+                                elide: Text.ElideRight
+                                Accessible.name: name
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: previewText
+                                textFormat: Text.PlainText
+                                color: tokens.muted
+                                font.family: tokens.uiFontFamily
+                                font.pixelSize: tokens.smallSize
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                            }
+                        }
+                        Button {
+                            objectName: "movePasteStackUpButton:" + entryId
+                            text: "↑"
+                            enabled: index > 0
+                            Accessible.name: qsTr("上移")
+                            onClicked: panel.movePasteStackEntry(index, index - 1)
+                        }
+                        Button {
+                            objectName: "movePasteStackDownButton:" + entryId
+                            text: "↓"
+                            enabled: index + 1 < panel.pasteStackCount
+                            Accessible.name: qsTr("下移")
+                            onClicked: panel.movePasteStackEntry(index, index + 1)
+                        }
+                    }
+                }
+                Label {
+                    parent: pasteStackList
+                    anchors.centerIn: parent
+                    visible: pasteStackList.count === 0
+                    text: qsTr("Paste Stack 为空")
+                    color: tokens.muted
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "pasteNextFromStackButton"
+                    text: panel.autoPasteEnabled ? qsTr("Paste Next") : qsTr("复制下一项")
+                    enabled: panel.pasteStackCount > 0
+                    onClicked: {
+                        if (!panel.pasteNextFromStack()) return
+                        pasteStackDialog.preserveQueueOnClose = true
+                        pasteStackDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "pasteAllFromStackButton"
+                    text: qsTr("Paste All")
+                    enabled: panel.pasteStackCount > 0 && panel.autoPasteEnabled
+                    onClicked: {
+                        if (!panel.pasteAllFromStack()) return
+                        pasteStackDialog.preserveQueueOnClose = true
+                        pasteStackDialog.close()
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    objectName: "clearPasteStackButton"
+                    text: qsTr("清空")
+                    enabled: panel.pasteStackCount > 0
+                    onClicked: panel.clearPasteStack()
+                }
+                Button {
+                    objectName: "closePasteStackButton"
+                    text: qsTr("关闭")
+                    onClicked: pasteStackDialog.close()
+                }
             }
         }
     }
@@ -415,6 +578,8 @@ ApplicationWindow {
             onBoardSelected: function(boardId) { root.clearSelectedItems(); panel.selectBoard(boardId) }
             onSearchCommitted: function(text) { panel.setSearch(text) }
             onPasteRequested: function(plainText) { root.pasteSelectedOrCurrent(plainText) }
+            pasteStackCount: panel.pasteStackCount
+            onPasteStackRequested: pasteStackDialog.open()
             onMoveToCards: cards.forceActiveFocus()
             onCreateBoardRequested: createBoardDialog.open()
             onEditBoardRequested: function(boardId,position) {
@@ -447,7 +612,8 @@ ApplicationWindow {
             }
             Keys.onPressed: function(event) {
                 if (!activeFocus || toolbar.inputMethodComposing || createBoardDialog.visible
-                    || archivedBoardsDialog.visible || boardContextMenu.visible || itemContextMenu.visible)
+                    || archivedBoardsDialog.visible || boardContextMenu.visible || itemContextMenu.visible
+                    || pasteStackDialog.visible)
                     return
                 if (!(event.modifiers & Qt.AltModifier)
                     || (event.modifiers & ~(Qt.AltModifier | Qt.ShiftModifier)))
@@ -489,6 +655,8 @@ ApplicationWindow {
                 onContextMenuRequested: function(itemId,position,sourceItem) {
                     itemContextMenu.sourceBoardId=panel.selectedBoard
                     itemContextMenu.itemId=itemId
+                    itemContextMenu.itemIds=root.selectedItemIds.indexOf(itemId)>=0
+                        ? root.selectedItemIds.slice() : [itemId]
                     const mapped=itemContextMenu.parent.mapFromItem(sourceItem,position.x,position.y)
                     itemContextMenu.popup(mapped.x,mapped.y)
                 }

@@ -4,9 +4,11 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 
 - UiHostSelection：GUI/设置/IPC前校验--ui=widgets|quick，默认Widgets，缺Quick时明确拒绝。
 - ClipboardBoardSession：category的service/model所有者，共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。
-- ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、声音、OCR、同步服务，提供稳定board/item ID命令。
+- ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
 
 窗口或测试调用者持有sessions，每个session是service/model的QObject父级。resolveItem返回当前条目值快照，缺少身份返回空；完整MIME留在C++，发布复用ClipboardPasteController，不引入第二套恢复/Windows会话。
+
+PasteStackSession在应用生命周期内持有临时队列。入队会物化独立MIME快照并使用独立entry ID；队列排序、消费与撤销不修改来源板块，进程退出后不恢复队列。
 
 Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。复用widget/中的纯编排辅助类不会创建窗口，本片不移动其文件。验证见[P02](../docs/verification/p02-qml-adapter.md)。
 

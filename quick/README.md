@@ -39,4 +39,6 @@ P08a通过Ctrl+点击选择多条文本、链接或富文本卡片，按当前�
 
 P04a把类型/时间、可滚动正文和固定来源应用元信息分成三块，应用图标置于右上角。常规布局按内容高度调整宽度以贴近方形，短窗保持较宽卡片并减少文本行数；预览不可用时保留图标和文案，并使用主题预览底色。原选中边框与深浅主题 palette 不变，验证见[P04a](../docs/verification/p04a-quick-card-layout.md)。
 
+P09 Quick 工具栏显示临时 Paste Stack 数量，卡片右键可将当前单条或多选按当前过滤结果顺序加入队列。队列视图可重排、逆序、撤销、逐项或顺序 Paste All；消费只通过 ClipboardApplication 共享队列和粘贴生命周期，发布失败保留当前及剩余项。自动粘贴关闭时提供单项复制，不允许 Paste All；显式关闭队列视图会清空，粘贴过程中收起视图则保留队列。
+
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.

@@ -11,6 +11,7 @@ Item {
     required property var navigationBoards
     required property string selectedBoard
     required property var tokens
+    property int pasteStackCount: 0
     property bool searchRequested: false
     readonly property bool searchExpanded: searchRequested || search.text.length > 0
         || search.preeditText.length > 0 || search.inputMethodComposing
@@ -33,15 +34,16 @@ Item {
     readonly property real searchWidth: searchExpanded
         ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43,
             Math.max(tokens.toolbarPillHeight, width - selectedBoardButtonWidth
-                - tokens.toolbarPillHeight - 2 * tokens.toolbarGap)))
+                - 2 * tokens.toolbarPillHeight - 3 * tokens.toolbarGap)))
         : tokens.toolbarPillHeight
     readonly property real availableNavigationWidth: Math.max(0,
-        width - searchWidth - tokens.toolbarPillHeight - 2 * tokens.toolbarGap)
+        width - searchWidth - 2 * tokens.toolbarPillHeight - 3 * tokens.toolbarGap)
     signal boardSelected(string boardId)
     signal searchCommitted(string text)
     signal pasteRequested(bool plainText)
     signal moveToCards()
     signal createBoardRequested()
+    signal pasteStackRequested()
     signal editBoardRequested(string boardId, point position)
     signal itemDropped(string sourceBoardId, string itemId, string targetBoardId)
     implicitHeight: tokens.toolbarHeight
@@ -321,6 +323,56 @@ Item {
                 border.color: toolbar.tokens.accent
             }
             onClicked: toolbar.createBoardRequested()
+        }
+        Button {
+            id: pasteStackButton
+            objectName: "pasteStackButton"
+            anchors.verticalCenter: parent.verticalCenter
+            width: toolbar.tokens.toolbarPillHeight
+            height: toolbar.tokens.toolbarPillHeight
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            padding: 4
+            Accessible.name: qsTr("Paste Stack，%1 项").arg(toolbar.pasteStackCount)
+            ToolTip {
+                visible: pasteStackButton.hovered
+                delay: 600
+                text: qsTr("Paste Stack（%1 项）").arg(toolbar.pasteStackCount)
+                font.family: toolbar.tokens.uiFontFamily
+            }
+            contentItem: Item {
+                PanelIcon {
+                    anchors.centerIn: parent
+                    size: toolbar.tokens.toolbarIconSize
+                    color: toolbar.tokens.ink
+                    name: "clipboard"
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    width: Math.max(14, countLabel.implicitWidth + 6)
+                    height: 14
+                    radius: 7
+                    color: toolbar.tokens.accent
+                    visible: toolbar.pasteStackCount > 0
+                    Text {
+                        id: countLabel
+                        anchors.centerIn: parent
+                        text: toolbar.pasteStackCount > 99 ? "99+" : toolbar.pasteStackCount
+                        font.family: toolbar.tokens.uiFontFamily
+                        font.pixelSize: 9
+                        color: toolbar.tokens.surface
+                    }
+                }
+            }
+            background: Rectangle {
+                radius: height / 2
+                color: pasteStackButton.down ? toolbar.tokens.toolbarPressed
+                    : pasteStackButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                border.width: pasteStackButton.visualFocus ? 1 : 0
+                border.color: toolbar.tokens.accent
+            }
+            onClicked: toolbar.pasteStackRequested()
         }
     }
 }

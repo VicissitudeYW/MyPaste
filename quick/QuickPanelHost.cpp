@@ -3,6 +3,7 @@
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
+#include <QScopedValueRollback>
 #include "QuickPanelVisibilityPolicy.h"
 #include "QuickPanelPresentation.h"
 #include <QQmlApplicationEngine>
@@ -91,6 +92,12 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
         if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark());
     });
     connect(application,&ClipboardApplication::publicationFailed,this,[this] { setStatus(tr("剪贴板暂时不可用，请按 Enter 重试")); });
+    connect(application->pasteStack(),&PasteStackSession::countChanged,this,[this] {
+        emit pasteStackChanged();
+    });
+    connect(application->pasteStack(),&PasteStackSession::canUndoChanged,this,[this] {
+        emit pasteStackChanged();
+    });
     const auto ids=application->boardIds();
     if(!ids.isEmpty()) selectBoard(ids.contains(MPasteSettings::CLIPBOARD_CATEGORY_NAME) ? MPasteSettings::CLIPBOARD_CATEGORY_NAME : ids.first());
     if(!restoreError.isEmpty()) setStatus(tr("无法加载 Pinboard 元数据：%1").arg(restoreError));
@@ -454,6 +461,7 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
     return true;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
+bool QuickPanelHost::autoPasteEnabled() const { return MPasteSettings::getInst()->isAutoPaste(); }
 bool QuickPanelHost::animationsEnabled() const {
 #ifdef Q_OS_WIN
     BOOL enabled=TRUE;
@@ -680,6 +688,81 @@ bool QuickPanelHost::pasteItems(const QStringList &itemIds) {
     });
     return true;
 }
+QAbstractItemModel *QuickPanelHost::pasteStackModel() const {
+    return application_ ? application_->pasteStack() : nullptr;
+}
+int QuickPanelHost::pasteStackCount() const {
+    return application_ ? application_->pasteStack()->count() : 0;
+}
+bool QuickPanelHost::pasteStackCanUndo() const {
+    return application_ && application_->pasteStack()->canUndo();
+}
+QStringList QuickPanelHost::itemIdsInDisplayOrder(const QStringList &itemIds) const {
+    QSet<QString> wanted;
+    for(const QString &itemId:itemIds) if(!itemId.isEmpty()) wanted.insert(itemId);
+    QStringList ordered;
+    ordered.reserve(wanted.size());
+    for(int row=0;row<filter_->rowCount() && !wanted.isEmpty();++row) {
+        const QString itemId=filter_->data(filter_->index(row,0),ClipboardQuickModel::ItemIdRole).toString();
+        if(wanted.remove(itemId)) ordered.append(itemId);
+    }
+    for(const QString &itemId:itemIds) if(wanted.remove(itemId)) ordered.append(itemId);
+    return ordered;
+}
+int QuickPanelHost::addItemsToPasteStack(const QStringList &itemIds) {
+    if(!application_ || selectedBoard_.isEmpty()) return 0;
+    const int added=application_->addToPasteStack(selectedBoard_,itemIdsInDisplayOrder(itemIds));
+    if(added>0) setStatus(tr("已加入 %1 项到 Paste Stack").arg(added));
+    else setStatus(tr("没有可加入 Paste Stack 的条目"));
+    emit pasteStackChanged();
+    return added;
+}
+bool QuickPanelHost::movePasteStackEntry(int fromRow,int toRow) {
+    return application_ && application_->pasteStack()->moveEntry(fromRow,toRow);
+}
+void QuickPanelHost::reversePasteStack() {
+    if(application_) application_->pasteStack()->reverseOrder();
+}
+bool QuickPanelHost::undoPasteStackConsumption() {
+    return application_ && application_->pasteStack()->undoLastConsume();
+}
+void QuickPanelHost::clearPasteStack() {
+    if (application_) application_->clearPasteStack();
+}
+
+bool QuickPanelHost::pasteNextFromStack() {
+    if (!application_) return false;
+    const QString entryId = application_->pasteStack()->entryIdAt(0);
+    return !entryId.isEmpty() && startStackPaste({entryId});
+}
+
+bool QuickPanelHost::pasteAllFromStack() {
+    if (!application_ || !autoPasteEnabled()) return false;
+    QStringList entryIds;
+    auto *stack = application_->pasteStack();
+    for (int row = 0; row < stack->count(); ++row) entryIds.append(stack->entryIdAt(row));
+    return startStackPaste(std::move(entryIds));
+}
+
+bool QuickPanelHost::startStackPaste(QStringList entryIds) {
+    if (!window_ || !window_->isVisible() || entryIds.isEmpty()) return false;
+    const bool autoPaste = autoPasteEnabled();
+    if (autoPaste && !target_) {
+        setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板"));
+        return false;
+    }
+    setStatus({});
+    return application_->startPasteStack(std::move(entryIds), autoPaste ? target_ : WId(0), this,
+        [this] {
+            const QScopedValueRollback<bool> publishing(publicationHide_, true);
+            hidePanel();
+        },
+        [this, autoPaste](bool success) {
+            if (!success) setStatus(tr("粘贴队列已停止，未处理的条目仍在队列中"));
+            else if (!autoPaste) setStatus(tr("已复制 Paste Stack 下一项"));
+        });
+}
+
 void QuickPanelHost::preparePreview(const QString &id) {
     if(auto *model=models_.value(selectedBoard_)) model->ensurePreview(id);
 }

@@ -1,6 +1,6 @@
 // input: Depends on ClipboardItem, QMimeData, and platform paste helpers.
-// output: Provides single-attempt export and cancellable Windows publication/paste lifecycles.
-// pos: Widget-layer helper owned by MPasteWidget.
+// output: Provides export, confirmed clipboard publication and cancellable paste requests.
+// pos: Widget-layer helper owned by ClipboardApplication.
 // update: If I change, update this header block.
 #ifndef CLIPBOARDPASTECONTROLLER_H
 #define CLIPBOARDPASTECONTROLLER_H
@@ -30,6 +30,7 @@ public:
         virtual ~PublicationBackend() = default;
         virtual bool enabled() const = 0;
         virtual bool publish(QMimeData *mimeData) = 0;
+        virtual bool ownsClipboard() const { return true; }
         virtual WindowsPasteSession::Target identify(WId window) const;
         virtual WId foreground() const;
         virtual quint32 clipboardSequence() const;
@@ -40,9 +41,18 @@ public:
 #endif
     enum class PublicationResult { Published, Failed, Cancelled };
     using PublicationCompletion = std::function<void(quint64, PublicationResult)>;
+    using PasteCompletion = std::function<void(bool)>;
+    struct BatchTarget {
+        WId window = 0;
+#ifdef Q_OS_WIN
+        WindowsPasteSession::Target identity;
+#endif
+    };
+    BatchTarget captureBatchTarget(WId window) const;
     // Completion means publication was confirmed, never merely queued. target=0 is copy only.
     quint64 requestClipboard(const ClipboardItem &item, bool plainText, WId target,
-                             QObject *context, PublicationCompletion completion);
+                             QObject *context, PublicationCompletion completion,
+                             const BatchTarget *batchTarget = nullptr, bool continuation = false);
     void cancelPublication();
     explicit ClipboardPasteController(ClipboardMonitor *monitor, QObject *parent = nullptr);
     ~ClipboardPasteController() override;
@@ -51,7 +61,9 @@ public:
     bool setClipboard(const ClipboardItem &item, bool plainText = false);
 
     /// Paste to the previously-active window (hide, restore focus, Ctrl+V).
-    void pasteToTarget(WId targetWindow);
+    void pasteToTarget(WId targetWindow, PasteCompletion completion = {},
+                       bool requirePublishedPayload = false);
+    void cancelPaste();
 
     bool isPasting() const { return isPasting_; }
     QByteArray lastPastedFingerprint() const { return lastPastedFingerprint_; }
@@ -63,15 +75,19 @@ signals:
     void pastingStarted();
     void pastingFinished();
     void pastingFailed(const QString &reason);
+    void pastingCancelled();
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     QMimeData *createPublicationMimeData(const ClipboardItem &item, bool plainText) const;
     QMimeData *createPlainTextMimeData(const ClipboardItem &item) const;
     void handleUrlsClipboard(QMimeData *mimeData, const ClipboardItem &item) const;
+    void finishPaste(bool sent, const QString &reason = {}, bool cancelled = false);
 
     ClipboardMonitor *monitor_ = nullptr;
     bool isPasting_ = false;
+    quint64 pasteGeneration_ = 0;
+    PasteCompletion pasteCompletion_;
     QByteArray lastPastedFingerprint_;
 #ifdef Q_OS_WIN
     WindowsPasteSession *windowsPaste_ = nullptr;
@@ -87,17 +103,24 @@ private:
         QElapsedTimer elapsed;
         QPointer<QObject> context;
         PublicationCompletion completion;
+        bool continuation = false;
     };
     std::unique_ptr<PublicationRequest> pendingPublication_;
     QTimer publicationTimer_;
     quint64 nextRequestId_ = 0;
     quint64 monitorGeneration_ = 0;
     bool publishing_ = false;
-    WindowsPasteSession::Target publishedTarget_;
+    struct PublishedPayload {
+        WindowsPasteSession::Target target;
+        quint32 sequence = 0;
+        bool continuation = false;
+    } publishedPayload_;
     bool publishMimeData(QMimeData *mimeData, QByteArray fingerprint);
     void advancePublication();
     void finishPublication(PublicationResult result);
     bool publicationContextValid() const;
+#else
+    WId publishedContinuationTarget_ = 0;
 #endif
 };
 

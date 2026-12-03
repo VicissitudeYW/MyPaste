@@ -448,6 +448,42 @@ private slots:
         history.model()->removeItemAt(1);
         QVERIFY(application.resolveItem("history","a").getName().isEmpty());
     }
+    void pasteStackKeepsIndependentSnapshotsAndRestoresConsumedOrder() {
+        ClipboardBoardSession history("P09-stack-history"),favorites("P09-stack-favorites");
+        QVERIFY(history.appendLoaded(sample("a","first stack item")));
+        QVERIFY(history.appendLoaded(sample("b","second stack item")));
+        ClipboardApplication application({{"history",&history},{"favorites",&favorites}},&history,&favorites);
+        auto *stack=application.pasteStack();
+        QVERIFY(stack);
+        QCOMPARE(application.addToPasteStack("history",{"a","b","a"}),3);
+        QCOMPARE(stack->count(),3);
+
+        const QString firstEntry=stack->entryIdAt(0);
+        const QString secondEntry=stack->entryIdAt(1);
+        const QString repeatedEntry=stack->entryIdAt(2);
+        QVERIFY(!firstEntry.isEmpty());
+        QVERIFY(firstEntry!=repeatedEntry);
+        QVERIFY(stack->moveEntry(0,2));
+        QCOMPARE(stack->entryIdAt(0),secondEntry);
+        QVERIFY(stack->consumeEntry(secondEntry));
+        QVERIFY(stack->canUndo());
+        QVERIFY(stack->undoLastConsume());
+        QVERIFY(!stack->canUndo());
+        QCOMPARE(stack->entryIdAt(0),secondEntry);
+
+        stack->reverseOrder();
+        QCOMPARE(stack->entryIdAt(0),firstEntry);
+        QCOMPARE(stack->entryIdAt(2),secondEntry);
+        int sourceRow=-1;
+        for(int row=0;row<history.model()->rowCount();++row) {
+            if(history.model()->itemAt(row).getName()=="a") { sourceRow=row; break; }
+        }
+        QVERIFY(sourceRow>=0);
+        history.model()->removeItemAt(sourceRow);
+        QVERIFY(application.resolveItem("history","a").getName().isEmpty());
+        QCOMPARE(stack->itemForEntryId(repeatedEntry).getMimeData()->text(),QString("first stack item"));
+        QCOMPARE(stack->itemForEntryId(firstEntry).getMimeData()->text(),QString("first stack item"));
+    }
     void applicationCreatesOwnedSessionForNewBoardId() {
         ClipboardBoardSession history("P07a-owned-history"),favorites("P07a-owned-favorites");
         QPointer<ClipboardBoardSession> historyGuard=&history,favoritesGuard=&favorites;

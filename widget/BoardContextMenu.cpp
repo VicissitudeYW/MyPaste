@@ -1,6 +1,7 @@
-// input: Depends on ScrollItemsWidget.h, BoardInternalHelpers.h, Qt Widgets.
-// output: Context menus that hide card hover tools while the menu is open.
-// pos: Split from ScrollItemsWidgetMV.cpp -- context menu population and save-to-file.
+// input: Depends on board models, selection commands, and Qt Widgets menus.
+// output: Builds single/multi-item actions including temporary Paste Stack collection.
+// pos: Context-menu behavior split from ScrollItemsWidgetMV.cpp.
+// update: Keep the Widgets component list in widget/README.md synchronized.
 #include <QFileDialog>
 #include <QScopeGuard>
 #include <QApplication>
@@ -76,6 +77,20 @@ void ScrollItemsWidget::populateMultiSelectionMenu(QMenu *menu, const QList<Clip
     }
 
     const QList<int> sourceRows = selectedSourceRows();
+    QStringList itemIds;
+    itemIds.reserve(selection.size());
+    for (const ClipboardItem &item : selection) {
+        if (!item.getName().isEmpty()) {
+            itemIds.append(item.getName());
+        }
+    }
+    if (!itemIds.isEmpty()) {
+        menu->addAction(tr("Add to Paste Stack"), this, [this, itemIds]() {
+            emit pasteStackRequested(getCategory(), itemIds);
+        });
+        menu->addSeparator();
+    }
+
     bool hasFavorite = false;
     bool hasNonFavorite = false;
     for (const int sourceRow : sourceRows) {
@@ -124,6 +139,11 @@ void ScrollItemsWidget::populateSingleSelectionMenu(QMenu *menu, const QModelInd
         && !urls.isEmpty()
         && std::all_of(urls.begin(), urls.end(), [](const QUrl &url) { return url.isLocalFile(); });
     const bool canSaveToFile = supportsSaveToFile(contentType);
+
+    menu->addAction(tr("Add to Paste Stack"), this, [this, item]() {
+        emit pasteStackRequested(getCategory(), QStringList{item.getName()});
+    });
+    menu->addSeparator();
 
     // A web address, as a link card or a bare address saved as text.
     QUrl webUrl;

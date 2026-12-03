@@ -17,3 +17,5 @@ update: 一旦我被更新，务必更新我的开头注释，以及所属的文
 - `README.md`: 地位=目录说明；功能=总结本目录职责、约束与文件清单。
 
 P07a只补充lupdate从Main/PanelToolbar/PanelEmptyState检出的本切片新文案：新建看板、看板名称、看板颜色、取消、创建及自定义空态；未批量更新旧条目、源位置或标记其他历史翻译。提取证据保留在build/p07a-task4/added-qml-strings.ts。
+
+P09为Widgets Paste Stack的新增窗口、菜单及状态文本补充简体中文翻译；未批量更新其他未完成条目。

@@ -8,8 +8,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QScopedValueRollback>
 #include <QTimer>
 #include <QUuid>
+#include <utility>
 
 #include "widget/CopySoundPlayer.h"
 #include "ClipboardBoardSession.h"
@@ -90,6 +92,7 @@ ClipboardApplication::ClipboardApplication(
     , staredWidget_(staredWidget)
     , monitor_(monitor.release())
 {
+    pasteStack_ = new PasteStackSession(this);
     initClipboard();
     initSound();
 
@@ -395,11 +398,13 @@ void ClipboardApplication::onWidgetShown() {
 // ---------------------------------------------------------------------------
 
 bool ClipboardApplication::setClipboard(const ClipboardItem &item, bool plainText) {
+    cancelPublication();
     return pasteController_->setClipboard(item, plainText);
 }
 
 void ClipboardApplication::requestClipboard(const ClipboardItem &item, bool plainText, WId target,
         QObject *context, std::function<void()> onPublished) {
+    cancelPublication();
     const QPointer<ClipboardApplication> owner(this);
     pasteController_->requestClipboard(item, plainText, target, context,
         [owner, onPublished=std::move(onPublished)](quint64, ClipboardPasteController::PublicationResult result) {
@@ -412,7 +417,86 @@ void ClipboardApplication::requestClipboard(const ClipboardItem &item, bool plai
         });
 }
 
-void ClipboardApplication::cancelPublication() { pasteController_->cancelPublication(); }
+void ClipboardApplication::cancelPublication() {
+    if (stackHidingHost_) return;
+    if (stackPaste_) {
+        finishStackPaste(false);
+        pasteController_->cancelPaste();
+    }
+    pasteController_->cancelPublication();
+}
+
+bool ClipboardApplication::startPasteStack(QStringList entryIds, WId target, QObject *host,
+        std::function<void()> hideHost, std::function<void(bool)> finished) {
+    if (!host || entryIds.isEmpty() || stackPaste_ || (!target && entryIds.size() > 1)) return false;
+    const auto captured = pasteController_->captureBatchTarget(target);
+    if (target && !captured.window) return false;
+    stackPaste_.emplace(StackPaste{captured, host, std::move(entryIds), std::move(hideHost),
+                                   std::move(finished)});
+    publishStackEntry(++stackPasteGeneration_);
+    return true;
+}
+
+void ClipboardApplication::publishStackEntry(quint64 generation) {
+    if (generation != stackPasteGeneration_ || !stackPaste_) return;
+    if (!stackPaste_->host) {
+        finishStackPaste(false);
+        return;
+    }
+    const QString entryId = stackPaste_->entryIds.first();
+    const ClipboardItem item = pasteStack_->itemForEntryId(entryId);
+    if (item.getName().isEmpty()) {
+        finishStackPaste(false);
+        return;
+    }
+    const auto target = stackPaste_->target;
+    pasteController_->requestClipboard(item, false, target.window, this,
+        [this, generation, entryId, target](quint64, ClipboardPasteController::PublicationResult result) {
+            if (generation != stackPasteGeneration_ || !stackPaste_) return;
+            if (!stackPaste_->host || result != ClipboardPasteController::PublicationResult::Published) {
+                finishStackPaste(false);
+                return;
+            }
+            if (!stackPaste_->continuation && stackPaste_->hideHost) {
+                const auto hideHost = stackPaste_->hideHost;
+                const QScopedValueRollback<bool> hiding(stackHidingHost_, true);
+                hideHost();
+            }
+            if (generation != stackPasteGeneration_ || !stackPaste_) return;
+
+            const auto complete = [this, generation, entryId](bool sent) {
+                if (generation != stackPasteGeneration_ || !stackPaste_) return;
+                if (!sent || !stackPaste_->host) {
+                    finishStackPaste(false);
+                    return;
+                }
+                pasteStack_->consumeEntry(entryId);
+                if (generation != stackPasteGeneration_ || !stackPaste_) return;
+                stackPaste_->entryIds.removeFirst();
+                if (stackPaste_->entryIds.isEmpty()) {
+                    finishStackPaste(true);
+                    return;
+                }
+                stackPaste_->continuation = true;
+                // Delivery is asynchronous in the target. Give it time to read the clipboard
+                // before replacing the payload with the next item.
+                QTimer::singleShot(150, this, [this, generation] { publishStackEntry(generation); });
+            };
+            if (target.window) pasteController_->pasteToTarget(target.window, complete, true);
+            else complete(true);
+        }, target.window ? &target : nullptr, stackPaste_->continuation);
+}
+
+void ClipboardApplication::finishStackPaste(bool success) {
+    auto command = std::exchange(stackPaste_, std::nullopt);
+    ++stackPasteGeneration_;
+    if (command && command->host && command->finished) command->finished(success);
+}
+
+void ClipboardApplication::clearPasteStack() {
+    if (stackPaste_) cancelPublication();
+    pasteStack_->clear();
+}
 
 void ClipboardApplication::pasteToTarget(WId targetWindow) {
     pasteController_->pasteToTarget(targetWindow);
@@ -532,6 +616,22 @@ ClipboardItem ClipboardApplication::resolveItem(const QString &boardId,const QSt
     const auto *session=board(boardId);
     return session ? session->resolve(itemId) : ClipboardItem();
 }
+
+int ClipboardApplication::addToPasteStack(const QString &boardId, const QStringList &itemIds) {
+    if (!pasteStack_ || !board(boardId)) {
+        return 0;
+    }
+
+    int added = 0;
+    for (const QString &itemId : itemIds) {
+        const ClipboardItem item = resolveItem(boardId, itemId);
+        if (pasteStack_->appendItem(boardId, itemId, item)) {
+            ++added;
+        }
+    }
+    return added;
+}
+
 bool ClipboardApplication::requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,
         WId target,QObject *context,std::function<void()> onPublished) {
     if(!context) return false;

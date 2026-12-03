@@ -1,5 +1,5 @@
 // input: Depends on ClipboardPasteController.h, ClipboardExportService, ClipboardMonitor, PlatformRelated, MPasteSettings.
-// output: Confirms publication, recovers bounded Windows requests and owns checked paste sessions.
+// output: Confirms publication and dispatch with per-request completion and cancellation.
 // pos: Widget-layer helper implementation.
 // update: If I change, update this header block.
 #include "ClipboardPasteController.h"
@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QWidget>
 #include <QKeyEvent>
+#include <utility>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include "utils/WindowsPasteSession.h"
@@ -77,6 +78,7 @@ namespace {
 class QtPublicationBackend : public ClipboardPasteController::PublicationBackend {
 public:
     bool enabled() const override { return RuntimeProfile::systemClipboardEnabled(); }
+    bool ownsClipboard() const override { return QGuiApplication::clipboard()->ownsClipboard(); }
     bool publish(QMimeData *mimeData) override {
         auto *clipboard=QGuiApplication::clipboard();
         const QPointer<QMimeData> expected(mimeData);
@@ -103,12 +105,10 @@ ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor, QO
     qApp->installEventFilter(this);
     windowsPaste_ = PlatformRelated::createWindowsPasteSession(this);
     connect(windowsPaste_, &WindowsPasteSession::completed, this, [this](WindowsPasteSession::Result result) {
-        isPasting_ = false;
         const QString reason = QString::fromLatin1(QMetaEnum::fromType<WindowsPasteSession::Result>().valueToKey(int(result)));
         qInfo() << "[paste-controller] Windows paste completed" << reason;
-        if (result != WindowsPasteSession::Result::Sent && result != WindowsPasteSession::Result::Cancelled)
-            emit pastingFailed(reason);
-        emit pastingFinished();
+        finishPaste(result == WindowsPasteSession::Result::Sent, reason,
+                    result == WindowsPasteSession::Result::Cancelled);
     });
 #endif
 }
@@ -244,14 +244,15 @@ QMimeData *ClipboardPasteController::createPublicationMimeData(const ClipboardIt
 bool ClipboardPasteController::setClipboard(const ClipboardItem &item, bool plainText) {
 #ifdef Q_OS_WIN
     cancelPublication();
-    windowsPaste_->cancel();
-    publishedTarget_ = {};
+    cancelPaste();
     ++monitorGeneration_;
     lastPastedFingerprint_.clear();
     monitor_->setSelfPasteGuardFromMimeData(nullptr);
     if (!publication_ || !publication_->enabled()) { monitor_->connectMonitor(); return false; }
     return publishMimeData(createPublicationMimeData(item, plainText), item.fingerprint());
 #else
+    if (pasteCompletion_) cancelPaste();
+    publishedContinuationTarget_ = 0;
     if (!RuntimeProfile::systemClipboardEnabled()) return false;
     qInfo().noquote() << QStringLiteral("[clipboard-widget] setClipboard begin plainText=%1 %2")
         .arg(plainText).arg(itemSummary(item));
@@ -279,12 +280,23 @@ bool ClipboardPasteController::setClipboard(const ClipboardItem &item, bool plai
 #endif
 }
 
+ClipboardPasteController::BatchTarget ClipboardPasteController::captureBatchTarget(WId window) const {
+#ifdef Q_OS_WIN
+    const auto identity = publication_ && window ? publication_->identify(window)
+                                                  : WindowsPasteSession::Target{};
+    if (!identity.window || identity.process == QCoreApplication::applicationPid()) return {};
+    return {window, identity};
+#else
+    return {window};
+#endif
+}
+
 quint64 ClipboardPasteController::requestClipboard(const ClipboardItem &item, bool plainText,
-        WId target, QObject *context, PublicationCompletion completion) {
+        WId target, QObject *context, PublicationCompletion completion,
+        const BatchTarget *batchTarget, bool continuation) {
 #ifdef Q_OS_WIN
     cancelPublication();
-    windowsPaste_->cancel();
-    publishedTarget_ = {};
+    cancelPaste();
     ++monitorGeneration_;
     lastPastedFingerprint_.clear();
     monitor_->setSelfPasteGuardFromMimeData(nullptr);
@@ -293,14 +305,18 @@ quint64 ClipboardPasteController::requestClipboard(const ClipboardItem &item, bo
     request->id = ++nextRequestId_;
     request->context = context;
     request->completion = std::move(completion);
+    request->continuation = continuation;
     request->elapsed.start();
     if (publication_ && publication_->enabled()) {
         request->origin = publication_->identify(publication_->foreground());
-        request->target = target ? publication_->identify(target) : WindowsPasteSession::Target{};
+        if (batchTarget) request->target = batchTarget->identity;
+        else if (target) request->target = publication_->identify(target);
         request->sequence = publication_->clipboardSequence();
         // A requested invalid target must not silently turn into a copy-only request.
-        if (target && (!request->target.window
-            || request->target.process == QCoreApplication::applicationPid())) {
+        if ((batchTarget && (!target || batchTarget->window != target
+                            || request->target.window != quintptr(target)))
+            || (target && (!request->target.window
+                           || request->target.process == QCoreApplication::applicationPid()))) {
             request->origin = {};
         } else {
             request->payload.reset(createPublicationMimeData(item, plainText));
@@ -313,9 +329,14 @@ quint64 ClipboardPasteController::requestClipboard(const ClipboardItem &item, bo
     QTimer::singleShot(0, this, &ClipboardPasteController::advancePublication);
     return id;
 #else
-    Q_UNUSED(target);
-    const bool published = setClipboard(item, plainText);
-    if (context && completion) completion(0, published ? PublicationResult::Published : PublicationResult::Failed);
+    auto result = PublicationResult::Cancelled;
+    if ((!batchTarget || (target && batchTarget->window == target))
+        && (!continuation || (target && target == PlatformRelated::currActiveWindow()))) {
+        const bool published = setClipboard(item, plainText);
+        if (published && continuation) publishedContinuationTarget_ = target;
+        result = published ? PublicationResult::Published : PublicationResult::Failed;
+    }
+    if (context && completion) completion(0, result);
     return 0;
 #endif
 }
@@ -359,6 +380,7 @@ bool ClipboardPasteController::publishMimeData(QMimeData *mimeData, QByteArray f
 bool ClipboardPasteController::publicationContextValid() const {
     const auto &request = *pendingPublication_;
     if (!request.context || !request.origin.window || publication_->escapePressed()) return false;
+    if (request.continuation && !(request.origin == request.target)) return false;
     const auto foreground = publication_->foreground();
     if (quintptr(foreground) != request.origin.window
         || !(publication_->identify(foreground) == request.origin)) return false;
@@ -395,6 +417,7 @@ void ClipboardPasteController::advancePublication() {
     const bool published = publishMimeData(mimeData, request.fingerprint);
     // Native calls can dispatch events, including cancel/replace. The old reference may be gone.
     if (!pendingPublication_ || pendingPublication_->id != id) return;
+    const quint32 sequence = published ? publication_->clipboardSequence() : 0;
     qInfo() << "[publication-request] id" << id << "attempt" << pendingPublication_->attempts
             << "elapsedMs" << pendingPublication_->elapsed.elapsed() << "confirmed" << published
             << "nativeMs" << nativeElapsed.elapsed();
@@ -403,7 +426,7 @@ void ClipboardPasteController::advancePublication() {
     if (!publicationContextValid()) { finishPublication(PublicationResult::Cancelled); return; }
     if (pendingPublication_->elapsed.elapsed() >= 600) { finishPublication(PublicationResult::Failed); return; }
     if (published) {
-        publishedTarget_ = target;
+        publishedPayload_ = {target, sequence, pendingPublication_->continuation};
         finishPublication(PublicationResult::Published); return;
     }
     if (publication_->clipboardSequence() != pendingPublication_->sequence) {
@@ -420,7 +443,7 @@ void ClipboardPasteController::finishPublication(PublicationResult result) {
     auto finished = std::move(pendingPublication_); // Terminal before a callback hides its window.
     if (result != PublicationResult::Published) {
         ++monitorGeneration_;
-        publishedTarget_ = {};
+        publishedPayload_ = {};
         lastPastedFingerprint_.clear();
         monitor_->setSelfPasteGuardFromMimeData(nullptr);
         monitor_->connectMonitor();
@@ -474,53 +497,87 @@ void ClipboardPasteController::handleUrlsClipboard(QMimeData *mimeData, const Cl
     mimeData->setUrls(normalizedUrls);
 }
 
-void ClipboardPasteController::pasteToTarget(WId targetWindow) {
+void ClipboardPasteController::finishPaste(bool sent, const QString &reason, bool cancelled) {
+    isPasting_ = false;
+    auto completion = std::exchange(pasteCompletion_, {});
+    if (cancelled) emit pastingCancelled();
+    else if (!sent && !reason.isEmpty()) emit pastingFailed(reason);
+    emit pastingFinished();
+    if (completion) {
+        QTimer::singleShot(0, this, [completion = std::move(completion), sent] { completion(sent); });
+    }
+}
+
+void ClipboardPasteController::cancelPaste() {
+    ++pasteGeneration_;
 #ifdef Q_OS_WIN
+    publishedPayload_ = {};
     windowsPaste_->cancel();
+#else
+    publishedContinuationTarget_ = 0;
+    if (isPasting_) finishPaste(false, {}, true);
 #endif
-    if (!RuntimeProfile::systemClipboardEnabled()) return;
+}
+
+void ClipboardPasteController::pasteToTarget(WId targetWindow, PasteCompletion completion,
+                                               bool requirePublishedPayload) {
+#ifdef Q_OS_WIN
+    const auto published = std::exchange(publishedPayload_, {});
+#else
+    const WId continuationTarget = std::exchange(publishedContinuationTarget_, WId(0));
+#endif
+    const quint64 generation = pasteGeneration_ + 1;
+    cancelPaste();
     qInfo().noquote() << QStringLiteral("[paste-controller] pasteToTarget targetWindow=%1 isAutoPaste=%2")
         .arg(quintptr(targetWindow))
         .arg(MPasteSettings::getInst()->isAutoPaste());
-    if (!MPasteSettings::getInst()->isAutoPaste()) {
-        qInfo() << "[paste-controller] auto-paste disabled, abort";
+    bool canStart = generation == pasteGeneration_ && RuntimeProfile::systemClipboardEnabled()
+        && MPasteSettings::getInst()->isAutoPaste();
+#ifdef Q_OS_WIN
+    if (requirePublishedPayload && (!targetWindow || published.target.window != quintptr(targetWindow))) {
+        canStart = false;
+    }
+#else
+    Q_UNUSED(requirePublishedPayload);
+#endif
+    if (!canStart) {
+        if (completion) QTimer::singleShot(0, this, [completion = std::move(completion)] { completion(false); });
         return;
     }
 
+    pasteCompletion_ = std::move(completion);
     isPasting_ = true;
-    emit pastingStarted();
 
 #ifdef Q_OS_WIN
-    const auto expectedTarget = publishedTarget_;
-    publishedTarget_ = {};
-    if (expectedTarget.window) {
-        windowsPaste_->start(expectedTarget, MPasteSettings::getInst()->getPasteShortcutMode());
+    const auto mode = MPasteSettings::getInst()->getPasteShortcutMode();
+    if (published.target.window) {
+        std::function<bool()> beforeSend;
+        if (requirePublishedPayload) {
+            beforeSend = [this, sequence = published.sequence] {
+                return publication_->enabled() && publication_->ownsClipboard()
+                    && publication_->clipboardSequence() == sequence;
+            };
+        }
+        windowsPaste_->start(published.target, mode, std::move(beforeSend), published.continuation);
     } else {
-        windowsPaste_->start(quintptr(targetWindow), MPasteSettings::getInst()->getPasteShortcutMode());
+        windowsPaste_->start(quintptr(targetWindow), mode);
     }
+    emit pastingStarted();
 #else
-
-    auto finishPaste = [this]() {
-        qInfo() << "[paste-controller] finishPaste -> triggerPasteShortcut";
-        PlatformRelated::triggerPasteShortcut(MPasteSettings::getInst()->getPasteShortcutMode());
-        QTimer::singleShot(200, this, [this]() {
-            isPasting_ = false;
-            emit pastingFinished();
-        });
-    };
-
-    auto restoreFocusAndPaste = [this, targetWindow, finishPaste]() {
-        qInfo().noquote() << QStringLiteral("[paste-controller] restoreFocusAndPaste targetWindow=%1")
-            .arg(quintptr(targetWindow));
-        if (targetWindow) {
-            PlatformRelated::activateWindow(targetWindow);
-            QTimer::singleShot(100, this, finishPaste);
+    emit pastingStarted();
+    if (generation != pasteGeneration_) return;
+    auto dispatch = [this, generation, continuationTarget]() {
+        if (generation != pasteGeneration_) return;
+        if (continuationTarget && PlatformRelated::currActiveWindow() != continuationTarget) {
+            finishPaste(false, QStringLiteral("ForegroundChanged"));
             return;
         }
-
-        QTimer::singleShot(0, this, finishPaste);
+        PlatformRelated::triggerPasteShortcut(MPasteSettings::getInst()->getPasteShortcutMode());
+        QTimer::singleShot(200, this, [this, generation]() {
+            if (generation == pasteGeneration_) finishPaste(true);
+        });
     };
-
-    restoreFocusAndPaste();
+    if (targetWindow && !continuationTarget) PlatformRelated::activateWindow(targetWindow);
+    QTimer::singleShot(targetWindow && !continuationTarget ? 100 : 0, this, std::move(dispatch));
 #endif
 }

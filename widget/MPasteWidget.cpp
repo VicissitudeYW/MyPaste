@@ -1,5 +1,5 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Widgets panel with publication-completion gates, shared startup capture and isolated-profile guards.
+// output: Widgets panel and Paste Stack host with publication-completion gates and shared startup capture.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
@@ -55,6 +55,7 @@
 #include "BoardInternalHelpers.h"
 #include "ClipboardAppController.h"
 #include "QuickPasteStack.h"
+#include "PasteStackWidget.h"
 #include "ClipboardCardDelegate.h"
 #include "utils/PlatformRelated.h"
 #ifdef Q_OS_WIN
@@ -202,6 +203,77 @@ void MPasteWidget::pasteItem(const ClipboardItem &item, bool plainText) {
     requestItemPaste(item, plainText, ui_.clipboardWidget, quickStack_, true);
 }
 
+PasteStackWidget *MPasteWidget::ensurePasteStackWidget() {
+    if (pasteStackWidget_) {
+        return pasteStackWidget_;
+    }
+    pasteStackWidget_ = new PasteStackWidget(controller_->pasteStack(), this);
+    connect(pasteStackWidget_, &PasteStackWidget::clearRequested,
+            this, &MPasteWidget::clearPasteStack);
+    connect(pasteStackWidget_, &PasteStackWidget::pasteEntryRequested,
+            this, &MPasteWidget::pasteStackEntry);
+    connect(pasteStackWidget_, &PasteStackWidget::pasteAllRequested,
+            this, &MPasteWidget::startPasteAllStackEntries);
+    return pasteStackWidget_;
+}
+
+void MPasteWidget::showPasteStack() {
+    auto *stackWidget = ensurePasteStackWidget();
+    const bool autoPaste = MPasteSettings::getInst()->isAutoPaste();
+    stackWidget->setPasteAllEnabled(autoPaste);
+    stackWidget->setPasteNextLabel(autoPaste ? tr("Paste Next") : tr("Copy Next"));
+    stackWidget->show();
+    stackWidget->raise();
+    stackWidget->activateWindow();
+}
+
+void MPasteWidget::collectToPasteStack(const QString &sourceBoardId, const QStringList &itemIds) {
+    const int added = controller_->addToPasteStack(sourceBoardId, itemIds);
+    if (added > 0) {
+        showPasteStack();
+        if (pasteStackWidget_) {
+            pasteStackWidget_->setStatusText(tr("Added %1 items to Paste Stack.").arg(added));
+        }
+    }
+}
+
+void MPasteWidget::clearPasteStack() {
+    controller_->clearPasteStack();
+}
+
+void MPasteWidget::pasteStackEntry(const QString &entryId) {
+    startStackPaste({entryId});
+}
+
+void MPasteWidget::startPasteAllStackEntries() {
+    if (!MPasteSettings::getInst()->isAutoPaste()) return;
+    QStringList entryIds;
+    auto *stack = controller_->pasteStack();
+    for (int row = 0; row < stack->count(); ++row) entryIds.append(stack->entryIdAt(row));
+    startStackPaste(std::move(entryIds));
+}
+
+void MPasteWidget::startStackPaste(QStringList entryIds) {
+    if (entryIds.isEmpty() || !pasteStackWidget_) return;
+    const bool autoPaste = MPasteSettings::getInst()->isAutoPaste();
+    const WId target = autoPaste ? PlatformRelated::previousActiveWindow() : WId(0);
+    if (autoPaste && !target) {
+        pasteStackWidget_->setStatusText(tr("No paste target is available."));
+        return;
+    }
+    const QPointer<PasteStackWidget> stackWidget(pasteStackWidget_);
+    controller_->startPasteStack(std::move(entryIds), target, stackWidget.data(),
+        [this, stackWidget] {
+            if (stackWidget) stackWidget->hide();
+            hide();
+        },
+        [this](bool success) {
+            if (!pasteStackWidget_) return;
+            if (success) pasteStackWidget_->setStatusText(tr("Paste Stack completed."));
+            else pasteStackWidget_->setStatusText(tr("Paste stopped. The current item remains in the stack."));
+        });
+}
+
 void MPasteWidget::requestItemPaste(const ClipboardItem &item, bool plainText,
         ScrollItemsWidget *reorderBoard, QWidget *source, bool quickStack) {
     const bool autoPaste = MPasteSettings::getInst()->isAutoPaste();
@@ -249,6 +321,10 @@ void MPasteWidget::initializeWidget() {
                                             : QStringLiteral("Clipboard temporarily unavailable. Please try again."),
             QSystemTrayIcon::Warning, 3000);
     });
+    for (auto *board : ui_.boardWidgetMap) {
+        connect(board, &ScrollItemsWidget::pasteStackRequested,
+                this, &MPasteWidget::collectToPasteStack);
+    }
     connect(controller_, &ClipboardAppController::boardItemCountChanged,
             this, [this](const QString &category, int count) {
         if (ui_.buttonGroup->checkedButton()->property("category").toString() == category) {

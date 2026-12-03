@@ -313,6 +313,104 @@
         <source>Copy to Clipboard</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../widget/MPasteWidgetUI.cpp" line="378"/>
+        <source>Paste Stack</source>
+        <translation>粘贴队列</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="233"/>
+        <source>Added %1 items to Paste Stack.</source>
+        <translation>已加入 %1 项到粘贴队列。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="284"/>
+        <source>Enable automatic paste to consume stack items.</source>
+        <translation>请启用自动粘贴以消费队列项目。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="290"/>
+        <source>No paste target is available.</source>
+        <translation>没有可用的粘贴目标。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="305"/>
+        <source>Enable automatic paste to paste the entire stack.</source>
+        <translation>请启用自动粘贴以粘贴整个队列。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="335"/>
+        <source>Paste Stack completed.</source>
+        <translation>粘贴队列已完成。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="391"/>
+        <source>Clipboard publication failed. The current item remains in the stack.</source>
+        <translation>剪贴板发布失败，当前条目仍保留在队列中。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="415"/>
+        <source>Paste stopped. The current item remains in the stack.</source>
+        <translation>粘贴已停止，当前条目仍保留在队列中。</translation>
+    </message>
+    <message>
+        <location filename="../widget/MPasteWidget.cpp" line="433"/>
+        <source>Paste cancelled. The current item remains in the stack.</source>
+        <translation>粘贴已取消，当前条目仍保留在队列中。</translation>
+    </message>
+</context>
+<context>
+    <name>PasteStackWidget</name>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="20"/>
+        <source>Paste Stack</source>
+        <translation>粘贴队列</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="34"/>
+        <source>Move Up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="35"/>
+        <source>Move Down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="36"/>
+        <source>Reverse</source>
+        <translation>逆序</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="37"/>
+        <source>Undo</source>
+        <translation>撤销</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="45"/>
+        <source>Paste Next</source>
+        <translation>粘贴下一项</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="46"/>
+        <source>Paste All</source>
+        <translation>全部粘贴</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="47"/>
+        <source>Clear</source>
+        <translation>清空</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="48"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../widget/PasteStackWidget.cpp" line="103"/>
+        <source>%1 items</source>
+        <translation>%1 项</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -470,6 +568,12 @@
     <message>
         <source>Delete</source>
         <translation type="obsolete">删除</translation>
+    </message>
+    <message>
+        <location filename="../widget/BoardContextMenu.cpp" line="88"/>
+        <location filename="../widget/BoardContextMenu.cpp" line="143"/>
+        <source>Add to Paste Stack</source>
+        <translation>加入粘贴队列</translation>
     </message>
 </context>
 <context>

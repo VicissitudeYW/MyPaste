@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QQuickWindow>
 #include <QSortFilterProxyModel>
+#include <QAbstractItemModel>
 #include "app/ClipboardApplication.h"
 #include "ClipboardQuickModel.h"
 #include "QuickBoardMetadataStore.h"
@@ -14,6 +15,9 @@ class QScreen;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
+    Q_PROPERTY(QAbstractItemModel* pasteStackModel READ pasteStackModel CONSTANT)
+    Q_PROPERTY(int pasteStackCount READ pasteStackCount NOTIFY pasteStackChanged)
+    Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList navigationBoards READ navigationBoards NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList archivedBoards READ archivedBoards NOTIFY navigationBoardsChanged)
@@ -22,6 +26,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString searchQuery READ filterText NOTIFY searchChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(bool autoPasteEnabled READ autoPasteEnabled CONSTANT)
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
     Q_PROPERTY(bool presentationVisible READ presentationVisible NOTIFY presentationVisibilityChanged)
@@ -33,6 +38,9 @@ public:
     bool initialize(QString *error=nullptr);
     QQuickWindow *window() const { return window_; }
     QSortFilterProxyModel *displayModel() const { return filter_; }
+    QAbstractItemModel *pasteStackModel() const;
+    int pasteStackCount() const;
+    bool pasteStackCanUndo() const;
     QString filterText() const { return filterText_; }
     QStringList boardIds() const;
     QVariantList navigationBoards() const;
@@ -42,6 +50,7 @@ public:
     QString status() const { return status_; }
     bool dark() const;
     bool loading() const { return loadingBoards_.value(selectedBoard_,false); }
+    bool autoPasteEnabled() const;
     bool animationsEnabled() const;
     bool presentationVisible() const { return presentationVisible_; }
     int motionDuration() const { return kMotionDurationMs; }
@@ -63,6 +72,13 @@ public:
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE bool pasteItems(const QStringList &itemIds);
+    Q_INVOKABLE int addItemsToPasteStack(const QStringList &itemIds);
+    Q_INVOKABLE bool movePasteStackEntry(int fromRow,int toRow);
+    Q_INVOKABLE void reversePasteStack();
+    Q_INVOKABLE bool undoPasteStackConsumption();
+    Q_INVOKABLE void clearPasteStack();
+    Q_INVOKABLE bool pasteNextFromStack();
+    Q_INVOKABLE bool pasteAllFromStack();
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();
 signals:
@@ -74,6 +90,7 @@ signals:
     void appearanceChanged();
     void motionPreferencesChanged();
     void presentationVisibilityChanged();
+    void pasteStackChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
@@ -87,6 +104,8 @@ private:
     void registerBoardModel(const QString &boardId);
     void bindScreen(QScreen *);
     void applyPanelGeometry();
+    QStringList itemIdsInDisplayOrder(const QStringList &itemIds) const;
+    bool startStackPaste(QStringList entryIds);
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
     QMap<QString,ClipboardQuickModel*> models_;
@@ -110,4 +129,5 @@ private:
     bool presentationVisible_=false;
     bool hideAnimationPending_=false;
     quint64 showCycle_=0;
+
 };

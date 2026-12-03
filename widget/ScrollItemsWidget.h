@@ -1,5 +1,5 @@
 // input: Depends on Qt Widgets, shared ClipboardBoardSession, ClipboardItem data and item widgets.
-// output: Exposes one history board with lazy loading, filtering, fixed-page browsing, dedup indexing, and paste signals.
+// output: Exposes one board with lazy loading, filtering, fixed-page browsing, selection and Paste Stack collection signals.
 // pos: Widget-layer horizontal board declaration for clipboard/favorites views.
 // update: If I change, update this header block and my folder README.md (main-card context menu save/export + multi-select batch actions + diff-based thumbnail visibility tracking + hidden-stage light prewarm).
 // note: Added theme application entry point, alias sync hooks, on-demand thumbnail loading with prefetch, loading overlay, diff-based thumbnail visibility tracking, hidden-stage light prewarm, and switchable paged-vs-continuous history loading.
@@ -113,6 +113,7 @@ protected:
 signals:
     void doubleClicked(const ClipboardItem &item);
     void plainTextPasteRequested(const ClipboardItem &item);
+    void pasteStackRequested(const QString &sourceBoardId, const QStringList &itemIds);
     void detailsRequested(const ClipboardItem &item, int sequence, int totalCount);
     void previewRequested(const ClipboardItem &item);
     void itemCountChanged(int itemCount);

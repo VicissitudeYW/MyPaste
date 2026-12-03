@@ -1,4 +1,4 @@
-// input: A fixed native window identity, paste mode, and optional injected native boundary.
+// input: A fixed native window identity, paste mode, and optional pre-send check.
 // output: A bounded asynchronous paste request with explicit completion/cancellation.
 // pos: Windows platform session; no clipboard/history access.
 // update: Keep utils/README.md and tests/windows/README.md in sync.
@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <functional>
 #include <memory>
 #include <QList>
 #include "MPasteSettings.h"
@@ -25,7 +26,7 @@ public:
         }
     };
     enum class Result { Sent, InvalidTarget, TargetChanged, FocusTimeout, ForegroundChanged,
-                        ModifiersTimeout, InputFailed, Cancelled };
+                        ModifiersTimeout, InputFailed, Cancelled, ClipboardChanged };
     Q_ENUM(Result)
     struct Backend {
         virtual ~Backend() = default;
@@ -40,7 +41,8 @@ public:
     explicit WindowsPasteSession(std::unique_ptr<Backend> backend, QObject *parent = nullptr,
                                  int timeoutMs = 1500, int intervalMs = 15);
     void start(quintptr window, MPasteSettings::PasteShortcutMode mode);
-    void start(const Target &target, MPasteSettings::PasteShortcutMode mode);
+    void start(const Target &target, MPasteSettings::PasteShortcutMode mode,
+               std::function<bool()> beforeSend = {}, bool requireForeground = false);
     void cancel();
     bool active() const { return active_; }
     struct KeyStroke { quint16 key; bool up; };
@@ -57,7 +59,10 @@ private:
     Target target_;
     MPasteSettings::PasteShortcutMode mode_ = MPasteSettings::AutoPasteShortcut;
     quintptr origin_ = 0;
+    std::function<bool()> beforeSend_;
+    quint64 generation_ = 0;
     bool active_ = false;
+    bool requireForeground_ = false;
     bool targetSeen_ = false;
     int activationAttempts_ = 0;
     qint64 lastActivationMs_ = -200;

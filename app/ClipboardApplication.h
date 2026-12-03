@@ -1,5 +1,5 @@
 // input: Shared board sessions and stable board/item identities.
-// output: Host-independent capture, publication, OCR and sync orchestration.
+// output: Host-independent capture, publication, Paste Stack, OCR and sync orchestration.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -16,6 +16,7 @@
 #include "data/ClipboardItem.h"
 #include "widget/ClipboardPasteController.h"
 #include "ClipboardBoardSession.h"
+#include "PasteStackSession.h"
 
 class QDialog;
 class ClipboardMonitor;
@@ -52,6 +53,11 @@ public:
     QStringList boardIds() const { return boardWidgetMap_.keys(); }
     ClipboardBoardSession *createBoardSession(const QString &boardId);
     ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
+    PasteStackSession *pasteStack() const { return pasteStack_; }
+    int addToPasteStack(const QString &boardId, const QStringList &itemIds);
+    bool startPasteStack(QStringList entryIds, WId target, QObject *host,
+                         std::function<void()> hideHost, std::function<void(bool)> finished);
+    void clearPasteStack();
     bool requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,WId target,
                               QObject *context,std::function<void()> onPublished);
     void setHostVisible(bool visible);
@@ -112,6 +118,20 @@ private:
     bool indexWaitOver_ = false;
     void releaseHeldCapture();
     ClipboardBoardSession *staredWidget_;
+    PasteStackSession *pasteStack_ = nullptr;
+    struct StackPaste {
+        ClipboardPasteController::BatchTarget target;
+        QPointer<QObject> host;
+        QStringList entryIds;
+        std::function<void()> hideHost;
+        std::function<void(bool)> finished;
+        bool continuation = false;
+    };
+    std::optional<StackPaste> stackPaste_;
+    quint64 stackPasteGeneration_ = 0;
+    bool stackHidingHost_ = false;
+    void publishStackEntry(quint64 generation);
+    void finishStackPaste(bool success);
 
     ClipboardMonitor *monitor_ = nullptr;
     ClipboardPasteController *pasteController_ = nullptr;

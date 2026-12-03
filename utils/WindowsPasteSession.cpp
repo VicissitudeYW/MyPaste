@@ -1,5 +1,5 @@
-// input: WindowsPasteSession declaration and the Win32 platform boundary.
-// output: Windows-only bounded focus restoration and checked input dispatch.
+// input: WindowsPasteSession declaration, a caller-provided pre-send check, and Win32.
+// output: Windows-only bounded focus restoration and guarded input dispatch.
 // pos: Platform helper owned by ClipboardPasteController.
 // update: Keep utils/README.md and Windows paste regressions in sync.
 #include "WindowsPasteSession.h"
@@ -7,6 +7,7 @@
 #include <qt_windows.h>
 #include <QDebug>
 #include <QVector>
+#include <utility>
 
 namespace {
 class NativeBackend final : public WindowsPasteSession::Backend {
@@ -112,10 +113,15 @@ WindowsPasteSession::WindowsPasteSession(std::unique_ptr<Backend> backend, QObje
 void WindowsPasteSession::start(quintptr window, MPasteSettings::PasteShortcutMode mode) {
     start(backend_ ? backend_->identify(window) : Target{}, mode);
 }
-void WindowsPasteSession::start(const Target &target, MPasteSettings::PasteShortcutMode mode) {
+void WindowsPasteSession::start(const Target &target, MPasteSettings::PasteShortcutMode mode,
+                               std::function<bool()> beforeSend, bool requireForeground) {
+    const quint64 generation = ++generation_;
     cancel();
+    if (generation != generation_) return;
     target_ = target;
     mode_ = mode;
+    beforeSend_ = std::move(beforeSend);
+    requireForeground_ = requireForeground;
     origin_ = backend_ ? backend_->foreground() : 0;
     targetSeen_ = false;
     activationAttempts_ = 0;
@@ -128,6 +134,7 @@ void WindowsPasteSession::cancel() { if (active_) finish(Result::Cancelled); }
 void WindowsPasteSession::finish(Result result) {
     timer_.stop();
     active_ = false;
+    beforeSend_ = {};
     emit completed(result);
 }
 void WindowsPasteSession::tick() {
@@ -136,8 +143,8 @@ void WindowsPasteSession::tick() {
     if (!(backend_->identify(target_.window) == target_)) { finish(Result::TargetChanged); return; }
     if (backend_->escapePressed()) { finish(Result::Cancelled); return; }
     const quintptr foreground = backend_->foreground();
-    if (foreground != target_.window && ((targetSeen_ && foreground != target_.window)
-        || (foreground && foreground != origin_))) {
+    if (foreground != target_.window
+        && (requireForeground_ || targetSeen_ || (foreground && foreground != origin_))) {
         finish(Result::ForegroundChanged); return;
     }
     const bool released = backend_->keysReleased();
@@ -156,7 +163,12 @@ void WindowsPasteSession::tick() {
     if (!targetSeen_) { targetSeen_ = true; return; }
     if (!(backend_->identify(target_.window) == target_)) { finish(Result::TargetChanged); return; }
     if (backend_->foreground() != target_.window) { finish(Result::ForegroundChanged); return; }
+    const quint64 generation = generation_;
+    const auto beforeSend = beforeSend_;
+    const bool payloadUnchanged = !beforeSend || beforeSend();
+    if (!active_ || generation != generation_) return;
+    if (!payloadUnchanged) { finish(Result::ClipboardChanged); return; }
     const bool sent = backend_->send(target_, mode_);
-    finish(sent ? Result::Sent : Result::InputFailed);
+    if (active_ && generation == generation_) finish(sent ? Result::Sent : Result::InputFailed);
 }
 #endif

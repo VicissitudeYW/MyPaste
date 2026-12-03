@@ -23,7 +23,8 @@
   - [x] P07f｜Quick 卡片拖放到活动自定义看板时复制归类，来源卡片保持不变。
 - [ ] P08｜直接与多选粘贴：原格式、纯文本、组合内容及 Windows 目标窗口恢复。
   - [x] P08a｜Quick 通过 Ctrl+点击选择文本/链接/富文本卡片；单选沿用原格式与 Shift 纯文本，多选按当前看板顺序以空行合并为纯文本，并复用 Windows 目标恢复路径。图片/文件组合留后续切片。Quick ON 构建及定向离屏契约通过，详见`docs/verification/p08a-multi-select-paste.md`。
-- [ ] P09｜Paste Stack：独立收集/消费队列、重排、撤销、逐项与全部粘贴。
+- [ ] P09｜Paste Stack：从实时复制收集、拖出消费及至少两项原生接收端按序读回仍待完成。
+  - [x] P09a｜Quick 和 Widgets 已接入独立队列、单条和多选入队、排序、逆序、撤销、逐项和批量发送，以及显式关闭清空。Windows 批次固定目标身份并在发送前复核剪贴板。见 `docs/verification/p09-paste-stack.md`。
 - [ ] P10｜详情编辑与变换：展开预览、新建条目、重命名、正文编辑及图片/颜色操作。
 - [ ] P11｜OCR 与内容识别：图片文字检索、高亮、颜色识别边界和内容导出。
 - [ ] P12｜采集与历史可靠性：去重、原始 MIME、持久化、懒加载、保留规则及重启恢复。
@@ -78,3 +79,4 @@
 - **P02 短锁系统恢复交接（2026-12-02）**：按 systematic-debugging 三轮上限停止试改租约。40ms下发布返回Sent但正文空且receiver没有输入事件；180ms和120ms下第三次原生发布分别阻塞722ms/754ms，超过预算。三轮均通过单次拒绝、持续锁耗尽和等待时切到decoy，但未进入10轮。另两次握手超时没有发送正文。当前测试源恢复既有180ms实现，历史同构建通过记录仍在 `p01-run-e1e7837c490b4134b93b45daa4d0e255`，不能反推当前环境同样通过。接手时先诊断native clipboard阻塞与receiver读回差异，不继续盲改租约。详见 `docs/verification/p02-qml-adapter.md`。
 - **P02f3r 当前视觉复核（2026-12-02）**：Quick `application_contracts` 1/1通过；隔离359/204 DIP截图可见。独立Quick HWND无法由Sky绑定，测试profile的原生桌面截图为2528×360全宽布局；窄屏日常视觉验收仍待完成。PID9364已关闭。另发现已安装Release D57B2D39的qrc_qml.cpp时间10:16早于源码qml/PanelToolbar.qml时间22:18，无法确认Release包含修复，撤回2026-12-01先前结论。详见P02f3r报告。
 - **P08a（2026-12-03）**：Quick Ctrl+点击多选状态会在 IME composition 结束后的重复搜索提交中被无条件清理；将清理留给实际 `searchChanged`，避免同查询提交清空选择。看板顺序组合契约覆盖文本、富文本和 URL-only 链接。Quick ON 构建与单项 offscreen 契约通过，未访问系统剪贴板或真实目标应用；详见`docs/verification/p08a-multi-select-paste.md`。
+- **P09a（2026-12-03）**：两个宿主共用同一批次状态。Windows 固定 HWND/PID/TID 并要求续项时原目标仍在前台，发送前复核剪贴板所有权及序列号。每次发送结果只交给发起它的批次。离屏验证覆盖队列状态和 Quick 初始化，实际接收端读回留在 P09。详见 `docs/verification/p09-paste-stack.md`。
