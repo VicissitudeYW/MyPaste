@@ -4,6 +4,12 @@ P02f6同来源应用卡片品牌色的方案、截图与定向回归见[独立�
 
 P02g Quick面板可反向收起动效与定向回归见[独立记录](p02g-motion.md)。
 
+## 2026-12-04 用户桌面反馈与剩余状态
+
+用户确认 Esc 可关闭面板，中文输入法提交后能够搜索到样本，其他应用按 Enter 粘贴有效。问题只出现在 EmEditor：按全局快捷键后插入光标跳到文件/编辑菜单，关闭面板后没有恢复。用户明确要求暂不复测该焦点问题，后续切片以功能实现优先。
+
+Quick 与 Widgets 两轮同 profile 历史恢复、原始 MIME 跨进程读回已有 2026-12-02 隔离报告。P02 仍待物理确认 `Ctrl+Win+Shift+V`，以及停止后的原生等待取消/晚到发送边界。EmEditor 焦点仍按用户要求保持未复测。此前三轮短锁恢复联合回归未收敛，按排错上限暂停，不将较早成功报告扩展为当前通过。
+
 ## 2026-12-02 原生粘贴等待 Esc 取消
 
 `WindowsPasteSession` 现在在原生焦点恢复/按键释放等待期间检查 Escape；按下后以 `Cancelled` 完成本次会话，不发送粘贴组合。新增 `escapeCancelsModifierWaitWithoutSending` 行为回归，修复前精确失败为 `ModifiersTimeout`，修复后单项通过；完整 `paste_focus_tests.exe` 结果为 24/0。

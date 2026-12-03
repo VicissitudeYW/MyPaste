@@ -4,7 +4,7 @@
 
 ## 未完成切片
 
-- [ ] P02｜共享 application/session、原始 MIME、稳定 ID 与双宿主入口已实现。用户确认 Esc 和中文输入法搜索有效，EmEditor 中的问题是按快捷键后编辑器焦点跳到菜单栏且关闭面板后不恢复，粘贴本身在其他应用可用；用户明确要求暂不复测。当前快捷键为 `Ctrl+Win+Shift+V`。实体快捷键、目标粘贴和同 profile 重启仍待验收，短锁系统恢复问题已停止盲调，见 `docs/verification/p02-qml-adapter.md`。
+- [ ] P02｜共享 application/session、原始 MIME、稳定 ID 与双宿主入口已实现。Quick/Widgets 两轮同 profile 恢复与跨进程 MIME 已由隔离报告验证；用户确认 Esc、中文输入法搜索及其他应用 Enter 粘贴有效。当前快捷键为 `Ctrl+Win+Shift+V`，物理按键尚未确认；EmEditor 焦点跳到菜单栏且关闭面板后不恢复，用户要求暂不复测。原生等待取消短锁诊断三轮未收敛，已暂停，见 `docs/verification/p02-qml-adapter.md`。
 - [ ] P02f3r｜359 DIP 收起搜索与 204 DIP 展开搜索的 Debug Quick 契约已通过，完整 Quick CTest 为 4/4；当前源码的非测试 Quick Release 已在 `build/p02f3r-review-release` 构建，但未部署，日常安装仍为 2026-12-01 版本。日常窄屏窗口截图及部署更新判断仍待完成，见 `docs/verification/p02f3-toolbar-title-visibility.md`。
 - [ ] C01｜前端完成后统一提供清理命令。清理仅限 P02b/c/d 临时文件与全 DONE CSV；保留正式报告、源码、可用构建、手工 profile、运行包和日常数据。
 - [ ] P03｜主面板布局、材质、尺寸、多显示器/DPI、唤起与焦点恢复。P03a/b 已完成，真实桌面验收留在 P03。
