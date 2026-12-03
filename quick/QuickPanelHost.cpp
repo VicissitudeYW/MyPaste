@@ -6,6 +6,7 @@
 #include <QScopedValueRollback>
 #include "QuickPanelVisibilityPolicy.h"
 #include "QuickPanelPresentation.h"
+#include <QConcatenateTablesProxyModel>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QGuiApplication>
@@ -17,7 +18,6 @@
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <algorithm>
-#include <optional>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QMimeData>
@@ -47,135 +47,228 @@ QString canonicalBoardId(const QString &id) {
 
 class QuickBoardSearchFilter final : public QSortFilterProxyModel {
 public:
+    static constexpr int ResultBoardIdRole = ClipboardQuickModel::FileCountRole + 1;
+
     explicit QuickBoardSearchFilter(QObject *parent) : QSortFilterProxyModel(parent) {
         searchTimer_.setSingleShot(true);
-        searchTimer_.setInterval(120);
         connect(&searchTimer_, &QTimer::timeout, this, &QuickBoardSearchFilter::startDiskSearch);
     }
 
-    void watchBoard(ClipboardBoardSession *board) {
+    void watchBoard(const QString &boardId, ClipboardBoardSession *board, ClipboardQuickModel *model) {
+        boards_.insert(boardId, {board, model});
+        modelBoardIds_.insert(model, boardId);
         auto *service = board->service();
-        connect(service, &ClipboardBoardService::indexReady, this, [this, board] {
-            if (board_ == board && !keyword_.isEmpty()) restartDiskSearch();
+        connect(service, &ClipboardBoardService::indexReady, this, [this, boardId] {
+            refreshDiskSearch(boardId);
         });
         connect(service, &ClipboardBoardService::pendingItemReady, this,
-                [this, board](const QString &, const ClipboardItem &item) {
+                [this, boardId](const QString &, const ClipboardItem &item) {
             // Large items can become lazy as soon as their pending save completes.
-            if (board_ == board && !keyword_.isEmpty() && needsDiskSearch(item)) restartDiskSearch();
+            if (needsDiskSearch(item)) refreshDiskSearch(boardId);
         });
         connect(board->model(), &QAbstractItemModel::rowsInserted, this,
-                [this, board](const QModelIndex &, int first, int last) {
-            if (board_ != board || !searchedIndexNames_) return;
+                [this, boardId, board](const QModelIndex &, int first, int last) {
+            if (keyword_.isEmpty() || !searchedBoardIds_.contains(boardId)) return;
+            const auto search = diskSearches_.constFind(boardId);
             // Deferred inserts already covered by the index need no second scan.
             for (int row = first; row <= last; ++row) {
                 const auto *item = board->model()->itemPtrAt(row);
-                if (item && needsDiskSearch(*item) && !searchedIndexNames_->contains(item->getName())) {
-                    restartDiskSearch();
-                    break;
+                if (item && needsDiskSearch(*item)
+                    && (search == diskSearches_.cend() || !search->indexedNames.contains(item->getName()))) {
+                    refreshDiskSearch(boardId);
+                    return;
                 }
             }
         });
-        connect(board->model(), &QAbstractItemModel::modelReset, this, [this, board] {
-            if (board_ == board && !keyword_.isEmpty()) restartDiskSearch();
+        connect(board->model(), &QAbstractItemModel::modelReset, this, [this, boardId] {
+            refreshDiskSearch(boardId);
         });
         connect(service, &ClipboardBoardService::keywordMatched, this,
-                [this, service](const QSet<QString> &matchedNames, quint64 token) {
+                [this, boardId, service](const QSet<QString> &matchedNames, quint64 token) {
             if (searchService_ != service || token != runningToken_) return;
             searchService_ = nullptr;
-            if (token == searchToken_) {
-                const auto previousCount = matchedNames_.size();
-                matchedNames_.unite(matchedNames);
-                if (matchedNames_.size() != previousCount) invalidateFilter();
-            } else if (!searchTimer_.isActive()) {
-                startDiskSearch();
-            }
+            continueDiskSearch();
+            // Scope/query changes clear the cache. While this scan was running,
+            // the cleared entry could not be recreated by a second scan.
+            auto search = diskSearches_.find(boardId);
+            if (search == diskSearches_.end()) return;
+            const auto previousCount = search->matchedNames.size();
+            search->matchedNames.unite(matchedNames);
+            if (search->matchedNames.size() != previousCount) invalidateFilter();
         });
-        connect(service, &QObject::destroyed, this, [this, service] {
+        connect(service, &QObject::destroyed, this, [this, boardId, service] {
+            diskSearches_.remove(boardId);
             if (searchService_ == service) {
                 searchService_ = nullptr;
-                if (runningToken_ != searchToken_ && !searchTimer_.isActive()) searchTimer_.start();
+                continueDiskSearch();
             }
         });
     }
 
-    void setBoard(ClipboardBoardSession *board, ClipboardQuickModel *model) {
-        board_ = board;
-        resetDiskSearch();
-        setSourceModel(model);
+    void setBoard(const QString &boardId) {
+        currentBoardId_ = boardId;
+        updateScope();
+    }
+
+    void setActiveBoards(const QStringList &boards) {
+        activeBoardIds_ = boards;
+        updateScope();
+    }
+
+    bool globalSearchEnabled() const { return globalSearchEnabled_; }
+
+    void setGlobalSearchEnabled(bool enabled) {
+        globalSearchEnabled_ = enabled;
+        updateScope();
     }
 
     void setKeyword(const QString &keyword) {
         keyword_ = keyword;
-        restartDiskSearch();
+        updateScope(true);
+    }
+
+    QHash<int, QByteArray> roleNames() const override {
+        const auto *model = boards_.value(currentBoardId_).model;
+        auto roles = model ? model->roleNames() : QSortFilterProxyModel::roleNames();
+        roles.insert(ResultBoardIdRole, "resultBoardId");
+        return roles;
+    }
+
+    QVariant data(const QModelIndex &index, int role) const override {
+        if (role == ResultBoardIdRole) {
+            const auto entry = boardIndex(mapToSource(index));
+            return modelBoardIds_.value(entry.model());
+        }
+        return QSortFilterProxyModel::data(index, role);
     }
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override {
         if (keyword_.isEmpty()) return true;
-        if (!board_ || sourceParent.isValid()) return false;
-        const auto *item = board_->model()->itemPtrAt(sourceRow);
-        return item && (matchedNames_.contains(item->getName()) || item->contains(keyword_));
+        if (sourceParent.isValid()) return false;
+        const auto entry = boardIndex(sourceModel()->index(sourceRow, 0));
+        const auto boardId = modelBoardIds_.value(entry.model());
+        const auto board = boards_.constFind(boardId);
+        if (board == boards_.cend() || !board->session) return false;
+        const auto *item = board->session->model()->itemPtrAt(entry.row());
+        if (!item) return false;
+        const auto search = diskSearches_.constFind(boardId);
+        return (search != diskSearches_.cend() && search->matchedNames.contains(item->getName()))
+            || item->contains(keyword_);
     }
 
 private:
+    struct BoardSource {
+        QPointer<ClipboardBoardSession> session;
+        ClipboardQuickModel *model = nullptr;
+    };
+
+    struct BoardDiskSearch {
+        QSet<QString> indexedNames;
+        QSet<QString> matchedNames;
+    };
+
+    static constexpr int SearchDebounceMs = 120;
+
     static bool needsDiskSearch(const ClipboardItem &item) {
         if (item.isMimeDataLoaded() || item.sourceFilePath().isEmpty()) return false;
         const auto type = item.getContentType();
         return type == Text || type == RichText;
     }
 
-    void restartDiskSearch() {
-        resetDiskSearch();
-        invalidateFilter();
+    QModelIndex boardIndex(const QModelIndex &index) const {
+        if (const auto *aggregate = qobject_cast<const QConcatenateTablesProxyModel *>(index.model())) {
+            return aggregate->mapToSource(index);
+        }
+        return index;
     }
 
-    void resetDiskSearch() {
-        ++searchToken_;
-        matchedNames_.clear();
-        searchedIndexNames_.reset();
+    void updateScope(bool keywordChanged = false) {
+        const bool aggregate = globalSearchEnabled_ && !keyword_.isEmpty();
+        const QStringList scope = aggregate ? activeBoardIds_ : QStringList{currentBoardId_};
+        const bool scopeChanged = scope != searchedBoardIds_ || aggregate != bool(globalSource_);
+        if (!scopeChanged && !keywordChanged) return;
+
+        searchedBoardIds_ = scope;
+        diskSearches_.clear();
         searchTimer_.stop();
-        if (!keyword_.isEmpty() && board_ && board_->service()->isIndexReady()) searchTimer_.start();
+        if (!keyword_.isEmpty()) searchTimer_.start(SearchDebounceMs);
+        if (!scopeChanged) {
+            invalidateFilter();
+            return;
+        }
+
+        // Keep the old aggregate alive until the filter detaches from it.
+        const auto oldSource = std::move(globalSource_);
+        if (aggregate) {
+            globalSource_ = std::make_unique<QConcatenateTablesProxyModel>();
+            for (const auto &boardId : searchedBoardIds_) {
+                if (auto *model = boards_.value(boardId).model) globalSource_->addSourceModel(model);
+            }
+            setSourceModel(globalSource_.get());
+        } else {
+            setSourceModel(boards_.value(currentBoardId_).model);
+        }
+    }
+
+    void refreshDiskSearch(const QString &boardId) {
+        if (keyword_.isEmpty() || !searchedBoardIds_.contains(boardId)) return;
+        const bool hadMatches = !diskSearches_.take(boardId).matchedNames.isEmpty();
+        searchTimer_.start(SearchDebounceMs);
+        if (hadMatches) invalidateFilter();
+    }
+
+    void continueDiskSearch() {
+        if (!keyword_.isEmpty() && !searchTimer_.isActive()) searchTimer_.start(0);
     }
 
     void startDiskSearch() {
-        // Keep one scan in flight even when the user changes boards. Its result
-        // wakes the latest request if that request's debounce has already elapsed.
-        if (searchService_ || keyword_.isEmpty() || !board_) return;
-        auto *service = board_->service();
-        if (!service->isIndexReady()) return;
+        // Keep one scan in flight across boards, even when the query changes.
+        if (searchService_ || keyword_.isEmpty()) return;
+        for (const auto &boardId : searchedBoardIds_) {
+            const auto board = boards_.value(boardId).session;
+            if (!board || diskSearches_.contains(boardId)) continue;
+            auto *service = board->service();
+            const auto &index = service->indexedItemsMeta();
+            // Newly created boards acquire index entries as items are saved,
+            // before any startup index load has occurred for that board.
+            if (index.isEmpty() && !service->isIndexReady()) continue;
 
-        const QString lowerKeyword = keyword_.toLower();
-        QList<QPair<QString, quint64>> candidates;
-        QSet<QString> indexedMatches;
-        // The complete index also covers rows still waiting for deferred loading.
-        const auto &index = service->indexedItemsMeta();
-        searchedIndexNames_.emplace().reserve(index.size());
-        for (const auto &meta : index) {
-            searchedIndexNames_->insert(meta.name);
-            if (meta.searchableText.contains(lowerKeyword)) {
-                indexedMatches.insert(meta.name);
-            } else if ((meta.contentType == Text || meta.contentType == RichText) && !meta.filePath.isEmpty()) {
-                candidates.append(qMakePair(meta.filePath, meta.mimeDataOffset));
+            const QString lowerKeyword = keyword_.toLower();
+            QList<QPair<QString, quint64>> candidates;
+            auto &search = diskSearches_[boardId];
+            // The complete index also covers rows waiting for deferred loading.
+            search.indexedNames.reserve(index.size());
+            for (const auto &meta : index) {
+                search.indexedNames.insert(meta.name);
+                if (meta.searchableText.contains(lowerKeyword)) {
+                    search.matchedNames.insert(meta.name);
+                } else if ((meta.contentType == Text || meta.contentType == RichText) && !meta.filePath.isEmpty()) {
+                    candidates.append(qMakePair(meta.filePath, meta.mimeDataOffset));
+                }
             }
-        }
-        if (!candidates.isEmpty()) {
-            searchService_ = service;
-            runningToken_ = searchToken_;
-            service->startAsyncKeywordSearch(candidates, keyword_, runningToken_);
-        }
-        if (matchedNames_ != indexedMatches) {
-            matchedNames_ = std::move(indexedMatches);
-            invalidateFilter();
+            if (candidates.isEmpty()) {
+                continueDiskSearch();
+            } else {
+                searchService_ = service;
+                service->startAsyncKeywordSearch(candidates, keyword_, ++runningToken_);
+            }
+            if (!search.matchedNames.isEmpty()) invalidateFilter();
+            return;
         }
     }
 
-    QPointer<ClipboardBoardSession> board_;
+    QHash<QString, BoardSource> boards_;
+    QHash<const QAbstractItemModel *, QString> modelBoardIds_;
+    std::unique_ptr<QConcatenateTablesProxyModel> globalSource_;
     QTimer searchTimer_;
+    QString currentBoardId_;
+    QStringList activeBoardIds_;
+    QStringList searchedBoardIds_;
     QString keyword_;
-    QSet<QString> matchedNames_;
-    std::optional<QSet<QString>> searchedIndexNames_;
+    bool globalSearchEnabled_ = false;
+    QHash<QString, BoardDiskSearch> diskSearches_;
     ClipboardBoardService *searchService_ = nullptr;
-    quint64 searchToken_ = 0;
     quint64 runningToken_ = 0;
 };
 
@@ -219,6 +312,9 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     appendBase(MPasteSettings::STAR_CATEGORY_NAME);
     for(const QString &id:initialBoardIds) appendBase(id);
     for(const QString &id:boardIds()) registerBoardModel(id);
+    const auto updateSearchBoards = [this] { filter_->setActiveBoards(boardIds()); };
+    connect(this, &QuickPanelHost::navigationBoardsChanged, this, updateSearchBoards);
+    updateSearchBoards();
     connect(MPasteSettings::getInst(),&MPasteSettings::themeModeChanged,this,&QuickPanelHost::appearanceChanged);
     connect(QGuiApplication::styleHints(),&QStyleHints::colorSchemeChanged,this,&QuickPanelHost::appearanceChanged);
     connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
@@ -287,8 +383,9 @@ void QuickPanelHost::registerBoardModel(const QString &id) {
     if(models_.contains(id) || !application_) return;
     auto *board=application_->board(id);
     if(!board) return;
-    models_.insert(id,new ClipboardQuickModel(board,this,images_));
-    filter_->watchBoard(board);
+    auto *model = new ClipboardQuickModel(board, this, images_);
+    models_.insert(id, model);
+    filter_->watchBoard(id, board, model);
     auto *service=board->service();
     const auto updateLoading=[this,id,service] {
         const bool value=!service->isIndexReady() || service->pendingCount()>0 || service->deferredLoadActive();
@@ -663,7 +760,7 @@ void QuickPanelHost::selectBoard(const QString &id) {
     if(application_) application_->cancelPublication();
     setStatus({});
     selectedBoard_=id;
-    filter_->setBoard(application_ ? application_->board(id) : nullptr, models_.value(id));
+    filter_->setBoard(id);
     emit boardChanged();
     emit loadingChanged();
 }
@@ -675,9 +772,26 @@ void QuickPanelHost::setSearch(const QString &text) {
     filter_->setKeyword(text);
     emit searchChanged();
 }
+bool QuickPanelHost::globalSearchEnabled() const {
+    return filter_->globalSearchEnabled();
+}
+void QuickPanelHost::setGlobalSearchEnabled(bool enabled) {
+    if (enabled == globalSearchEnabled()) return;
+    setStatus({});
+    if (application_) application_->cancelPublication();
+    filter_->setGlobalSearchEnabled(enabled);
+    emit globalSearchEnabledChanged();
+}
 QString QuickPanelHost::itemIdAtFilteredIndex(int index) const {
-    if(index<0 || index>=filter_->rowCount()) return {};
-    return filter_->data(filter_->index(index,0),ClipboardQuickModel::ItemIdRole).toString();
+    return resultItemId(index);
+}
+QString QuickPanelHost::resultBoardId(int row) const {
+    if (row < 0 || row >= filter_->rowCount()) return {};
+    return filter_->data(filter_->index(row, 0), QuickBoardSearchFilter::ResultBoardIdRole).toString();
+}
+QString QuickPanelHost::resultItemId(int row) const {
+    if (row < 0 || row >= filter_->rowCount()) return {};
+    return filter_->data(filter_->index(row, 0), ClipboardQuickModel::ItemIdRole).toString();
 }
 void QuickPanelHost::bindScreen(QScreen *screen) {
     if(geometryScreen_!=screen) {
@@ -801,13 +915,16 @@ bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
     return QObject::eventFilter(object,event);
 }
 bool QuickPanelHost::pasteItem(const QString &id,bool plainText) {
+    return pasteBoardItem(selectedBoard_, id, plainText);
+}
+
+bool QuickPanelHost::pasteBoardItem(const QString &board, const QString &id, bool plainText) {
     if(!application_ || !window_ || !window_->isVisible()) return false;
     setStatus({});
     application_->cancelPublication();
     const bool autoPaste=MPasteSettings::getInst()->isAutoPaste();
     const WId target=autoPaste ? target_ : WId(0);
     if(autoPaste && !target) { setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板")); return false; }
-    const QString board=selectedBoard_;
     const bool accepted=application_->requestItemClipboard(board,id,plainText,target,this,[this,board,id,target] {
         if(!application_) return;
         publicationHide_=true; hidePanel(); publicationHide_=false;
@@ -818,6 +935,26 @@ bool QuickPanelHost::pasteItem(const QString &id,bool plainText) {
     return accepted;
 }
 bool QuickPanelHost::pasteItems(const QStringList &itemIds) {
+    auto *session = application_ ? application_->board(selectedBoard_) : nullptr;
+    return session && pasteCombinedText(session->combinedPlainTextForItems(itemIds));
+}
+
+bool QuickPanelHost::pasteSearchResults(const QVariantList &entries) {
+    if (!application_) return false;
+    QStringList parts;
+    const auto ordered = searchEntriesInDisplayOrder(entries);
+    if (ordered.size() != entries.size()) return pasteCombinedText({});
+    for (const auto &[boardId, itemId] : ordered) {
+        const auto item = application_->resolveItem(boardId, itemId);
+        const auto type = item.getContentType();
+        if (item.getName().isEmpty() || (type != Text && type != Link && type != RichText))
+            return pasteCombinedText({});
+        parts.append(item.getNormalizedText());
+    }
+    return pasteCombinedText(parts.size() >= 2 ? parts.join(QStringLiteral("\n\n")) : QString());
+}
+
+bool QuickPanelHost::pasteCombinedText(const QString &text) {
     if(!application_ || !window_ || !window_->isVisible()) return false;
     setStatus({});
     application_->cancelPublication();
@@ -825,9 +962,6 @@ bool QuickPanelHost::pasteItems(const QStringList &itemIds) {
     const WId target=autoPaste ? target_ : WId(0);
     if(autoPaste && !target) { setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板")); return false; }
 
-    auto *session=application_->board(selectedBoard_);
-    if(!session) { setStatus(tr("当前看板不可用，请重新选择")); return false; }
-    const QString text=session->combinedPlainTextForItems(itemIds);
     if(text.trimmed().isEmpty()) {
         setStatus(tr("请选择至少两条有效的文本、链接或富文本片段"));
         return false;
@@ -875,6 +1009,43 @@ int QuickPanelHost::addItemsToPasteStack(const QStringList &itemIds) {
     else setStatus(tr("没有可加入 Paste Stack 的条目"));
     emit pasteStackChanged();
     return added;
+}
+
+QList<QPair<QString, QString>> QuickPanelHost::searchEntriesInDisplayOrder(const QVariantList &entries) const {
+    QSet<QPair<QString, QString>> remaining;
+    for (const auto &entry : entries) {
+        const auto fields = entry.toMap();
+        const QString boardId = fields.value(QStringLiteral("boardId")).toString();
+        const QString itemId = fields.value(QStringLiteral("itemId")).toString();
+        if (!boardId.isEmpty() && !itemId.isEmpty()) remaining.insert({boardId, itemId});
+    }
+    QList<QPair<QString, QString>> ordered;
+    for (int row = 0; row < displayModel()->rowCount() && !remaining.isEmpty(); ++row) {
+        const QPair<QString, QString> key(resultBoardId(row), resultItemId(row));
+        if (remaining.remove(key)) ordered.append(key);
+    }
+    return ordered;
+}
+
+int QuickPanelHost::addSearchResultsToPasteStack(const QVariantList &entries) {
+    if (!application_) return 0;
+    int added = 0;
+    const auto ordered = searchEntriesInDisplayOrder(entries);
+    for (const auto &[boardId, itemId] : ordered)
+        added += application_->addToPasteStack(boardId, {itemId});
+    setStatus(added > 0 ? tr("已加入 %1 项到 Paste Stack").arg(added)
+                        : tr("没有可加入 Paste Stack 的条目"));
+    return added;
+}
+
+int QuickPanelHost::showSearchResultInBoard(const QString &boardId, const QString &itemId) {
+    if (!boardIds().contains(boardId)) return -1;
+    auto *session = application_ ? application_->board(boardId) : nullptr;
+    if (!session || session->model()->rowForName(itemId) < 0) return -1;
+    setGlobalSearchEnabled(false);
+    setSearch({});
+    selectBoard(boardId);
+    return session->model()->rowForName(itemId);
 }
 bool QuickPanelHost::movePasteStackEntry(int fromRow,int toRow) {
     return application_ && application_->pasteStack()->moveEntry(fromRow,toRow);
@@ -928,5 +1099,9 @@ bool QuickPanelHost::startStackPaste(QStringList entryIds) {
 }
 
 void QuickPanelHost::preparePreview(const QString &id) {
-    if(auto *model=models_.value(selectedBoard_)) model->ensurePreview(id);
+    prepareBoardPreview(selectedBoard_, id);
+}
+
+void QuickPanelHost::prepareBoardPreview(const QString &boardId, const QString &itemId) {
+    if (auto *model = models_.value(boardId)) model->ensurePreview(itemId);
 }

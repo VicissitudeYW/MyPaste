@@ -32,6 +32,23 @@ ApplicationWindow {
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
         || expandedPreviewDialog.visible
     property var selectedItemIds: []
+    readonly property bool showingGlobalResults: !!panel.globalSearchEnabled && panel.searchQuery.length > 0
+    function resultAt(index) {
+        return {
+            boardId: showingGlobalResults ? panel.resultBoardId(index) : panel.selectedBoard,
+            itemId: panel.itemIdAtFilteredIndex(index)
+        }
+    }
+    function selectionIndex(boardId, itemId) {
+        return selectedItemIds.findIndex(function(entry) {
+            return entry.boardId === boardId && entry.itemId === itemId
+        })
+    }
+    function pasteEntry(entry, plainText) {
+        if (!entry.itemId) return
+        if (showingGlobalResults) panel.pasteBoardItem(entry.boardId, entry.itemId, plainText)
+        else panel.pasteItem(entry.itemId, plainText)
+    }
     readonly property string boardKind: {
         const board = panel.navigationBoards.find(function(value) { return value.boardId === panel.selectedBoard })
         return board ? board.kind : "history"
@@ -40,24 +57,24 @@ ApplicationWindow {
         if (selectedItemIds.length > 0)
             selectedItemIds = []
     }
-    function toggleSelectedItem(itemId) {
+    function toggleSelectedItem(boardId, itemId) {
         const next = selectedItemIds.slice()
-        const selectedIndex = next.indexOf(itemId)
+        const selectedIndex = selectionIndex(boardId, itemId)
         if (selectedIndex >= 0)
             next.splice(selectedIndex, 1)
         else
-            next.push(itemId)
+            next.push({boardId: boardId, itemId: itemId})
         selectedItemIds = next
     }
     function pasteSelectedOrCurrent(plainText) {
         if (selectedItemIds.length > 1) {
-            panel.pasteItems(selectedItemIds.slice())
+            if (showingGlobalResults) panel.pasteSearchResults(selectedItemIds.slice())
+            else panel.pasteItems(selectedItemIds.map(function(entry) { return entry.itemId }))
         } else if (selectedItemIds.length === 1) {
-            panel.pasteItem(selectedItemIds[0], plainText)
+            pasteEntry(selectedItemIds[0], plainText)
         } else if (cards.count > 0) {
             const index = cards.currentIndex >= 0 && cards.currentIndex < cards.count ? cards.currentIndex : 0
-            const itemId = panel.itemIdAtFilteredIndex(index)
-            if (itemId) panel.pasteItem(itemId, plainText)
+            pasteEntry(resultAt(index), plainText)
         }
     }
     PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily; motionEnabled: root.motionEnabled }
@@ -252,6 +269,7 @@ ApplicationWindow {
         property string sourceBoardId: ""
         property string itemId: ""
         property var itemIds: []
+        property bool globalResult: false
         property Item returnFocusItem: null
         MenuItem {
             objectName: "expandedPreviewMenuItem"
@@ -262,8 +280,7 @@ ApplicationWindow {
                 const boardId = itemContextMenu.sourceBoardId
                 const returnFocusItem = itemContextMenu.returnFocusItem
                 Qt.callLater(function() {
-                    if (panel.selectedBoard === boardId)
-                        expandedPreviewDialog.openForItem(itemId, returnFocusItem)
+                    expandedPreviewDialog.openForItem(boardId, itemId, returnFocusItem)
                 })
             }
         }
@@ -273,7 +290,27 @@ ApplicationWindow {
                 ? qsTr("加入 Paste Stack（%1 项）").arg(itemContextMenu.itemIds.length)
                 : qsTr("加入 Paste Stack")
             enabled: itemContextMenu.itemIds.length > 0
-            onTriggered: panel.addItemsToPasteStack(itemContextMenu.itemIds)
+            onTriggered: {
+                if (itemContextMenu.globalResult) panel.addSearchResultsToPasteStack(itemContextMenu.itemIds)
+                else panel.addItemsToPasteStack(itemContextMenu.itemIds.map(function(entry) { return entry.itemId }))
+            }
+        }
+        MenuItem {
+            objectName: "showSearchResultInBoard"
+            text: qsTr("前往来源看板")
+            visible: itemContextMenu.globalResult
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                const row = panel.showSearchResultInBoard(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
+                if (row < 0) return
+                toolbar.clearSearch()
+                Qt.callLater(function() {
+                    cards.forceLayout()
+                    cards.currentIndex = row
+                    cards.positionViewAtIndex(row, ListView.Contain)
+                    cards.forceActiveFocus()
+                })
+            }
         }
         MenuSeparator {}
         readonly property var targetBoards: panel.navigationBoards.filter(function(board) {
@@ -318,10 +355,13 @@ ApplicationWindow {
         readonly property bool hasImage: expandedPreviewImage.source.toString().length > 0
         readonly property bool hasBody: expandedPreviewBody.text.length > 0
 
-        function openForItem(itemId, previousFocus) {
+        function openForItem(boardId, itemId, previousFocus) {
             if (!itemId || !root.visible || !root.presentationVisible || root.popupOpen
-                || toolbar.inputMethodComposing || !panel.openExpandedPreview(itemId))
+                || toolbar.inputMethodComposing)
                 return
+            const opened = root.showingGlobalResults ? panel.openBoardExpandedPreview(boardId, itemId)
+                : boardId === panel.selectedBoard && panel.openExpandedPreview(itemId)
+            if (!opened) return
             returnFocusItem = previousFocus
             open()
         }
@@ -724,6 +764,7 @@ ApplicationWindow {
         target: panel
         function onBoardChanged() { root.clearSelectedItems() }
         function onSearchChanged() { root.clearSelectedItems() }
+        function onGlobalSearchEnabledChanged() { root.clearSelectedItems() }
         function onPresentationVisibilityChanged() {
             if (!panel.presentationVisible)
                 root.clearSelectedItems()
@@ -809,7 +850,11 @@ ApplicationWindow {
             tokens: root.presentationTokens
             navigationBoards: panel.navigationBoards
             selectedBoard: panel.selectedBoard
-            onBoardSelected: function(boardId) { root.clearSelectedItems(); panel.selectBoard(boardId) }
+            onBoardSelected: function(boardId) {
+                root.clearSelectedItems()
+                if (panel.globalSearchEnabled) panel.setGlobalSearchEnabled(false)
+                panel.selectBoard(boardId)
+            }
             onSearchCommitted: function(text) { panel.setSearch(text) }
             onSearchReturnRequested: function(text) {
                 // An IME commit can reach the field before its deferred search update.
@@ -838,6 +883,16 @@ ApplicationWindow {
             onItemDropped: function(sourceBoardId,itemId,targetBoardId) {
                 panel.addItemToBoard(sourceBoardId,itemId,targetBoardId)
             }
+        }
+        Button {
+            objectName: "globalSearchToggle"
+            Layout.alignment: Qt.AlignRight
+            Layout.preferredHeight: root.shortPanel ? 24 : 28
+            visible: panel.searchQuery.length > 0
+            checkable: true
+            checked: !!panel.globalSearchEnabled
+            text: qsTr("搜索所有看板")
+            onClicked: panel.setGlobalSearchEnabled(checked)
         }
         ListView {
             id: cards
@@ -868,8 +923,10 @@ ApplicationWindow {
                     return
                 if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
                     event.accepted = true
-                    if (!event.isAutoRepeat)
-                        expandedPreviewDialog.openForItem(panel.itemIdAtFilteredIndex(currentIndex), root.activeFocusItem)
+                    if (!event.isAutoRepeat) {
+                        const entry = root.resultAt(currentIndex)
+                        expandedPreviewDialog.openForItem(entry.boardId, entry.itemId, root.activeFocusItem)
+                    }
                     return
                 }
                 if (!(event.modifiers & Qt.AltModifier)
@@ -878,18 +935,21 @@ ApplicationWindow {
                 const index = event.key - Qt.Key_1
                 if (index < 0 || index > 8) return
                 event.accepted = true
-                const itemId = panel.itemIdAtFilteredIndex(index)
-                if (itemId.length > 0)
-                    panel.pasteItem(itemId, (event.modifiers & Qt.ShiftModifier) !== 0)
+                root.pasteEntry(root.resultAt(index), (event.modifiers & Qt.ShiftModifier) !== 0)
             }
             delegate: ClipboardCard {
                 required property var model
                 required property int index
                 entry: model
-                sourceBoardId: panel.selectedBoard
-                multiSelected: root.selectedItemIds.indexOf(stableId) >= 0
+                sourceBoardId: model.resultBoardId || panel.selectedBoard
+                sourceBoardTitle: {
+                    if (!root.showingGlobalResults) return ""
+                    const board = panel.navigationBoards.find(function(value) { return value.boardId === sourceBoardId })
+                    return board ? board.title : ""
+                }
+                multiSelected: root.selectionIndex(sourceBoardId, stableId) >= 0
                 compact: root.shortPanel
-                reorderEnabled: root.boardKind === "board"
+                reorderEnabled: !root.showingGlobalResults && root.boardKind === "board"
                 nativeDragEnabled: !!panel.nativeItemDragEnabled
                 tokens: root.presentationTokens
                 current: ListView.isCurrentItem
@@ -897,25 +957,31 @@ ApplicationWindow {
                 width: Math.min(tokens.cardWidth, cards.width,
                     Math.max(tokens.cardMinimumWidth, cards.height * 0.94))
                 height: Math.max(1, cards.height - (cards.height > 80 ? 10 : 0))
-                Component.onCompleted: panel.preparePreview(stableId)
-                onStableIdChanged: panel.preparePreview(stableId)
+                function requestCardPreview() {
+                    if (root.showingGlobalResults) panel.prepareBoardPreview(sourceBoardId, stableId)
+                    else panel.preparePreview(stableId)
+                }
+                Component.onCompleted: requestCardPreview()
+                onStableIdChanged: requestCardPreview()
+                onSourceBoardIdChanged: requestCardPreview()
                 onChosen: { root.clearSelectedItems(); cards.currentIndex = index; toolbar.forceSearchFocus() }
                 onSelectionToggleRequested: function(itemId) {
                     cards.currentIndex = index
                     cards.forceActiveFocus()
-                    root.toggleSelectedItem(itemId)
+                    root.toggleSelectedItem(sourceBoardId, itemId)
                 }
-                onActivated: panel.pasteItem(stableId, false)
+                onActivated: root.pasteEntry({boardId: sourceBoardId, itemId: stableId}, false)
                 onExternalDragRequested: function(boardId, itemId) { panel.startNativeItemDrag(boardId, itemId) }
                 onReorderRequested: function(itemId,targetItemId,before) {
                     if (root.boardKind === "board")
                         panel.moveItemWithinBoard(panel.selectedBoard,itemId,targetItemId,before)
                 }
                 onContextMenuRequested: function(itemId,position,sourceItem) {
-                    itemContextMenu.sourceBoardId=panel.selectedBoard
+                    itemContextMenu.sourceBoardId=sourceBoardId
                     itemContextMenu.itemId=itemId
-                    itemContextMenu.itemIds=root.selectedItemIds.indexOf(itemId)>=0
-                        ? root.selectedItemIds.slice() : [itemId]
+                    itemContextMenu.globalResult=root.showingGlobalResults
+                    itemContextMenu.itemIds=root.selectionIndex(sourceBoardId, itemId)>=0
+                        ? root.selectedItemIds.slice() : [{boardId: sourceBoardId, itemId: itemId}]
                     itemContextMenu.returnFocusItem = root.activeFocusItem
                     const mapped=itemContextMenu.parent.mapFromItem(sourceItem,position.x,position.y)
                     itemContextMenu.popup(mapped.x,mapped.y)

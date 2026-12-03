@@ -18,6 +18,7 @@ Rectangle {
     property bool compact: false
     property bool reorderEnabled: false
     property bool nativeDragEnabled: false
+    property string sourceBoardTitle: ""
     readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
@@ -313,7 +314,9 @@ Rectangle {
             spacing: 6
             Label {
                 objectName: "cardSourceApp"
-                text: entry.sourceApp || qsTr("剪贴板")
+                text: card.sourceBoardTitle.length > 0
+                    ? card.sourceBoardTitle + (entry.sourceApp ? " · " + entry.sourceApp : "")
+                    : (entry.sourceApp || qsTr("剪贴板"))
                 textFormat: Text.PlainText
                 color: card.secondary
                 font.pixelSize: tokens.smallSize

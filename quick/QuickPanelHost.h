@@ -30,14 +30,15 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString searchQuery READ filterText NOTIFY searchChanged)
+    Q_PROPERTY(bool globalSearchEnabled READ globalSearchEnabled NOTIFY globalSearchEnabledChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool autoPasteEnabled READ autoPasteEnabled CONSTANT)
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
     Q_PROPERTY(bool presentationVisible READ presentationVisible NOTIFY presentationVisibilityChanged)
+    Q_PROPERTY(bool nativeItemDragEnabled READ nativeItemDragEnabled CONSTANT)
     Q_PROPERTY(int motionDuration READ motionDuration CONSTANT)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
-    Q_PROPERTY(bool nativeItemDragEnabled READ nativeItemDragEnabled CONSTANT)
 public:
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});
     ~QuickPanelHost() override;
@@ -50,6 +51,7 @@ public:
     bool pasteStackCanUndo() const;
     bool isPasteStackCollecting() const;
     QString filterText() const { return filterText_; }
+    bool globalSearchEnabled() const;
     QStringList boardIds() const;
     QVariantList navigationBoards() const;
     QVariantList archivedBoards() const;
@@ -67,6 +69,7 @@ public:
     QString uiFontFamily() const { return uiFontFamily_; }
     Q_INVOKABLE void selectBoard(const QString &);
     Q_INVOKABLE void setSearch(const QString &);
+    Q_INVOKABLE void setGlobalSearchEnabled(bool enabled);
     Q_INVOKABLE void showPanel();
     Q_INVOKABLE void hidePanel();
     Q_INVOKABLE void resizePanelHeight(int preferredHeight);
@@ -78,13 +81,19 @@ public:
     Q_INVOKABLE bool canMoveBoard(const QString &boardId,int direction) const;
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
+    Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
         const QString &targetItemId,bool before);
-    Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
+    Q_INVOKABLE QString resultBoardId(int row) const;
+    Q_INVOKABLE QString resultItemId(int row) const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
+    Q_INVOKABLE bool pasteBoardItem(const QString &boardId, const QString &itemId, bool plainText);
     Q_INVOKABLE bool pasteItems(const QStringList &itemIds);
+    Q_INVOKABLE bool pasteSearchResults(const QVariantList &entries);
     Q_INVOKABLE int addItemsToPasteStack(const QStringList &itemIds);
+    Q_INVOKABLE int addSearchResultsToPasteStack(const QVariantList &entries);
+    Q_INVOKABLE int showSearchResultInBoard(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool movePasteStackEntry(int fromRow,int toRow);
     Q_INVOKABLE void reversePasteStack();
     Q_INVOKABLE bool undoPasteStackConsumption();
@@ -93,7 +102,9 @@ public:
     Q_INVOKABLE bool pasteNextFromStack();
     Q_INVOKABLE bool pasteAllFromStack();
     Q_INVOKABLE void preparePreview(const QString &);
+    Q_INVOKABLE void prepareBoardPreview(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool openExpandedPreview(const QString &itemId);
+    Q_INVOKABLE bool openBoardExpandedPreview(const QString &boardId, const QString &itemId);
     Q_INVOKABLE void clearExpandedPreview();
     void togglePanel();
 signals:
@@ -101,6 +112,7 @@ signals:
     void navigationBoardsChanged();
     void statusChanged();
     void searchChanged();
+    void globalSearchEnabledChanged();
     void loadingChanged();
     void appearanceChanged();
     void motionPreferencesChanged();
@@ -122,6 +134,8 @@ private:
     void bindScreen(QScreen *);
     void applyPanelGeometry();
     QStringList itemIdsInDisplayOrder(const QStringList &itemIds) const;
+    QList<QPair<QString, QString>> searchEntriesInDisplayOrder(const QVariantList &entries) const;
+    bool pasteCombinedText(const QString &text);
     bool startStackPaste(QStringList entryIds);
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
@@ -149,7 +163,7 @@ private:
     bool activatedThisShow_=false;
     bool presentationVisible_=false;
     bool hideAnimationPending_=false;
-    quint64 showCycle_=0;
     bool nativeDragInProgress_=false;
+    quint64 showCycle_=0;
 
 };

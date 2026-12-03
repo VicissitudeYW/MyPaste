@@ -10,7 +10,11 @@ QVariantMap QuickPanelHost::expandedPreview() const {
 }
 
 bool QuickPanelHost::openExpandedPreview(const QString &itemId) {
-    auto *model = models_.value(selectedBoard_);
+    return openBoardExpandedPreview(selectedBoard_, itemId);
+}
+
+bool QuickPanelHost::openBoardExpandedPreview(const QString &boardId, const QString &itemId) {
+    auto *model = models_.value(boardId);
     if (!model || model->expandedPreview(itemId).isEmpty()) return false;
     clearExpandedPreview();
     expandedPreviewModel_ = model;

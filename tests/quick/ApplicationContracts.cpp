@@ -2957,6 +2957,7 @@ private slots:
                 property int pasteStackCount: 0
                 property bool pasteStackCanUndo: false
                 property bool pasteStackCollecting: false
+                property bool globalSearchEnabled: false
                 signal pasteCommand(string itemId, bool plainText)
                 signal boardChanged()
                 signal searchChanged()
@@ -3206,6 +3207,51 @@ private slots:
         QCOMPARE(mime->data("application/x-mypaste-drag"), QByteArray("original-format"));
         QVERIFY(!host.nativeItemDragMimeData("missing", "same-id"));
         QVERIFY(!host.startNativeItemDrag("favorites", "same-id"));
+    }
+    void quickGlobalSearchKeepsDuplicateItemIdsScopedToTheirBoards() {
+        ClipboardBoardSession history("P06c-global-history"), favorites("P06c-global-favorites");
+        const QString keyword = QStringLiteral("global-sample");
+        QVERIFY(history.appendLoaded(sample("same-id", keyword + " from history")));
+        QVERIFY(favorites.appendLoaded(sample("same-id", keyword + " from favorites")));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard("history");
+        host.setSearch(keyword);
+        QCOMPARE(host.displayModel()->rowCount(), 1);
+        host.setGlobalSearchEnabled(true);
+        QTRY_COMPARE(host.displayModel()->rowCount(), 2);
+        const int favoritesRow = host.resultBoardId(0) == "favorites" ? 0 : 1;
+        const int historyRow = 1 - favoritesRow;
+        QCOMPARE(host.resultBoardId(favoritesRow), QString("favorites"));
+        QCOMPARE(host.resultBoardId(historyRow), QString("history"));
+        QCOMPARE(host.resultItemId(favoritesRow), QString("same-id"));
+        QCOMPARE(host.resultItemId(historyRow), QString("same-id"));
+        host.showPanel();
+        auto *cards = visualItem(host.window()->contentItem(), "clipList");
+        QVERIFY(cards);
+        QTRY_COMPARE(cards->property("count").toInt(), 2);
+        QVERIFY(cards->setProperty("currentIndex", favoritesRow));
+        QQuickItem *current = nullptr;
+        QTRY_VERIFY((current = cards->property("currentItem").value<QQuickItem *>())
+                    && current->property("sourceBoardId").toString() == "favorites");
+        QCOMPARE(current->property("sourceBoardTitle").toString(), QString("favorites"));
+        QVERIFY(host.openBoardExpandedPreview("favorites", "same-id"));
+        QCOMPARE(host.expandedPreview().value("body").toString(), keyword + " from favorites");
+        const QVariantList entries{
+            QVariantMap{{"boardId", "history"}, {"itemId", "same-id"}},
+            QVariantMap{{"boardId", "favorites"}, {"itemId", "same-id"}}
+        };
+        QCOMPARE(host.addSearchResultsToPasteStack(entries), 2);
+        auto *stack = application.pasteStack();
+        QCOMPARE(stack->itemForEntryId(stack->entryIdAt(favoritesRow)).getText(), keyword + " from favorites");
+        QCOMPARE(host.showSearchResultInBoard("favorites", "same-id"), 0);
+        QCOMPARE(host.selectedBoard(), QString("favorites"));
+        QVERIFY(!host.globalSearchEnabled());
+        QVERIFY(host.filterText().isEmpty());
+        QCOMPARE(host.displayModel()->rowCount(), 1);
+        host.hidePanel();
     }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
