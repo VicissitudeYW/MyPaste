@@ -7,10 +7,12 @@
 #include <QQuickWindow>
 #include <QSortFilterProxyModel>
 #include <QAbstractItemModel>
+#include <memory>
 #include "app/ClipboardApplication.h"
 #include "ClipboardQuickModel.h"
 #include "QuickBoardMetadataStore.h"
 class QQmlApplicationEngine;
+class QMimeData;
 class QScreen;
 class QuickBoardSearchFilter;
 class QuickPanelHost final : public QObject {
@@ -35,6 +37,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(bool presentationVisible READ presentationVisible NOTIFY presentationVisibilityChanged)
     Q_PROPERTY(int motionDuration READ motionDuration CONSTANT)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
+    Q_PROPERTY(bool nativeItemDragEnabled READ nativeItemDragEnabled CONSTANT)
 public:
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});
     ~QuickPanelHost() override;
@@ -58,6 +61,8 @@ public:
     bool autoPasteEnabled() const;
     bool animationsEnabled() const;
     bool presentationVisible() const { return presentationVisible_; }
+    bool nativeItemDragEnabled() const;
+    std::unique_ptr<QMimeData> nativeItemDragMimeData(const QString &boardId, const QString &itemId) const;
     int motionDuration() const { return kMotionDurationMs; }
     QString uiFontFamily() const { return uiFontFamily_; }
     Q_INVOKABLE void selectBoard(const QString &);
@@ -75,6 +80,7 @@ public:
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
     Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
         const QString &targetItemId,bool before);
+    Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE bool pasteItems(const QStringList &itemIds);
@@ -144,5 +150,6 @@ private:
     bool presentationVisible_=false;
     bool hideAnimationPending_=false;
     quint64 showCycle_=0;
+    bool nativeDragInProgress_=false;
 
 };

@@ -17,6 +17,7 @@
 - [x] P05a｜Quick 卡片焦点下支持 Alt+1–9 粘贴当前过滤结果，Shift 组合以纯文本粘贴，不截获搜索输入或 IME；聚焦离屏契约通过。见`docs/verification/p05a-quick-keyboard-paste.md`。
   - [x] P05b｜Quick 查询有结果时，Return 或小键盘 Enter 先进入当前结果，再按一次粘贴。空查询直贴、Shift+Enter 和输入法保护已通过离屏键盘契约。
   - [x] P05c｜Quick 卡片支持 Space 和右键展开同窗预览，显示只读文本、受控图片或色样。离屏契约验证了 Space、预览正文和 Esc 恢复卡片焦点。
+  - [x] P05d｜Quick 从卡片标题拖过面板边界可发起系统复制拖放，继续支持面板内排序和归类。离屏覆盖了来源 ID、原格式 MIME 和面板内归类，系统接收与 Esc 取消后的再次拖动仍待桌面验证。
 - [ ] P06｜搜索与过滤：全文、类型、来源、时间和组合条件、回到历史位置；覆盖单段大于 2 MiB MIME 与 HTML 跨标签匹配边界。
 - [x] P06a｜磁盘全文搜索完整扫描超过 2 MiB 的文本 MIME，并让 HTML 标签间的文本可连续匹配；Quick ON 构建及聚焦离屏契约通过。见`docs/verification/p06a-large-mime-search.md`。
   - [x] P06b｜Quick 当前看板接入内存全文及异步磁盘搜索，按查询与看板区分结果。离屏契约通过，跨看板全局搜索、条件筛选和跳回历史留在 P06。

@@ -17,6 +17,7 @@ Rectangle {
     property bool multiSelected: false
     property bool compact: false
     property bool reorderEnabled: false
+    property bool nativeDragEnabled: false
     readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
@@ -47,6 +48,7 @@ Rectangle {
     signal selectionToggleRequested(string itemId)
     signal activated()
     signal reorderRequested(string itemId, string targetItemId, bool before)
+    signal externalDragRequested(string boardId, string itemId)
     signal contextMenuRequested(string itemId, point position, var sourceItem)
     radius: tokens.cardRadius
     clip: true
@@ -106,6 +108,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: card.shortCard ? 32 : 38
             spacing: 8
+
+            ToolTip.visible: card.nativeDragEnabled && headerHover.hovered && !cardDragHandler.active
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("拖动卡片标题到其他应用")
+            HoverHandler {
+                id: headerHover
+                cursorShape: Qt.OpenHandCursor
+            }
 
             ColumnLayout {
                 objectName: "cardTypeTime"
@@ -328,11 +338,37 @@ Rectangle {
         parent: cardHeader
         acceptedButtons: Qt.LeftButton
         target: null
+        property bool handedOff: false
+        property string draggedBoardId: ""
+        property string draggedItemId: ""
+        function startExternalDragIfOutside() {
+            const window = card.Window.window
+            if (!card.nativeDragEnabled || !active || handedOff || !window)
+                return
+            const point = centroid.scenePosition
+            if (point.x >= 0 && point.x < window.width && point.y >= 0 && point.y < window.height)
+                return
+
+            handedOff = true
+            card.Drag.cancel()
+            card.externalDragRequested(draggedBoardId, draggedItemId)
+        }
         onActiveChanged: {
-            if (active)
+            if (active) {
+                handedOff = false
+                draggedBoardId = card.sourceBoardId
+                draggedItemId = card.stableId
                 card.Drag.start()
-            else if (card.Drag.active)
+                if (card.nativeDragEnabled)
+                    Qt.callLater(startExternalDragIfOutside)
+            } else if (card.Drag.active) {
                 card.Drag.drop()
+            }
+        }
+        onCentroidChanged: {
+            // QDrag can dispatch events, so leave the pointer handler before starting it.
+            if (card.nativeDragEnabled && active && !handedOff)
+                Qt.callLater(startExternalDragIfOutside)
         }
     }
     TapHandler {

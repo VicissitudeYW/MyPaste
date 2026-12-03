@@ -890,6 +890,7 @@ ApplicationWindow {
                 multiSelected: root.selectedItemIds.indexOf(stableId) >= 0
                 compact: root.shortPanel
                 reorderEnabled: root.boardKind === "board"
+                nativeDragEnabled: !!panel.nativeItemDragEnabled
                 tokens: root.presentationTokens
                 current: ListView.isCurrentItem
                 keyboardFocused: cards.activeFocus
@@ -905,6 +906,7 @@ ApplicationWindow {
                     root.toggleSelectedItem(itemId)
                 }
                 onActivated: panel.pasteItem(stableId, false)
+                onExternalDragRequested: function(boardId, itemId) { panel.startNativeItemDrag(boardId, itemId) }
                 onReorderRequested: function(itemId,targetItemId,before) {
                     if (root.boardKind === "board")
                         panel.moveItemWithinBoard(panel.selectedBoard,itemId,targetItemId,before)

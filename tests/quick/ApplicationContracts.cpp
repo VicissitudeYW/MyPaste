@@ -3187,6 +3187,26 @@ private slots:
         host.setSearch("no-such-keyword");
         QCOMPARE(host.displayModel()->rowCount(), 0);
     }
+    void quickDragUsesOriginalBoardMimeInIsolatedProfile() {
+        ClipboardBoardSession history("P05d-drag-history"), favorites("P05d-drag-favorites");
+        QMimeData source;
+        source.setText(QStringLiteral("拖放样本"));
+        source.setHtml(QStringLiteral("<b>拖放样本</b>"));
+        source.setData("application/x-mypaste-drag", QByteArray("original-format"));
+        ClipboardItem item(QPixmap(), &source);
+        item.setName("same-id");
+        QVERIFY(history.appendLoaded(sample("same-id", "other board")));
+        QVERIFY(favorites.appendLoaded(item));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        const auto mime = host.nativeItemDragMimeData("favorites", "same-id");
+        QVERIFY(mime);
+        QCOMPARE(mime->text(), source.text());
+        QCOMPARE(mime->html(), source.html());
+        QCOMPARE(mime->data("application/x-mypaste-drag"), QByteArray("original-format"));
+        QVERIFY(!host.nativeItemDragMimeData("missing", "same-id"));
+        QVERIFY(!host.startNativeItemDrag("favorites", "same-id"));
+    }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
         QVERIFY(history.appendLoaded(sample("zh",QStringLiteral("中文条目"))));
