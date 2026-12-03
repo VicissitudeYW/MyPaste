@@ -12,6 +12,7 @@
 #include "QuickBoardMetadataStore.h"
 class QQmlApplicationEngine;
 class QScreen;
+class QuickBoardSearchFilter;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
@@ -39,7 +40,7 @@ public:
     ~QuickPanelHost() override;
     bool initialize(QString *error=nullptr);
     QQuickWindow *window() const { return window_; }
-    QSortFilterProxyModel *displayModel() const { return filter_; }
+    QSortFilterProxyModel *displayModel() const;
     QAbstractItemModel *pasteStackModel() const;
     QVariantMap expandedPreview() const;
     int pasteStackCount() const;
@@ -124,7 +125,7 @@ private:
     QList<QuickBoardMetadata> customBoards_;
     QuickBoardMetadataStore metadataStore_;
     bool metadataWritable_=true;
-    QSortFilterProxyModel *filter_;
+    QuickBoardSearchFilter *filter_;
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;

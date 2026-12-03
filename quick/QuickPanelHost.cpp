@@ -17,6 +17,7 @@
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <algorithm>
+#include <optional>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QMimeData>
@@ -44,13 +45,145 @@ QString canonicalBoardId(const QString &id) {
 }
 }
 
+class QuickBoardSearchFilter final : public QSortFilterProxyModel {
+public:
+    explicit QuickBoardSearchFilter(QObject *parent) : QSortFilterProxyModel(parent) {
+        searchTimer_.setSingleShot(true);
+        searchTimer_.setInterval(120);
+        connect(&searchTimer_, &QTimer::timeout, this, &QuickBoardSearchFilter::startDiskSearch);
+    }
+
+    void watchBoard(ClipboardBoardSession *board) {
+        auto *service = board->service();
+        connect(service, &ClipboardBoardService::indexReady, this, [this, board] {
+            if (board_ == board && !keyword_.isEmpty()) restartDiskSearch();
+        });
+        connect(service, &ClipboardBoardService::pendingItemReady, this,
+                [this, board](const QString &, const ClipboardItem &item) {
+            // Large items can become lazy as soon as their pending save completes.
+            if (board_ == board && !keyword_.isEmpty() && needsDiskSearch(item)) restartDiskSearch();
+        });
+        connect(board->model(), &QAbstractItemModel::rowsInserted, this,
+                [this, board](const QModelIndex &, int first, int last) {
+            if (board_ != board || !searchedIndexNames_) return;
+            // Deferred inserts already covered by the index need no second scan.
+            for (int row = first; row <= last; ++row) {
+                const auto *item = board->model()->itemPtrAt(row);
+                if (item && needsDiskSearch(*item) && !searchedIndexNames_->contains(item->getName())) {
+                    restartDiskSearch();
+                    break;
+                }
+            }
+        });
+        connect(board->model(), &QAbstractItemModel::modelReset, this, [this, board] {
+            if (board_ == board && !keyword_.isEmpty()) restartDiskSearch();
+        });
+        connect(service, &ClipboardBoardService::keywordMatched, this,
+                [this, service](const QSet<QString> &matchedNames, quint64 token) {
+            if (searchService_ != service || token != runningToken_) return;
+            searchService_ = nullptr;
+            if (token == searchToken_) {
+                const auto previousCount = matchedNames_.size();
+                matchedNames_.unite(matchedNames);
+                if (matchedNames_.size() != previousCount) invalidateFilter();
+            } else if (!searchTimer_.isActive()) {
+                startDiskSearch();
+            }
+        });
+        connect(service, &QObject::destroyed, this, [this, service] {
+            if (searchService_ == service) {
+                searchService_ = nullptr;
+                if (runningToken_ != searchToken_ && !searchTimer_.isActive()) searchTimer_.start();
+            }
+        });
+    }
+
+    void setBoard(ClipboardBoardSession *board, ClipboardQuickModel *model) {
+        board_ = board;
+        resetDiskSearch();
+        setSourceModel(model);
+    }
+
+    void setKeyword(const QString &keyword) {
+        keyword_ = keyword;
+        restartDiskSearch();
+    }
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override {
+        if (keyword_.isEmpty()) return true;
+        if (!board_ || sourceParent.isValid()) return false;
+        const auto *item = board_->model()->itemPtrAt(sourceRow);
+        return item && (matchedNames_.contains(item->getName()) || item->contains(keyword_));
+    }
+
+private:
+    static bool needsDiskSearch(const ClipboardItem &item) {
+        if (item.isMimeDataLoaded() || item.sourceFilePath().isEmpty()) return false;
+        const auto type = item.getContentType();
+        return type == Text || type == RichText;
+    }
+
+    void restartDiskSearch() {
+        resetDiskSearch();
+        invalidateFilter();
+    }
+
+    void resetDiskSearch() {
+        ++searchToken_;
+        matchedNames_.clear();
+        searchedIndexNames_.reset();
+        searchTimer_.stop();
+        if (!keyword_.isEmpty() && board_ && board_->service()->isIndexReady()) searchTimer_.start();
+    }
+
+    void startDiskSearch() {
+        // Keep one scan in flight even when the user changes boards. Its result
+        // wakes the latest request if that request's debounce has already elapsed.
+        if (searchService_ || keyword_.isEmpty() || !board_) return;
+        auto *service = board_->service();
+        if (!service->isIndexReady()) return;
+
+        const QString lowerKeyword = keyword_.toLower();
+        QList<QPair<QString, quint64>> candidates;
+        QSet<QString> indexedMatches;
+        // The complete index also covers rows still waiting for deferred loading.
+        const auto &index = service->indexedItemsMeta();
+        searchedIndexNames_.emplace().reserve(index.size());
+        for (const auto &meta : index) {
+            searchedIndexNames_->insert(meta.name);
+            if (meta.searchableText.contains(lowerKeyword)) {
+                indexedMatches.insert(meta.name);
+            } else if ((meta.contentType == Text || meta.contentType == RichText) && !meta.filePath.isEmpty()) {
+                candidates.append(qMakePair(meta.filePath, meta.mimeDataOffset));
+            }
+        }
+        if (!candidates.isEmpty()) {
+            searchService_ = service;
+            runningToken_ = searchToken_;
+            service->startAsyncKeywordSearch(candidates, keyword_, runningToken_);
+        }
+        if (matchedNames_ != indexedMatches) {
+            matchedNames_ = std::move(indexedMatches);
+            invalidateFilter();
+        }
+    }
+
+    QPointer<ClipboardBoardSession> board_;
+    QTimer searchTimer_;
+    QString keyword_;
+    QSet<QString> matchedNames_;
+    std::optional<QSet<QString>> searchedIndexNames_;
+    ClipboardBoardService *searchService_ = nullptr;
+    quint64 searchToken_ = 0;
+    quint64 runningToken_ = 0;
+};
+
 QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent,QString metadataPath)
     :QObject(parent),application_(application),images_(std::make_shared<ClipboardImageCache>()),
-      metadataStore_(resolvedMetadataPath(metadataPath)),filter_(new QSortFilterProxyModel(this)) {
+      metadataStore_(resolvedMetadataPath(metadataPath)),filter_(new QuickBoardSearchFilter(this)) {
     uiFontFamily_=QuickPanelPresentation::chooseQuickUiFontFamily(
         QFontDatabase::families(),QFontInfo(QGuiApplication::font()).family());
-    filter_->setFilterCaseSensitivity(Qt::CaseInsensitive);
-    filter_->setFilterRole(ClipboardQuickModel::PreviewTextRole);
     const QStringList initialBoardIds=application->boardIds();
     QString restoreError;
     QList<QuickBoardMetadata> restored;
@@ -109,6 +242,7 @@ QuickPanelHost::~QuickPanelHost() {
     if(application_) application_->cancelPublication();
     engine_.reset();
 }
+QSortFilterProxyModel *QuickPanelHost::displayModel() const { return filter_; }
 QStringList QuickPanelHost::boardIds() const {
     QStringList ids=baseBoardIds_;
     for(const QuickBoardMetadata &metadata:customBoards_) {
@@ -154,6 +288,7 @@ void QuickPanelHost::registerBoardModel(const QString &id) {
     auto *board=application_->board(id);
     if(!board) return;
     models_.insert(id,new ClipboardQuickModel(board,this,images_));
+    filter_->watchBoard(board);
     auto *service=board->service();
     const auto updateLoading=[this,id,service] {
         const bool value=!service->isIndexReady() || service->pendingCount()>0 || service->deferredLoadActive();
@@ -526,13 +661,19 @@ bool QuickPanelHost::initialize(QString *error) {
 void QuickPanelHost::selectBoard(const QString &id) {
     if(!models_.contains(id) || id==selectedBoard_) return;
     if(application_) application_->cancelPublication();
-    setStatus({}); selectedBoard_=id; filter_->setSourceModel(models_.value(id)); emit boardChanged(); emit loadingChanged();
+    setStatus({});
+    selectedBoard_=id;
+    filter_->setBoard(application_ ? application_->board(id) : nullptr, models_.value(id));
+    emit boardChanged();
+    emit loadingChanged();
 }
 void QuickPanelHost::setSearch(const QString &text) {
     setStatus({});
     if(filterText_==text) return;
     if(application_) application_->cancelPublication();
-    filterText_=text; filter_->setFilterFixedString(text); emit searchChanged();
+    filterText_=text;
+    filter_->setKeyword(text);
+    emit searchChanged();
 }
 QString QuickPanelHost::itemIdAtFilteredIndex(int index) const {
     if(index<0 || index>=filter_->rowCount()) return {};

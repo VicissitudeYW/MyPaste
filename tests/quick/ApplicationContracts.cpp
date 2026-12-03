@@ -3157,6 +3157,36 @@ private slots:
         QVERIFY(host.expandedPreview().isEmpty());
         host.hidePanel();
     }
+    void quickSearchFindsFullMemoryAndPersistedMime() {
+        ClipboardBoardSession history("P06b-search-history"), favorites("P06b-search-favorites");
+        const QString diskNeedle = QStringLiteral("persisted-tail-keyword");
+        QMimeData diskMime;
+        diskMime.setText("short header");
+        diskMime.setData("application/xml", QByteArray(2 * 1024 * 1024, 'x') + diskNeedle.toUtf8());
+        ClipboardItem diskItem(QPixmap(), &diskMime);
+        diskItem.setName("disk-item");
+        const QString path = history.service()->filePathForName(diskItem.getName());
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        LocalSaver saver;
+        QVERIFY(saver.saveToFile(diskItem, path));
+        history.loadFromSaveDirDeferred();
+        QTRY_VERIFY(history.service()->isIndexReady());
+        QTRY_COMPARE(history.model()->rowCount(), 1);
+        QVERIFY(!history.resolve("disk-item").contains(diskNeedle));
+        QVERIFY(history.appendLoaded(sample("memory-item", QString(600, 'x') + QStringLiteral("memory-keyword"))));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        host.selectBoard("history");
+        host.setSearch("memory-keyword");
+        QCOMPARE(host.itemIdAtFilteredIndex(0), QString("memory-item"));
+        host.setSearch(diskNeedle);
+        QTRY_COMPARE(host.itemIdAtFilteredIndex(0), QString("disk-item"));
+        host.selectBoard("favorites");
+        QCOMPARE(host.displayModel()->rowCount(), 0);
+        host.selectBoard("history");
+        host.setSearch("no-such-keyword");
+        QCOMPARE(host.displayModel()->rowCount(), 0);
+    }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
         QVERIFY(history.appendLoaded(sample("zh",QStringLiteral("中文条目"))));

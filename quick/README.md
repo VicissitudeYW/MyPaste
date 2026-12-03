@@ -47,4 +47,6 @@ Quick 队列的连续收集状态来自 `ClipboardApplication`，开始收集会
 
 Quick 展开预览按稳定 ID 读取看板模型的显示数据。正文最多展示 65,536 个 UTF-16 单元，图片复用现有缩略图准备和版本化图片缓存。
 
+当前看板搜索优先匹配已加载条目的全文和元信息，磁盘文本 MIME 使用共享异步扫描。输入停顿 120 ms 后开始扫描，同一时刻只运行一次。切换查询或看板时使旧结果失效。结果以稳定条目 ID 匹配延迟加载的卡片。
+
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.
