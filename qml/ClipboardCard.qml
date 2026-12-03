@@ -100,8 +100,8 @@ Rectangle {
     ColumnLayout {
         id: cardLayout
         anchors.fill: parent
-        anchors.margins: Math.min(14, card.width / 8, card.height / 8)
-        spacing: card.shortCard ? 5 : tokens.cardSectionGap
+        anchors.margins: Math.min(card.shortCard ? 5 : 14, card.width / 8, card.height / 8)
+        spacing: card.shortCard ? 2 : tokens.cardSectionGap
 
         RowLayout {
             id: cardHeader

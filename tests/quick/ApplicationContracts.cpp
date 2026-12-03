@@ -1235,7 +1235,8 @@ private slots:
                 {"iconUrl",iconUrl},{"faviconUrl",QString()},{"itemColor",itemColor},
                 {"displayDetail",QString()},{"fileCount",0}};
             QObject *card=cardComponent.createWithInitialProperties({
-                {"entry",entry},{"tokens",QVariant::fromValue(tokens.data())}});
+                {"entry",entry},{"tokens",QVariant::fromValue(tokens.data())},
+                {"sourceBoardId",QStringLiteral("Clipboard")}});
             if(card) cards.append(card);
             return card;
         };
@@ -1552,7 +1553,7 @@ private slots:
             host.hidePanel();
         }
     }
-    void shortCardsScrollBodyAndTimestampIntoView() {
+    void shortCardsKeepHeaderTimeAndBodyVisible() {
         ClipboardBoardSession history("P02a-short-card");
         const QString body=QStringLiteral("第一行正文\n第二行正文\n第三行正文\n第四行正文\n第五行正文\n第六行正文");
         auto item=sample("short-card",body);
@@ -1580,11 +1581,19 @@ private slots:
             for(auto *child:parent->childItems()) if(auto *found=findItem(child,matches)) return found;
             return nullptr;
         };
-        auto *preview=findItem(card,[&](QQuickItem *candidate) { return candidate->property("text").toString()==body; });
-        auto *stamp=findItem(card,[](QQuickItem *candidate) {
-            return QRegularExpression("^11-30 [0-9]{2}:[0-9]{2}$").match(candidate->property("text").toString()).hasMatch();
+        auto *preview=findItem(card,[](QQuickItem *candidate) { return candidate->objectName()==QStringLiteral("cardText"); });
+        auto *time=findItem(card,[](QQuickItem *candidate) { return candidate->objectName()==QStringLiteral("cardTime"); });
+        auto *viewport=findItem(card,[](QQuickItem *candidate) {
+            return candidate->objectName()==QStringLiteral("cardContentViewport");
         });
-        QVERIFY(preview); QVERIFY(stamp);
+        QVERIFY(preview); QVERIFY(time); QVERIFY(viewport);
+        QCOMPARE(preview->property("text").toString(),body);
+        QVERIFY(!time->property("text").toString().isEmpty());
+        bool bodyInsideViewport=false;
+        for(auto *ancestor=preview;ancestor;ancestor=ancestor->parentItem()) {
+            if(ancestor==viewport) { bodyInsideViewport=true; break; }
+        }
+        QVERIFY(bodyInsideViewport);
         const auto visiblePart=[&](QQuickItem *item) {
             auto rect=item->mapRectToItem(card,item->boundingRect());
             for(auto *ancestor=item->parentItem();ancestor;ancestor=ancestor->parentItem()) {

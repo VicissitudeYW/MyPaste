@@ -12,7 +12,7 @@ P02 新增 application_contracts CTest，覆盖两配置的应用会话/稳定�
 
 Windows `HotkeyManager` 将 Qt 键值转换为 Win32 虚拟键码；`application_contracts` 覆盖函数键、导航键及未知键映射，不注入真实键盘组合。
 
-P02a扩展同一契约入口：纯DIP几何和字体别名策略、Quick透明无边框与字体继承、Widgets应用字体保留，以及固定深浅色/小窗口截图；268×168窗口用QtTest滚轮事件证明正文/时间可滚入有效裁切区域。使用独立`build/p02a-ui-build`和`build/p02a-widgets-build`默认verify，不加`-SystemClipboard`；原生苹方QFontInfo/QRawFont探针只创建无窗口QGuiApplication，不启用采集/热键/发送。范围与证据见[P02a](../../docs/verification/p02a-panel-typography.md)。
+P02a扩展同一契约入口：纯DIP几何和字体别名策略、Quick透明无边框与字体继承、Widgets应用字体保留，以及固定深浅色/小窗口截图；268×168窗口用QtTest滚轮事件把正文滚入有效裁切区域，并确认P04a改版后的相对时间固定显示在头部。使用独立`build/p02a-ui-build`和`build/p02a-widgets-build`默认verify，不加`-SystemClipboard`；原生苹方QFontInfo/QRawFont探针只创建无窗口QGuiApplication，不启用采集/热键/发送。范围与证据见[P02a](../../docs/verification/p02a-panel-typography.md)。
 
 P02b新增工具栏导航ID、搜索焦点/IME、窄屏可达及真实状态截图契约；点击/滚轮混合时钟问题已在测试工具中修正。一次独立审查后补齐正反Tab/Space、搜索可见焦点、标题/提示字面标记及零图片加载；Quick应用契约36/0、Widgets14/0，两配置各4/4 CTest及119/107项fixture通过。构建使用build/p02b-ui-build及build/p02b-widgets-build；未重复运行系统剪贴板验收，原生矩阵继续待验，见[P02b](../../docs/verification/p02b-toolbar-navigation.md)。
 
