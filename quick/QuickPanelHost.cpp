@@ -653,6 +653,33 @@ bool QuickPanelHost::pasteItem(const QString &id,bool plainText) {
     if(!accepted) setStatus(tr("条目已不可用，请重新选择"));
     return accepted;
 }
+bool QuickPanelHost::pasteItems(const QStringList &itemIds) {
+    if(!application_ || !window_ || !window_->isVisible()) return false;
+    setStatus({});
+    application_->cancelPublication();
+    const bool autoPaste=MPasteSettings::getInst()->isAutoPaste();
+    const WId target=autoPaste ? target_ : WId(0);
+    if(autoPaste && !target) { setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板")); return false; }
+
+    auto *session=application_->board(selectedBoard_);
+    if(!session) { setStatus(tr("当前看板不可用，请重新选择")); return false; }
+    const QString text=session->combinedPlainTextForItems(itemIds);
+    if(text.trimmed().isEmpty()) {
+        setStatus(tr("请选择至少两条有效的文本、链接或富文本片段"));
+        return false;
+    }
+
+    QMimeData mimeData;
+    mimeData.setText(text);
+    ClipboardItem combined(QPixmap(),&mimeData);
+    combined.setName(QStringLiteral("quick-multi-paste"));
+    application_->requestClipboard(combined,true,target,this,[this,target] {
+        if(!application_) return;
+        publicationHide_=true; hidePanel(); publicationHide_=false;
+        application_->pasteToTarget(target);
+    });
+    return true;
+}
 void QuickPanelHost::preparePreview(const QString &id) {
     if(auto *model=models_.value(selectedBoard_)) model->ensurePreview(id);
 }

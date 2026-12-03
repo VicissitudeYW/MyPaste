@@ -37,6 +37,27 @@ ClipboardItem ClipboardBoardSession::resolve(const QString &name) const {
     const int row=model_->rowForName(name);
     return row<0 ? ClipboardItem() : model_->itemAt(row);
 }
+QString ClipboardBoardSession::combinedPlainTextForItems(const QStringList &itemIds) const {
+    QSet<QString> remaining;
+    for(const QString &itemId:itemIds) {
+        if(itemId.isEmpty()) return {};
+        remaining.insert(itemId);
+    }
+    if(remaining.size()<2) return {};
+
+    QStringList textParts;
+    textParts.reserve(remaining.size());
+    for(int row=0;row<model_->rowCount();++row) {
+        const auto item=model_->itemAt(row);
+        if(!remaining.contains(item.getName())) continue;
+        const auto type=item.getContentType();
+        if(type!=Text && type!=Link && type!=RichText) return {};
+        textParts.append(item.getNormalizedText());
+        remaining.remove(item.getName());
+    }
+    if(!remaining.isEmpty() || textParts.size()<2) return {};
+    return textParts.join(QStringLiteral("\n\n"));
+}
 void ClipboardBoardSession::applyPending(const QString &name,const ClipboardItem &item) {
     const int row=model_->rowForName(name);
     if(row<0 || item.getName()!=name) return;

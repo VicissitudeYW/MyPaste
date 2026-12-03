@@ -28,9 +28,32 @@ ApplicationWindow {
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
     readonly property real dismissedOpacity: 0.9
     readonly property real dismissedOffset: 8
+    property var selectedItemIds: []
     readonly property string boardKind: {
         const board = panel.navigationBoards.find(function(value) { return value.boardId === panel.selectedBoard })
         return board ? board.kind : "history"
+    }
+    function clearSelectedItems() {
+        if (selectedItemIds.length > 0)
+            selectedItemIds = []
+    }
+    function toggleSelectedItem(itemId) {
+        const next = selectedItemIds.slice()
+        const selectedIndex = next.indexOf(itemId)
+        if (selectedIndex >= 0)
+            next.splice(selectedIndex, 1)
+        else
+            next.push(itemId)
+        selectedItemIds = next
+    }
+    function pasteSelectedOrCurrent(plainText) {
+        if (selectedItemIds.length > 1) {
+            panel.pasteItems(selectedItemIds.slice())
+        } else if (selectedItemIds.length === 1) {
+            panel.pasteItem(selectedItemIds[0], plainText)
+        } else if (cards.currentItem) {
+            panel.pasteItem(cards.currentItem.stableId, plainText)
+        }
     }
     PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily; motionEnabled: root.motionEnabled }
     readonly property var presentationTokens: tokens
@@ -330,6 +353,15 @@ ApplicationWindow {
         }
     }
     onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
+    Connections {
+        target: panel
+        function onBoardChanged() { root.clearSelectedItems() }
+        function onSearchChanged() { root.clearSelectedItems() }
+        function onPresentationVisibilityChanged() {
+            if (!panel.presentationVisible)
+                root.clearSelectedItems()
+        }
+    }
     Item {
     id: panelLayer
     objectName: "panelLayer"
@@ -380,11 +412,9 @@ ApplicationWindow {
             tokens: root.presentationTokens
             navigationBoards: panel.navigationBoards
             selectedBoard: panel.selectedBoard
-            onBoardSelected: function(boardId) { panel.selectBoard(boardId) }
+            onBoardSelected: function(boardId) { root.clearSelectedItems(); panel.selectBoard(boardId) }
             onSearchCommitted: function(text) { panel.setSearch(text) }
-            onPasteRequested: function(plainText) {
-                if (cards.currentItem) panel.pasteItem(cards.currentItem.stableId, plainText)
-            }
+            onPasteRequested: function(plainText) { root.pasteSelectedOrCurrent(plainText) }
             onMoveToCards: cards.forceActiveFocus()
             onCreateBoardRequested: createBoardDialog.open()
             onEditBoardRequested: function(boardId,position) {
@@ -410,7 +440,10 @@ ApplicationWindow {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
             Keys.onReturnPressed: function(event) {
-                if (!toolbar.inputMethodComposing && currentItem) panel.pasteItem(currentItem.stableId, event.modifiers & Qt.ShiftModifier)
+                if (!toolbar.inputMethodComposing && (root.selectedItemIds.length > 0 || currentItem)) {
+                    event.accepted = true
+                    root.pasteSelectedOrCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
+                }
             }
             Keys.onPressed: function(event) {
                 if (!activeFocus || toolbar.inputMethodComposing || createBoardDialog.visible
@@ -431,6 +464,7 @@ ApplicationWindow {
                 required property int index
                 entry: model
                 sourceBoardId: panel.selectedBoard
+                multiSelected: root.selectedItemIds.indexOf(stableId) >= 0
                 compact: root.shortPanel
                 reorderEnabled: root.boardKind === "board"
                 tokens: root.presentationTokens
@@ -441,7 +475,12 @@ ApplicationWindow {
                 height: Math.max(1, cards.height - (cards.height > 80 ? 10 : 0))
                 Component.onCompleted: panel.preparePreview(stableId)
                 onStableIdChanged: panel.preparePreview(stableId)
-                onChosen: { cards.currentIndex = index; toolbar.forceSearchFocus() }
+                onChosen: { root.clearSelectedItems(); cards.currentIndex = index; toolbar.forceSearchFocus() }
+                onSelectionToggleRequested: function(itemId) {
+                    cards.currentIndex = index
+                    cards.forceActiveFocus()
+                    root.toggleSelectedItem(itemId)
+                }
                 onActivated: panel.pasteItem(stableId, false)
                 onReorderRequested: function(itemId,targetItemId,before) {
                     if (root.boardKind === "board")

@@ -2809,6 +2809,24 @@ private slots:
         ClipboardBoardSession board("P02-key-command");
         QVERIFY(board.appendLoaded(sample("command-item","keyboard command")));
         QVERIFY(board.appendLoaded(sample("second-command-item","second keyboard command")));
+        QMimeData richMime;
+        richMime.setHtml("<b>rich command</b>");
+        ClipboardItem richItem(QPixmap(),&richMime);
+        richItem.setName("rich-command-item");
+        QVERIFY(richItem.getContentType()==RichText);
+        QVERIFY(board.appendLoaded(richItem));
+        QMimeData linkMime;
+        linkMime.setUrls({QUrl("https://example.com/path")});
+        ClipboardItem linkItem(QPixmap(),&linkMime);
+        linkItem.setName("link-command-item");
+        QCOMPARE(linkItem.getContentType(),Link);
+        QVERIFY(board.appendLoaded(linkItem));
+        QString combined;
+        const QStringList selectedIds{QStringLiteral("link-command-item"),QStringLiteral("rich-command-item"),
+            QStringLiteral("second-command-item"),QStringLiteral("command-item")};
+        QVERIFY(QMetaObject::invokeMethod(&board,"combinedPlainTextForItems",Qt::DirectConnection,
+            Q_RETURN_ARG(QString,combined),Q_ARG(QStringList,selectedIds)));
+        QCOMPARE(combined,QStringLiteral("keyboard command\n\nsecond keyboard command\n\nrich command\n\nhttps://example.com/path"));
         ClipboardQuickModel model(&board);
         QScopedPointer<QObject> probe;
         QQmlApplicationEngine engine;
@@ -2829,8 +2847,18 @@ private slots:
                 property bool presentationVisible: true
                 property var itemModel
                 property var archivedBoards: []
+                property int multiPasteCallCount: 0
+                property var lastMultiPasteIds: []
                 signal pasteCommand(string itemId, bool plainText)
+                signal boardChanged()
+                signal searchChanged()
+                signal presentationVisibilityChanged()
                 function pasteItem(id, plain) { pasteCommand(id, plain); return true }
+                function pasteItems(ids) {
+                    lastMultiPasteIds = ids
+                    multiPasteCallCount += 1
+                    return true
+                }
                 function itemIdAtFilteredIndex(index) {
                     const ids = ["command-item", "second-command-item"]
                     return index >= 0 && index < ids.length ? ids[index] : ""
@@ -2843,8 +2871,12 @@ private slots:
                 function restoreBoard(id) { return false }
                 function addItemToBoard(source, item, target) { return false }
                 function preparePreview(id) {}
-                function setSearch(text) {}
-                function selectBoard(id) { selectedBoard = id }
+                function setSearch(text) {
+                    if (searchQuery === text) return
+                    searchQuery = text
+                    searchChanged()
+                }
+                function selectBoard(id) { selectedBoard = id; boardChanged() }
                 function hidePanel() {}
             })",QUrl());
         probe.reset(probeComponent.create());
@@ -2904,6 +2936,26 @@ private slots:
         finishComposition.setCommitString(QString());
         QCoreApplication::sendEvent(search,&finishComposition);
         QTRY_VERIFY(!search->property("inputMethodComposing").toBool());
+        QQuickItem *alphaCard=nullptr,*betaCard=nullptr;
+        QTRY_VERIFY((alphaCard=visualItem(cards,"clipboardCard:command-item")));
+        QTRY_VERIFY((betaCard=visualItem(cards,"clipboardCard:second-command-item")));
+        QSignalSpy alphaSelection(alphaCard,SIGNAL(selectionToggleRequested(QString)));
+        QVERIFY(alphaSelection.isValid());
+        QTest::mouseClick(window,Qt::LeftButton,Qt::ControlModifier,
+            visibleSceneRect(alphaCard).center().toPoint());
+        QCOMPARE(alphaSelection.count(),1);
+        QTest::mouseClick(window,Qt::LeftButton,Qt::ControlModifier,
+            visibleSceneRect(betaCard).center().toPoint());
+        cards->forceActiveFocus();
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(probe->property("multiPasteCallCount").toInt(),1);
+        QStringList requestedIds;
+        for(const auto &id:probe->property("lastMultiPasteIds").toList())
+            requestedIds.append(id.toString());
+        std::sort(requestedIds.begin(),requestedIds.end());
+        QCOMPARE(requestedIds,QStringList({QStringLiteral("command-item"),QStringLiteral("second-command-item")}));
+        // Keep the pre-existing keyboard-navigation assertions on their original current item.
+        cards->setProperty("currentIndex",0);
         // Viewport measurement is deferred after the model/layout updates;
         // wait for the real delegate before exercising the unchanged click.
         QQuickItem *favorite=nullptr;

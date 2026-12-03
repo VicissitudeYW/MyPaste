@@ -35,6 +35,8 @@ P07f允许把卡片拖到PanelToolbar中的活动自定义看板，以复制语�
 
 P07g在当前活动自定义看板中拖动卡片可按目标卡片中线前后排序，并调用QuickPanelHost.moveItemWithinBoard。Quick看板元数据v3按稳定条目ID保存排序，读取v1/v2时保留默认顺序；提交失败时模型顺序不变。历史与收藏板不启用该排序入口，工具栏跨看板仍按P07f语义复制条目。离屏验证见[P07g](../docs/verification/p07g-reorder-pinboard-items.md)。
 
+P08a通过Ctrl+点击选择多条文本、链接或富文本卡片，按当前看板顺序以空行连接为纯文本并直接粘贴。Quick宿主仍使用已捕获的目标窗口和原发布确认/窗口恢复路径；单条原格式与Shift纯文本行为不变，图片/文件混合组合留待后续切片。验证见[P08a](../docs/verification/p08a-multi-select-paste.md)。
+
 P04a把类型/时间、可滚动正文和固定来源应用元信息分成三块，应用图标置于右上角。常规布局按内容高度调整宽度以贴近方形，短窗保持较宽卡片并减少文本行数；预览不可用时保留图标和文案，并使用主题预览底色。原选中边框与深浅主题 palette 不变，验证见[P04a](../docs/verification/p04a-quick-card-layout.md)。
 
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.

@@ -8,16 +8,19 @@ import QtQuick.Layouts
 
 Rectangle {
     id: card
+    objectName: "clipboardCard:" + stableId
     required property var entry
     required property var tokens
     required property string sourceBoardId
     property bool current: false
     property bool keyboardFocused: false
+    property bool multiSelected: false
     property bool compact: false
     property bool reorderEnabled: false
     readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
+    readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4
     readonly property bool photo: kind === 3
     readonly property bool link: kind === 2
     readonly property bool file: kind === 5 || kind === 7
@@ -41,6 +44,7 @@ Rectangle {
     readonly property color secondary: swatch ? foreground
         : wechatSource ? tokens.wechatMuted : tokens.muted
     signal chosen()
+    signal selectionToggleRequested(string itemId)
     signal activated()
     signal reorderRequested(string itemId, string targetItemId, bool before)
     signal contextMenuRequested(string itemId, point position, var sourceItem)
@@ -48,9 +52,9 @@ Rectangle {
     clip: true
     color: swatch ? displaySwatch : wechatSource ? tokens.wechatCard
         : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
-    border.width: current ? 3 : 1
+    border.width: current ? 3 : multiSelected ? 2 : 1
     Behavior on border.width { enabled: tokens.motionEnabled; NumberAnimation { duration: 100 } }
-    border.color: current ? tokens.accent : tokens.cardBorder
+    border.color: current || multiSelected ? tokens.accent : tokens.cardBorder
     Behavior on border.color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
     Drag.keys: ["mpaste-card"]
     Drag.supportedActions: Qt.CopyAction
@@ -278,6 +282,12 @@ Rectangle {
                     Layout.fillWidth: true
                 }
             }
+            TapHandler {
+                enabled: card.supportsMultiSelect
+                acceptedButtons: Qt.LeftButton
+                acceptedModifiers: Qt.ControlModifier
+                onTapped: card.selectionToggleRequested(card.stableId)
+            }
         }
 
         Rectangle {
@@ -325,7 +335,22 @@ Rectangle {
                 card.Drag.drop()
         }
     }
-    TapHandler { onTapped: card.chosen(); onDoubleTapped: card.activated() }
+    TapHandler {
+        acceptedButtons: Qt.LeftButton
+        acceptedModifiers: Qt.NoModifier
+        onTapped: card.chosen()
+        onDoubleTapped: card.activated()
+    }
+    TapHandler {
+        enabled: card.supportsMultiSelect
+        acceptedButtons: Qt.LeftButton
+        acceptedModifiers: Qt.ControlModifier
+        onTapped: function(eventPoint) {
+            if (viewport.contains(viewport.mapFromItem(card, eventPoint.position)))
+                return
+            card.selectionToggleRequested(card.stableId)
+        }
+    }
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: function(eventPoint) {
@@ -334,5 +359,5 @@ Rectangle {
     }
     Accessible.name: typeName + " " + (caption || entry.previewText)
     Accessible.role: Accessible.ListItem
-    Accessible.selected: current
+    Accessible.selected: current || multiSelected
 }

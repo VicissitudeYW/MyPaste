@@ -24,6 +24,7 @@ public:
     ClipboardBoardService *service() const { return service_; }
     ClipboardBoardService *boardServiceRef() const { return service_; }
     QString getCategory() const { return service_->category(); }
+    Q_INVOKABLE QString combinedPlainTextForItems(const QStringList &itemIds) const;
     void setRetainAfterHistoryExpiry(bool retain) { retainAfterHistoryExpiry_=retain; }
     void bindPresentation(Presentation callbacks) { presentation_=std::move(callbacks); managed_=true; }
     bool appendLoaded(const ClipboardItem &,bool favorite=false);

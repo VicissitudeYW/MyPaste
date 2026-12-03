@@ -62,6 +62,7 @@ public:
         const QString &targetItemId,bool before);
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
+    Q_INVOKABLE bool pasteItems(const QStringList &itemIds);
     Q_INVOKABLE void preparePreview(const QString &);
     void togglePanel();
 signals:
