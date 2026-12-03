@@ -5,7 +5,7 @@
 ## 未完成切片
 
 - [ ] P02｜共享 application/session、原始 MIME、稳定 ID 与双宿主入口已实现。Quick/Widgets 两轮同 profile 恢复与跨进程 MIME 已由隔离报告验证；用户确认 Esc、中文输入法搜索及其他应用 Enter 粘贴有效。当前快捷键为 `Ctrl+Win+Shift+V`，物理按键尚未确认；EmEditor 焦点跳到菜单栏且关闭面板后不恢复，用户要求暂不复测。原生等待取消短锁诊断三轮未收敛，已暂停，见 `docs/verification/p02-qml-adapter.md`。
-- [ ] P02f3r｜359 DIP 收起搜索与 204 DIP 展开搜索的 Debug Quick 契约已通过，完整 Quick CTest 为 4/4；当前源码的非测试 Quick Release 已在 `build/p02f3r-review-release` 构建，但未部署，日常安装仍为 2026-12-01 版本。日常窄屏窗口截图及部署更新判断仍待完成，见 `docs/verification/p02f3-toolbar-title-visibility.md`。
+- [x] P02f3r｜359 DIP 收起搜索与 204 DIP 展开搜索的 Debug Quick 契约已通过，Quick Release SHA-256 `309F20A43BECD4A7FF71713BE95521B101E782D8D08289E016BA8B755DC1A79A` 已并列安装；19 个 Qt DLL 均从新目录加载，395×204 DIP 窄窗启动后已关闭。日常窗口内容截图未保存，标题完整性以隔离契约截图为准，部署备份与边界见 `docs/verification/p02f3-toolbar-title-visibility.md`。
 - [ ] C01｜前端完成后统一提供清理命令。清理仅限 P02b/c/d 临时文件与全 DONE CSV；保留正式报告、源码、可用构建、手工 profile、运行包和日常数据。
 - [ ] P03｜主面板布局、材质、尺寸、多显示器/DPI、唤起与焦点恢复。P03a/b 已完成，真实桌面验收留在 P03。
 - [ ] P04｜卡片视觉与内容预览。P04a 已完成。
@@ -36,6 +36,7 @@
 ## 经验与交接
 
 - **近期完成（2026-12-04）**：提交 `cc2a86c` 完成 P06e、P08b、P10a、P13a；提交 `54ea3c7` 修复 P04a 短卡片视口被压为 0 DIP，并恢复正文滚动；P13b 用 GNOME 协议 v2 与隔离代次契约拦截恢复后晚到快照。Quick 完整 CTest 为 4/4；GNOME Shell 桌面联验、原生文件接收与其他桌面验收仍待完成。
+- **P02f3r 完成（2026-12-04）**：Release SHA `309F20A43BECD4A7FF71713BE95521B101E782D8D08289E016BA8B755DC1A79A` 已安装并更新两个快捷方式，旧版本和 `build/p02f3r-review-release/daily-backup-p02f3r-20261204-065559` 回退材料保留。Release 实例在窄窗启动后已关闭；实际画面截图未保存，布局视觉证据仍使用隔离契约截图。
 - **P02 桌面交接**：EmEditor 焦点跳到菜单栏的问题与目标粘贴故障无关；用户要求优先继续功能并减少测试，不再复测此焦点问题。`Ctrl+Win+V` 在本机被系统占用，当前设置为 `Ctrl+Win+Shift+V`；实体按键、目标粘贴与重启仍待用户验收。原生剪贴板短锁实验曾出现空读回或超过预算的阻塞，重启前先诊断发布与接收差异，不继续盲调。
 - **P02f5 样本边界**：不要读取、覆盖或删除来源未明条目；清理只按 `docs/verification/p02f5-winv-sync.md` 明确的隔离路径核对。
 - **P02f5 反向验收**：Quick 原生 smoke 的唯一标记模式必须跳过启动种子、在创建宿主前暂停剪贴板采集、绑定标记摘要与复用 profile，并只经正常 Quick 发布一次。拒绝不完整或样本缺失的复用 profile 后才能碰系统剪贴板；WinRT 核验按基线匿名化 ID 差集只读唯一新增文本项，摘要匹配后才精确删除并复核基线。

@@ -51,3 +51,13 @@ P09 增加 Paste Stack 尾部按钮后，原 204 DIP 紧凑工具栏仍按两枚
 ### 对 2026-12-01 Release 资源结论的更正
 
 2026-12-02重新读取文件时间后，发现上述“Release 已包含当前 `PanelToolbar.qml`”结论缺少支持。源码修改时间为 2026-12-01 22:18，`build/p02f3-daily-release/MPaste_autogen/EWIEGA46WW/qrc_qml.cpp` 生成时间为 2026-12-01 10:16；安装程序 SHA-256 仍为 `D57B2D39F5A7319580E6ACFF37B377900E1A940B0259787F492FD0DBD9EA546D`。因此 Release 与当前窄屏实现一致尚未验证，先前根据不相关资源时间得出的结论作废。后续完整资源核对得到旧 Release `PanelToolbar.qml` SHA-256 `9B53AC2C60003DCEB6BD841AF160F468F0B34AEA685044B96A7B208434FABBE3`，当前源码/Debug资源 SHA-256 `B4F03EEDAB491A158A47B11A8506F0B87D050B8598C323C31A76DEB71239A0FD`。旧资源已包含 `TextMetrics`、`selectedBoardButtonWidth` 与 `boardTitle.implicitWidth` 核心布局；哈希不同本身不能证明旧版缺少当前紧凑间距修复。此次没有替换安装程序或启动日常配置。P02f3r 继续待完成 Release 更新判断与日常窄屏视图复验。
+
+## 2026-12-04 Release 更新与窄屏启动探针
+
+本轮重新构建的 Quick Release 程序 SHA-256 为 `309F20A43BECD4A7FF71713BE95521B101E782D8D08289E016BA8B755DC1A79A`，此前记录的 `A0275C...` 已被这次重建结果取代。构建配置为 Release、`MPASTE_BUILD_TESTS=OFF`、`MPASTE_ENABLE_QUICK_UI=ON`，使用 Qt 6.11.2。`daily-package` 共 196 个文件，构建目录与部署包内 `MPaste.exe` 哈希一致。
+
+部署到 `%LOCALAPPDATA%/Programs/MyPaste/versions/2026-12-04-p02f3r-309f20a43bec`，逐文件 SHA-256 与 `daily-package` 对照一致。独立启动使用 `--ui=quick --show`，窗口标题为 `MyPaste — Qt Quick`，进程响应正常；19 个 Qt DLL 全部从新版本目录加载。将本轮窗口几何调整为 395×204 DIP 后确认窗口可见，随后关闭了本轮进程。没有触发快捷键或写入系统剪贴板合成标记。
+
+桌面与仓库根目录的 `MyPaste.lnk` 已切到新版本，参数仍为 `--ui=quick --show`，`current.json` 已同步为新 SHA。旧版 `2026-12-01-p02f3-d57b2d39f5a7` 与入口备份保留在 `build/p02f3r-review-release/daily-backup-p02f3r-20261204-065559`。
+
+窄布局内容证据来自隔离 Quick 契约截图，其中 359 DIP 收起搜索与 204 DIP 展开搜索状态下“剪贴板”和“收藏”标题均完整显示：[收起搜索截图](../../build/p02-qml-build/p02-contract-profile/artifacts/p02f3-toolbar-user-width.png) 与 [展开搜索截图](../../build/p02-qml-build/p02-contract-profile/artifacts/p02f3-toolbar-compact-search.png)。Codex 桌面控件未枚举无边框 `Qt.Tool` 测试窗口，因此没有保存日常 Release 窗口截图。Release 启动使用常规日常设置与历史路径，截图仍只使用隔离测试 profile。

@@ -26,8 +26,10 @@ Item {
             if (navigationBoards[i].boardId === selectedBoard) return navigationBoards[i].kind
         return ""
     }
-    readonly property real navigationButtonPadding: 12
-    readonly property real navigationButtonSpacing: 7
+    readonly property bool compactToolbar: width <= 240
+    readonly property real toolbarGap: compactToolbar ? 4 : tokens.toolbarGap
+    readonly property real navigationButtonPadding: compactToolbar ? 8 : 12
+    readonly property real navigationButtonSpacing: compactToolbar ? 4 : 7
     readonly property int trailingButtonCount: createTextButton.visible ? 3 : 2
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
@@ -35,11 +37,11 @@ Item {
     readonly property real searchWidth: searchExpanded
         ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43,
             Math.max(tokens.toolbarPillHeight, width - selectedBoardButtonWidth
-                - trailingButtonCount * tokens.toolbarPillHeight - (trailingButtonCount + 1) * tokens.toolbarGap)))
+                - trailingButtonCount * tokens.toolbarPillHeight - (trailingButtonCount + 1) * toolbarGap)))
         : tokens.toolbarPillHeight
     readonly property real availableNavigationWidth: Math.max(0,
         width - searchWidth - trailingButtonCount * tokens.toolbarPillHeight
-            - (trailingButtonCount + 1) * tokens.toolbarGap)
+            - (trailingButtonCount + 1) * toolbarGap)
     signal boardSelected(string boardId)
     signal searchCommitted(string text)
     signal searchReturnRequested(string text)
@@ -85,7 +87,7 @@ Item {
         id: contentRow
         objectName: "toolbarContentRow"
         anchors.centerIn: parent
-        spacing: toolbar.tokens.toolbarGap
+        spacing: toolbar.toolbarGap
         TextField {
             id: search
             objectName: "searchField"
@@ -253,8 +255,11 @@ Item {
                         elide: Text.ElideRight
                     }
                 }
+                // Keep a small rasterization margin so a selected title whose
+                // measured width lands on a fractional pixel is not marked
+                // truncated at the compact navigation boundary.
                 implicitWidth: boardTitle.implicitWidth + leftPadding + rightPadding + spacing
-                    + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9)
+                    + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9) + 2
                 background: Rectangle {
                     radius: height / 2
                     color: boardButton.dropTargeted ? toolbar.tokens.navigationSelected

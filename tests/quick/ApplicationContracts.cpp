@@ -2783,14 +2783,15 @@ private slots:
         auto *nav=visualItem(toolbar,"boardNavigation"); QVERIFY(nav);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
+        auto *tail=visualItem(toolbar,"pasteStackButton"); QVERIFY(tail);
         auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
         const auto toolbarLayoutMatches=[&]() {
             const auto rowX=contentRow->mapToItem(toolbar,QPointF()).x();
             const auto searchX=search->mapToItem(toolbar,QPointF()).x();
             const auto navigationX=nav->mapToItem(toolbar,QPointF()).x();
-            const auto hideX=plus->mapToItem(toolbar,QPointF()).x();
-            const auto hideRight=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
+            const auto hideX=tail->mapToItem(toolbar,QPointF()).x();
+            const auto hideRight=tail->mapToItem(toolbar,QPointF(tail->width(),0)).x();
             return qAbs(rowX+contentRow->width()/2-toolbar->width()/2)<1.0
                 && qAbs(searchX-rowX)<1.0
                 && navigationX>=searchX+search->width()-1.0
@@ -2847,6 +2848,7 @@ private slots:
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
+        auto *tail=visualItem(toolbar,"pasteStackButton"); QVERIFY(tail);
         auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         QQuickItem *button=nullptr;
         QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+fullTitle)));
@@ -2854,7 +2856,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(contentRow->width()<toolbar->width()-1,1000);
         const auto centered=[&]() {
             const auto left=search->mapToItem(toolbar,QPointF()).x();
-            const auto right=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
+            const auto right=tail->mapToItem(toolbar,QPointF(tail->width(),0)).x();
             return left>1 && right<toolbar->width()-1
                 && qAbs((left+right)/2-toolbar->width()/2)<1;
         };
@@ -2878,6 +2880,7 @@ private slots:
         QTRY_COMPARE(toolbar->width(),390.0);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
+        auto *tail=visualItem(toolbar,"pasteStackButton"); QVERIFY(tail);
         auto *navigation=visualItem(toolbar,"boardNavigation"); QVERIFY(navigation);
         auto *row=search->parentItem(); QVERIFY(row);
         const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
@@ -2888,7 +2891,7 @@ private slots:
         };
         const auto centered=[&]() {
             const auto left=search->mapToItem(toolbar,QPointF()).x();
-            const auto right=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
+            const auto right=tail->mapToItem(toolbar,QPointF(tail->width(),0)).x();
             return qAbs((left+right)/2-toolbar->width()/2)<1;
         };
         for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
@@ -2936,9 +2939,12 @@ private slots:
         QTRY_VERIFY(toolbar->width()<220);
         toolbar->setProperty("searchRequested",true);
         QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
-        QTRY_VERIFY2_WITH_TIMEOUT(centered(),qPrintable(QString("compact row=%1 toolbar=%2 search=%3 hideRight=%4")
+        QTRY_VERIFY2_WITH_TIMEOUT(centered(),qPrintable(QString("compact row=%1 toolbar=%2 search=%3/%4 nav=%5/%6 plus=%7 stack=%8 hideRight=%9 expanded=%10")
             .arg(row->width()).arg(toolbar->width()).arg(search->mapToItem(toolbar,QPointF()).x())
-            .arg(plus->mapToItem(toolbar,QPointF(plus->width(),0)).x())),1000);
+            .arg(search->width()).arg(navigation->mapToItem(toolbar,QPointF()).x())
+            .arg(navigation->width()).arg(plus->mapToItem(toolbar,QPointF()).x())
+            .arg(plus->width()).arg(plus->mapToItem(toolbar,QPointF(plus->width(),0)).x())
+            .arg(toolbar->property("searchExpanded").toBool())),1000);
         for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
                                 qMakePair(QStringLiteral("Stared"),QStringLiteral("收藏"))}) {
             host.selectBoard(entry.first);
@@ -2950,7 +2956,14 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(!title->property("truncated").toBool(),
                 qPrintable(QString("compact board=%1 titleWidth=%2 contentWidth=%3 availableNavigation=%4")
                     .arg(entry.first).arg(title->width()).arg(title->property("contentWidth").toReal())
-                    .arg(toolbar->property("availableNavigationWidth").toReal())),1000);
+                    .arg(toolbar->property("availableNavigationWidth").toReal())
+                    + QString(" implicit=%1 button=%2 search=%3 nav=%4")
+                        .arg(title->property("implicitWidth").toReal()).arg(button->width())
+                        .arg(search->width()).arg(navigation->width())
+                    + QString(" selectedWidth=%1 selectedTitle=%2 contentWidth=%3")
+                        .arg(toolbar->property("selectedBoardButtonWidth").toReal())
+                        .arg(toolbar->property("selectedBoardTitle").toString())
+                        .arg(navigation->property("contentWidth").toReal())),1000);
             QTRY_VERIFY2_WITH_TIMEOUT(fullyVisible(button),
                 qPrintable(QString("compact board=%1 button=%2 navigation=%3 contentX=%4")
                     .arg(entry.first).arg(button->width()).arg(navigation->width())
