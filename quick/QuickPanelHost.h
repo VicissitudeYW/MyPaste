@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable top-level Quick surface with stable-ID clipboard commands.
+// output: Resizable Quick surface with stable-ID commands and ordered text/file multipaste.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -101,6 +101,10 @@ public:
     Q_INVOKABLE bool canMoveBoard(const QString &boardId,int direction) const;
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
+    Q_INVOKABLE QVariantMap itemEditorData(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE QString createTextItem(const QString &boardId, const QString &text);
+    Q_INVOKABLE bool renameItem(const QString &boardId, const QString &itemId, const QString &title);
+    Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId, const QString &text);
     Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool startNativePasteStackEntryDrag(const QString &entryId, QQuickItem *handle);
     Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
@@ -115,6 +119,7 @@ public:
     Q_INVOKABLE int addItemsToPasteStack(const QStringList &itemIds);
     Q_INVOKABLE int addSearchResultsToPasteStack(const QVariantList &entries);
     Q_INVOKABLE int showSearchResultInBoard(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE int showSearchResultInHistory(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool movePasteStackEntry(int fromRow,int toRow);
     Q_INVOKABLE void reversePasteStack();
     Q_INVOKABLE bool undoPasteStackConsumption();
@@ -153,11 +158,12 @@ private:
     void hideWindowImmediately();
     bool conflictsWithBuiltinTitle(const QString &title) const;
     void registerBoardModel(const QString &boardId);
+    ClipboardBoardSession *activeBoard(const QString &boardId) const;
     void bindScreen(QScreen *);
     void applyPanelGeometry();
     QStringList itemIdsInDisplayOrder(const QStringList &itemIds) const;
     QList<QPair<QString, QString>> searchEntriesInDisplayOrder(const QVariantList &entries) const;
-    bool pasteCombinedText(const QString &text);
+    bool pasteCombinedItems(const QList<ClipboardItem> &items);
     bool startStackPaste(QStringList entryIds);
     bool canStartNativeDrag() const;
     Qt::DropAction executeNativeCopyDrag(QObject *source, std::unique_ptr<QMimeData> mime);

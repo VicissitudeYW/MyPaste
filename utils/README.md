@@ -11,6 +11,10 @@ P02 将首次剪贴板快照纳入共享 application 的单次启动生命周期
 
 Paste Stack 的连续收集使用 `clipboardCopyCaptured`。监控器在隐私、自粘贴回流与重复采集检查通过后，为实时复制发送此信号。Qt 启动时的剪贴板快照走历史初始化。
 
+P13 通过 `setCapturePaused` 控制本次运行的采集状态。暂停会停止稳定等待、取消图片下载、作废已经排队的 MIME 补全和重入重试，并阻断采集活动与条目信号。首次暂停后，本次启动的延迟 prime 永久作废。恢复不会采集当前剪贴板，Windows 只接受恢复时序列号之后的新复制。发布控制器的临时监听重连不会改变暂停状态，历史条目仍可发布。
+
+GNOME 快照在接收时检查暂停状态，监控层内部已开始的工作使用采集 token 作废。现有 GNOME 扩展协议没有发送端采集代次，暂停期间开始、恢复后才到达的完整 D-Bus 快照仍无法与新复制区分。此边界需后续升级桥接协议并在 Linux 验证。
+
 P01e手动入口扩展 `RuntimeProfile`：只有Windows测试构建能接受 `--test-interactive`，同时要求绝对profile路径及 `--test-system-clipboard`，并拒绝与fixture/纯准备混用。`desktopIntegrationEnabled()`仅普通运行或显式手工模式为true；独立INI/history/logs/IPC、路径防逃逸、禁外部同步等隔离不变。
 
 P01e使 `WindowsPasteSession::start(Target, mode)` 接受发布等待之前捕获的完整身份，避免在发布完成后重新接受重用的HWND。P09a 的批次发送可在最后一步校验剪贴板，并要求续项时原目标保持前台。既有 `start(window, mode)` 仍供单次契约和平台入口使用。
@@ -41,11 +45,12 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 - `UrlTidy.h` / `UrlTidy.cpp`：网址的参数列表与“干净链接”：标出只记录分享来源的参数（`utm_*`、`spm`、`vd_source`、`spm_id_from`、`share_source` 等、`fbclid`/`gclid` 等；`si` 只在 YouTube/Spotify、`s`/`t` 只在 X、`scene`/`srcid` 只在微信文章），去掉它们时其余参数保持原顺序和编码。`share_token`、`xsec_token` 这类有的网站要用的参数不算跟踪。
 - `OpenGraphFetcher.h` / `OpenGraphFetcher.cpp`：抓取网页 Open Graph 元数据，供链接卡片预览使用。
 - `PlatformRelated.h` / `PlatformRelated.cpp`：平台相关辅助能力，例如粘贴注入、窗口行为和系统交互。
-- `ClipboardExportService.h` / `ClipboardExportService.cpp`：剪贴板导出服务，提供 `buildMimeData()` 用于从条目构建导出载荷。
+- `ClipboardExportService.h` / `ClipboardExportService.cpp`：剪贴板导出服务，提供 `buildMimeData()` 从条目构建导出载荷；`buildCombinedMimeData()` 接收展示顺序的多条快照，合并全部文本片段或本地文件URL。文件按首次出现顺序去重，混合类型与缺失载荷整体拒绝。
 - `SingleApplication.h` / `SingleApplication.cpp`：单实例启动控制。
 
 ## 维护约定
 
+- `ClipboardBoardService::saveItemChecked` 和 `updateMetadataChecked` 为显式编辑返回持久化结果，原子提交失败时保留旧文件。条目仍有后台或延迟保存时拒绝编辑并允许稍后重试。异步缩略图回补会核对条目编辑代次，避免在正文编辑后恢复旧预览。
 - 修改平台相关逻辑时，同时检查 Windows / Linux 的行为是否一致。
 - 新增设置项时，同时补齐默认值、读写路径和界面联动。
 - 若本目录结构或职责发生变化，请同步更新本 README。

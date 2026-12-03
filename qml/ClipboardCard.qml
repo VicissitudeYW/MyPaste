@@ -1,5 +1,5 @@
 // input: Display-only model roles, theme tokens and stable-ID selection intents.
-// output: Compact type-specific card; content never becomes rich text or a file URL.
+// output: Type-specific cards with text and file multiselection intents.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -22,7 +22,7 @@ Rectangle {
     readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
-    readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4
+    readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4 || kind === 5
     readonly property bool photo: kind === 3
     readonly property bool link: kind === 2
     readonly property bool file: kind === 5 || kind === 7

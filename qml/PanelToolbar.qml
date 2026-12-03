@@ -28,22 +28,25 @@ Item {
     }
     readonly property real navigationButtonPadding: 12
     readonly property real navigationButtonSpacing: 7
+    readonly property int trailingButtonCount: createTextButton.visible ? 3 : 2
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
         + (selectedBoardKind === "history" ? tokens.toolbarIconSize : 9) + 2
     readonly property real searchWidth: searchExpanded
         ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43,
             Math.max(tokens.toolbarPillHeight, width - selectedBoardButtonWidth
-                - 2 * tokens.toolbarPillHeight - 3 * tokens.toolbarGap)))
+                - trailingButtonCount * tokens.toolbarPillHeight - (trailingButtonCount + 1) * tokens.toolbarGap)))
         : tokens.toolbarPillHeight
     readonly property real availableNavigationWidth: Math.max(0,
-        width - searchWidth - 2 * tokens.toolbarPillHeight - 3 * tokens.toolbarGap)
+        width - searchWidth - trailingButtonCount * tokens.toolbarPillHeight
+            - (trailingButtonCount + 1) * tokens.toolbarGap)
     signal boardSelected(string boardId)
     signal searchCommitted(string text)
     signal searchReturnRequested(string text)
     signal pasteRequested(bool plainText)
     signal moveToCards()
     signal createBoardRequested()
+    signal createTextItemRequested()
     signal pasteStackRequested()
     signal editBoardRequested(string boardId, point position)
     signal itemDropped(string sourceBoardId, string itemId, string targetBoardId)
@@ -263,7 +266,7 @@ Item {
                 }
                 TapHandler {
                     objectName: "boardContextClickHandler:" + boardButton.modelData.boardId
-                    enabled: boardButton.modelData.kind === "board"
+                    enabled: !search.inputMethodComposing
                     acceptedButtons: Qt.RightButton
                     onTapped: function(eventPoint) {
                         const position = boardButton.mapToItem(toolbar,
@@ -295,6 +298,38 @@ Item {
                 onActiveFocusChanged: if (activeFocus) Qt.callLater(toolbar.revealCurrentBoard)
                 onClicked: { toolbar.boardSelected(modelData.boardId); toolbar.forceSearchFocus() }
             }
+        }
+        Button {
+            id: createTextButton
+            objectName: "createTextItemButton"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: toolbar.width >= 480
+            width: toolbar.tokens.toolbarPillHeight
+            height: toolbar.tokens.toolbarPillHeight
+            enabled: !search.inputMethodComposing
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            padding: (width - toolbar.tokens.toolbarIconSize) / 2
+            Accessible.name: qsTranslate("PanelItemEditor", "新建文本")
+            ToolTip {
+                visible: createTextButton.hovered
+                delay: 600
+                text: qsTranslate("PanelItemEditor", "新建文本")
+                font.family: toolbar.tokens.uiFontFamily
+            }
+            contentItem: PanelIcon {
+                name: "file"
+                color: toolbar.tokens.muted
+                size: toolbar.tokens.toolbarIconSize
+            }
+            background: Rectangle {
+                radius: height / 2
+                color: createTextButton.down ? toolbar.tokens.toolbarPressed
+                    : createTextButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                border.width: createTextButton.visualFocus ? 1 : 0
+                border.color: toolbar.tokens.accent
+            }
+            onClicked: toolbar.createTextItemRequested()
         }
         Button {
             id: createButton

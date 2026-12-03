@@ -37,7 +37,7 @@ P07f允许把卡片拖到PanelToolbar中的活动自定义看板，以复制语�
 
 P07g在当前活动自定义看板中拖动卡片可按目标卡片中线前后排序，并调用QuickPanelHost.moveItemWithinBoard。Quick看板元数据v3按稳定条目ID保存排序，读取v1/v2时保留默认顺序；提交失败时模型顺序不变。历史与收藏板不启用该排序入口，工具栏跨看板仍按P07f语义复制条目。离屏验证见[P07g](../docs/verification/p07g-reorder-pinboard-items.md)。
 
-P08a通过Ctrl+点击选择多条文本、链接或富文本卡片，按当前看板顺序以空行连接为纯文本并直接粘贴。Quick宿主仍使用已捕获的目标窗口和原发布确认/窗口恢复路径；单条原格式与Shift纯文本行为不变，图片/文件混合组合留待后续切片。验证见[P08a](../docs/verification/p08a-multi-select-paste.md)。
+P08a通过Ctrl+点击选择多条文本、链接或富文本卡片，按当前看板顺序以空行连接为纯文本并直接粘贴。P08b增加本地文件卡片多选，按展示顺序合并为一次原生文件列表，重复选择和文件URL只保留首次出现的位置。混合类型、无效或缺失条目会整体拒绝，并提示使用Paste Stack逐项粘贴。Quick宿主使用已捕获的目标窗口和原发布确认/窗口恢复路径；单条原格式与Shift纯文本行为保持原规则。P08a验证见[报告](../docs/verification/p08a-multi-select-paste.md)。
 
 P04a把类型/时间、可滚动正文和固定来源应用元信息分成三块，应用图标置于右上角。常规布局按内容高度调整宽度以贴近方形，短窗保持较宽卡片并减少文本行数；预览不可用时保留图标和文案，并使用主题预览底色。原选中边框与深浅主题 palette 不变，验证见[P04a](../docs/verification/p04a-quick-card-layout.md)。
 
@@ -53,8 +53,12 @@ Quick 展开预览按稳定 ID 读取看板模型的显示数据。正文最多�
 
 输入查询后可开启“搜索所有看板”。结果按导航顺序聚合历史、收藏与活动 Pinboard。每条结果同时保留来源看板和条目 ID，磁盘扫描每次处理一个看板。
 
+`showSearchResultInHistory` 将收藏或活动 Pinboard 的匹配条目定位到 Clipboard 历史板。来源始终按看板 ID 与条目 ID 解析，同 ID 还须内容指纹一致，否则按指纹查找历史中的实际 ID。只在已加载历史模型中找到一致内容后复用来源定位的清查询、清筛选与切板流程，失败保留搜索和选择并显示未找到或仍在载入状态。普通 Quick 会话通过现有 40 项延迟批次持续载入全部轻元数据，跳转不会重排或修改条目时间。
+
 搜索代理取正文查询、类型、来源应用和本地复制日期的交集。清空正文后，仍可按元信息筛选当前看板或全部活动看板。
 
 Paste Stack 条目通过独立队列 ID 发起复制拖放。应用层收到成功的复制操作后消费条目。
 
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.
+
+Quick 编辑命令按活动看板和条目 ID 寻址，持久化成功后刷新搜索和预览。托盘的暂停采集开关作用于共享监控器。

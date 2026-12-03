@@ -5,6 +5,7 @@
 #pragma once
 #include <QObject>
 #include <QStringList>
+#include <QVariantMap>
 #include <functional>
 #include "widget/ClipboardBoardModel.h"
 #include "utils/ClipboardBoardService.h"
@@ -25,6 +26,10 @@ public:
     ClipboardBoardService *boardServiceRef() const { return service_; }
     QString getCategory() const { return service_->category(); }
     Q_INVOKABLE QString combinedPlainTextForItems(const QStringList &itemIds) const;
+    QString createTextItem(const QString &text, const QString &alias, QString *errorMessage = nullptr);
+    bool renameItem(const QString &itemId, const QString &alias, QString *errorMessage = nullptr);
+    bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
+    Q_INVOKABLE QVariantMap itemEditDetails(const QString &itemId) const;
     void setRetainAfterHistoryExpiry(bool retain) { retainAfterHistoryExpiry_=retain; }
     void bindPresentation(Presentation callbacks) { presentation_=std::move(callbacks); managed_=true; }
     bool appendLoaded(const ClipboardItem &,bool favorite=false);
@@ -64,6 +69,7 @@ signals:
     void itemUnstared(const ClipboardItem &);
     void aliasChanged(const QByteArray &,const QString &);
     void localPersistenceChanged();
+    void itemEdited(const QString &itemId);
     void ocrPendingChanged(const QString &,bool);
 private:
     ClipboardBoardModel *model_;

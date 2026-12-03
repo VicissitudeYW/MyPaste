@@ -18,7 +18,8 @@ class LocalSaver {
 
 public:
     bool saveToFile(const ClipboardItem &item, const QString &filePath,
-                    const QImage &thumbnailOverride = QImage());
+                    const QImage &thumbnailOverride = QImage(),
+                    bool preserveExistingThumbnail = true);
     bool removeItem(const QString &filePath);
     ClipboardItem loadFromFile(const QString &filePath);
     ClipboardItem loadFromRawData(const QByteArray &rawData);
@@ -29,7 +30,9 @@ public:
     bool updateMetadata(const QString &filePath, const QString &alias, bool pinned);
     bool updateTimestamp(const QString &filePath, const QDateTime &time, const QString &name);
     bool updateThumbnail(const QString &filePath, const QPixmap &thumbnail);
-    static bool loadMimeSection(const QString &filePath, quint64 offset, ClipboardItem &item);
+    static bool loadMimeSection(const QString &filePath, quint64 offset, ClipboardItem &item,
+                                bool allowCachedFallback = true);
+    static bool mimeFormatNames(const QString &filePath, quint64 offset, QStringList *formats);
     static bool loadMimePayloads(const QString &filePath,
                                  quint64 offset,
                                  QString *htmlOut,

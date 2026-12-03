@@ -34,6 +34,8 @@
 #include "app/UiHostSelection.h"
 #include "utils/ClipboardMonitor.h"
 #include "utils/ClipboardExportService.h"
+#include "tests/windows/CapturePauseContract.h"
+#include "tests/windows/MultiPasteContract.h"
 #include "widget/ScrollItemsWidget.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
@@ -85,7 +87,7 @@ QRectF visibleSceneRect(QQuickItem *item) {
     if(auto *window=item->window()) rect=rect.intersected(QRectF(QPointF(),window->size()));
     return item->isVisible() ? rect : QRectF();
 }
-void clickQuickItem(QQuickWindow *window,QQuickItem *item) {
+void clickQuickItem(QQuickWindow *window,QQuickItem *item,Qt::MouseButton button=Qt::LeftButton) {
     QCoreApplication::processEvents();
     // Positioners can defer their new centered geometry until polish, even
     // after the model/text signal has already reached its final value.
@@ -94,7 +96,7 @@ void clickQuickItem(QQuickWindow *window,QQuickItem *item) {
     const auto before=visibleSceneRect(item);
     for(auto *parent:ancestors) parent->ensurePolished();
     if(before!=visibleSceneRect(item)) qInfo()<<"Polished pending click geometry"<<item->objectName()<<before<<visibleSceneRect(item);
-    QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
+    QTest::mouseClick(window,button,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
 }
 void wheelQuickItem(QQuickWindow *window,QQuickItem *item,const QPoint &angleDelta) {
     const auto position=visibleSceneRect(item).center();
@@ -131,6 +133,8 @@ public:
 class ApplicationContracts : public QObject {
     Q_OBJECT
 private slots:
+    void clipboardCapturePauseContracts() { QVERIFY(runCapturePauseContract()); }
+    void clipboardMultiPasteContracts() { QVERIFY(runMultiPasteContract()); }
 #ifdef Q_OS_WIN
     void nativeClipboardSmokeRequiresExplicitPermission_data() {
         QTest::addColumn<QStringList>("options");
@@ -1804,15 +1808,33 @@ private slots:
         QVERIFY(editRequested.isValid());
         auto *contextMenu=host.window()->findChild<QObject*>("boardContextMenu"); QVERIFY(contextMenu);
         auto *builtInButton=visualItem(toolbar,"boardButton:Clipboard"); QVERIFY(builtInButton);
-        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
-            visibleSceneRect(builtInButton).center().toPoint());
-        QCOMPARE(editRequested.count(),0);
-        QVERIFY(!contextMenu->property("opened").toBool());
+        QTRY_VERIFY(builtInButton->width()>2 && builtInButton->height()>2);
+        builtInButton->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(toolbar,"revealCurrentBoard"));
+        QTRY_VERIFY(visibleSceneRect(builtInButton).contains(builtInButton->mapRectToScene(
+            QRectF(1,1,builtInButton->width()-2,builtInButton->height()-2))));
+        clickQuickItem(host.window(),builtInButton,Qt::RightButton);
+        QTRY_COMPARE(editRequested.count(),1);
+        QCOMPARE(editRequested.constFirst().at(0).toString(),QStringLiteral("Clipboard"));
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        auto *newText = host.window()->findChild<QQuickItem*>("createTextItemInBoardMenuItem");
+        QVERIFY(newText && newText->isVisible());
+        auto *editBoard = host.window()->findChild<QQuickItem*>("editBoardMenuItem");
+        QVERIFY(editBoard && !editBoard->isVisible());
+        auto *archiveBoard = host.window()->findChild<QQuickItem*>("archiveBoardMenuItem");
+        QVERIFY(archiveBoard && !archiveBoard->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(contextMenu, "close"));
+        QTRY_VERIFY(!contextMenu->property("visible").toBool());
         QCOMPARE(host.selectedBoard(),selectedBoardId);
 
-        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
-            visibleSceneRect(boardButton).center().toPoint());
-        QTRY_VERIFY(editRequested.count()>0);
+        editRequested.clear();
+        boardButton->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(toolbar,"revealCurrentBoard"));
+        QTRY_VERIFY(visibleSceneRect(boardButton).contains(boardButton->mapRectToScene(
+            QRectF(1,1,boardButton->width()-2,boardButton->height()-2))));
+        clickQuickItem(host.window(),boardButton,Qt::RightButton);
+        QTRY_COMPARE(editRequested.count(),1);
+        QCOMPARE(editRequested.constFirst().at(0).toString(),boardId);
         QTRY_VERIFY(contextMenu->property("opened").toBool());
         QQuickItem *editItem=nullptr;
         QTRY_VERIFY((editItem=host.window()->findChild<QQuickItem*>("editBoardMenuItem")) && editItem->isVisible());
@@ -1852,8 +1874,14 @@ private slots:
         QVERIFY(metadata.open(QIODevice::ReadOnly));
         const QByteArray bytesBeforeDuplicate=metadata.readAll(); metadata.close();
         QTRY_VERIFY((boardButton=visualItem(host.window()->contentItem(),"boardButton:"+boardId)));
-        QTest::mouseClick(host.window(),Qt::RightButton,Qt::NoModifier,
-            visibleSceneRect(boardButton).center().toPoint());
+        editRequested.clear();
+        boardButton->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(toolbar,"revealCurrentBoard"));
+        QTRY_VERIFY(visibleSceneRect(boardButton).contains(boardButton->mapRectToScene(
+            QRectF(1,1,boardButton->width()-2,boardButton->height()-2))));
+        clickQuickItem(host.window(),boardButton,Qt::RightButton);
+        QTRY_COMPARE(editRequested.count(),1);
+        QCOMPARE(editRequested.constFirst().at(0).toString(),boardId);
         QTRY_VERIFY((editItem=host.window()->findChild<QQuickItem*>("editBoardMenuItem")) && editItem->isVisible());
         clickQuickItem(host.window(),editItem);
         QTRY_VERIFY(dialog->property("opened").toBool());
@@ -3285,6 +3313,101 @@ private slots:
         QVERIFY(host.filterText().isEmpty());
         QCOMPARE(host.displayModel()->rowCount(), 1);
         host.hidePanel();
+    }
+    void quickJumpToHistoryRequiresMatchingContentAndKeepsFailedSearch() {
+        ClipboardBoardSession history("P06e-history"), favorites("P06e-favorites"), pinboard("P06e-pinboard");
+        const QString historyId = MPasteSettings::CLIPBOARD_CATEGORY_NAME;
+        const QString favoritesId = MPasteSettings::STAR_CATEGORY_NAME;
+        const QString pinboardId = QStringLiteral("83e38f91-d262-425d-8219-afdaab7e6d7a");
+        const auto conflictingHistory = sample("same-id", "unrelated historical content");
+        const auto originalHistory = sample("actual-history-id", "retained matching content");
+        auto pinboardCopy = originalHistory;
+        pinboardCopy.setName("different-pinboard-id");
+        pinboardCopy.setAlias(QStringLiteral("独立看板别名"));
+        auto pinboardCollision = originalHistory;
+        pinboardCollision.setName("same-id");
+        QVERIFY(history.appendLoaded(conflictingHistory));
+        QVERIFY(history.appendLoaded(originalHistory));
+        QVERIFY(favorites.appendLoaded(sample("same-id", "favorite content with a reused id")));
+        QVERIFY(favorites.appendLoaded(sample("expired-id", "content whose history has expired")));
+        QVERIFY(favorites.appendLoaded(originalHistory));
+        QVERIFY(pinboard.appendLoaded(pinboardCopy));
+        QVERIFY(pinboard.appendLoaded(pinboardCollision));
+        ClipboardApplication application({{historyId, &history}, {favoritesId, &favorites},
+                                           {pinboardId, &pinboard}}, &history, &favorites);
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
+        host.selectBoard(favoritesId);
+        host.setSearch("content");
+        host.setSearchFilters(Text, {}, QuickPanelHost::LastSevenDays);
+        host.setGlobalSearchEnabled(true);
+        const auto originalOrder = history.itemNamesInOrder();
+
+        QCOMPARE(host.showSearchResultInHistory(favoritesId, "same-id"), -1);
+        QCOMPARE(host.selectedBoard(), favoritesId);
+        QCOMPARE(host.filterText(), QStringLiteral("content"));
+        QCOMPARE(host.searchType(), int(Text));
+        QCOMPARE(host.searchPeriod(), int(QuickPanelHost::LastSevenDays));
+        QVERIFY(host.globalSearchEnabled());
+        QVERIFY(!host.status().isEmpty());
+        QCOMPARE(host.showSearchResultInHistory(favoritesId, "expired-id"), -1);
+        QCOMPARE(host.selectedBoard(), favoritesId);
+        QCOMPARE(host.filterText(), QStringLiteral("content"));
+        QVERIFY(host.searchFiltersActive());
+        QVERIFY(host.globalSearchEnabled());
+
+        QCOMPARE(host.showSearchResultInHistory(pinboardId, "same-id"), 1);
+        QCOMPARE(host.selectedBoard(), historyId);
+        QVERIFY(!host.hasSearchCriteria());
+        QVERIFY(!host.globalSearchEnabled());
+        QCOMPARE(host.resultItemId(1), QStringLiteral("actual-history-id"));
+        QCOMPARE(host.showSearchResultInHistory(pinboardId, "different-pinboard-id"), 1);
+        QCOMPARE(host.showSearchResultInHistory(favoritesId, "actual-history-id"), 1);
+        QCOMPARE(history.itemNamesInOrder(), originalOrder);
+        QCOMPARE(history.resolve("actual-history-id").getTime(), originalHistory.getTime());
+        QCOMPARE(pinboard.resolve("different-pinboard-id").getAlias(), QStringLiteral("独立看板别名"));
+    }
+    void quickTextEditorPersistsTheSelectedBoardAndCompleteText() {
+        ClipboardBoardSession history("P10a-history"), favorites("P10a-favorites");
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard("favorites");
+        const QString body = "  first line\n" + QString(70000, QLatin1Char('x')) + " tail  \n";
+        const QString id = host.createTextItem("history", body);
+        QVERIFY2(!id.isEmpty(), qPrintable(host.status()));
+        QCOMPARE(host.itemEditorData("history", id).value("text").toString(), body);
+        QVERIFY(host.renameItem("history", id, "独立别名"));
+        QVERIFY(!host.editItemText("favorites", id, "wrong board"));
+        QVERIFY(host.editItemText("history", id, "replacement\n"));
+        const auto file = history.service()->filePathForItem(history.resolve(id));
+        auto saved = history.service()->loadItemLight(file);
+        QCOMPARE(saved.getName(), id);
+        QCOMPARE(saved.getAlias(), QStringLiteral("独立别名"));
+        QCOMPARE(saved.getMimeData()->text(), QStringLiteral("replacement\n"));
+        QVERIFY(history.appendLoaded(sample("mixed", "protected")));
+        QVERIFY(!host.editItemText("history", "mixed", "discard extra format"));
+        const QVariantMap unsupported = host.itemEditorData("history", "mixed");
+        QVERIFY(!unsupported.value("canEditText").toBool());
+        QVERIFY(!unsupported.value("error").toString().isEmpty());
+        auto *editor = host.window()->findChild<QObject *>("itemEditorDialog");
+        QVERIFY(editor);
+        QVERIFY(QMetaObject::invokeMethod(editor, "openText", Qt::DirectConnection,
+            Q_ARG(QVariant, QVariant("history")), Q_ARG(QVariant, QVariant("mixed")),
+            Q_ARG(QVariant, QVariant::fromValue(host.window()->contentItem()))));
+        QTRY_VERIFY(editor->property("visible").toBool());
+        auto *editorStatus = host.window()->findChild<QObject *>("itemEditorStatus");
+        auto *saveButton = host.window()->findChild<QObject *>("saveItemEditorButton");
+        QVERIFY(editorStatus && saveButton);
+        QCOMPARE(editorStatus->property("text").toString(), unsupported.value("error").toString());
+        QVERIFY(!saveButton->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(editor, "close"));
+        host.setSearch("replacement");
+        host.setGlobalSearchEnabled(true);
+        QTRY_COMPARE(host.displayModel()->rowCount(), 1);
+        QCOMPARE(host.resultBoardId(0), QStringLiteral("history"));
     }
     void quickSearchCombinesTypeSourceAndLocalCopyDate() {
         ClipboardBoardSession history("P06d-history"), favorites("P06d-favorites");

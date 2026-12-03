@@ -1,6 +1,10 @@
 # Windows 隔离回归
 
+`MultiPasteContract.h` 提供独立 P08b 合成 MIME 契约，覆盖文件顺序与URL去重、正常导出后的原生文件列表、文本/富文本/链接兼容，以及异构、相对路径、缺失条目的整体拒绝。测试不读写系统剪贴板，原生目标接收仍需单独验证。
+
 P02 新增 application_contracts CTest，覆盖两配置的应用会话/稳定身份/MIME/Widgets兼容，Quick开启时另覆盖安全显示模型、图片缓存、IME预编辑、来源品牌色与实际独立启动。来源品牌色回归使用多枚合成图标并核对深浅主题文字对比和未知来源回退；P08a在Quick配置下覆盖Ctrl+点击多选及文本/富文本/URL-only链接合并。全程使用合成 profile，默认不访问系统剪贴板。见 [Quick契约](../quick/README.md)；真实桌面不由离屏通过替代。
+
+`CapturePauseContract.h` 提供独立 P13 合成契约，检查暂停幂等、稳定计时取消、旧代次条目与 MIME 回调作废、监听重连不解除暂停、延迟索引与初始采集取消、连续收集停止及恢复后的新复制。不启用系统剪贴板许可，Windows 的真实序列号边界与托盘交互仍需原生验收。
 
 `NativeClipboardSmoke` 通过显式 `--p02-native-clipboard-smoke --test-profile <独立目录> --test-system-clipboard --ui=quick|widgets` 检查真实Windows剪贴板导出。三类合成历史只在全新profile种入，重启读取已有样本，Quick使用稳定ID命令，Widgets使用既有板块发布信号，关闭自动发送后验证中文、HTML、纯文本与图片四项。每项由独立主程序子进程通过Qt原生平台读取系统剪贴板，读载荷前核对发布PID与初始序号，读取后再次核对PID，保存文本/HTML/自定义MIME/图片像素的SHA-256摘要。Windows延迟渲染可能改变序号，前后序号均记录。该入口不执行系统键盘注入，实体热键和目标编辑器粘贴仍须另外验收。
 

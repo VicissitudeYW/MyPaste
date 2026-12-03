@@ -1,4 +1,4 @@
-// output: Builds the panel UI and exposes Paste Stack from panel and tray menus.
+// output: Builds the panel UI with shared capture pause and Paste Stack menu entries.
 // MPasteWidgetUI.cpp — UI initialisation, theming, and page-selector logic.
 // Split from MPasteWidget.cpp; shares the MPasteWidget class.
 #include <QButtonGroup>
@@ -34,6 +34,7 @@
 #include "BoardInternalHelpers.h"
 #include "WindowBlurHelper.h"
 #include "ScrollItemsWidget.h"
+#include "ClipboardAppController.h"
 
 // ── helpers (anonymous namespace) ──────────────────────────────────────
 
@@ -410,8 +411,30 @@ void MPasteWidget::initSystemTray() {
     ui_.trayIcon = new QSystemTrayIcon(this);
     ui_.trayIcon->setIcon(QIcon(":/resources/resources/mpaste.svg"));
     ui_.trayIcon->setContextMenu(ui_.trayMenu ? ui_.trayMenu : ui_.menu);
+    if (controller_) {
+        auto *pauseAction = new QAction(this);
+        pauseAction->setObjectName(QStringLiteral("capturePauseAction"));
+        pauseAction->setCheckable(true);
+        const auto updatePause = [this, pauseAction](bool paused) {
+            pauseAction->setChecked(paused);
+            pauseAction->setText(paused
+                ? menuText("Resume clipboard capture", QStringLiteral("恢复剪贴板采集"))
+                : menuText("Pause clipboard capture", QStringLiteral("暂停剪贴板采集")));
+            const QString title = RuntimeProfile::isInteractive()
+                ? QStringLiteral("MyPaste 手动验收") : QStringLiteral("MyPaste");
+            ui_.trayIcon->setToolTip(paused
+                ? title + menuText(" — capture paused", QStringLiteral(" — 采集已暂停"))
+                : title);
+        };
+        connect(pauseAction, &QAction::triggered, controller_, &ClipboardApplication::setCapturePaused);
+        connect(controller_, &ClipboardApplication::capturePausedChanged, this, updatePause);
+        updatePause(controller_->isCapturePaused());
+        for (QMenu *menu : {ui_.menu, ui_.trayMenu}) {
+            if (menu) menu->insertAction(menu->actions().value(0), pauseAction);
+        }
+    }
     if (RuntimeProfile::desktopIntegrationEnabled()) ui_.trayIcon->show();
-    if (RuntimeProfile::isInteractive()) ui_.trayIcon->setToolTip(QStringLiteral("MyPaste 手动验收"));
+    if (!controller_ && RuntimeProfile::isInteractive()) ui_.trayIcon->setToolTip(QStringLiteral("MyPaste 手动验收"));
 }
 
 void MPasteWidget::initSearchAnimations() {

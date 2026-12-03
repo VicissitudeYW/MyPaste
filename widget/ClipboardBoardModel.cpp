@@ -16,6 +16,7 @@ QList<int> changedRolesForItem(const ClipboardItem &existing, const ClipboardIte
     if (existing.getNormalizedText() != item.getNormalizedText()) {
         roles.append(Qt::DisplayRole);
         roles.append(ClipboardBoardModel::NormalizedTextRole);
+        roles.append(ClipboardBoardModel::TextLengthRole);
     }
     if (existing.getContentType() != item.getContentType()) {
         roles.append(ClipboardBoardModel::ContentTypeRole);
@@ -404,6 +405,16 @@ void ClipboardBoardModel::setFavoriteByFingerprint(const QByteArray &fingerprint
         entry.favorite = favorite;
         const QModelIndex modelIndex = index(row, 0);
         emit dataChanged(modelIndex, modelIndex, {FavoriteRole});
+    }
+}
+
+void ClipboardBoardModel::setFavoriteFingerprints(const QSet<QByteArray> &fingerprints) {
+    for (int row = 0; row < entries_.size(); ++row) {
+        auto &entry = entries_[row];
+        const bool favorite = fingerprints.contains(entry.item.fingerprint());
+        if (entry.favorite == favorite) continue;
+        entry.favorite = favorite;
+        emit dataChanged(index(row, 0), index(row, 0), {FavoriteRole});
     }
 }
 

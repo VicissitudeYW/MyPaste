@@ -8,6 +8,75 @@
 #include "data/LocalSaver.h"
 #include <QFileInfo>
 #include <QSet>
+#include <QUuid>
+
+namespace {
+bool isEditablePlainTextFormat(const QString &format) {
+    const QStringList parts = format.split(QLatin1Char(';'));
+    if (parts.size() > 2 || parts.first().trimmed().compare(
+            QStringLiteral("text/plain"), Qt::CaseInsensitive) != 0) return false;
+    if (parts.size() == 1) return true;
+    const QString parameter = parts.at(1).trimmed();
+    const int equals = parameter.indexOf(QLatin1Char('='));
+    if (equals < 0 || parameter.left(equals).trimmed().compare(
+            QStringLiteral("charset"), Qt::CaseInsensitive) != 0) return false;
+    QString charset = parameter.mid(equals + 1).trimmed();
+    if (charset.startsWith(QLatin1Char('"')) && charset.endsWith(QLatin1Char('"')))
+        charset = charset.mid(1, charset.size() - 2);
+    return charset.compare(QStringLiteral("utf-8"), Qt::CaseInsensitive) == 0;
+}
+
+bool hasEditableTextFormats(const ClipboardItem &item) {
+    const ContentType type = item.getContentType();
+    if (type != Text && type != Link && type != Color) return false;
+    QStringList formats;
+    if (item.isMimeDataLoaded()) {
+        const QMimeData *mime = item.getMimeData();
+        if (!mime) return false;
+        formats = mime->formats();
+    } else if (!LocalSaver::mimeFormatNames(item.sourceFilePath(), item.mimeDataFileOffset(), &formats)) {
+        return false;
+    }
+    if (formats.isEmpty()) return false;
+    for (const QString &format : formats) {
+        if (!isEditablePlainTextFormat(format)) return false;
+    }
+    return true;
+}
+
+bool readOriginalPlainText(ClipboardItem &item, QString *text) {
+    if (!item.isMimeDataLoaded() && !LocalSaver::loadMimeSection(
+            item.sourceFilePath(), item.mimeDataFileOffset(), item, false)) return false;
+    const QMimeData *mime = item.getMimeData();
+    if (!mime || mime->formats().isEmpty()) return false;
+    bool first = true;
+    QString original;
+    for (const QString &format : mime->formats()) {
+        if (!isEditablePlainTextFormat(format)) return false;
+        const QByteArray bytes = mime->data(format);
+        const QString decoded = QString::fromUtf8(bytes);
+        if (bytes.isEmpty() || decoded.toUtf8() != bytes || (!first && decoded != original)) return false;
+        original = decoded;
+        first = false;
+    }
+    *text = original;
+    return true;
+}
+
+bool hasOtherMatchingContent(const ClipboardBoardModel *model, const ClipboardBoardService *service,
+                            const QByteArray &fingerprint, const QString &excludedName = {}) {
+    for (int row = 0; row < model->rowCount(); ++row) {
+        const ClipboardItem item = model->itemAt(row);
+        if (item.getName() != excludedName && item.fingerprint() == fingerprint) return true;
+    }
+    for (const auto &item : service->indexedItemsMeta()) {
+        if (item.name != excludedName && item.fingerprint == fingerprint
+            && QFileInfo::exists(item.filePath)) return true;
+    }
+    return false;
+}
+}
+
 ClipboardBoardSession::ClipboardBoardSession(const QString &c,QObject *p)
     :QObject(p),model_(new ClipboardBoardModel(this)),service_(new ClipboardBoardService(c,this)) {
     connect(service_,&ClipboardBoardService::itemsLoaded,this,[this](const auto &items) {
@@ -36,6 +105,111 @@ bool ClipboardBoardSession::appendLoaded(const ClipboardItem &item,bool favorite
 ClipboardItem ClipboardBoardSession::resolve(const QString &name) const {
     const int row=model_->rowForName(name);
     return row<0 ? ClipboardItem() : model_->itemAt(row);
+}
+QVariantMap ClipboardBoardSession::itemEditDetails(const QString &itemId) const {
+    ClipboardItem item = resolve(itemId);
+    if (item.getName().isEmpty()) return {};
+    QString text;
+    const bool supported = hasEditableTextFormats(item);
+    const bool readable = supported && readOriginalPlainText(item, &text);
+    QVariantMap details{{QStringLiteral("title"), item.getAlias()},
+                        {QStringLiteral("text"), text},
+                        {QStringLiteral("canEditText"), readable}};
+    if (!readable) details.insert(QStringLiteral("error"), supported
+        ? tr("Unable to read the original item.") : tr("Only plain-text items can be edited safely."));
+    return details;
+}
+QString ClipboardBoardSession::createTextItem(const QString &text, const QString &alias,
+                                            QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    if (text.trimmed().isEmpty()) {
+        if (errorMessage) *errorMessage = tr("Text cannot be empty.");
+        return {};
+    }
+    QMimeData mime;
+    mime.setText(text);
+    ClipboardItem item(QPixmap(), &mime);
+    if (hasOtherMatchingContent(model_, service_, item.fingerprint())) {
+        if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
+        return {};
+    }
+    do {
+        item.setName(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    } while (model_->rowForName(item.getName()) >= 0 || QFileInfo::exists(service_->filePathForItem(item)));
+    item.setAlias(alias.trimmed());
+    if (!service_->saveItemChecked(item, false, errorMessage)) return {};
+    ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item));
+    if (saved.getName().isEmpty()) saved = item;
+    int row = 0;
+    while (row < model_->rowCount() && model_->itemAt(row).isPinned()) ++row;
+    model_->insertItem(row, saved, getCategory() == MPasteSettings::STAR_CATEGORY_NAME
+        || favorites_.contains(saved.fingerprint()));
+    emit itemCountChanged(model_->rowCount());
+    emit itemEdited(saved.getName());
+    return saved.getName();
+}
+bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &alias,
+                                      QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    const int row = model_->rowForName(itemId);
+    if (row < 0) {
+        if (errorMessage) *errorMessage = tr("The item is no longer available.");
+        return false;
+    }
+    ClipboardItem item = model_->itemAt(row);
+    const QString title = alias.trimmed();
+    if (item.getAlias() == title) return true;
+    item.setAlias(title);
+    if (!service_->updateMetadataChecked(item, errorMessage)) return false;
+    ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item), true);
+    if (saved.getName().isEmpty()) saved = item;
+    model_->updateItem(row, saved);
+    emit itemEdited(itemId);
+    return true;
+}
+bool ClipboardBoardSession::updateItemText(const QString &itemId, const QString &text,
+                                          QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    const int row = model_->rowForName(itemId);
+    if (row < 0) {
+        if (errorMessage) *errorMessage = tr("The item is no longer available.");
+        return false;
+    }
+    if (text.trimmed().isEmpty()) {
+        if (errorMessage) *errorMessage = tr("Text cannot be empty.");
+        return false;
+    }
+    ClipboardItem original = model_->itemAt(row);
+    if (!hasEditableTextFormats(original)) {
+        if (errorMessage) *errorMessage = tr("Only plain-text items can be edited safely.");
+        return false;
+    }
+    QString originalText;
+    if (!readOriginalPlainText(original, &originalText)) {
+        if (errorMessage) *errorMessage = tr("Unable to read the original item.");
+        return false;
+    }
+    if (originalText == text) return true;
+    QMimeData mime;
+    mime.setText(text);
+    ClipboardItem item(original.getIcon(), &mime);
+    item.setName(original.getName());
+    item.setTime(original.getTime());
+    item.setAlias(original.getAlias());
+    item.setPinned(original.isPinned());
+    item.setSourceApp(original.getSourceApp());
+    if (hasOtherMatchingContent(model_, service_, item.fingerprint(), itemId)) {
+        if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
+        return false;
+    }
+    if (!service_->saveItemChecked(item, true, errorMessage)) return false;
+    ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item));
+    if (saved.getName().isEmpty()) saved = item;
+    model_->updateItem(row, saved);
+    model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
+        || favorites_.contains(saved.fingerprint()));
+    emit itemEdited(itemId);
+    return true;
 }
 QString ClipboardBoardSession::combinedPlainTextForItems(const QStringList &itemIds) const {
     QSet<QString> remaining;
@@ -150,7 +324,7 @@ void ClipboardBoardSession::syncFromDiskIncremental() {
 }
 void ClipboardBoardSession::setFavoriteFingerprints(const QSet<QByteArray> &set) {
     favorites_=set;
-    for(int i=0;i<model_->rowCount();++i) model_->setFavoriteByFingerprint(model_->itemAt(i).fingerprint(),set.contains(model_->itemAt(i).fingerprint()));
+    model_->setFavoriteFingerprints(set);
 }
 void ClipboardBoardSession::setItemFavorite(const ClipboardItem &item,bool favorite) {
     if(favorite) favorites_.insert(item.fingerprint()); else favorites_.remove(item.fingerprint());

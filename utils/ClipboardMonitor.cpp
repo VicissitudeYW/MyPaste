@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: 采集系统剪贴板；隔离 fixture 默认禁用所有系统采集入口。
+// output: 按暂停状态及采集代次采集系统剪贴板；隔离 fixture 默认禁用系统入口。
 // pos: utils 层中的 ClipboardMonitor 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -301,7 +301,13 @@ static quint32 getClipboardSeqNumber() {
 }
 
 void ClipboardMonitor::beginClipboardCapture(bool emitActivitySignal, bool liveCopy) {
-    if (!RuntimeProfile::systemClipboardEnabled()) return;
+    if (capturePaused_ || !RuntimeProfile::systemClipboardEnabled()) return;
+#ifdef Q_OS_WIN
+    if (waitingForNewCopy_) {
+        if (!liveCopy || getClipboardSeqNumber() == resumeSeqNumber_) return;
+        waitingForNewCopy_ = false;
+    }
+#endif
     // Reentrancy guard: cross-process reads inside captureClipboard can
     // pump the Windows message loop, which may deliver another WM_CLIPBOARD
     // UPDATE and reenter this slot. If we let the new dataChanged run
@@ -318,11 +324,15 @@ void ClipboardMonitor::beginClipboardCapture(bool emitActivitySignal, bool liveC
         return;
     }
 
-    pendingWId_ = PlatformRelated::currActiveWindow();
+    const quint64 previousToken = captureToken_;
+    const int activeWindow = PlatformRelated::currActiveWindow();
+    if (capturePaused_ || previousToken != captureToken_) return;
+    pendingWId_ = activeWindow;
     captureIsLiveCopy_ = liveCopy;
     lastSeqNumber_ = getClipboardSeqNumber();
     retryCount_ = 0;
     ++captureToken_;
+    const quint64 token = captureToken_;
     wpsSettlePending_ = false;
     cancelPendingImageFetch();
     stabilizeTimer_.setInterval(STABILIZE_INTERVAL);
@@ -334,12 +344,15 @@ void ClipboardMonitor::beginClipboardCapture(bool emitActivitySignal, bool liveC
 
     if (emitActivitySignal) {
         const QMimeData *mimeData = QGuiApplication::clipboard()->mimeData();
+        if (capturePaused_ || token != captureToken_) return;
         if (hasMeaningfulContent(mimeData)) {
+            if (capturePaused_ || token != captureToken_) return;
             // Suppress when Windows re-fires dataChanged with identical
             // content — e.g. Explorer flushing delayed-rendered formats on
             // close. The later capture path would dedup the item itself, but
             // the early-activity sound would already have played.
             const QByteArray sig = cheapMimeSignature(mimeData);
+            if (capturePaused_ || token != captureToken_) return;
             if (!sig.isEmpty() && sig == lastActivitySignature_) {
                 qInfo().noquote() << QStringLiteral("[clipboard-monitor] suppress duplicate early activity token=%1 sig=%2")
                     .arg(captureToken_)
@@ -360,7 +373,7 @@ void ClipboardMonitor::clipboardChanged() {
 }
 
 void ClipboardMonitor::primeCurrentClipboard() {
-    if (!RuntimeProfile::systemClipboardEnabled()) return;
+    if (capturePaused_ || !startupCaptureAllowed_ || !RuntimeProfile::systemClipboardEnabled()) return;
     qInfo() << "[clipboard-monitor] primeCurrentClipboard";
 #ifdef Q_OS_LINUX
     if (GnomeBridge::isWayland()) return; // Registration supplies the initial snapshot.
@@ -369,7 +382,7 @@ void ClipboardMonitor::primeCurrentClipboard() {
 }
 
 void ClipboardMonitor::checkAndCapture() {
-    if (!RuntimeProfile::systemClipboardEnabled()) return;
+    if (capturePaused_ || !RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_WIN
     quint32 currentSeq = getClipboardSeqNumber();
     if (currentSeq != lastSeqNumber_) {
@@ -394,7 +407,8 @@ void ClipboardMonitor::checkAndCapture() {
 }
 
 void ClipboardMonitor::captureClipboard() {
-    if (!RuntimeProfile::systemClipboardEnabled()) return;
+    if (capturePaused_ || !RuntimeProfile::systemClipboardEnabled()) return;
+    const quint64 token = captureToken_;
     // Reentry guard — see beginClipboardCapture for rationale. We set the
     // flag for the entire duration of the capture, and on exit consume any
     // restart request that accumulated while we were reading.
@@ -410,21 +424,29 @@ void ClipboardMonitor::captureClipboard() {
                 qInfo() << "[clipboard-monitor] consuming pending restart";
                 // Defer to the next event loop tick so we exit the current
                 // stack completely before re-entering the capture flow.
-                QTimer::singleShot(0, self, [s = self, liveCopy]() { s->beginClipboardCapture(false, liveCopy); });
+                const quint64 token = self->captureToken_;
+                QTimer::singleShot(0, self, [s = self, liveCopy, token]() {
+                    if (token == s->captureToken_) s->beginClipboardCapture(false, liveCopy);
+                });
             }
         }
     } captureScope(this);
 
     const QMimeData *mimeData = QGuiApplication::clipboard()->mimeData();
+    if (capturePaused_ || token != captureToken_) return;
     // First, before the snapshot below logs a preview of the text.
     if (isPrivateCopy(mimeData, pendingWId_, true)) {
         return;
     }
+    if (capturePaused_ || token != captureToken_) return;
     qInfo().noquote() << QStringLiteral("[clipboard-monitor] mime snapshot token=%1 %2")
         .arg(captureToken_)
         .arg(mimeSummary(mimeData));
+    if (capturePaused_ || token != captureToken_) return;
 
-    if (!hasMeaningfulContent(mimeData)) {
+    const bool meaningful = hasMeaningfulContent(mimeData);
+    if (capturePaused_ || token != captureToken_) return;
+    if (!meaningful) {
         qInfo().noquote() << QStringLiteral("[clipboard-monitor] ignore empty clipboard token=%1").arg(captureToken_);
         return;
     }
@@ -437,6 +459,7 @@ void ClipboardMonitor::captureClipboard() {
     // timeout, since the cascade can last arbitrarily long.
     if (!selfPasteEchoSig_.isEmpty()) {
         const QByteArray currentSig = computeEchoSignature(mimeData);
+        if (capturePaused_ || token != captureToken_) return;
         if (currentSig == selfPasteEchoSig_) {
             qInfo().noquote() << QStringLiteral("[clipboard-monitor] self-paste echo suppressed token=%1 sig=%2")
                 .arg(captureToken_)
@@ -460,6 +483,7 @@ void ClipboardMonitor::captureClipboard() {
     // SetClipboardData (not OleSetClipboard), this is a no-op.
     if (hasDeferrableMimeFormats(mimeData)) {
         const HRESULT hr = OleFlushClipboard();
+        if (capturePaused_ || token != captureToken_) return;
         qInfo().noquote() << QStringLiteral("[clipboard-monitor] OleFlushClipboard token=%1 hr=0x%2")
             .arg(captureToken_)
             .arg(QString::number(static_cast<quint32>(hr), 16));
@@ -467,6 +491,7 @@ void ClipboardMonitor::captureClipboard() {
         // proxy and the underlying IDataObject has been replaced with a
         // static snapshot.
         mimeData = QGuiApplication::clipboard()->mimeData();
+        if (capturePaused_ || token != captureToken_) return;
         if (!mimeData || !hasMeaningfulContent(mimeData)) {
             qWarning() << "[clipboard-monitor] mime data vanished after OleFlushClipboard";
             return;
@@ -474,7 +499,9 @@ void ClipboardMonitor::captureClipboard() {
     }
 #endif
 
-    if (looksLikeWpsStagedClipboard(mimeData) && !wpsSettlePending_) {
+    const bool stagedClipboard = looksLikeWpsStagedClipboard(mimeData);
+    if (capturePaused_ || token != captureToken_) return;
+    if (stagedClipboard && !wpsSettlePending_) {
         wpsSettlePending_ = true;
         stabilizeTimer_.setInterval(WPS_SETTLE_INTERVAL);
         stabilizeTimer_.start();
@@ -488,6 +515,7 @@ void ClipboardMonitor::captureClipboard() {
     wpsSettlePending_ = false;
 
     ClipboardItem immediateItem = sourcedItem(pendingWId_, mimeData);
+    if (capturePaused_ || token != captureToken_) return;
 
 #ifdef Q_OS_WIN
     // Preserve raw CF_HTML for faithful clipboard export.  Qt's html()
@@ -498,6 +526,7 @@ void ClipboardMonitor::captureClipboard() {
     // QWindowsMimeHtml regenerate lossy CF_HTML from the fragment.
     if (mimeData->hasHtml()) {
         const QByteArray rawCfHtml = readRawCfHtml();
+        if (capturePaused_ || token != captureToken_) return;
         if (!rawCfHtml.isEmpty()) {
             immediateItem.setMimeFormat(
                 QStringLiteral("application/x-qt-windows-mime;value=\"HTML Format\""),
@@ -508,7 +537,9 @@ void ClipboardMonitor::captureClipboard() {
     }
 #endif
 
-    if (ContentClassifier::hasFastImagePayload(mimeData)
+    const bool fastImagePayload = ContentClassifier::hasFastImagePayload(mimeData);
+    if (capturePaused_ || token != captureToken_) return;
+    if (fastImagePayload
         && immediateItem.imagePayloadBytesFast().isEmpty()
         && retryCount_ < MAX_RETRIES) {
         retryCount_++;
@@ -525,9 +556,9 @@ void ClipboardMonitor::captureClipboard() {
             .arg(captureToken_)
             .arg(QString::fromLatin1(contentTypeName(immediateItem.getContentType())))
             .arg(immediateItem.getName());
-        emitCapturedItem(immediateItem, pendingWId_, captureIsLiveCopy_);
-        if (hasDeferrableMimeFormats(mimeData)) {
-            scheduleDeferredMimeCapture(immediateItem.getName());
+        emitCapturedItem(immediateItem, pendingWId_, captureIsLiveCopy_, token);
+        if (!capturePaused_ && token == captureToken_ && hasDeferrableMimeFormats(mimeData)) {
+            scheduleDeferredMimeCapture(immediateItem.getName(), token);
         }
         return;
     }
@@ -538,9 +569,9 @@ void ClipboardMonitor::captureClipboard() {
             .arg(captureToken_)
             .arg(QString::fromLatin1(contentTypeName(immediateItem.getContentType())))
             .arg(immediateItem.getName());
-        emitCapturedItem(immediateItem, pendingWId_, captureIsLiveCopy_);
-        if (hasDeferrableMimeFormats(mimeData)) {
-            scheduleDeferredMimeCapture(immediateItem.getName());
+        emitCapturedItem(immediateItem, pendingWId_, captureIsLiveCopy_, token);
+        if (!capturePaused_ && token == captureToken_ && hasDeferrableMimeFormats(mimeData)) {
+            scheduleDeferredMimeCapture(immediateItem.getName(), token);
         }
         return;
     }
@@ -548,7 +579,34 @@ void ClipboardMonitor::captureClipboard() {
     qInfo().noquote() << QStringLiteral("[clipboard-monitor] html image needs fetch token=%1 url=%2")
         .arg(captureToken_)
         .arg(wpsImageUrl.toString());
-    fetchWpsImageAndEmit(mimeData, wpsImageUrl, pendingWId_, captureToken_);
+    if (capturePaused_ || token != captureToken_) return;
+    fetchWpsImageAndEmit(mimeData, wpsImageUrl, pendingWId_, token);
+}
+
+void ClipboardMonitor::setCapturePaused(bool paused) {
+    if (capturePaused_ == paused) return;
+    capturePaused_ = paused;
+    // A delayed startup load must never sample whatever was copied while paused.
+    startupCaptureAllowed_ = false;
+    ++captureToken_;
+    stabilizeTimer_.stop();
+    captureRestartPending_ = false;
+    captureRestartIsLiveCopy_ = false;
+    captureIsLiveCopy_ = false;
+    wpsSettlePending_ = false;
+    retryCount_ = 0;
+    cancelPendingImageFetch();
+    lastActivitySignature_.clear();
+    lastCaptureKey_.clear();
+    lastCaptureAtMs_ = 0;
+    lastCaptureWindowId_ = 0;
+    if (!paused) {
+        // No clipboard payload is read here. An old queued Windows notification
+        // still has this sequence and cannot turn the paused content into history.
+        resumeSeqNumber_ = RuntimeProfile::systemClipboardEnabled() ? getClipboardSeqNumber() : 0;
+        waitingForNewCopy_ = true;
+    }
+    emit capturePausedChanged(paused);
 }
 
 ClipboardMonitor::ClipboardMonitor() {
@@ -881,9 +939,11 @@ ClipboardItem ClipboardMonitor::sourcedItem(WId wId, const QMimeData *mimeData) 
     return item;
 }
 
-void ClipboardMonitor::emitCapturedItem(const ClipboardItem &item, int wId, bool liveCopy) {
+void ClipboardMonitor::emitCapturedItem(const ClipboardItem &item, int wId, bool liveCopy, quint64 token) {
+    if (capturePaused_ || token != captureToken_) return;
     // Compute captureKey once and reuse for dup-check, remember, and logging.
     const QByteArray key = captureKeyForItem(item);
+    if (capturePaused_ || token != captureToken_) return;
 
     if (lastCaptureAtMs_ > 0) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -907,7 +967,7 @@ void ClipboardMonitor::emitCapturedItem(const ClipboardItem &item, int wId, bool
         .arg(shortHex(item.fingerprint()))
         .arg(shortHex(key));
     if (liveCopy) Q_EMIT clipboardCopyCaptured(item, wId);
-    Q_EMIT clipboardUpdated(item, wId);
+    if (!capturePaused_ && token == captureToken_) Q_EMIT clipboardUpdated(item, wId);
 }
 
 bool ClipboardMonitor::hasDeferrableMimeFormats(const QMimeData *mimeData) const {
@@ -930,14 +990,14 @@ bool ClipboardMonitor::hasDeferrableMimeFormats(const QMimeData *mimeData) const
     return false;
 }
 
-void ClipboardMonitor::scheduleDeferredMimeCapture(const QString &itemName) {
-    const quint64 token = captureToken_;
+void ClipboardMonitor::scheduleDeferredMimeCapture(const QString &itemName, quint64 token) {
+    if (capturePaused_ || token != captureToken_) return;
     const quint32 seq = lastSeqNumber_;
     // Read extra MIME formats from the live clipboard.  This involves
     // cross-process IPC to the source application and can block for
     // seconds if the app is busy, so run it off the main thread.
     QTimer::singleShot(0, this, [this, token, seq, itemName]() {
-        if (captureToken_ != token) {
+        if (capturePaused_ || captureToken_ != token) {
             return;
         }
 #ifdef Q_OS_WIN
@@ -946,7 +1006,7 @@ void ClipboardMonitor::scheduleDeferredMimeCapture(const QString &itemName) {
         }
 #endif
         const QMimeData *mimeData = QGuiApplication::clipboard()->mimeData();
-        if (!mimeData) {
+        if (capturePaused_ || captureToken_ != token || !mimeData) {
             return;
         }
 
@@ -956,12 +1016,15 @@ void ClipboardMonitor::scheduleDeferredMimeCapture(const QString &itemName) {
             QStringLiteral("text/html"),
             QStringLiteral("text/uri-list"),
         };
-        for (const QString &format : mimeData->formats()) {
+        const QStringList formats = mimeData->formats();
+        if (capturePaused_ || captureToken_ != token) return;
+        for (const QString &format : formats) {
             if (alreadyCaptured.contains(format)
                 || !ClipboardItem::shouldCopyExtraMimeFormat(format)) {
                 continue;
             }
             const QByteArray data = mimeData->data(format);
+            if (capturePaused_ || captureToken_ != token) return;
             if (!data.isEmpty()) {
                 extraFormats.insert(format, data);
             }
@@ -977,16 +1040,18 @@ void ClipboardMonitor::scheduleDeferredMimeCapture(const QString &itemName) {
 }
 
 void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUrl &url, int wId, quint64 captureToken) {
+    if (capturePaused_ || captureToken != captureToken_) return;
     if (!imageFetchManager_) {
         qInfo().noquote() << QStringLiteral("[clipboard-monitor] no network manager, emit immediate token=%1").arg(captureToken);
-        emitCapturedItem(sourcedItem(wId, mimeData), wId, captureIsLiveCopy_);
+        emitCapturedItem(sourcedItem(wId, mimeData), wId, captureIsLiveCopy_, captureToken);
         return;
     }
 
     std::shared_ptr<QMimeData> mimeDataCopy(cloneMimeData(mimeData));
+    if (capturePaused_ || captureToken != captureToken_) return;
     if (!mimeDataCopy) {
         qInfo().noquote() << QStringLiteral("[clipboard-monitor] clone mime failed, emit immediate token=%1").arg(captureToken);
-        emitCapturedItem(sourcedItem(wId, mimeData), wId, captureIsLiveCopy_);
+        emitCapturedItem(sourcedItem(wId, mimeData), wId, captureIsLiveCopy_, captureToken);
         return;
     }
 
@@ -995,9 +1060,10 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
     auto candidates = std::make_shared<QList<QUrl>>(buildImageFetchCandidates(url));
     auto startNextRequest = std::make_shared<std::function<void()>>();
     *startNextRequest = [this, mimeDataCopy, wId, captureToken, candidates, startNextRequest]() {
+        if (capturePaused_ || captureToken != captureToken_) return;
         if (candidates->isEmpty()) {
             qInfo().noquote() << QStringLiteral("[clipboard-monitor] image fetch exhausted token=%1, emit fallback").arg(captureToken);
-            emitCapturedItem(sourcedItem(wId, mimeDataCopy.get()), wId, captureIsLiveCopy_);
+            emitCapturedItem(sourcedItem(wId, mimeDataCopy.get()), wId, captureIsLiveCopy_, captureToken);
             return;
         }
 
@@ -1009,6 +1075,7 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
 
         connect(pendingImageFetchReply_, &QNetworkReply::finished, this,
             [this, mimeDataCopy, wId, captureToken, candidates, startNextRequest]() {
+                if (capturePaused_ || captureToken != captureToken_) return;
                 QNetworkReply *reply = pendingImageFetchReply_;
                 pendingImageFetchReply_.clear();
                 if (!reply) {
@@ -1020,7 +1087,7 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
                 const QString errorText = reply->errorString();
                 reply->deleteLater();
 
-                if (captureToken != captureToken_) {
+                if (capturePaused_ || captureToken != captureToken_) {
                     qInfo().noquote() << QStringLiteral("[clipboard-monitor] ignore stale fetch result token=%1 currentToken=%2")
                         .arg(captureToken)
                         .arg(captureToken_);
@@ -1039,7 +1106,7 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
                                 .arg(pixmap.width())
                                 .arg(pixmap.height());
                             materializePng(mimeDataCopy.get(), pngBytes);
-                            emitCapturedItem(sourcedItem(wId, mimeDataCopy.get()), wId, captureIsLiveCopy_);
+                            emitCapturedItem(sourcedItem(wId, mimeDataCopy.get()), wId, captureIsLiveCopy_, captureToken);
                             return;
                         }
                     }
@@ -1059,8 +1126,9 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
 }
 
 void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint window) {
-    if (!RuntimeProfile::systemClipboardEnabled()) return;
+    if (capturePaused_ || !RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_LINUX
+    const quint64 token = ++captureToken_;
     if (window) window |= 0x40000000u; // Keep compositor IDs separate from Qt WIds.
     QMimeData mime;
     for (auto it = formats.cbegin(); it != formats.cend(); ++it) {
@@ -1093,6 +1161,7 @@ void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint wi
     }
     if (!hasMeaningfulContent(&mime)) return;
     if (isPrivateCopy(&mime, window, false)) return;
+    if (capturePaused_ || token != captureToken_) return;
     const auto signature = computeEchoSignature(&mime);
     if (!selfPasteEchoSig_.isEmpty() && signature == selfPasteEchoSig_) return;
     selfPasteEchoSig_.clear();
@@ -1101,7 +1170,7 @@ void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint wi
     for (const auto &format : mime.formats()) item.setMimeFormat(format, mime.data(format));
     if (isDuplicateRecentCapture(item, int(window))) return;
     emit clipboardActivityObserved(int(window));
-    emitCapturedItem(item, int(window), true);
+    emitCapturedItem(item, int(window), true, token);
 #else
     Q_UNUSED(formats);
     Q_UNUSED(window);

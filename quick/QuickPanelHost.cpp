@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window; publication confirmation gates hide and send.
+// output: Independent QML window with ordered text/file multipaste and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -29,6 +29,7 @@
 #include <qt_windows.h>
 #endif
 #include "utils/MPasteSettings.h"
+#include "utils/ClipboardExportService.h"
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/WindowBlurHelper.h"
@@ -62,6 +63,9 @@ public:
         boards_.insert(boardId, {board, model});
         modelBoardIds_.insert(model, boardId);
         auto *service = board->service();
+        connect(board, &ClipboardBoardSession::itemEdited, this, [this, boardId] {
+            refreshDiskSearch(boardId);
+        });
         connect(service, &ClipboardBoardService::indexReady, this, [this, boardId] {
             refreshDiskSearch(boardId);
         });
@@ -699,6 +703,41 @@ bool QuickPanelHost::moveItemWithinBoard(const QString &boardId,const QString &i
     setStatus({});
     return true;
 }
+ClipboardBoardSession *QuickPanelHost::activeBoard(const QString &boardId) const {
+    return application_ && boardIds().contains(boardId) ? application_->board(boardId) : nullptr;
+}
+
+QVariantMap QuickPanelHost::itemEditorData(const QString &boardId, const QString &itemId) {
+    const auto *board = activeBoard(boardId);
+    const auto details = board ? board->itemEditDetails(itemId) : QVariantMap{};
+    setStatus(details.isEmpty() ? tr("条目已不可用") : details.value("error").toString());
+    return details;
+}
+
+QString QuickPanelHost::createTextItem(const QString &boardId, const QString &text) {
+    auto *board = activeBoard(boardId);
+    QString error;
+    const QString id = board ? board->createTextItem(text, {}, &error) : QString{};
+    setStatus(board ? error : tr("看板已不可用"));
+    return id;
+}
+
+bool QuickPanelHost::renameItem(const QString &boardId, const QString &itemId, const QString &title) {
+    auto *board = activeBoard(boardId);
+    QString error;
+    const bool saved = board && board->renameItem(itemId, title, &error);
+    setStatus(board ? error : tr("看板已不可用"));
+    return saved;
+}
+
+bool QuickPanelHost::editItemText(const QString &boardId, const QString &itemId, const QString &text) {
+    auto *board = activeBoard(boardId);
+    QString error;
+    const bool saved = board && board->updateItemText(itemId, text, &error);
+    setStatus(board ? error : tr("看板已不可用"));
+    return saved;
+}
+
 bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId) {
     if(!application_ || !metadataWritable_ || sourceBoardId.isEmpty() || itemId.isEmpty()
         || sourceBoardId==targetBoardId) {
@@ -805,8 +844,19 @@ bool QuickPanelHost::initialize(QString *error) {
         auto *menu=new QMenu;
         connect(this,&QObject::destroyed,menu,&QObject::deleteLater);
         menu->addAction(tr("显示面板"),this,&QuickPanelHost::showPanel);
+        auto *pauseAction = menu->addAction(QString());
+        pauseAction->setObjectName(QStringLiteral("capturePauseAction"));
+        pauseAction->setCheckable(true);
+        const auto showCaptureState = [this, tray, pauseAction](bool paused) {
+            pauseAction->setChecked(paused);
+            pauseAction->setText(paused ? tr("恢复剪贴板采集") : tr("暂停剪贴板采集"));
+            tray->setToolTip(paused ? tr("MyPaste — 采集已暂停") : QStringLiteral("MyPaste"));
+        };
+        connect(pauseAction, &QAction::triggered, application_, &ClipboardApplication::setCapturePaused);
+        connect(application_, &ClipboardApplication::capturePausedChanged, this, showCaptureState);
+        showCaptureState(application_->isCapturePaused());
         menu->addAction(tr("退出"),qApp,&QCoreApplication::quit);
-        tray->setContextMenu(menu); tray->setToolTip("MyPaste"); tray->show();
+        tray->setContextMenu(menu); tray->show();
         connect(tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason) { if(reason==QSystemTrayIcon::Trigger) togglePanel(); });
         connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
             if(state==Qt::ApplicationInactive) {
@@ -1053,25 +1103,40 @@ bool QuickPanelHost::pasteBoardItem(const QString &board, const QString &id, boo
 }
 bool QuickPanelHost::pasteItems(const QStringList &itemIds) {
     auto *session = application_ ? application_->board(selectedBoard_) : nullptr;
-    return session && pasteCombinedText(session->combinedPlainTextForItems(itemIds));
+    if (!session) return false;
+    QSet<QString> remaining;
+    for (const QString &itemId : itemIds) {
+        if (itemId.isEmpty()) return pasteCombinedItems({});
+        remaining.insert(itemId);
+    }
+    QList<ClipboardItem> ordered;
+    for (int row = 0; row < session->model()->rowCount() && !remaining.isEmpty(); ++row) {
+        const ClipboardItem item = session->model()->itemAt(row);
+        if (remaining.remove(item.getName())) ordered.append(item);
+    }
+    return pasteCombinedItems(remaining.isEmpty() ? ordered : QList<ClipboardItem>());
 }
 
 bool QuickPanelHost::pasteSearchResults(const QVariantList &entries) {
     if (!application_) return false;
-    QStringList parts;
-    const auto ordered = searchEntriesInDisplayOrder(entries);
-    if (ordered.size() != entries.size()) return pasteCombinedText({});
-    for (const auto &[boardId, itemId] : ordered) {
-        const auto item = application_->resolveItem(boardId, itemId);
-        const auto type = item.getContentType();
-        if (item.getName().isEmpty() || (type != Text && type != Link && type != RichText))
-            return pasteCombinedText({});
-        parts.append(item.getNormalizedText());
+    QSet<QPair<QString, QString>> requested;
+    for (const QVariant &entry : entries) {
+        const QVariantMap fields = entry.toMap();
+        const QString boardId = fields.value(QStringLiteral("boardId")).toString();
+        const QString itemId = fields.value(QStringLiteral("itemId")).toString();
+        if (boardId.isEmpty() || itemId.isEmpty()) return pasteCombinedItems({});
+        requested.insert({boardId, itemId});
     }
-    return pasteCombinedText(parts.size() >= 2 ? parts.join(QStringLiteral("\n\n")) : QString());
+    const auto ordered = searchEntriesInDisplayOrder(entries);
+    if (ordered.size() != requested.size()) return pasteCombinedItems({});
+    QList<ClipboardItem> items;
+    for (const auto &[boardId, itemId] : ordered) {
+        items.append(application_->resolveItem(boardId, itemId));
+    }
+    return pasteCombinedItems(items);
 }
 
-bool QuickPanelHost::pasteCombinedText(const QString &text) {
+bool QuickPanelHost::pasteCombinedItems(const QList<ClipboardItem> &items) {
     if(!application_ || !window_ || !window_->isVisible()) return false;
     setStatus({});
     application_->cancelPublication();
@@ -1079,16 +1144,15 @@ bool QuickPanelHost::pasteCombinedText(const QString &text) {
     const WId target=autoPaste ? target_ : WId(0);
     if(autoPaste && !target) { setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板")); return false; }
 
-    if(text.trimmed().isEmpty()) {
-        setStatus(tr("请选择至少两条有效的文本、链接或富文本片段"));
+    const std::unique_ptr<QMimeData> mimeData(ClipboardExportService::buildCombinedMimeData(items));
+    if (!mimeData) {
+        setStatus(tr("请选择至少两条文本片段或本地文件记录；混合类型请使用 Paste Stack 逐项粘贴"));
         return false;
     }
 
-    QMimeData mimeData;
-    mimeData.setText(text);
-    ClipboardItem combined(QPixmap(),&mimeData);
+    ClipboardItem combined(QPixmap(),mimeData.get());
     combined.setName(QStringLiteral("quick-multi-paste"));
-    application_->requestClipboard(combined,true,target,this,[this,target] {
+    application_->requestClipboard(combined,combined.getContentType()!=File,target,this,[this,target] {
         if(!application_) return;
         publicationHide_=true; hidePanel(); publicationHide_=false;
         application_->pasteToTarget(target);
@@ -1162,6 +1226,32 @@ int QuickPanelHost::showSearchResultInBoard(const QString &boardId, const QStrin
     clearSearchCriteria();
     selectBoard(boardId);
     return session->model()->rowForName(itemId);
+}
+int QuickPanelHost::showSearchResultInHistory(const QString &boardId, const QString &itemId) {
+    const QString historyId = MPasteSettings::CLIPBOARD_CATEGORY_NAME;
+    auto *source = activeBoard(boardId);
+    auto *history = activeBoard(historyId);
+    if (!source || !history || source == history) {
+        setStatus(tr("来源条目或历史看板已不可用"));
+        return -1;
+    }
+    const auto item = source->resolve(itemId);
+    if (item.getName().isEmpty()) {
+        setStatus(tr("来源条目已不可用"));
+        return -1;
+    }
+
+    const QByteArray fingerprint = item.fingerprint();
+    auto *model = history->model();
+    int row = model->rowForName(itemId);
+    if (fingerprint.isEmpty() || row < 0 || model->itemAt(row).fingerprint() != fingerprint)
+        row = model->rowForFingerprint(fingerprint);
+    if (row < 0) {
+        setStatus(loadingBoards_.value(historyId, false)
+            ? tr("历史记录仍在载入，暂未找到匹配内容") : tr("未找到内容一致的历史记录"));
+        return -1;
+    }
+    return showSearchResultInBoard(historyId, model->itemAt(row).getName());
 }
 bool QuickPanelHost::movePasteStackEntry(int fromRow,int toRow) {
     return application_ && application_->pasteStack()->moveEntry(fromRow,toRow);

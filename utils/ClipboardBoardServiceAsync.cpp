@@ -273,8 +273,9 @@ void ClipboardBoardService::requestThumbnailAsync(const QString &expectedName, c
         return;
     }
 
+    const quint64 editGeneration = itemEditGenerations_.value(expectedName);
     QPointer<ClipboardBoardService> guard(this);
-    startThumbnailTask([guard, expectedName, filePath]() mutable {
+    startThumbnailTask([guard, expectedName, filePath, editGeneration]() mutable {
         LocalSaver saver;
         ClipboardItem loaded = saver.loadFromFileLight(filePath);
         ClipboardItem preparedItem = loaded;
@@ -423,8 +424,11 @@ void ClipboardBoardService::requestThumbnailAsync(const QString &expectedName, c
             && !loadedPersistedThumbnail;
 
         if (guard) {
-            QMetaObject::invokeMethod(guard.data(), [guard, expectedName, filePath, preparedItem, thumbnail, generatedThumbnail, refreshedRichText, shouldPersistPreparedItem, rebuildFailed, noThumbnailProgress]() {
+            QMetaObject::invokeMethod(guard.data(), [guard, expectedName, filePath, editGeneration, preparedItem, thumbnail, generatedThumbnail, refreshedRichText, shouldPersistPreparedItem, rebuildFailed, noThumbnailProgress]() {
                 if (!guard) {
+                    return;
+                }
+                if (guard->itemEditGenerations_.value(expectedName) != editGeneration) {
                     return;
                 }
                 if (rebuildFailed && !filePath.isEmpty()) {

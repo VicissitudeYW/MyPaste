@@ -710,4 +710,89 @@
         <translation>新建看板</translation>
     </message>
 </context>
+<context>
+    <name>PanelItemEditor</name>
+    <message>
+        <source>新建文本</source>
+        <translation>新建文本</translation>
+    </message>
+    <message>
+        <source>重命名</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>编辑正文</source>
+        <translation>编辑正文</translation>
+    </message>
+    <message>
+        <source>别名名称</source>
+        <translation>别名名称</translation>
+    </message>
+    <message>
+        <source>留空可清除别名</source>
+        <translation>留空可清除别名</translation>
+    </message>
+    <message>
+        <source>输入文本</source>
+        <translation>输入文本</translation>
+    </message>
+    <message>
+        <source>正文</source>
+        <translation>正文</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>创建</source>
+        <translation>创建</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>保存失败，请重试</source>
+        <translation>保存失败，请重试</translation>
+    </message>
+</context>
+<context>
+    <name>ClipboardBoardSession</name>
+    <message>
+        <source>Text cannot be empty.</source>
+        <translation>文本不能为空。</translation>
+    </message>
+    <message>
+        <source>An item with matching content already exists.</source>
+        <translation>这个看板已有相同内容的条目。</translation>
+    </message>
+    <message>
+        <source>The item is no longer available.</source>
+        <translation>条目已不可用。</translation>
+    </message>
+    <message>
+        <source>Only plain-text items can be edited safely.</source>
+        <translation>此条目包含其他格式，只能编辑纯文本条目的正文。</translation>
+    </message>
+    <message>
+        <source>Unable to read the original item.</source>
+        <translation>无法读取原始正文。</translation>
+    </message>
+</context>
+<context>
+    <name>ClipboardBoardService</name>
+    <message>
+        <source>The item is no longer available.</source>
+        <translation>条目已不可用。</translation>
+    </message>
+    <message>
+        <source>The item is still being saved. Please try again.</source>
+        <translation>条目正在保存，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>Unable to save the item. The previous content was kept.</source>
+        <translation>保存失败，原内容已保留。</translation>
+    </message>
+</context>
 </TS>

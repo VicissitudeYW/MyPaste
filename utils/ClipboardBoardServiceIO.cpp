@@ -34,6 +34,65 @@ void ClipboardBoardService::saveItemQuiet(const ClipboardItem &item) {
     // No signals — caller is responsible for keeping UI in sync.
 }
 
+bool ClipboardBoardService::isItemSavePending(const QString &name) const {
+    if (inFlightSavePaths_.contains(filePathForName(name))) {
+        return true;
+    }
+    for (const ClipboardItem &item : pendingSaveQueue_) {
+        if (item.getName() == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ClipboardBoardService::saveItemChecked(const ClipboardItem &item, bool requireExisting,
+                                          QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    const QString path = filePathForItem(item);
+    if (item.getName().isEmpty() || QFileInfo(path).absolutePath() != QDir(saveDir()).absolutePath()
+        || (requireExisting && !QFileInfo::exists(path))) {
+        if (errorMessage) *errorMessage = tr("The item is no longer available.");
+        return false;
+    }
+    if (isItemSavePending(item.getName())) {
+        if (errorMessage) *errorMessage = tr("The item is still being saved. Please try again.");
+        return false;
+    }
+    checkSaveDir();
+    if (!saver_->saveToFile(item, path, QImage(), false)) {
+        if (errorMessage) *errorMessage = tr("Unable to save the item. The previous content was kept.");
+        return false;
+    }
+    lastInternalWriteMs_ = QDateTime::currentMSecsSinceEpoch();
+    ++internalWriteGen_;
+    ++itemEditGenerations_[item.getName()];
+    refreshIndexedItemForPath(path);
+    return true;
+}
+
+bool ClipboardBoardService::updateMetadataChecked(const ClipboardItem &item, QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    const QString path = filePathForItem(item);
+    if (item.getName().isEmpty() || QFileInfo(path).absolutePath() != QDir(saveDir()).absolutePath()
+        || !QFileInfo::exists(path)) {
+        if (errorMessage) *errorMessage = tr("The item is no longer available.");
+        return false;
+    }
+    if (isItemSavePending(item.getName())) {
+        if (errorMessage) *errorMessage = tr("The item is still being saved. Please try again.");
+        return false;
+    }
+    if (!saver_->updateMetadata(path, item.getAlias(), item.isPinned())) {
+        if (errorMessage) *errorMessage = tr("Unable to save the item. The previous content was kept.");
+        return false;
+    }
+    lastInternalWriteMs_ = QDateTime::currentMSecsSinceEpoch();
+    ++internalWriteGen_;
+    refreshIndexedItemForPath(path);
+    return true;
+}
+
 void ClipboardBoardService::scheduleDeferredSave(const ClipboardItem &item) {
     // Replace any pending save for the same item, keep only the latest.
     for (int i = 0; i < pendingSaveQueue_.size(); ++i) {

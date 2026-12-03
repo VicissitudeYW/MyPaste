@@ -736,6 +736,40 @@ bool readByteArrayWithLimit(QDataStream &in, quint32 maxBytes, QByteArray *out) 
 
 } // namespace
 
+bool LocalSaver::mimeFormatNames(const QString &filePath, quint64 offset, QStringList *formats) {
+    if (!formats) {
+        return false;
+    }
+    formats->clear();
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly) || !seekToMimeSection(file, offset)) {
+        return false;
+    }
+
+    QDataStream in(&file);
+    quint32 count = 0;
+    in >> count;
+    QStringList names;
+    for (quint32 index = 0; index < count && in.status() == QDataStream::Ok; ++index) {
+        QString format;
+        quint32 dataIndex = 0;
+        in >> format >> dataIndex;
+        if (format.isEmpty() || dataIndex > index
+            || !readByteArrayWithLimit(in, 0, nullptr)) {
+            return false;
+        }
+        if (file.pos() > file.size()) {
+            return false;
+        }
+        names.append(format);
+    }
+    if (in.status() != QDataStream::Ok) {
+        return false;
+    }
+    *formats = names;
+    return true;
+}
+
 bool LocalSaver::mimeSectionContainsKeyword(const QString &filePath, quint64 offset, const QString &keyword) {
     if (filePath.isEmpty() || keyword.isEmpty()) {
         return false;
@@ -930,7 +964,7 @@ ClipboardItem loadCurrentFormat(const QByteArray &rawData) {
 }
 
 bool LocalSaver::saveToFile(const ClipboardItem &item, const QString &filePath,
-                           const QImage &thumbnailOverride) {
+                           const QImage &thumbnailOverride, bool preserveExistingThumbnail) {
     // Resolve thumbnail: explicit override > item's thumbnail > generate
     // from image data > preserve from existing file on disk.
     QPixmap thumbnail;
@@ -964,7 +998,7 @@ bool LocalSaver::saveToFile(const ClipboardItem &item, const QString &filePath,
         }
     }
     // Last resort: read thumbnail from existing file before we overwrite it.
-    if (thumbnail.isNull() && QFileInfo::exists(filePath)) {
+    if (preserveExistingThumbnail && thumbnail.isNull() && QFileInfo::exists(filePath)) {
         ClipboardItem existing = loadFromFileLight(filePath, true);
         if (existing.hasThumbnail()) {
             thumbnail = existing.thumbnail();
@@ -1202,9 +1236,15 @@ bool rewriteCurrentFormatHeader(const QString &filePath,
         while (!file.atEnd()) {
             const qint64 read = file.read(buffer.data(), buffer.size());
             if (read <= 0) {
-                break;
+                qWarning() << "[LocalSaver] rewriteCurrentFormatHeader failed: path=" << filePath
+                            << "reason=cannot read original MIME blob," << file.errorString();
+                return false;
             }
-            outFile.write(buffer.constData(), read);
+            if (outFile.write(buffer.constData(), read) != read) {
+                qWarning() << "[LocalSaver] rewriteCurrentFormatHeader failed: path=" << filePath
+                            << "reason=cannot copy original MIME blob," << outFile.errorString();
+                return false;
+            }
         }
     } else {
         if (shouldRepairMime) {
@@ -1236,7 +1276,12 @@ bool rewriteCurrentFormatHeader(const QString &filePath,
         }
     }
 
-    outFile.seek(offsetPos);
+    // Windows readers do not share deletion. Release the original before
+    // QSaveFile atomically replaces it with the completed temporary file.
+    file.close();
+    if (!outFile.seek(offsetPos)) {
+        return false;
+    }
     out << quint64(blobStart);
 
     if (out.status() != QDataStream::Ok) {
@@ -1245,7 +1290,12 @@ bool rewriteCurrentFormatHeader(const QString &filePath,
         return false;
     }
 
-    return outFile.commit();
+    if (!outFile.commit()) {
+        qWarning() << "[LocalSaver] rewriteCurrentFormatHeader failed: path=" << filePath
+                    << "reason=commit failed," << outFile.errorString();
+        return false;
+    }
+    return true;
 }
 }
 
@@ -1498,7 +1548,8 @@ ClipboardItem LocalSaver::loadFromFileLight(const QString &filePath, bool includ
     return item;
 }
 
-bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, ClipboardItem &item) {
+bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, ClipboardItem &item,
+                                bool allowCachedFallback) {
     // Suppress repeated warnings for the same file — corrupt files are
     // retried on every lazy-load and would otherwise flood the log.
     static QSet<QString> reportedPaths;
@@ -1568,6 +1619,10 @@ bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, Clipbo
     file.close();
 
     if (!hasMeaningfulMimeData(mimeData)) {
+        if (!allowCachedFallback) {
+            delete mimeData;
+            return false;
+        }
         if (!savedNormalizedText.isEmpty()) {
             mimeData->setText(savedNormalizedText);
         }

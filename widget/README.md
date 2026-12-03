@@ -10,6 +10,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 P02：ClipboardAppController 已成为 app/ClipboardApplication 的兼容适配器；ScrollItemsWidget 的 model/service 由 ClipboardBoardSession 持有。共同去重、内容升级、收藏集合、过期历史清理、异步回补与 MIME 合并属于 session；Quick 自定义看板可选择跳过过期清理，分页、选择和预览策略仍由 Widgets 处理。首次装载完成后的当前剪贴板采集由共享 application 单次调度，窗口只观察 warmup 完成。见 [共享应用层](../app/README.md)。
 
+P13 在 Widgets 面板菜单与托盘提供共享的暂停/恢复采集动作，勾选状态和托盘提示反映应用状态。暂停立即停止 Paste Stack 连续收集，保留已有历史与队列供粘贴；恢复后连续收集需再次主动开启。暂停状态只在本次运行生效。
+
 P01e手动验收仅通过 `desktopIntegrationEnabled()` 开放测试托盘及Alt数字钩子，配合入口中的Win+Alt+V热键与窗口追踪。测试托盘标注“MyPaste 手动验收”，可从退出菜单结束进程；默认自动profile仍无这些桌面能力，设置页的自启动限制和外部同步隔离保持生效。
 
 P01d 的Windows单次发布仍通过 `PublicationBackend` 检查RuntimeProfile许可、`QClipboard::ownsClipboard()` 和同一存活MIME对象；Qt的void返回不代表成功。失败false/清fingerprint与guard/恢复monitor的契约保留。P01e在其上增加 `requestClipboard`：稳定导出快照，每次克隆MIME；最多4次尝试、50/100/200ms间隔、600ms调度预算，原生调用超预算返回后不得发送。无HRESULT时只把失败称为“未确认发布”。
@@ -34,6 +36,7 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 
 - `AboutWidget.*`：关于窗口。
 - `ClipboardBoardActionService.*`：板块条目操作 helper，承接模型/持久化层的非视觉动作。
+- `ClipboardBoardModel` 在正文更新时同步发送文本、长度与类型等角色变更，供 Quick 卡片和搜索结果刷新。
 - `ClipboardItemDetailsDialog.*`：条目详情：顶部一行标签（预览 / 文本 / 原始 / HTML / 格式，没有内容的变灰；文本条目的预览就叫“文本”），下面左边是内容（图片用 `ZoomableImageView`，链接是图加标题，文件是图标、名称和所在文件夹），右边一栏按类型列出事实（图片的尺寸与原图大小格式、文本的字数行数、链接的标题地址网站、文件是否仍在原处），再是来源与技术（格式、指纹）。“格式”页逐个列出格式和大小，同一份数据被几个格式共用时只算一次（虚线、“同上”）。两栏顶边、底边对齐；间距在 4 px 网格上，圆角 20 / 14 / 8 / 6 逐层嵌套。
 - `LinkPreviewPane.*`：空格预览里链接的一页，左右分栏：左边是卡片上的网页预览图（按宽度完整显示、顶部对齐；没有图时是站点图标或首字母加域名，铺在来源应用颜色的底上），右边是站点、标题、网址（协议、域名、路径、参数分不同亮度，%XX 解码成可读文字，跟踪参数划掉）、参数表（跟踪参数变淡并标“跟踪”，有就显示“复制干净链接”），底下“复制网址 / 复制为 Markdown / 复制标题”。复制和 Markdown 粘贴走 `ClipboardItemPreviewDialog::copyTextRequested / pasteTextRequested`，以纯文本写剪贴板，不产生新卡片。窗口高度按右栏内容算，图片区手动摆放，不撑高窗口。
 - `ZoomableImageView.*`：适合窗口显示图片、滚轮或触控板捏合以指针为中心缩放、拖动平移、双击复原，只画可见部分；空格预览与详情共用。长图可按宽度适合（从顶部读起）。

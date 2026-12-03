@@ -30,7 +30,7 @@ ApplicationWindow {
     readonly property real dismissedOffset: 8
     readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
-        || expandedPreviewDialog.visible || filters.popupOpen
+        || expandedPreviewDialog.visible || itemEditorDialog.visible || filters.popupOpen
     property var selectedItemIds: []
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
@@ -40,6 +40,18 @@ ApplicationWindow {
             boardId: showingGlobalResults ? panel.resultBoardId(index) : panel.selectedBoard,
             itemId: panel.itemIdAtFilteredIndex(index)
         }
+    }
+    function revealLocatedItem(row) {
+        if (row < 0) return
+        clearSelectedItems()
+        filterToggle.checked = false
+        toolbar.clearSearch()
+        Qt.callLater(function() {
+            cards.forceLayout()
+            cards.currentIndex = row
+            cards.positionViewAtIndex(row, ListView.Contain)
+            cards.forceActiveFocus()
+        })
     }
     function selectionIndex(boardId, itemId) {
         return selectedItemIds.findIndex(function(entry) {
@@ -96,6 +108,29 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !root.popupOpen
         onActivated: panel.hidePanel()
+    }
+    Shortcut {
+        sequence: "Ctrl+N"
+        enabled: root.visible && root.presentationVisible && !root.popupOpen
+            && !toolbar.inputMethodComposing
+        onActivated: itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
+    }
+    PanelItemEditor {
+        id: itemEditorDialog
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        panelWidth: root.width
+        panelHeight: root.height
+        onRestoreFocusRequested: function(previousFocus) {
+            Qt.callLater(function() {
+                if (!root.visible || !root.presentationVisible || root.popupOpen) return
+                if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+                else
+                    toolbar.forceSearchFocus()
+            })
+        }
     }
     Dialog {
         id: createBoardDialog
@@ -241,26 +276,48 @@ ApplicationWindow {
         objectName: "boardContextMenu"
         parent: Overlay.overlay
         property string boardId: ""
+        property Item returnFocusItem: null
+        readonly property bool customBoard: panel.navigationBoards.some(function(board) {
+            return board.boardId === boardContextMenu.boardId && board.kind === "board"
+        })
+        MenuItem {
+            objectName: "createTextItemInBoardMenuItem"
+            text: qsTranslate("PanelItemEditor", "新建文本")
+            onTriggered: {
+                const boardId = boardContextMenu.boardId
+                const previousFocus = boardContextMenu.returnFocusItem
+                Qt.callLater(function() { itemEditorDialog.openNew(boardId, previousFocus) })
+            }
+        }
+        MenuSeparator { visible: boardContextMenu.customBoard }
         MenuItem {
             objectName: "editBoardMenuItem"
             text: qsTr("重命名和配色")
+            visible: boardContextMenu.customBoard
+            height: visible ? implicitHeight : 0
             onTriggered: createBoardDialog.openForBoard(boardContextMenu.boardId)
         }
         MenuItem {
             objectName: "moveBoardUpMenuItem"
             text: qsTr("上移")
+            visible: boardContextMenu.customBoard
+            height: visible ? implicitHeight : 0
             enabled: panel.canMoveBoard(boardContextMenu.boardId, -1)
             onTriggered: panel.moveBoard(boardContextMenu.boardId, -1)
         }
         MenuItem {
             objectName: "moveBoardDownMenuItem"
             text: qsTr("下移")
+            visible: boardContextMenu.customBoard
+            height: visible ? implicitHeight : 0
             enabled: panel.canMoveBoard(boardContextMenu.boardId, 1)
             onTriggered: panel.moveBoard(boardContextMenu.boardId, 1)
         }
         MenuItem {
             objectName: "archiveBoardMenuItem"
             text: qsTr("归档看板")
+            visible: boardContextMenu.customBoard
+            height: visible ? implicitHeight : 0
             onTriggered: panel.archiveBoard(boardContextMenu.boardId)
         }
     }
@@ -270,9 +327,39 @@ ApplicationWindow {
         parent: Overlay.overlay
         property string sourceBoardId: ""
         property string itemId: ""
+        property string itemAlias: ""
+        property int contentType: 0
         property var itemIds: []
         property bool globalResult: false
         property Item returnFocusItem: null
+        MenuItem {
+            objectName: "renameItemMenuItem"
+            text: qsTranslate("PanelItemEditor", "重命名")
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const itemAlias = itemContextMenu.itemAlias
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() {
+                    itemEditorDialog.openRename(boardId, itemId, itemAlias, previousFocus)
+                })
+            }
+        }
+        MenuItem {
+            objectName: "editItemTextMenuItem"
+            text: qsTranslate("PanelItemEditor", "编辑正文")
+            visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
+                || itemContextMenu.contentType === 6
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() { itemEditorDialog.openText(boardId, itemId, previousFocus) })
+            }
+        }
         MenuItem {
             objectName: "expandedPreviewMenuItem"
             text: qsTr("预览")
@@ -303,16 +390,21 @@ ApplicationWindow {
             visible: itemContextMenu.globalResult
             height: visible ? implicitHeight : 0
             onTriggered: {
-                const row = panel.showSearchResultInBoard(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
-                if (row < 0) return
-                filterToggle.checked = false
-                toolbar.clearSearch()
-                Qt.callLater(function() {
-                    cards.forceLayout()
-                    cards.currentIndex = row
-                    cards.positionViewAtIndex(row, ListView.Contain)
-                    cards.forceActiveFocus()
-                })
+                root.revealLocatedItem(panel.showSearchResultInBoard(
+                    itemContextMenu.sourceBoardId, itemContextMenu.itemId))
+            }
+        }
+        MenuItem {
+            objectName: "showSearchResultInHistory"
+            text: qsTr("前往历史记录")
+            visible: root.hasSearchCriteria && panel.navigationBoards.some(function(board) {
+                return board.boardId === itemContextMenu.sourceBoardId
+                    && (board.kind === "favorites" || board.kind === "board")
+            })
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                root.revealLocatedItem(panel.showSearchResultInHistory(
+                    itemContextMenu.sourceBoardId, itemContextMenu.itemId))
             }
         }
         MenuSeparator {}
@@ -952,8 +1044,10 @@ ApplicationWindow {
             onPasteStackRequested: pasteStackDialog.open()
             onMoveToCards: cards.forceActiveFocus()
             onCreateBoardRequested: createBoardDialog.open()
+            onCreateTextItemRequested: itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
             onEditBoardRequested: function(boardId,position) {
                 boardContextMenu.boardId=boardId
+                boardContextMenu.returnFocusItem = root.activeFocusItem
                 const mapped=boardContextMenu.parent.mapFromItem(toolbar,position.x,position.y)
                 boardContextMenu.popup(mapped.x,mapped.y)
             }
@@ -1091,6 +1185,8 @@ ApplicationWindow {
                 onContextMenuRequested: function(itemId,position,sourceItem) {
                     itemContextMenu.sourceBoardId=sourceBoardId
                     itemContextMenu.itemId=itemId
+                    itemContextMenu.itemAlias = model["alias"] || ""
+                    itemContextMenu.contentType = model.contentType
                     itemContextMenu.globalResult=root.showingGlobalResults
                     itemContextMenu.itemIds=root.selectionIndex(sourceBoardId, itemId)>=0
                         ? root.selectedItemIds.slice() : [{boardId: sourceBoardId, itemId: itemId}]

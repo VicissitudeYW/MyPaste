@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 提供初始和实时剪贴板采集、self-paste guard 与 GNOME MIME 快照接收接口。
+// output: 提供可暂停的初始与实时采集、self-paste guard 和 GNOME MIME 快照接收接口。
 // pos: utils 层中的 ClipboardMonitor 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -32,6 +32,9 @@ public:
     virtual void disconnectMonitor();
     virtual void connectMonitor();
     virtual void primeCurrentClipboard();
+    // Runtime-only privacy switch. Resuming waits for a new copy and never primes.
+    bool isCapturePaused() const { return capturePaused_; }
+    void setCapturePaused(bool paused);
 
     /// Set a self-paste echo guard.  While active, captureClipboard()
     /// skips OleFlushClipboard and the full capture if the clipboard
@@ -47,6 +50,7 @@ public:
     static QByteArray computeEchoSignature(const QMimeData *mimeData);
 
 signals:
+    void capturePausedChanged(bool paused);
     void clipboardActivityObserved(int wId);
     void clipboardUpdated(const ClipboardItem &item, int wId);
     void clipboardCopyCaptured(const ClipboardItem &item, int wId);
@@ -57,18 +61,21 @@ public slots:
     void captureGnomeClipboard(const QVariantMap &formats, uint window);
 
 private:
+#ifdef MPASTE_BUILD_TESTS
+    friend bool runCapturePauseContract();
+#endif
     void beginClipboardCapture(bool emitActivitySignal, bool liveCopy);
     void checkAndCapture();
     void captureClipboard();
     void cancelPendingImageFetch();
-    void emitCapturedItem(const ClipboardItem &item, int wId, bool liveCopy);
+    void emitCapturedItem(const ClipboardItem &item, int wId, bool liveCopy, quint64 token);
     static ClipboardItem sourcedItem(WId wId, const QMimeData *mimeData);
     bool isPrivateCopy(const QMimeData *mimeData, WId wId, bool readSystemClipboard) const;
     bool isDuplicateRecentCapture(const ClipboardItem &item, int wId) const;
     void rememberCapturedItem(const ClipboardItem &item, int wId);
     void fetchWpsImageAndEmit(const QMimeData *mimeData, const QUrl &url, int wId, quint64 captureToken);
     bool hasDeferrableMimeFormats(const QMimeData *mimeData) const;
-    void scheduleDeferredMimeCapture(const QString &itemName);
+    void scheduleDeferredMimeCapture(const QString &itemName, quint64 token);
 
     static bool hasMeaningfulContent(const QMimeData *mimeData);
     static QByteArray cheapMimeSignature(const QMimeData *mimeData);
@@ -93,6 +100,10 @@ private:
     bool captureRestartPending_ = false;
     bool captureRestartIsLiveCopy_ = false;
     bool captureIsLiveCopy_ = false;
+    bool capturePaused_ = false;
+    bool startupCaptureAllowed_ = true;
+    bool waitingForNewCopy_ = false;
+    quint32 resumeSeqNumber_ = 0;
 
     // Self-paste echo suppression — no timeout, cleared only on
     // content change (signature mismatch).

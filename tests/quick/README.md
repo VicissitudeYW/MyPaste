@@ -57,3 +57,5 @@ P08a在同一Quick离屏契约中验证文本、富文本和仅URL MIME的链接
 P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向顺序、右上图标和固定底部来源元信息，并检查常规卡片比例；`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色；`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。
 
 P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste` 样本，确认超过 2 MiB 的文本载荷尾部及 HTML 内联标签间短语可由磁盘搜索找到；不打开桌面面板或访问系统剪贴板。
+
+条目编辑、回到历史、暂停采集与组合粘贴使用隔离 profile 和合成 MIME 运行。条目编辑契约从持久化文件重新读取别名和原文。

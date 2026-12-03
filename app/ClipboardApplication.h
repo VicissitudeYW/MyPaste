@@ -1,5 +1,5 @@
 // input: Shared board sessions and stable board/item identities.
-// output: Host-independent capture, publication, Paste Stack, OCR and sync orchestration.
+// output: Host-independent pausable capture, publication, Paste Stack, OCR and sync orchestration.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -76,6 +76,8 @@ public:
     void cancelPublication();
     void pasteToTarget(WId targetWindow);
     void primeCurrentClipboard();
+    bool isCapturePaused() const;
+    void setCapturePaused(bool paused);
 
     void loadFromSaveDir();
     void syncHistoryBoardsIncremental();
@@ -89,6 +91,7 @@ signals:
     /// Board intent; the widget captures the target and waits for confirmed publication.
     void pasteRequested(const ClipboardItem &item, bool plainText, ClipboardBoardSession *reorderBoard);
     void publicationFailed();
+    void capturePausedChanged(bool paused);
     void pasteStackCollectingChanged();
 
     /// OCR result ready — manual trigger only; auto-OCR is silent.
@@ -116,6 +119,7 @@ private:
 
     bool hostVisible_ = false;
     bool startupPrimeScheduled_ = false;
+    bool startupCaptureCancelled_ = false;
     QMap<QString, ClipboardBoardSession*> boardWidgetMap_;
     ClipboardBoardSession *clipboardWidget_;
     // A capture that arrived before the saved history was indexed (at startup the

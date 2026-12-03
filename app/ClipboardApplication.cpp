@@ -1,5 +1,5 @@
 // input: Boards, clipboard controllers, runtime profile and background services.
-// output: App orchestration; all Windows paste intents wait for confirmed publication.
+// output: App orchestration with capture pause gates and confirmed Windows publication.
 // pos: Host-independent application orchestration; publication semantics retained.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
@@ -140,6 +140,15 @@ ClipboardBoardSession *ClipboardApplication::createBoardSession(const QString &b
 void ClipboardApplication::initClipboard() {
     if (!monitor_) monitor_ = new ClipboardMonitor();
     pasteController_ = new ClipboardPasteController(monitor_, this);
+    startupCaptureCancelled_ = monitor_->isCapturePaused();
+    connect(monitor_, &ClipboardMonitor::capturePausedChanged, this, [this](bool paused) {
+        if (paused) {
+            startupCaptureCancelled_ = true;
+            heldCapture_.reset();
+            setPasteStackCollecting(false);
+        }
+        emit capturePausedChanged(paused);
+    });
 
     connect(monitor_, &ClipboardMonitor::clipboardActivityObserved,
             this, &ClipboardApplication::clipboardActivityObserved);
@@ -147,13 +156,14 @@ void ClipboardApplication::initClipboard() {
             this, &ClipboardApplication::clipboardUpdated);
     connect(monitor_, &ClipboardMonitor::clipboardCopyCaptured, this,
             [this](const ClipboardItem &item, int) {
-        if (!pasteStackCollecting_ || !clipboardWidget_ || pasteController_->isPasting()) return;
+        if (isCapturePaused() || !pasteStackCollecting_ || !clipboardWidget_ || pasteController_->isPasting()) return;
         const QByteArray lastPaste = pasteController_->lastPastedFingerprint();
         if (!lastPaste.isEmpty() && lastPaste == item.fingerprint()) return;
         pasteStack_->appendItem(clipboardWidget_->getCategory(), item.getName(), item, true);
     });
     connect(monitor_, &ClipboardMonitor::clipboardMimeCompleted,
             this, [this](const QString &itemName, const QMap<QString, QByteArray> &extraFormats) {
+        if (isCapturePaused()) return;
         if (clipboardWidget_) clipboardWidget_->mergeDeferredMimeFormats(itemName, extraFormats);
         pasteStack_->mergeCapturedMime(itemName, extraFormats);
     });
@@ -197,6 +207,14 @@ void ClipboardApplication::setupSyncWatcher() {
 // ---------------------------------------------------------------------------
 
 void ClipboardApplication::connectBoardSignals(ClipboardBoardSession *boardWidget) {
+    if (boardWidget == staredWidget_) {
+        connect(boardWidget, &ClipboardBoardSession::itemEdited, this, [this] {
+            const auto fingerprints = staredWidget_->loadAllFingerprints();
+            for (auto *board : std::as_const(boardWidgetMap_)) {
+                if (board && board != staredWidget_) board->setFavoriteFingerprints(fingerprints);
+            }
+        });
+    }
     connect(boardWidget, &ClipboardBoardSession::doubleClicked,
             this, [this, boardWidget](const ClipboardItem &item) {
         emit pasteRequested(item, false, boardWidget);
@@ -270,7 +288,7 @@ void ClipboardApplication::connectBoardSignals(ClipboardBoardSession *boardWidge
 // ---------------------------------------------------------------------------
 
 void ClipboardApplication::clipboardActivityObserved(int wId) {
-    if (pasteController_->isPasting()) {
+    if (isCapturePaused() || pasteController_->isPasting()) {
         return;
     }
     copySoundPlayer_->playCopySoundIfNeeded(wId);
@@ -286,7 +304,7 @@ void ClipboardApplication::releaseHeldCapture() {
 }
 
 void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId) {
-    if (!clipboardWidget_ || pasteController_->isPasting()) {
+    if (isCapturePaused() || !clipboardWidget_ || pasteController_->isPasting()) {
         return;
     }
 
@@ -527,7 +545,8 @@ void ClipboardApplication::clearPasteStack() {
 }
 
 void ClipboardApplication::setPasteStackCollecting(bool collecting) {
-    if (pasteStackCollecting_ == collecting || (collecting && (!clipboardWidget_ || stackPaste_))) return;
+    if (pasteStackCollecting_ == collecting
+        || (collecting && (isCapturePaused() || !clipboardWidget_ || stackPaste_))) return;
     pasteStackCollecting_ = collecting;
     emit pasteStackCollectingChanged();
 }
@@ -537,7 +556,15 @@ void ClipboardApplication::pasteToTarget(WId targetWindow) {
 }
 
 void ClipboardApplication::primeCurrentClipboard() {
-    monitor_->primeCurrentClipboard();
+    if (!isCapturePaused() && !startupCaptureCancelled_) monitor_->primeCurrentClipboard();
+}
+
+bool ClipboardApplication::isCapturePaused() const {
+    return monitor_->isCapturePaused();
+}
+
+void ClipboardApplication::setCapturePaused(bool paused) {
+    monitor_->setCapturePaused(paused);
 }
 
 // ---------------------------------------------------------------------------

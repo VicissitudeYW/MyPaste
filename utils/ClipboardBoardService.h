@@ -133,6 +133,9 @@ public:
     ClipboardItem prepareItemForSave(const ClipboardItem &source) const;
     void saveItem(const ClipboardItem &item);
     void saveItemQuiet(const ClipboardItem &item);
+    bool isItemSavePending(const QString &name) const;
+    bool saveItemChecked(const ClipboardItem &item, bool requireExisting, QString *errorMessage = nullptr);
+    bool updateMetadataChecked(const ClipboardItem &item, QString *errorMessage = nullptr);
     void scheduleDeferredSave(const ClipboardItem &item);
     void removeItemFile(const QString &filePath);
     void deleteItemByPath(const QString &filePath);
@@ -229,6 +232,7 @@ private:
     // those among them whose item was deleted meanwhile. GUI thread only.
     QHash<QString, int> inFlightSavePaths_;
     QSet<QString> cancelledSavePaths_;
+    QHash<QString, quint64> itemEditGenerations_;
     // True when the item at filePath was deleted while this save was running.
     bool finishInFlightSave(const QString &filePath);
     QTimer *deferredSaveTimer_ = nullptr;

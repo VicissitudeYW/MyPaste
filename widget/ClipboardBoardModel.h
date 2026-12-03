@@ -7,6 +7,7 @@
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QSet>
 #include <QVector>
 
 #include "data/ClipboardItem.h"
@@ -82,6 +83,7 @@ public:
     bool setPreviewState(int row, PreviewState state);
     PreviewState previewState(int row) const;
     void setFavoriteByFingerprint(const QByteArray &fingerprint, bool favorite);
+    void setFavoriteFingerprints(const QSet<QByteArray> &fingerprints);
     void clearShortcutTexts();
     void setShortcutText(int row, const QString &shortcutText);
 

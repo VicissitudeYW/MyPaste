@@ -1,16 +1,19 @@
 // input: Depends on ClipboardExportService.h, ClipboardItem accessors, and Qt MIME/image utilities.
-// output: Rebuilds clipboard MIME payloads semantically so exported items remain usable across apps.
+// output: Rebuilds individual export MIME and combines ordered text or local file selections.
 // pos: utils layer clipboard export implementation.
 #include "ClipboardExportService.h"
 
 #include <QBuffer>
 #include <QColor>
+#include <QDir>
 #include <QImage>
 #include <QMimeData>
 #include <QPixmap>
+#include <QSet>
 #include <QStringList>
 #include <QUrl>
 #include <QVariant>
+#include <memory>
 
 #include "data/ClipboardItem.h"
 
@@ -216,6 +219,50 @@ QMimeData *buildMimeData(const ClipboardItem &item) {
         return nullptr;
     }
     return mimeData;
+}
+
+QMimeData *buildCombinedMimeData(const QList<ClipboardItem> &items) {
+    if (items.size() < 2) return nullptr;
+    QList<ClipboardItem> loadedItems = items;
+    for (ClipboardItem &item : loadedItems) {
+        if (item.getName().isEmpty() || !item.getMimeData()) return nullptr;
+    }
+    const bool combineFiles = loadedItems.first().getContentType() == File;
+    QStringList textParts;
+    QList<QUrl> urls;
+    QSet<QUrl> seenUrls;
+    for (const ClipboardItem &item : loadedItems) {
+        const ContentType type = item.getContentType();
+        if (combineFiles) {
+            if (type != File) return nullptr;
+            const QList<QUrl> itemUrls = item.getNormalizedUrls();
+            if (itemUrls.isEmpty()) return nullptr;
+            for (const QUrl &url : itemUrls) {
+                if (!url.isValid() || !url.isLocalFile()
+                    || !QDir::isAbsolutePath(url.toLocalFile())) return nullptr;
+                const QUrl normalized = url.adjusted(QUrl::NormalizePathSegments);
+                if (seenUrls.contains(normalized)) continue;
+                seenUrls.insert(normalized);
+                urls.append(url);
+            }
+        } else {
+            if (type != Text && type != Link && type != RichText) return nullptr;
+            const QString text = item.getNormalizedText();
+            if (text.isEmpty()) return nullptr;
+            textParts.append(text);
+        }
+    }
+
+    auto combined = std::make_unique<QMimeData>();
+    if (combineFiles) {
+        combined->setUrls(urls);
+        setUtf8Text(combined.get(), joinedUrlText(urls));
+    } else {
+        const QString text = textParts.join(QStringLiteral("\n\n"));
+        if (text.trimmed().isEmpty()) return nullptr;
+        setUtf8Text(combined.get(), text);
+    }
+    return combined.release();
 }
 
 } // namespace ClipboardExportService
