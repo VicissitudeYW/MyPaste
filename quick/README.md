@@ -7,6 +7,8 @@
 - QuickPanelHost：窗口/选择/托盘与稳定ID命令，显示前固定目标；Windows 上由当前前台 Quick 面板主动关闭时，确认保存的 HWND/PID/TID 未变化后恢复唤起前窗口；失焦隐藏不抢焦点，发布成功继续由共同粘贴控制器处理恢复与发送。发布确认才隐藏/调用共同粘贴控制器/重排，失败保留面板，隐藏/切板块/搜索/销毁取消等待。日常桌面集成下，失焦延时隐藏只适用于当前显示周期已实际激活的面板；尚未获得前台激活的启动显示继续留在屏幕上，旧周期的延时回调不能关闭新唤起面板。该判定集中在QuickPanelVisibilityPolicy并有纯策略契约。P02b接口navigationBoards只含boardId/title/kind/color：Clipboard、Stared使用既有常量、颜色及中文显示名，未知ID原样显示为普通板块，命令始终保留原ID。
 - QuickPanelPresentation：仅几何/字体纯策略。以Qt DIP计算16边距、360首选高度并约束小工作区，支持负坐标且不再限制1280宽；字体优先实际可用的PingFang SC/苹方-简等，缺失时采用已安装回退。QuickPanelHost只向自身QML暴露uiFontFamily，不全局改Widgets字体。
 
+Quick 面板支持拖动上缘调整高度，底边锚定当前显示器工作区。宿主在本次运行内保留首选高度，并在较矮的工作区裁剪显示高度。低于 240 DIP 时使用紧凑布局。
+
 P02a使用无边框透明Tool窗口，唤起仍按原有光标屏幕选择并在显示前固定外部目标；显示后的单次几何校正、当前窗口屏幕/工作区变化不重新捕获目标。QML基础参数见PanelTokens，小工作区的卡片内容可纵向滚动。P02b完成轻量搜索、胶囊导航和收起图标，268×168搜索展开后的导航滚轮、点击与正反Tab/Space契约已通过；显示名称/提示按纯文本，命令ID不变。实现和验证边界见[P02b](../docs/verification/p02b-toolbar-navigation.md)。类型卡片归P02c。原生字体探针与离屏布局证据分开，见[P02a](../docs/verification/p02a-panel-typography.md)。
 
 ClipboardCard按`sourceApp`稳定识别“微信”“WeChat”和“Weixin”，同名应用即使图标不同也使用相同的主题化品牌绿底色与高对比文字。未知来源保留内容类型颜色，颜色卡保留剪贴板真实色值；深浅主题截图和对比契约见[P02f6](../docs/verification/p02f6-source-brand-color.md)。

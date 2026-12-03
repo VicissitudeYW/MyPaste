@@ -1409,6 +1409,18 @@ private slots:
         const QRect expected(area.x()+margin,area.y()+area.height()-margin-height,
                              area.width()-2*margin,height);
         QTRY_COMPARE(host.window()->geometry(),expected);
+        auto *resizeHandle = host.window()->findChild<QQuickItem *>("quickPanelResizeHandle");
+        QVERIFY(resizeHandle);
+        host.resizePanelHeight(210);
+        const QRect compact = QuickPanelPresentation::bottomPanelGeometry(area, 210);
+        QTRY_COMPARE(host.window()->geometry(), compact);
+        QTRY_VERIFY(host.window()->property("shortPanel").toBool());
+        QCOMPARE(compact.bottom(), expected.bottom());
+        host.hidePanel();
+        host.showPanel();
+        QTRY_COMPARE(host.window()->geometry(), compact);
+        host.resizePanelHeight(1);
+        QTRY_COMPARE(host.window()->geometry(), QuickPanelPresentation::bottomPanelGeometry(area, 168));
         host.hidePanel();
     }
     void quickPanelCapturesFixedLightDarkAndNarrowLayouts() {

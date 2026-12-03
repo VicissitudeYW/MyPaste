@@ -547,8 +547,21 @@ void QuickPanelHost::bindScreen(QScreen *screen) {
 }
 void QuickPanelHost::applyPanelGeometry() {
     if(!window_ || !geometryScreen_) return;
-    const auto geometry=QuickPanelPresentation::bottomPanelGeometry(geometryScreen_->availableGeometry());
+    const auto geometry = QuickPanelPresentation::bottomPanelGeometry(
+        geometryScreen_->availableGeometry(), preferredPanelHeight_);
     if(!geometry.isEmpty() && window_->geometry()!=geometry) window_->setGeometry(geometry);
+}
+
+void QuickPanelHost::resizePanelHeight(int preferredHeight) {
+    if (!window_ || !geometryScreen_ || !presentationVisible_) return;
+    constexpr int minimumHeight = 168;
+    const QRect area = geometryScreen_->availableGeometry();
+    const int maximumHeight = QuickPanelPresentation::bottomPanelGeometry(area, area.height()).height();
+    if (maximumHeight <= 0) return;
+    const int height = qBound(qMin(minimumHeight, maximumHeight), preferredHeight, maximumHeight);
+    if (height == window_->height()) return;
+    preferredPanelHeight_ = height;
+    applyPanelGeometry();
 }
 void QuickPanelHost::showPanel() {
     if(!window_) return;

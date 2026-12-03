@@ -6,6 +6,8 @@ PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面�
 
 面板取消旧320×300最小尺寸，小工作区由宿主约束。P02f曾采用全宽端点布局；按P02f2截图反馈，工具栏当前恢复整组居中，并在名称宽度超过窄屏余量时保留导航滚动。268×168搜索展开后的末项仍由真实窗口滚轮及点击保证可达，详见[P02f2验证](../docs/verification/p02f2-toolbar-centered-labels.md)。卡片保留横向列表，卡片内为纵向Flickable，短高度时缩减内边距和底部预留，正文/时间可滚入视口；正常高度仍填满卡片。QWindow尺寸与Quick内容布局异步更新，合成截图等待实际surface边界后保存。
 
+按住面板上缘握柄 `quickPanelResizeHandle` 的左键可调整高度。QML 按全局逻辑坐标计算拖动距离，由宿主锚定工作区底边并保留运行期首选高度。面板低于 240 DIP 时进入紧凑布局，拖动区域止于工具栏上方。
+
 PanelToolbar消费navigationBoards中的boardId/title/kind/color，只发已有切板、搜索、粘贴、卡片焦点及创建看板意图。搜索、导航与新建看板加号控件作为一组居中显示；导航按钮按实际Text渲染宽度排布；窄视口中当前选中分组获得完整按钮空间，展开搜索会先收缩空搜索栏；其他分组仍保留横向滚动与焦点揭示。超长自定义名称在空间不足时省略，并保留完整可访问名称和悬停提示。PanelIcon用Canvas绘制搜索/历史/清除/收起线形图标。空搜索默认接收键入，点击、文字或预编辑展开；清除/导航后返回searchField，提示仍为“搜索已载入条目”。按钮保留悬停/按下/键盘焦点与完整可访问名称；Tab/反向Tab自动揭示焦点而不切组，布局回调优先保留焦点可见，Space才激活。名称及提示contentItem均为PlainText，收起搜索支持正反Tab可见边框；无状态时不显示快捷键说明，仅在有状态/错误消息时显示状态栏；不提供尚未实现的筛选操作。
 
 只消费QuickPanelHost和安全roles，以board内稳定item ID发命令，不拼装MIME/原生发送。图片经image://clipboard/<version>，不读本地正文文件；预览Text.PlainText。预编辑时不提交筛选/Enter动作，下键进入卡片，Enter/双击原格式，搜索框及卡片焦点下Shift+Enter纯文本，Esc、Alt+V及既有失焦路径取消等待。

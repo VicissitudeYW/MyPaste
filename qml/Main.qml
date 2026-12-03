@@ -563,7 +563,37 @@ ApplicationWindow {
         border.width: 1
         border.color: tokens.surfaceBorder
     }
+    MouseArea {
+        id: resizeHandle
+        objectName: "quickPanelResizeHandle"
+        anchors.top: parent.top
+        anchors.left: panelSurface.left
+        anchors.right: panelSurface.right
+        height: panelContent.y
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.SizeVerCursor
+        property real pressGlobalY: 0
+        property int pressPanelHeight: 0
+        onPressed: function(mouse) {
+            pressGlobalY = mapToGlobal(mouse.x, mouse.y).y
+            pressPanelHeight = root.height
+        }
+        onPositionChanged: function(mouse) {
+            if (pressed) {
+                const globalY = mapToGlobal(mouse.x, mouse.y).y
+                panel.resizePanelHeight(Math.round(pressPanelHeight + pressGlobalY - globalY))
+            }
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(32, parent.width)
+            height: Math.min(3, parent.height)
+            radius: height / 2
+            color: resizeHandle.pressed ? tokens.accent : tokens.muted
+        }
+    }
     ColumnLayout {
+        id: panelContent
         anchors.fill: panelSurface
         anchors.margins: Math.min(root.shortPanel ? 10 : tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
         spacing: root.shortPanel ? 8 : tokens.groupGap

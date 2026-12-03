@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Independent top-level Quick surface, commands always resolve stable IDs.
+// output: Resizable top-level Quick surface with stable-ID clipboard commands.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -59,6 +59,7 @@ public:
     Q_INVOKABLE void setSearch(const QString &);
     Q_INVOKABLE void showPanel();
     Q_INVOKABLE void hidePanel();
+    Q_INVOKABLE void resizePanelHeight(int preferredHeight);
     Q_INVOKABLE void completeAnimatedHide();
     Q_INVOKABLE bool createBoard(const QString &title,const QString &color);
     Q_INVOKABLE bool updateBoardMetadata(const QString &boardId,const QString &title,const QString &color);
@@ -118,6 +119,7 @@ private:
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
+    int preferredPanelHeight_ = 360;
     QString uiFontFamily_;
     QPointer<QScreen> geometryScreen_;
     QMetaObject::Connection availableGeometryConnection_;
