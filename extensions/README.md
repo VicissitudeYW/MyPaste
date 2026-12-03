@@ -5,11 +5,19 @@ bus (`org.mpaste.Gnome`, `/org/mpaste/Gnome`). It is required for MPaste on Ubun
 26.10's GNOME Wayland session. This is not a generic KDE/wlroots backend.
 
 The extension observes the compositor selection, reads MIME snapshots asynchronously,
-and sends them only to the registered MPaste D-Bus connection. Registration verifies
-the caller's process ID against D-Bus credentials. Clipboard changes invalidate pending
-reads; capture is deferred until the selection notification has completed. Snapshots
+and sends them only to the registered MPaste D-Bus connection. `RegisterV2` negotiates
+epoch-tagged snapshots while the original `Register` and `ClipboardChanged` protocol
+remain available to older clients. Pause and resume advance the v2 epoch and invalidate
+queued reads and late MIME callbacks. Registration verifies the caller's process ID
+against D-Bus credentials. Clipboard changes invalidate pending reads; capture is
+deferred until the selection notification has completed. Snapshots
 are limited to 32 MiB in total (formats exceeding that budget are omitted). It does
 not modify the clipboard while collecting history. Source application icons come from GNOME WindowTracker and the application's desktop entry. Both themed icon names and absolute icon files are supported; unrecognized applications still use the fallback icon.
+
+The no-late-snapshot pause guarantee requires `RegisterV2`. With an older extension,
+the Qt bridge continues accepting legacy snapshots until the first pause, then rejects
+legacy delivery for the remainder of that process because the old protocol cannot
+distinguish pause-era data from new copies.
 
 The extension also owns the global accelerator, remembers the previous window, places
 the MPaste panel at the bottom of its monitor's work area, and restores focus before

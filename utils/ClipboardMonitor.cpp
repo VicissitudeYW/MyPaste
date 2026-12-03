@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: 按暂停状态及采集代次采集系统剪贴板；隔离 fixture 默认禁用系统入口。
+// output: 按暂停状态及 GNOME 快照代次采集系统剪贴板；隔离 fixture 默认禁用系统入口。
 // pos: utils 层中的 ClipboardMonitor 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -600,6 +600,10 @@ void ClipboardMonitor::setCapturePaused(bool paused) {
     lastCaptureKey_.clear();
     lastCaptureAtMs_ = 0;
     lastCaptureWindowId_ = 0;
+#ifdef Q_OS_LINUX
+    if (RuntimeProfile::systemClipboardEnabled() && GnomeBridge::isWayland())
+        gnomeCaptureEpoch_ = GnomeBridge::instance()->setCapturePaused(paused);
+#endif
     if (!paused) {
         // No clipboard payload is read here. An old queued Windows notification
         // still has this sequence and cannot turn the paused content into history.
@@ -623,9 +627,12 @@ ClipboardMonitor::ClipboardMonitor() {
 void ClipboardMonitor::disconnectMonitor() {
     if (!RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_LINUX
-    if (GnomeBridge::isWayland())
+    if (GnomeBridge::isWayland()) {
         disconnect(GnomeBridge::instance(), &GnomeBridge::clipboardReceived,
                    this, &ClipboardMonitor::captureGnomeClipboard);
+        disconnect(GnomeBridge::instance(), &GnomeBridge::captureEpochChanged,
+                   this, &ClipboardMonitor::updateGnomeCaptureEpoch);
+    }
 #endif
     stabilizeTimer_.stop();
     cancelPendingImageFetch();
@@ -638,8 +645,12 @@ void ClipboardMonitor::connectMonitor() {
     if (!RuntimeProfile::systemClipboardEnabled()) return;
 #ifdef Q_OS_LINUX
     if (GnomeBridge::isWayland()) {
-        connect(GnomeBridge::instance(), &GnomeBridge::clipboardReceived, this,
+        auto *bridge = GnomeBridge::instance();
+        gnomeCaptureEpoch_ = bridge->captureEpoch();
+        connect(bridge, &GnomeBridge::clipboardReceived, this,
                 &ClipboardMonitor::captureGnomeClipboard, Qt::UniqueConnection);
+        connect(bridge, &GnomeBridge::captureEpochChanged, this,
+                &ClipboardMonitor::updateGnomeCaptureEpoch, Qt::UniqueConnection);
         return;
     }
 #endif
@@ -1125,8 +1136,18 @@ void ClipboardMonitor::fetchWpsImageAndEmit(const QMimeData *mimeData, const QUr
     (*startNextRequest)();
 }
 
-void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint window) {
-    if (capturePaused_ || !RuntimeProfile::systemClipboardEnabled()) return;
+bool ClipboardMonitor::acceptsGnomeSnapshot(quint64 captureEpoch) const {
+    return !capturePaused_ && captureEpoch == gnomeCaptureEpoch_;
+}
+
+void ClipboardMonitor::updateGnomeCaptureEpoch(qulonglong captureEpoch) {
+    if (captureEpoch >= gnomeCaptureEpoch_) gnomeCaptureEpoch_ = captureEpoch;
+}
+
+void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint window,
+                                              qulonglong captureEpoch) {
+    if (!acceptsGnomeSnapshot(captureEpoch)
+        || (!RuntimeProfile::systemClipboardEnabled() && !RuntimeProfile::isTest())) return;
 #ifdef Q_OS_LINUX
     const quint64 token = ++captureToken_;
     if (window) window |= 0x40000000u; // Keep compositor IDs separate from Qt WIds.
@@ -1161,7 +1182,7 @@ void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint wi
     }
     if (!hasMeaningfulContent(&mime)) return;
     if (isPrivateCopy(&mime, window, false)) return;
-    if (capturePaused_ || token != captureToken_) return;
+    if (!acceptsGnomeSnapshot(captureEpoch) || token != captureToken_) return;
     const auto signature = computeEchoSignature(&mime);
     if (!selfPasteEchoSig_.isEmpty() && signature == selfPasteEchoSig_) return;
     selfPasteEchoSig_.clear();
@@ -1174,5 +1195,6 @@ void ClipboardMonitor::captureGnomeClipboard(const QVariantMap &formats, uint wi
 #else
     Q_UNUSED(formats);
     Q_UNUSED(window);
+    Q_UNUSED(captureEpoch);
 #endif
 }

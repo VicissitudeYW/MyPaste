@@ -59,6 +59,29 @@ inline bool runCapturePauseContract() {
         && !monitor.startupCaptureAllowed_);
     monitor.emitCapturedItem(item(QStringLiteral("fresh-generation")), 0, true, monitor.captureToken_);
     check("fresh-generation-captured", updated.count() == 1);
+    monitor.gnomeCaptureEpoch_ = 7;
+    check("gnome-snapshot-rejects-older-epoch", !monitor.acceptsGnomeSnapshot(6));
+    check("gnome-snapshot-accepts-current-epoch", monitor.acceptsGnomeSnapshot(7));
+    monitor.setCapturePaused(true);
+    check("gnome-snapshot-rejected-while-paused", !monitor.acceptsGnomeSnapshot(7));
+    monitor.setCapturePaused(false);
+    monitor.gnomeCaptureEpoch_ = 8;
+    check("gnome-resume-rejects-pause-era-epoch", !monitor.acceptsGnomeSnapshot(7)
+        && monitor.acceptsGnomeSnapshot(8));
+#ifdef Q_OS_LINUX
+    ClipboardMonitor gnomeMonitor;
+    gnomeMonitor.gnomeCaptureEpoch_ = 8;
+    QSignalSpy gnomeUpdated(&gnomeMonitor, &ClipboardMonitor::clipboardUpdated);
+    QSignalSpy gnomeActivity(&gnomeMonitor, &ClipboardMonitor::clipboardActivityObserved);
+    const QVariantMap syntheticFormats{{QStringLiteral("text/plain"),
+                                        QByteArrayLiteral("P13 fresh GNOME epoch")}};
+    gnomeMonitor.captureGnomeClipboard(syntheticFormats, 0, 7);
+    check("late-gnome-snapshot-does-not-enter-monitor", gnomeUpdated.isEmpty()
+        && gnomeActivity.isEmpty());
+    gnomeMonitor.captureGnomeClipboard(syntheticFormats, 0, 8);
+    check("current-gnome-snapshot-enters-monitor", gnomeUpdated.count() == 1
+        && gnomeActivity.count() == 1);
+#endif
     const auto pauseDuringDelivery = QObject::connect(&monitor, &ClipboardMonitor::clipboardCopyCaptured,
         &monitor, [&monitor](const ClipboardItem &, int) {
             monitor.setCapturePaused(true);

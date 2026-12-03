@@ -1,7 +1,7 @@
 #include <QtGlobal>
 #ifdef Q_OS_LINUX
 // input: GNOME companion D-Bus service and session ownership notifications.
-// output: Directed clipboard/source-icon delivery and GNOME shortcuts with a launcher fallback.
+// output: Epoch-checked clipboard/source-icon delivery and GNOME shortcuts with a launcher fallback.
 // pos: Linux Wayland integration, not used on Windows or X11.
 // update: Keep utils/README.md and extension.js protocol in sync.
 #include "GnomeBridge.h"
@@ -20,6 +20,7 @@ namespace {
 constexpr auto service = "org.mpaste.Gnome";
 constexpr auto path = "/org/mpaste/Gnome";
 constexpr auto iface = "org.mpaste.Gnome";
+constexpr uint captureEpochProtocolVersion = 2;
 constexpr auto shortcutSchema = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/mpaste/";
 
 QString settingsCommand(const QStringList &arguments, bool *ok = nullptr) {
@@ -81,6 +82,8 @@ GnomeBridge::GnomeBridge() : QObject(qApp) {
     auto bus = QDBusConnection::sessionBus();
     bus.connect(service, path, iface, "ClipboardChanged", this,
                 SLOT(receiveClipboard(QVariantMap,uint)));
+    bus.connect(service, path, iface, "ClipboardSnapshot", this,
+                SLOT(receiveClipboardSnapshot(QVariantMap,uint,QString)));
     bus.connect(service, path, iface, "SourceIcon", this,
                 SLOT(receiveSourceIcon(uint,QStringList,QString)));
     // Companion v8+; older companions never send it and items keep no app name.
@@ -103,9 +106,30 @@ QDBusMessage GnomeBridge::call(const QString &method, const QVariantList &args) 
 void GnomeBridge::reconnect() {
     if (!accelerator_.isEmpty()) registerShortcut(accelerator_);
 }
+quint64 GnomeBridge::setCapturePaused(bool paused) {
+    if (capturePaused_ == paused) return captureEpoch_;
+    capturePaused_ = paused;
+    ++captureEpoch_;
+    if (paused) legacyCaptureInvalidated_ = true;
+    emit captureEpochChanged(captureEpoch_);
+    if (captureEpochProtocol_) {
+        const auto reply = call("SetCapturePaused", {paused, QString::number(captureEpoch_)});
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            captureEpochProtocol_ = false;
+        }
+    }
+    return captureEpoch_;
+}
 bool GnomeBridge::registerShortcut(const QString &accelerator) {
     accelerator_ = accelerator;
-    const auto registration = call("Register", {uint(QCoreApplication::applicationPid())});
+    auto registration = call("RegisterV2", {uint(QCoreApplication::applicationPid())});
+    if (registration.type() == QDBusMessage::ErrorMessage
+        && registration.errorMessage().contains(QStringLiteral("UnknownMethod"))) {
+        registration = call("Register", {uint(QCoreApplication::applicationPid())});
+    }
+    captureEpochProtocol_ = registration.type() != QDBusMessage::ErrorMessage
+        && !registration.arguments().isEmpty()
+        && registration.arguments().first().toUInt() >= captureEpochProtocolVersion;
     if (registration.type() == QDBusMessage::ErrorMessage) {
         // Right after a restart the companion may still hold the previous
         // MPaste's connection until it notices that one is gone: try again.
@@ -118,6 +142,13 @@ bool GnomeBridge::registerShortcut(const QString &accelerator) {
         return desktopShortcut(accelerator);
     }
     registerRetries_ = 0;
+    if (captureEpochProtocol_) {
+        const auto pauseState = call("SetCapturePaused",
+            {capturePaused_, QString::number(captureEpoch_)});
+        if (pauseState.type() == QDBusMessage::ErrorMessage) {
+            captureEpochProtocol_ = false;
+        }
+    }
     desktopShortcut(QString()); // Release the temporary compositor binding before grabbing it.
     auto reply = call("BindShortcut", {accelerator});
     return reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty()
@@ -129,7 +160,16 @@ void GnomeBridge::unregisterShortcut() {
     call("BindShortcut", {QString()});
 }
 void GnomeBridge::receiveClipboard(const QVariantMap &formats, uint window) {
-    emit clipboardReceived(formats, window);
+    if (captureEpochProtocol_ || capturePaused_ || legacyCaptureInvalidated_) return;
+    emit clipboardReceived(formats, window, captureEpoch_);
+}
+void GnomeBridge::receiveClipboardSnapshot(const QVariantMap &formats, uint window,
+                                            const QString &captureEpochText) {
+    bool epochOk = false;
+    const quint64 captureEpoch = captureEpochText.toULongLong(&epochOk);
+    if (!epochOk) return;
+    if (!captureEpochProtocol_ || capturePaused_ || captureEpoch != captureEpoch_) return;
+    emit clipboardReceived(formats, window, captureEpoch);
 }
 QPixmap GnomeBridge::sourceIcon(uint window) const {
     if (const auto *icon = sourceIcons_.object(window)) return *icon;

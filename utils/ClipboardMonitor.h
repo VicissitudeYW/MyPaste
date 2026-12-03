@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 提供可暂停的初始与实时采集、self-paste guard 和 GNOME MIME 快照接收接口。
+// output: 提供可暂停的初始与实时采集、self-paste guard 和带代次的 GNOME MIME 快照接收接口。
 // pos: utils 层中的 ClipboardMonitor 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // note: Adds image payload settle retries for lazy clipboard providers.
@@ -58,7 +58,8 @@ signals:
 
 public slots:
     void clipboardChanged();
-    void captureGnomeClipboard(const QVariantMap &formats, uint window);
+    void captureGnomeClipboard(const QVariantMap &formats, uint window, qulonglong captureEpoch);
+    void updateGnomeCaptureEpoch(qulonglong captureEpoch);
 
 private:
 #ifdef MPASTE_BUILD_TESTS
@@ -76,6 +77,7 @@ private:
     void fetchWpsImageAndEmit(const QMimeData *mimeData, const QUrl &url, int wId, quint64 captureToken);
     bool hasDeferrableMimeFormats(const QMimeData *mimeData) const;
     void scheduleDeferredMimeCapture(const QString &itemName, quint64 token);
+    bool acceptsGnomeSnapshot(quint64 captureEpoch) const;
 
     static bool hasMeaningfulContent(const QMimeData *mimeData);
     static QByteArray cheapMimeSignature(const QMimeData *mimeData);
@@ -89,6 +91,7 @@ private:
     quint32 lastSeqNumber_ = 0;
     int retryCount_ = 0;
     quint64 captureToken_ = 0;
+    quint64 gnomeCaptureEpoch_ = 0;
     bool wpsSettlePending_ = false;
     QNetworkAccessManager *imageFetchManager_ = nullptr;
     QPointer<QNetworkReply> pendingImageFetchReply_;

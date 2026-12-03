@@ -1,5 +1,5 @@
 // input: GNOME Shell selection, keybinding and window APIs; authenticated session client.
-// output: Directed clipboard snapshots and desktop actions; panel follows the pointer's monitor before its first frame; dialogs are centred on map.
+// output: Epoch-tagged clipboard snapshots and desktop actions; panel follows the pointer's monitor before its first frame; dialogs are centred on map.
 // pos: GNOME 51 Wayland companion. No clipboard data is written to disk here.
 // update: Keep utils/GnomeBridge and extensions/README.md in sync.
 import Gio from 'gi://Gio';
@@ -16,6 +16,8 @@ const NAME = 'org.mpaste.Gnome';
 const PATH = '/org/mpaste/Gnome';
 const XML = `<node><interface name="${NAME}">
 <method name="Register"><arg type="u" direction="in" name="pid"/></method>
+<method name="RegisterV2"><arg type="u" direction="in" name="pid"/><arg type="u" direction="out" name="captureProtocolVersion"/></method>
+<method name="SetCapturePaused"><arg type="b" direction="in" name="paused"/><arg type="s" direction="in" name="epoch"/></method>
 <method name="BindShortcut"><arg type="s" direction="in" name="key"/><arg type="b" direction="out" name="ok"/></method>
 <method name="CurrentWindow"><arg type="u" direction="out" name="window"/></method>
 <method name="PreviousWindow"><arg type="u" direction="out" name="window"/></method>
@@ -26,8 +28,10 @@ const XML = `<node><interface name="${NAME}">
 <signal name="SourceIcon"><arg type="u" name="window"/><arg type="as" name="names"/><arg type="s" name="path"/></signal>
 <signal name="SourceApp"><arg type="u" name="window"/><arg type="s" name="name"/></signal>
 <signal name="ClipboardChanged"><arg type="a{sv}" name="formats"/><arg type="u" name="window"/></signal>
+<signal name="ClipboardSnapshot"><arg type="a{sv}" name="formats"/><arg type="u" name="window"/><arg type="s" name="epoch"/></signal>
 </interface></node>`;
 const IMAGE_PREFERENCE = ['image/png', 'image/tiff', 'image/bmp', 'image/webp', 'image/jpeg'];
+const CAPTURE_PROTOCOL_VERSION = 2;
 // MPaste's own windows besides the panel and preview (settings, about, details,
 // rename): popups and tooltips are placed by their parent, not here.
 const DIALOG_TYPES = new Set([Meta.WindowType.NORMAL, Meta.WindowType.DIALOG,
@@ -37,6 +41,10 @@ export default class MPasteExtension extends Extension {
     enable() {
         this._client = null;
         this._pid = 0;
+        this._clientProtocolVersion = 1;
+        this._capturePaused = false;
+        this._awaitingCaptureState = false;
+        this._captureEpoch = 0n;
         this._generation = 0;
         this._captureTimer = 0;
         this._sources = new Set();
@@ -104,7 +112,7 @@ export default class MPasteExtension extends Extension {
     _method(_connection, sender, _path, _iface, method, params, invocation) {
         try {
             const args = params.deepUnpack();
-            if (method === 'Register') {
+            if (method === 'Register' || method === 'RegisterV2') {
                 // Resolve the caller's actual PID instead of trusting its supplied PID.
                 const reply = Gio.DBus.session.call_sync('org.freedesktop.DBus',
                     '/org/freedesktop/DBus', 'org.freedesktop.DBus',
@@ -113,20 +121,49 @@ export default class MPasteExtension extends Extension {
                 const [pid] = reply.deepUnpack();
                 if (pid !== args[0]) throw new Error('Caller PID mismatch');
                 if (this._client && this._client !== sender) throw new Error('MPaste client already connected');
+                if (this._client !== sender) {
+                    this._capturePaused = false;
+                    this._awaitingCaptureState = method === 'RegisterV2';
+                    this._captureEpoch = 0n;
+                    this._generation++;
+                }
+                this._clientProtocolVersion = method === 'RegisterV2'
+                    ? CAPTURE_PROTOCOL_VERSION : 1;
                 if (this._watch) Gio.bus_unwatch_name(this._watch);
                 this._client = sender;
                 this._pid = pid;
                 this._watch = Gio.bus_watch_name_on_connection(Gio.DBus.session, sender,
                     Gio.BusNameWatcherFlags.NONE, null, () => {
                         this._client = null;
+                        this._clientProtocolVersion = 1;
                         this._generation++;
                         this._bind('');
                     });
-                invocation.return_value(null);
-                this._capture();
+                invocation.return_value(method === 'RegisterV2'
+                    ? new GLib.Variant('(u)', [CAPTURE_PROTOCOL_VERSION]) : null);
+                if (method === 'Register') this._capture();
                 return;
             }
             if (sender !== this._client) throw new Error('Register MPaste first');
+            if (method === 'SetCapturePaused') {
+                const paused = args[0];
+                const epoch = BigInt(args[1]);
+                if (epoch < this._captureEpoch)
+                    throw new Error('Capture epoch moved backwards');
+                const shouldPrime = this._awaitingCaptureState && !paused && epoch === 0n;
+                this._captureEpoch = epoch;
+                this._capturePaused = paused;
+                this._awaitingCaptureState = false;
+                this._generation++;
+                if (this._captureTimer) {
+                    GLib.source_remove(this._captureTimer);
+                    this._sources.delete(this._captureTimer);
+                    this._captureTimer = 0;
+                }
+                invocation.return_value(null);
+                if (shouldPrime) this._capture();
+                return;
+            }
             if (method === 'BindShortcut') {
                 invocation.return_value(new GLib.Variant('(b)', [this._bind(args[0])]));
                 return;
@@ -308,6 +345,7 @@ export default class MPasteExtension extends Extension {
             GLib.source_remove(this._captureTimer);
             this._sources.delete(this._captureTimer);
         }
+        if (this._capturePaused || this._awaitingCaptureState || !this._client) return;
         const source = this._clipboardSource();
         this._captureTimer = this._later(50, () => {
             this._captureTimer = 0;
@@ -327,8 +365,9 @@ export default class MPasteExtension extends Extension {
             own: window?.get_pid() === this._pid, names, path: path ?? '', name};
     }
     _capture(source = this._clipboardSource()) {
+        if (!this._client || this._capturePaused || this._awaitingCaptureState) return;
         const generation = ++this._generation;
-        if (!this._client) return;
+        const epoch = this._captureEpoch;
         if (source.own) return;
         const window = source.window;
         let formats = this._clipboard.get_mimetypes(St.ClipboardType.CLIPBOARD);
@@ -340,7 +379,8 @@ export default class MPasteExtension extends Extension {
         const data = {};
         let size = 0;
         const next = () => {
-            if (generation !== this._generation || !this._client) return;
+            if (generation !== this._generation || epoch !== this._captureEpoch
+                || this._capturePaused || !this._client) return;
             const format = formats.shift();
             if (!format) {
                 if (Object.keys(data).length) {
@@ -348,7 +388,10 @@ export default class MPasteExtension extends Extension {
                     // and never inserts app information into the pasted MIME payload.
                     this._emit('SourceIcon', new GLib.Variant('(uass)', [window, source.names, source.path]));
                     this._emit('SourceApp', new GLib.Variant('(us)', [window, source.name]));
-                    this._emit('ClipboardChanged', new GLib.Variant('(a{sv}u)', [data, window]));
+                    if (this._clientProtocolVersion >= CAPTURE_PROTOCOL_VERSION)
+                        this._emit('ClipboardSnapshot', new GLib.Variant('(a{sv}us)', [data, window, epoch.toString()]));
+                    else
+                        this._emit('ClipboardChanged', new GLib.Variant('(a{sv}u)', [data, window]));
                 }
                 return;
             }
@@ -357,7 +400,8 @@ export default class MPasteExtension extends Extension {
             // needs it to leave the copy out of history.
             if (!format.includes('/') && format !== 'x-kde-passwordManagerHint') { next(); return; }
             this._clipboard.get_content(St.ClipboardType.CLIPBOARD, format, (_c, bytes) => {
-                if (generation !== this._generation) return;
+                if (generation !== this._generation || epoch !== this._captureEpoch
+                    || this._capturePaused || !this._client) return;
                 const array = bytes instanceof GLib.Bytes ? bytes.toArray() : bytes;
                 if (array?.length) {
                     size += array.length;

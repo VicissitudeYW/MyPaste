@@ -1,7 +1,7 @@
 #include <QtGlobal>
 #ifdef Q_OS_LINUX
 // input: Qt DBus and the MPaste GNOME Shell companion extension.
-// output: Wayland clipboard/window integration, source app icon and name caches, GNOME shortcuts.
+// output: Epoch-checked Wayland clipboard/window integration, source metadata and GNOME shortcuts.
 // pos: Linux desktop bridge; all calls run on the GUI thread.
 // update: Keep utils/README.md and the extension protocol in sync.
 #pragma once
@@ -22,16 +22,20 @@ public:
     // whether or not this MPaste has registered with it yet.
     static bool companionRunning();
     QDBusMessage call(const QString &method, const QVariantList &args = {});
+    quint64 setCapturePaused(bool paused);
+    quint64 captureEpoch() const { return captureEpoch_; }
     bool registerShortcut(const QString &accelerator);
     void unregisterShortcut();
     QPixmap sourceIcon(uint window) const;
     QString sourceName(uint window) const;
 signals:
     void hotkeyPressed();
-    void clipboardReceived(const QVariantMap &formats, uint window);
+    void clipboardReceived(const QVariantMap &formats, uint window, qulonglong captureEpoch);
+    void captureEpochChanged(qulonglong captureEpoch);
 private slots:
     void reconnect();
     void receiveClipboard(const QVariantMap &formats, uint window);
+    void receiveClipboardSnapshot(const QVariantMap &formats, uint window, const QString &captureEpoch);
     void receiveHotkey();
     void receiveSourceIcon(uint window, const QStringList &names, const QString &path);
     void receiveSourceApp(uint window, const QString &name);
@@ -39,6 +43,10 @@ private:
     GnomeBridge();
     QString accelerator_;
     int registerRetries_ = 0;
+    quint64 captureEpoch_ = 0;
+    bool capturePaused_ = false;
+    bool captureEpochProtocol_ = false;
+    bool legacyCaptureInvalidated_ = false;
     QCache<uint, QPixmap> sourceIcons_{64};
     QCache<uint, QString> sourceNames_{64};
 };

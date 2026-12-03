@@ -11,9 +11,7 @@ P02 将首次剪贴板快照纳入共享 application 的单次启动生命周期
 
 Paste Stack 的连续收集使用 `clipboardCopyCaptured`。监控器在隐私、自粘贴回流与重复采集检查通过后，为实时复制发送此信号。Qt 启动时的剪贴板快照走历史初始化。
 
-P13 通过 `setCapturePaused` 控制本次运行的采集状态。暂停会停止稳定等待、取消图片下载、作废已经排队的 MIME 补全和重入重试，并阻断采集活动与条目信号。首次暂停后，本次启动的延迟 prime 永久作废。恢复不会采集当前剪贴板，Windows 只接受恢复时序列号之后的新复制。发布控制器的临时监听重连不会改变暂停状态，历史条目仍可发布。
-
-GNOME 快照在接收时检查暂停状态，监控层内部已开始的工作使用采集 token 作废。现有 GNOME 扩展协议没有发送端采集代次，暂停期间开始、恢复后才到达的完整 D-Bus 快照仍无法与新复制区分。此边界需后续升级桥接协议并在 Linux 验证。
+P13 通过 `setCapturePaused` 控制本次运行的采集状态。暂停会停止稳定等待、取消图片下载、作废已经排队的 MIME 补全和重入重试，并阻断采集活动与条目信号。首次暂停后，本次启动的延迟 prime 永久作废。恢复不会采集当前剪贴板，Windows 只接受恢复时序列号之后的新复制。GNOME Wayland 同时向扩展递增快照代次，暂停/恢复会取消扩展的延迟读取和 MIME 回调，Qt 桥接与 Monitor 两侧只接收当前代次。发布控制器的临时监听重连不会改变暂停状态，历史条目仍可发布。
 
 P01e手动入口扩展 `RuntimeProfile`：只有Windows测试构建能接受 `--test-interactive`，同时要求绝对profile路径及 `--test-system-clipboard`，并拒绝与fixture/纯准备混用。`desktopIntegrationEnabled()`仅普通运行或显式手工模式为true；独立INI/history/logs/IPC、路径防逃逸、禁外部同步等隔离不变。
 
