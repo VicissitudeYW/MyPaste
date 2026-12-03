@@ -8,6 +8,10 @@ P02 新增 application_contracts CTest，覆盖两配置的应用会话/稳定�
 
 `NativeClipboardSmoke` 通过显式 `--p02-native-clipboard-smoke --test-profile <独立目录> --test-system-clipboard --ui=quick|widgets` 检查真实Windows剪贴板导出。三类合成历史只在全新profile种入，重启读取已有样本，Quick使用稳定ID命令，Widgets使用既有板块发布信号，关闭自动发送后验证中文、HTML、纯文本与图片四项。每项由独立主程序子进程通过Qt原生平台读取系统剪贴板，读载荷前核对发布PID与初始序号，读取后再次核对PID，保存文本/HTML/自定义MIME/图片像素的SHA-256摘要。Windows延迟渲染可能改变序号，前后序号均记录。该入口不执行系统键盘注入，实体热键和目标编辑器粘贴仍须另外验收。
 
+P02f5仅支持Quick宿主的单标记模式，参数为 `--p02f5-history-marker P02f5-MYPASTE-TO-WIN-<32位十六进制>`。档案摘要与标记绑定，复用档案时先核对摘要及持久化条目；该模式跳过启动剪贴板种子，并在宿主启动前暂停采集，随后只经Quick宿主发布一次标记。独立reader核验MIME，报告只保留标记哈希，不记录正文。它不打开Win+V面板，也不执行按键注入。
+
+`tools/windows/p02f5-history.ps1` 由Windows PowerShell 5.1运行。先以 `-Action Snapshot -BaselinePath <新路径>` 保存Windows History状态、数量和匿名化条目ID摘要，再在单标记宿主结束后以 `-Action VerifyMarker -BaselinePath <基线路径> -ExpectedMarkerSha256 <宿主报告摘要>` 核对。探针仅处理相对基线新增的唯一一项；新增项数不是1、文本格式缺失或摘要不同都会停止清理。只有该项正文摘要与预期一致时，才删除该条并确认基线ID集合恢复。探针不写系统剪贴板，不读取既有History正文，系统剪贴板最后保留本轮合成标记。
+
 读回子进程使用 `--p02-native-clipboard-readback --native-owner <PID> --native-sequence <序号>` 与独立profile，只允许显式系统剪贴板模式。所有原生入口在应用/IPC/设置初始化前拒绝缺少许可或冲突模式，默认应用契约覆盖拒绝边界。正常非测试构建拒绝这些入口。`verify.ps1 -NativeClipboard` 顺序运行可用宿主并重复同profile，保存逐次报告；进程内读回等待继续泵送事件以服务Windows延迟渲染，结束关闭本轮面板及读回子进程。
 
 Windows `HotkeyManager` 将 Qt 键值转换为 Win32 虚拟键码；`application_contracts` 覆盖函数键、导航键及未知键映射，不注入真实键盘组合。

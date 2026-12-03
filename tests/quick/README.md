@@ -30,6 +30,8 @@ Windows隔离offscreen启动注册系统msyh.ttc再按正常规则选字体；�
 
 P02f3响应用户实机截图中的中文板块标题省略：契约同时覆盖426×200窗口（390 DIP工具栏、搜索收起）与240×200窗口（204 DIP工具栏、搜索展开），断言剪贴板和收藏标题均不触发Text.truncated、选中按钮完整位于导航视口内且控件组合仍居中。窄窗口会先收缩空搜索栏为当前板块让出自然宽度；超长自定义标题仍受视口约束并可横向滚动。测试保留两种布局合成图，仅证明隔离渲染，不替代日常系统字体与DPI检查。
 
+P02f5单标记原生剪贴板入口的CLI参数、空标记拒绝和复用profile摘要不匹配行为，仅在Windows Quick测试构建下运行。复用profile的测试使用隔离临时路径和offscreen Qt平台，验证失败前不创建设置或样本，不写系统剪贴板；标记参数同时覆盖缺值、空值、重复、非唯一格式及脱离smoke入口。
+
 P07a两项真实Main.qml契约quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste、quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste覆盖268×168 DIP加号Tab/Space、可访问名称、取消及Escape层级、空名称Enter/Shift+Enter隔离、中文IME预编辑保护、八色点选、中文名称/颜色落盘、动态导航选中及自定义空态。用临时路径目录阻塞真实原子保存，断言失败后名称/颜色/选择保持、状态可见及移除阻塞后Enter重试成功；publicationFailed和pasteRequested均为零。原工具栏几何契约改为检查最右加号。隔离截图只证明QML布局，不代表原生IME/Alt+V/失焦桌面验收。
 
 P07a键盘回归还覆盖裁切视口外的长标题自定义板块：点击搜索后焦点必须落在搜索框，单次Tab必须让目标按钮立即获得焦点，随后焦点揭示将按钮滚入视口且不改变选中板块。失败诊断记录activeFocusItem、委托实例、ListView宽度/内容宽度/滚动位置；测试不重发按键或用延长超时掩盖焦点链缺口。

@@ -10,9 +10,11 @@
 #include <QPointer>
 #include <QDir>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QCryptographicHash>
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QFileInfo>
@@ -25,6 +27,7 @@
 #include <QPainter>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include "tests/windows/NativeClipboardSmoke.h"
 #endif
 #include "utils/RuntimeProfile.h"
 #include "utils/WindowsHotkeyKey.h"
@@ -161,6 +164,187 @@ private slots:
         QCOMPARE(child.exitCode(),2);
         QVERIFY(child.readAllStandardError().contains("Native clipboard checks require"));
         QVERIFY(!QFileInfo::exists(QDir(profile).filePath("settings.ini")));
+    }
+
+#ifdef MPASTE_ENABLE_QUICK_UI
+    void nativeHistoryMarkerRejectsEmptyValueBeforeClipboardAccess() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString profile=QDir(temporary.path()).filePath("empty-history-marker");
+        QProcessEnvironment environment=QProcessEnvironment::systemEnvironment();
+        environment.insert("QT_QPA_PLATFORM", "offscreen");
+        environment.insert("QT_QUICK_BACKEND", "software");
+        QProcess child;
+        child.setProcessEnvironment(environment);
+        child.start(QCoreApplication::applicationFilePath(), {
+            "--test-profile", profile,
+            "--test-system-clipboard",
+            "--ui=quick",
+            "--p02-native-clipboard-smoke",
+            "--p02f5-history-marker", ""
+        });
+        QVERIFY(child.waitForStarted(3000));
+        const bool finished=child.waitForFinished(3000);
+        if(!finished) {
+            child.kill();
+            child.waitForFinished(3000);
+        }
+        QVERIFY2(finished, "An empty history marker must be rejected before a clipboard host starts");
+        QCOMPARE(child.exitCode(), 2);
+        QVERIFY(child.readAllStandardError().contains("history marker must be a non-empty unique value"));
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("settings.ini")));
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("native-clipboard-profile.json")));
+    }
+
+    void nativeHistoryMarkerRejectsMismatchedProfileBeforeClipboardAccess() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString profile = QDir(temporary.path()).filePath("mismatched-history-marker");
+        QVERIFY(QDir().mkpath(QDir(profile).filePath("history")));
+        QVERIFY(QDir().mkpath(QDir(profile).filePath("logs")));
+        QFile runtimeMarker(QDir(profile).filePath(".mypaste-test-profile"));
+        QVERIFY(runtimeMarker.open(QIODevice::WriteOnly));
+        QCOMPARE(runtimeMarker.write("MyPaste test profile v1\n"), qint64(24));
+        runtimeMarker.close();
+        QSaveFile nativeMarker(QDir(profile).filePath("native-clipboard-profile.json"));
+        QVERIFY(nativeMarker.open(QIODevice::WriteOnly));
+        const QByteArray nativeMarkerBytes = QJsonDocument(QJsonObject{
+            {"kind", "p02-native-clipboard"},
+            {"schemaVersion", 1},
+            {"initialSamples", 1},
+            {"historyMarkerSha256", QString(64, QLatin1Char('0'))}
+        }).toJson();
+        QCOMPARE(nativeMarker.write(nativeMarkerBytes), qint64(nativeMarkerBytes.size()));
+        QVERIFY(nativeMarker.commit());
+
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("QT_QPA_PLATFORM", "offscreen");
+        environment.insert("QT_QUICK_BACKEND", "software");
+        QProcess child;
+        child.setProcessEnvironment(environment);
+        child.start(QCoreApplication::applicationFilePath(), {
+            "--test-profile", profile,
+            "--test-system-clipboard",
+            "--ui=quick",
+            "--p02-native-clipboard-smoke",
+            "--p02f5-history-marker", "P02f5-MYPASTE-TO-WIN-0123456789abcdef0123456789abcdef"
+        });
+        QVERIFY(child.waitForStarted(3000));
+        QVERIFY2(child.waitForFinished(3000), "A marker-mismatched profile must be rejected promptly");
+        QCOMPARE(child.exitCode(), 1);
+        const QStringList reports = QDir(QDir(profile).filePath("artifacts")).entryList(
+            {"native-clipboard-quick-*.json"}, QDir::Files, QDir::Name);
+        QCOMPARE(reports.size(), 1);
+        QFile reportFile(QDir(QDir(profile).filePath("artifacts")).filePath(reports.first()));
+        QVERIFY(reportFile.open(QIODevice::ReadOnly));
+        const QJsonObject report = QJsonDocument::fromJson(reportFile.readAll()).object();
+        bool markerRejected = false;
+        for (const QJsonValue &value : report.value("checks").toArray()) {
+            const QJsonObject check = value.toObject();
+            if (check.value("name").toString() == "validate-marker")
+                markerRejected = !check.value("passed").toBool();
+        }
+        QVERIFY(markerRejected);
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("settings.ini")));
+        QVERIFY(QDir(QDir(profile).filePath("history")).entryList(QDir::Files | QDir::NoDotAndDotDot).isEmpty());
+    }
+
+    void nativeHistoryMarkerRejectsMissingPersistedEntryBeforeClipboardAccess() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString profile = QDir(temporary.path()).filePath("missing-history-marker-entry");
+        QVERIFY(QDir().mkpath(QDir(profile).filePath("history")));
+        QVERIFY(QDir().mkpath(QDir(profile).filePath("logs")));
+        QFile runtimeMarker(QDir(profile).filePath(".mypaste-test-profile"));
+        QVERIFY(runtimeMarker.open(QIODevice::WriteOnly));
+        QCOMPARE(runtimeMarker.write("MyPaste test profile v1\n"), qint64(24));
+        runtimeMarker.close();
+
+        const QString markerText = QStringLiteral("P02f5-MYPASTE-TO-WIN-0123456789abcdef0123456789abcdef");
+        const QString markerSha256 = QString::fromLatin1(
+            QCryptographicHash::hash(markerText.toUtf8(), QCryptographicHash::Sha256).toHex());
+        QSaveFile nativeMarker(QDir(profile).filePath("native-clipboard-profile.json"));
+        QVERIFY(nativeMarker.open(QIODevice::WriteOnly));
+        const QByteArray nativeMarkerBytes = QJsonDocument(QJsonObject{
+            {"kind", "p02-native-clipboard"},
+            {"schemaVersion", 1},
+            {"initialSamples", 1},
+            {"historyMarkerSha256", markerSha256}
+        }).toJson();
+        QCOMPARE(nativeMarker.write(nativeMarkerBytes), qint64(nativeMarkerBytes.size()));
+        QVERIFY(nativeMarker.commit());
+
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("QT_QPA_PLATFORM", "offscreen");
+        environment.insert("QT_QUICK_BACKEND", "software");
+        QProcess child;
+        child.setProcessEnvironment(environment);
+        child.start(QCoreApplication::applicationFilePath(), {
+            "--test-profile", profile,
+            "--test-system-clipboard",
+            "--ui=quick",
+            "--p02-native-clipboard-smoke",
+            "--p02f5-history-marker", markerText
+        });
+        QVERIFY(child.waitForStarted(3000));
+        QVERIFY2(child.waitForFinished(3000), "A marker profile with a missing persisted entry must be rejected promptly");
+        QCOMPARE(child.exitCode(), 1);
+
+        const QStringList reports = QDir(QDir(profile).filePath("artifacts")).entryList(
+            {"native-clipboard-quick-*.json"}, QDir::Files, QDir::Name);
+        QCOMPARE(reports.size(), 1);
+        QFile reportFile(QDir(QDir(profile).filePath("artifacts")).filePath(reports.first()));
+        QVERIFY(reportFile.open(QIODevice::ReadOnly));
+        const QJsonObject report = QJsonDocument::fromJson(reportFile.readAll()).object();
+        bool persistedEntryRejected = false;
+        for (const QJsonValue &value : report.value("checks").toArray()) {
+            const QJsonObject check = value.toObject();
+            if (check.value("name").toString() == "validate-persisted-marker")
+                persistedEntryRejected = !check.value("passed").toBool();
+        }
+        QVERIFY(persistedEntryRejected);
+        QVERIFY(report.value("readbacks").toArray().isEmpty());
+        QVERIFY(!QFileInfo::exists(QDir(profile).filePath("settings.ini")));
+        QVERIFY(QDir(QDir(profile).filePath("history")).entryList(QDir::Files | QDir::NoDotAndDotDot).isEmpty());
+    }
+#endif
+
+    void p02f5HistoryMarkerArgumentsAreScopedAndUnique_data() {
+        QTest::addColumn<QStringList>("arguments");
+        QTest::addColumn<bool>("smokeEnabled");
+        QTest::addColumn<bool>("accepted");
+        QTest::newRow("marker-absent") << QStringList{"--ui=quick"} << true << true;
+        QTest::newRow("single-marker") << QStringList{"--p02-native-clipboard-smoke", "--p02f5-history-marker",
+            "P02f5-MYPASTE-TO-WIN-0123456789abcdef0123456789abcdef"} << true << true;
+        QTest::newRow("marker-outside-smoke") << QStringList{"--p02f5-history-marker",
+            "P02f5-MYPASTE-TO-WIN-0123456789abcdef0123456789abcdef"} << false << false;
+        QTest::newRow("missing-value") << QStringList{"--p02-native-clipboard-smoke", "--p02f5-history-marker"}
+            << true << false;
+        QTest::newRow("empty-value") << QStringList{"--p02-native-clipboard-smoke", "--p02f5-history-marker", ""}
+            << true << false;
+        QTest::newRow("duplicate-option") << QStringList{"--p02-native-clipboard-smoke", "--p02f5-history-marker",
+            "P02f5-MYPASTE-TO-WIN-0123456789abcdef0123456789abcdef", "--p02f5-history-marker",
+            "P02f5-MYPASTE-TO-WIN-fedcba9876543210fedcba9876543210"} << true << false;
+        QTest::newRow("not-unique-marker") << QStringList{"--p02-native-clipboard-smoke", "--p02f5-history-marker",
+            "P02f5-MYPASTE-TO-WIN-short"} << true << false;
+    }
+
+    void p02f5HistoryMarkerArgumentsAreScopedAndUnique() {
+        QFETCH(QStringList, arguments);
+        QFETCH(bool, smokeEnabled);
+        QFETCH(bool, accepted);
+        QString marker = QStringLiteral("sentinel");
+        QString error;
+        const bool actual = parseP02f5HistoryMarkerArguments(arguments, smokeEnabled, &marker, &error);
+        QCOMPARE(actual, accepted);
+        if (accepted && arguments.contains(QStringLiteral("--p02f5-history-marker"))) {
+            QCOMPARE(marker, arguments.at(arguments.indexOf(QStringLiteral("--p02f5-history-marker")) + 1));
+        } else if (accepted) {
+            QVERIFY(marker.isEmpty());
+        } else {
+            QVERIFY(!error.isEmpty());
+            QVERIFY(marker.isEmpty());
+        }
     }
 #endif
     void windowsVirtualKeyMappingCoversFunctionAndNavigationKeys() {

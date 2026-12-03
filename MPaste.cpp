@@ -235,6 +235,24 @@ int main(int argc, char* argv[]) {
     const bool quickSmoke=startupArguments.contains(QStringLiteral("--quick-host-smoke"));
     const bool nativeClipboardSmoke=startupArguments.contains(QStringLiteral("--p02-native-clipboard-smoke"));
     const bool nativeClipboardReadback=startupArguments.contains(QStringLiteral("--p02-native-clipboard-readback"));
+#if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
+    QString historyMarker;
+    QString historyMarkerError;
+    if(!parseP02f5HistoryMarkerArguments(startupArguments,nativeClipboardSmoke,&historyMarker,
+                                         &historyMarkerError)) {
+        std::cerr<<historyMarkerError.toStdString()<<std::endl;
+        return 2;
+    }
+    if(!historyMarker.isEmpty() && uiHost!="quick") {
+        std::cerr<<"--p02f5-history-marker requires --ui=quick"<<std::endl;
+        return 2;
+    }
+#else
+    if(startupArguments.contains(QStringLiteral("--p02f5-history-marker"))) {
+        std::cerr<<"--p02f5-history-marker requires a Windows test build"<<std::endl;
+        return 2;
+    }
+#endif
     if(nativeClipboardSmoke || nativeClipboardReadback) {
 #if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
         if(!RuntimeProfile::isTest() || !RuntimeProfile::systemClipboardEnabled() || RuntimeProfile::isInteractive()
@@ -327,7 +345,9 @@ int main(int argc, char* argv[]) {
     if(applicationContracts) return runApplicationContracts();
 #ifdef Q_OS_WIN
     if(nativeClipboardReadback) return runNativeClipboardReadback();
-    if(nativeClipboardSmoke) return runNativeClipboardSmoke(uiHost);
+    if(nativeClipboardSmoke) {
+        return runNativeClipboardSmoke(uiHost,historyMarker);
+    }
 #endif
 #endif
     SingleApplication singleApp(RuntimeProfile::instanceId());

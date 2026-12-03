@@ -6,6 +6,7 @@
 #include "app/ClipboardApplication.h"
 #include "data/LocalSaver.h"
 #include "utils/ClipboardExportService.h"
+#include "utils/ClipboardMonitor.h"
 #include "utils/MPasteSettings.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/ClipboardAppController.h"
@@ -25,14 +26,16 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QSaveFile>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QUuid>
+#include <utility>
 #include <QtTest/QTest>
 #include <qt_windows.h>
 
 namespace {
-const QString customFormat=QStringLiteral("application/x-mypaste-p02-native");
+const QString customFormat=QStringLiteral("application/x-mypaste-p02-native-json");
 QString digest(const QByteArray &bytes) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
 }
@@ -76,6 +79,33 @@ DWORD ownerProcess() {
 }
 }
 
+bool parseP02f5HistoryMarkerArguments(const QStringList &arguments, bool smokeEnabled,
+                                     QString *marker, QString *error) {
+    const QString option = QStringLiteral("--p02f5-history-marker");
+    const int occurrences = arguments.count(option);
+    if (marker) marker->clear();
+    if (error) error->clear();
+    if (occurrences == 0) return true;
+    const auto fail = [error](const QString &message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (!smokeEnabled) return fail(QStringLiteral("--p02f5-history-marker requires --p02-native-clipboard-smoke"));
+    if (occurrences != 1) return fail(QStringLiteral("--p02f5-history-marker can only be specified once"));
+    const int index = arguments.indexOf(option);
+    if (index + 1 >= arguments.size() || arguments.at(index + 1).isEmpty()) {
+        return fail(QStringLiteral("history marker must be a non-empty unique value"));
+    }
+    const QString value = arguments.at(index + 1);
+    static const QRegularExpression uniqueMarker(
+        QStringLiteral("^P02f5-MYPASTE-TO-WIN-[0-9a-fA-F]{32}$"));
+    if (!uniqueMarker.match(value).hasMatch()) {
+        return fail(QStringLiteral("history marker must be a non-empty unique value"));
+    }
+    if (marker) *marker = value;
+    return true;
+}
+
 int runNativeClipboardReadback() {
     const auto arguments=QCoreApplication::arguments();
     const int ownerIndex=arguments.indexOf("--native-owner");
@@ -113,7 +143,7 @@ int runNativeClipboardReadback() {
     return save(path,report) && samePublisher ? 0 : 1;
 }
 
-int runNativeClipboardSmoke(const QString &uiHost) {
+int runNativeClipboardSmoke(const QString &uiHost, const QString &historyMarker) {
     const auto directory=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
     const QString reportPath=directory+"/native-clipboard-"+uiHost+"-"+QUuid::createUuid().toString(QUuid::Id128)+".json";
     QJsonArray checks,readbacks;
@@ -130,7 +160,22 @@ int runNativeClipboardSmoke(const QString &uiHost) {
         qInfo().noquote()<<"[p02-native] report"<<reportPath;
         return save(reportPath,report) && passed ? 0 : 1;
     };
-    const auto fixtures=samples();
+    QList<ClipboardItem> fixtures;
+    const QString markerName=QStringLiteral("p02f5-history-marker");
+    if(!historyMarker.isEmpty()) {
+        QMimeData mime;
+        mime.setText(historyMarker);
+        mime.setData(customFormat,historyMarker.toUtf8());
+        ClipboardItem item(QPixmap(),&mime);
+        item.setName(markerName);
+        item.setAlias(markerName);
+        item.setSourceApp(QStringLiteral("MyPaste synthetic Windows history check"));
+        fixtures.append(item);
+        report.insert("historyMarkerName",markerName);
+        report.insert("historyMarkerSha256",digest(historyMarker.toUtf8()));
+    } else {
+        fixtures=samples();
+    }
     const QString marker=QDir(RuntimeProfile::rootDir()).filePath("native-clipboard-profile.json");
     const bool existing=QFileInfo::exists(marker);
     report.insert("seedCreated",!existing);
@@ -143,18 +188,37 @@ int runNativeClipboardSmoke(const QString &uiHost) {
         for(const auto &item:fixtures)
             if(!check("save-"+item.getName(),saver.saveToFile(item,QDir(historyDirectory).filePath(item.getName()+".mpaste"))))
                 return finish(false);
-        if(!check("save-marker",save(marker,{{"kind","p02-native-clipboard"},{"schemaVersion",1},{"initialSamples",3}})))
+        QJsonObject profileMarker{{"kind","p02-native-clipboard"},{"schemaVersion",1},
+            {"initialSamples",fixtures.size()}};
+        if(!historyMarker.isEmpty())
+            profileMarker.insert("historyMarkerSha256",digest(historyMarker.toUtf8()));
+        if(!check("save-marker",save(marker,profileMarker)))
             return finish(false);
     } else {
         QFile file(marker);
         if(!check("read-marker",file.open(QIODevice::ReadOnly))) return finish(false);
         const auto object=QJsonDocument::fromJson(file.readAll()).object();
-        if(!check("validate-marker",object.value("kind").toString()=="p02-native-clipboard"
-            && object.value("schemaVersion").toInt()==1)) return finish(false);
+        const bool markerMatches=object.value("kind").toString()=="p02-native-clipboard"
+            && object.value("schemaVersion").toInt()==1
+            && object.value("initialSamples").toInt()==fixtures.size()
+            && (historyMarker.isEmpty()
+                ? !object.contains("historyMarkerSha256")
+                : object.value("historyMarkerSha256").toString()==digest(historyMarker.toUtf8()));
+        if(!check("validate-marker",markerMatches)) return finish(false);
     }
-    // Publish only known content before any application monitor exists.
-    QGuiApplication::clipboard()->setMimeData(ClipboardExportService::buildMimeData(fixtures.first()));
-    if(!check("synthetic-startup-publication",QGuiApplication::clipboard()->ownsClipboard())) return finish(false);
+    if(historyMarker.isEmpty()) {
+        // Publish only known content before any application monitor exists.
+        QGuiApplication::clipboard()->setMimeData(ClipboardExportService::buildMimeData(fixtures.first()));
+        if(!check("synthetic-startup-publication",QGuiApplication::clipboard()->ownsClipboard())) return finish(false);
+    } else {
+        const QString markerPath=QDir(historyDirectory).filePath(markerName+QStringLiteral(".mpaste"));
+        ClipboardItem persisted=saver.loadFromFile(markerPath);
+        persisted.ensureMimeDataLoaded();
+        const QMimeData *persistedMime=persisted.getMimeData();
+        if(!check("validate-persisted-marker",persisted.getName()==markerName
+            && persisted.getText()==historyMarker && persistedMime
+            && persistedMime->data(customFormat)==historyMarker.toUtf8())) return finish(false);
+    }
     auto *settings=MPasteSettings::getInst();
     settings->setAutoPaste(false); settings->setPlaySound(false); settings->saveSettings();
     std::unique_ptr<MPasteWidget> widgets;
@@ -167,6 +231,7 @@ int runNativeClipboardSmoke(const QString &uiHost) {
     std::function<void()> show,hide;
     std::function<bool(const QString &,bool)> publish;
     if(uiHost=="widgets") {
+        if(!historyMarker.isEmpty()) return finish(false);
         widgets=std::make_unique<MPasteWidget>();
         widgets->setWindowTitle("MyPaste P02 synthetic export check");
         application=widgets->findChild<ClipboardAppController*>();
@@ -182,8 +247,14 @@ int runNativeClipboardSmoke(const QString &uiHost) {
 #ifdef MPASTE_ENABLE_QUICK_UI
         history=std::make_unique<ClipboardBoardSession>(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
         favorites=std::make_unique<ClipboardBoardSession>(MPasteSettings::STAR_CATEGORY_NAME);
+        std::unique_ptr<ClipboardMonitor> monitor;
+        if(!historyMarker.isEmpty()) {
+            monitor=std::make_unique<ClipboardMonitor>();
+            monitor->setCapturePaused(true);
+        }
         quickApplication=std::make_unique<ClipboardApplication>(QMap<QString,ClipboardBoardSession*>{
-            {history->getCategory(),history.get()},{favorites->getCategory(),favorites.get()}},history.get(),favorites.get());
+            {history->getCategory(),history.get()},{favorites->getCategory(),favorites.get()}},history.get(),favorites.get(),
+            std::move(monitor));
         application=quickApplication.get();
         quick=std::make_unique<QuickPanelHost>(application);
         QString error;
@@ -210,15 +281,20 @@ int runNativeClipboardSmoke(const QString &uiHost) {
     QSignalSpy attempts(paste,&ClipboardPasteController::publicationAttemptFinished);
     QSignalSpy starts(paste,&ClipboardPasteController::pastingStarted);
     QSignalSpy failures(application,&ClipboardApplication::publicationFailed);
-    const QList<QPair<QString,bool>> cases{{"native-text",false},{"native-rich",false},
-        {"native-rich",true},{"native-image",false}};
+    const QList<QPair<QString,bool>> cases=historyMarker.isEmpty()
+        ? QList<QPair<QString,bool>>{{"native-text",false},{"native-rich",false},
+            {"native-rich",true},{"native-image",false}}
+        : QList<QPair<QString,bool>>{{markerName,false}};
     for(const auto &entry:cases) {
         const QString label=entry.first+(entry.second ? "-plain" : "-original");
         auto item=application->resolveItem(board->getCategory(),entry.first);
         item.ensureMimeDataLoaded();
-        if(!check(label+"-original-mime",item.getAlias()==entry.first && item.getMimeData()
-            && item.getMimeData()->data(customFormat)==QByteArray("P02 native original MIME: ")+entry.first.toUtf8()))
-            return finish(false);
+        const bool markerCase=entry.first==markerName && !historyMarker.isEmpty();
+        const bool originalMime=markerCase
+            ? item.getText()==historyMarker
+            : item.getAlias()==entry.first && item.getMimeData()
+                && item.getMimeData()->data(customFormat)==QByteArray("P02 native original MIME: ")+entry.first.toUtf8();
+        if(!check(label+(markerCase ? "-synthetic-body" : "-original-mime"),originalMime)) return finish(false);
         show();
         QCoreApplication::processEvents();
         const int before=attempts.size();
@@ -249,7 +325,8 @@ int runNativeClipboardSmoke(const QString &uiHost) {
         const QByteArray nativeHtml=rich ? QByteArray("<!--StartFragment-->")+item.getHtml().toUtf8()+"<!--EndFragment-->" : QByteArray();
         const QJsonObject expected{{"textSha256",digest(image ? QByteArray() : item.getText().toUtf8())},
             {"htmlSha256",digest(nativeHtml)},
-            {"customSha256",digest(entry.second ? QByteArray() : item.getMimeData()->data(customFormat))}};
+            {"customSha256",digest(entry.second || !item.getMimeData()
+                ? QByteArray() : item.getMimeData()->data(customFormat))}};
         readbacks.append(QJsonObject{{"case",label},{"readerProfile",readerProfile},{"expected",expected},{"result",actual}});
         const bool matches=actual.value("passed").toBool()
             && readerProcess!=GetCurrentProcessId()
@@ -265,6 +342,7 @@ int runNativeClipboardSmoke(const QString &uiHost) {
                 && actual.value("imageSha256").toString()==imageDigest(item.getImage().toImage())));
         if(!check(label+"-native-mime-matches",matches)) return finish(false);
     }
+    if(!historyMarker.isEmpty()) report.insert("historyMarkerHostPublications",cases.size());
     if(!check("copy-only-no-keyboard-send",starts.isEmpty() && failures.isEmpty() && !paste->isPasting())) return finish(false);
     hide();
     return finish(true);

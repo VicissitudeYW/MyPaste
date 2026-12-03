@@ -4,5 +4,8 @@
 // update: Keep tests/windows/README.md and the P02 verification report in sync.
 #pragma once
 #include <QString>
-int runNativeClipboardSmoke(const QString &uiHost);
+#include <QStringList>
+bool parseP02f5HistoryMarkerArguments(const QStringList &arguments, bool smokeEnabled,
+                                     QString *marker, QString *error);
+int runNativeClipboardSmoke(const QString &uiHost, const QString &historyMarker = {});
 int runNativeClipboardReadback();
