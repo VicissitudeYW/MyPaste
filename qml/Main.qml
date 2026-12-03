@@ -30,9 +30,11 @@ ApplicationWindow {
     readonly property real dismissedOffset: 8
     readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
-        || expandedPreviewDialog.visible
+        || expandedPreviewDialog.visible || filters.popupOpen
     property var selectedItemIds: []
-    readonly property bool showingGlobalResults: !!panel.globalSearchEnabled && panel.searchQuery.length > 0
+    readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
+    readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
+    readonly property bool showingGlobalResults: !!panel.globalSearchEnabled && hasSearchCriteria
     function resultAt(index) {
         return {
             boardId: showingGlobalResults ? panel.resultBoardId(index) : panel.selectedBoard,
@@ -303,6 +305,7 @@ ApplicationWindow {
             onTriggered: {
                 const row = panel.showSearchResultInBoard(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
                 if (row < 0) return
+                filterToggle.checked = false
                 toolbar.clearSearch()
                 Qt.callLater(function() {
                     cards.forceLayout()
@@ -762,9 +765,25 @@ ApplicationWindow {
     onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
     Connections {
         target: panel
-        function onBoardChanged() { root.clearSelectedItems() }
+        ignoreUnknownSignals: true
+        function onBoardChanged() {
+            root.clearSelectedItems()
+            filters.refreshSourceOptions()
+        }
         function onSearchChanged() { root.clearSelectedItems() }
-        function onGlobalSearchEnabledChanged() { root.clearSelectedItems() }
+        function onSearchFiltersChanged() {
+            root.clearSelectedItems()
+            if (!filters.sourceOptions.some(option => option.value === panel.searchSourceApp))
+                filters.refreshSourceOptions()
+        }
+        function onGlobalSearchEnabledChanged() {
+            root.clearSelectedItems()
+            filters.refreshSourceOptions()
+        }
+        function onNavigationBoardsChanged() {
+            if (root.showingGlobalResults) root.clearSelectedItems()
+            filters.refreshSourceOptions()
+        }
         function onPresentationVisibilityChanged() {
             if (!panel.presentationVisible)
                 root.clearSelectedItems()
@@ -859,7 +878,7 @@ ApplicationWindow {
             onSearchReturnRequested: function(text) {
                 // An IME commit can reach the field before its deferred search update.
                 if (text !== panel.searchQuery) panel.setSearch(text)
-                if (panel.searchQuery.length === 0) {
+                if (!root.hasSearchCriteria) {
                     root.pasteSelectedOrCurrent(false)
                     return
                 }
@@ -884,15 +903,50 @@ ApplicationWindow {
                 panel.addItemToBoard(sourceBoardId,itemId,targetBoardId)
             }
         }
-        Button {
-            objectName: "globalSearchToggle"
+        RowLayout {
             Layout.alignment: Qt.AlignRight
-            Layout.preferredHeight: root.shortPanel ? 24 : 28
-            visible: panel.searchQuery.length > 0
-            checkable: true
-            checked: !!panel.globalSearchEnabled
-            text: qsTr("搜索所有看板")
-            onClicked: panel.setGlobalSearchEnabled(checked)
+            visible: root.hasSearchCriteria || (root.searchFiltersAvailable && (toolbar.searchExpanded || filterToggle.checked))
+            Button {
+                id: filterToggle
+                objectName: "searchFiltersToggle"
+                visible: root.searchFiltersAvailable
+                Layout.preferredHeight: root.shortPanel ? 24 : 28
+                checkable: true
+                text: panel.searchFiltersActive ? qsTr("已筛选") : qsTr("筛选")
+                Accessible.name: qsTr("搜索筛选")
+                onCheckedChanged: if (checked) filters.refreshSourceOptions()
+            }
+            Button {
+                objectName: "globalSearchToggle"
+                visible: root.hasSearchCriteria || filterToggle.checked
+                Layout.preferredHeight: root.shortPanel ? 24 : 28
+                checkable: true
+                checked: !!panel.globalSearchEnabled
+                text: qsTr("搜索所有看板")
+                onClicked: panel.setGlobalSearchEnabled(checked)
+            }
+        }
+        PanelSearchFilters {
+            id: filters
+            objectName: "searchFilters"
+            Layout.fillWidth: true
+            Layout.maximumWidth: 620
+            Layout.alignment: Qt.AlignRight
+            visible: filterToggle.checked
+            controlHeight: root.shortPanel ? 24 : 28
+            typeOptions: panel.searchTypeOptions || []
+            sourceOptions: []
+            periodOptions: panel.searchPeriodOptions || []
+            contentType: panel.searchType || 0
+            sourceApp: panel.searchSourceApp || ""
+            period: panel.searchPeriod || 0
+            filtersActive: !!panel.searchFiltersActive
+            function refreshSourceOptions() {
+                if (filterToggle.checked) sourceOptions = panel.searchSourceOptions()
+            }
+            onSourceOptionsRequested: refreshSourceOptions()
+            onFiltersChanged: function(type, app, period) { panel.setSearchFilters(type, app, period) }
+            onClearRequested: panel.clearSearchFilters()
         }
         ListView {
             id: cards
@@ -911,7 +965,7 @@ ApplicationWindow {
                 if (toolbar.inputMethodComposing || (root.selectedItemIds.length === 0 && count === 0))
                     return
                 event.accepted = true
-                if (event.isAutoRepeat && panel.searchQuery.length > 0
+                if (event.isAutoRepeat && root.hasSearchCriteria
                     && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)
                     return
                 root.pasteSelectedOrCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
@@ -992,10 +1046,14 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: cards.count === 0
                 tokens: root.presentationTokens
-                query: panel.searchQuery
+                searching: root.hasSearchCriteria
                 boardKind: root.boardKind
                 loading: panel.loading
-                onClearSearch: toolbar.clearSearch()
+                onClearSearch: {
+                    if (root.searchFiltersAvailable) panel.clearSearchCriteria()
+                    filterToggle.checked = false
+                    toolbar.clearSearch()
+                }
             }
         }
         Label {

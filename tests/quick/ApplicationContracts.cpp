@@ -3253,6 +3253,40 @@ private slots:
         QCOMPARE(host.displayModel()->rowCount(), 1);
         host.hidePanel();
     }
+    void quickSearchCombinesTypeSourceAndLocalCopyDate() {
+        ClipboardBoardSession history("P06d-history"), favorites("P06d-favorites");
+        const QDate today = QDate::currentDate();
+        const auto add = [&](ClipboardBoardSession &board, const QString &id, const QString &text,
+                             const QString &source, int daysAgo) {
+            auto item = sample(id, text);
+            item.setSourceApp(source);
+            item.setTime(QDateTime(today.addDays(-daysAgo), QTime(0, 0)));
+            return board.appendLoaded(item);
+        };
+        QVERIFY(add(history, "today", "garden note", "EmEditor", 0));
+        QVERIFY(add(history, "six-days", "garden earlier", "EmEditor", 6));
+        QVERIFY(add(history, "seven-days", "garden outside range", "EmEditor", 7));
+        QVERIFY(add(history, "other-app", "garden note", "Notepad", 0));
+        QVERIFY(add(history, "link", "https://example.com/garden", "EmEditor", 0));
+        QVERIFY(add(favorites, "other-text", "unrelated note", "EmEditor", 0));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        host.selectBoard("history");
+        host.setSearch("garden");
+        host.setSearchFilters(Text, "emeditor", QuickPanelHost::LastSevenDays);
+        QCOMPARE(host.displayModel()->rowCount(), 2);
+        QCOMPARE(host.resultItemId(0), QString("today"));
+        QCOMPARE(host.resultItemId(1), QString("six-days"));
+        host.setSearchFilters(Text, "EmEditor", QuickPanelHost::Today);
+        QCOMPARE(host.displayModel()->rowCount(), 1);
+        host.setSearch({});
+        host.setGlobalSearchEnabled(true);
+        QCOMPARE(host.displayModel()->rowCount(), 2);
+        QCOMPARE(host.showSearchResultInBoard("favorites", "other-text"), 0);
+        QVERIFY(!host.searchFiltersActive());
+        QVERIFY(!host.hasSearchCriteria());
+        QVERIFY(!host.globalSearchEnabled());
+    }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
         QVERIFY(history.appendLoaded(sample("zh",QStringLiteral("中文条目"))));

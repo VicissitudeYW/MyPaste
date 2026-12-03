@@ -43,6 +43,10 @@ QString resolvedMetadataPath(const QString &path) {
 QString canonicalBoardId(const QString &id) {
     return QUuid(id).toString(QUuid::WithoutBraces).toLower();
 }
+
+QVariantMap searchOption(const QString &label, const QVariant &value) {
+    return {{QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
+}
 }
 
 class QuickBoardSearchFilter final : public QSortFilterProxyModel {
@@ -116,6 +120,17 @@ public:
     }
 
     bool globalSearchEnabled() const { return globalSearchEnabled_; }
+    ContentType searchType() const { return type_; }
+    const QString &searchSourceApp() const { return sourceApp_; }
+    QuickPanelHost::SearchPeriod searchPeriod() const { return period_; }
+
+    bool searchFiltersActive() const {
+        return type_ != All || !sourceApp_.isEmpty() || period_ != QuickPanelHost::AnyTime;
+    }
+
+    bool hasSearchCriteria() const {
+        return !keyword_.isEmpty() || searchFiltersActive();
+    }
 
     void setGlobalSearchEnabled(bool enabled) {
         globalSearchEnabled_ = enabled;
@@ -125,6 +140,45 @@ public:
     void setKeyword(const QString &keyword) {
         keyword_ = keyword;
         updateScope(true);
+    }
+
+    void setFilters(ContentType type, const QString &sourceApp, QuickPanelHost::SearchPeriod period) {
+        type_ = type;
+        sourceApp_ = sourceApp;
+        period_ = period;
+        if (period_ != QuickPanelHost::AnyTime) searchDate_ = QDate::currentDate();
+        if (!updateScope()) invalidateFilter();
+    }
+
+    void refreshSearchDate() {
+        if (period_ == QuickPanelHost::AnyTime) return;
+        const auto today = QDate::currentDate();
+        if (today == searchDate_) return;
+        searchDate_ = today;
+        invalidateFilter();
+    }
+
+    QStringList sourceApps() const {
+        QHash<QString, QString> names;
+        if (!sourceApp_.isEmpty()) names.insert(sourceApp_.toCaseFolded(), sourceApp_);
+        const auto scope = globalSearchEnabled_ ? activeBoardIds_ : QStringList{currentBoardId_};
+        for (const auto &boardId : scope) {
+            const auto board = boards_.value(boardId).session;
+            if (!board) continue;
+            const auto *model = board->model();
+            for (int row = 0; row < model->rowCount(); ++row) {
+                const auto *item = model->itemPtrAt(row);
+                if (!item) continue;
+                const auto name = item->getSourceApp().trimmed();
+                const auto key = name.toCaseFolded();
+                if (!key.isEmpty() && !names.contains(key)) names.insert(key, name);
+            }
+        }
+        auto apps = names.values();
+        std::sort(apps.begin(), apps.end(), [](const QString &left, const QString &right) {
+            return left.localeAwareCompare(right) < 0;
+        });
+        return apps;
     }
 
     QHash<int, QByteArray> roleNames() const override {
@@ -144,7 +198,7 @@ public:
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override {
-        if (keyword_.isEmpty()) return true;
+        if (!hasSearchCriteria()) return true;
         if (sourceParent.isValid()) return false;
         const auto entry = boardIndex(sourceModel()->index(sourceRow, 0));
         const auto boardId = modelBoardIds_.value(entry.model());
@@ -152,6 +206,15 @@ protected:
         if (board == boards_.cend() || !board->session) return false;
         const auto *item = board->session->model()->itemPtrAt(entry.row());
         if (!item) return false;
+        if (type_ != All && item->getContentType() != type_) return false;
+        if (!sourceApp_.isEmpty() && item->getSourceApp().trimmed().compare(sourceApp_, Qt::CaseInsensitive) != 0)
+            return false;
+        if (period_ != QuickPanelHost::AnyTime) {
+            const auto copiedDate = item->getTime().toLocalTime().date();
+            const auto firstDate = searchDate_.addDays(period_ == QuickPanelHost::Today ? 0 : -6);
+            if (!copiedDate.isValid() || copiedDate < firstDate || copiedDate > searchDate_) return false;
+        }
+        if (keyword_.isEmpty()) return true;
         const auto search = diskSearches_.constFind(boardId);
         return (search != diskSearches_.cend() && search->matchedNames.contains(item->getName()))
             || item->contains(keyword_);
@@ -183,11 +246,11 @@ private:
         return index;
     }
 
-    void updateScope(bool keywordChanged = false) {
-        const bool aggregate = globalSearchEnabled_ && !keyword_.isEmpty();
+    bool updateScope(bool keywordChanged = false) {
+        const bool aggregate = globalSearchEnabled_ && hasSearchCriteria();
         const QStringList scope = aggregate ? activeBoardIds_ : QStringList{currentBoardId_};
         const bool scopeChanged = scope != searchedBoardIds_ || aggregate != bool(globalSource_);
-        if (!scopeChanged && !keywordChanged) return;
+        if (!scopeChanged && !keywordChanged) return false;
 
         searchedBoardIds_ = scope;
         diskSearches_.clear();
@@ -195,7 +258,7 @@ private:
         if (!keyword_.isEmpty()) searchTimer_.start(SearchDebounceMs);
         if (!scopeChanged) {
             invalidateFilter();
-            return;
+            return true;
         }
 
         // Keep the old aggregate alive until the filter detaches from it.
@@ -209,6 +272,7 @@ private:
         } else {
             setSourceModel(boards_.value(currentBoardId_).model);
         }
+        return true;
     }
 
     void refreshDiskSearch(const QString &boardId) {
@@ -266,6 +330,10 @@ private:
     QStringList activeBoardIds_;
     QStringList searchedBoardIds_;
     QString keyword_;
+    ContentType type_ = All;
+    QString sourceApp_;
+    QuickPanelHost::SearchPeriod period_ = QuickPanelHost::AnyTime;
+    QDate searchDate_;
     bool globalSearchEnabled_ = false;
     QHash<QString, BoardDiskSearch> diskSearches_;
     ClipboardBoardService *searchService_ = nullptr;
@@ -782,6 +850,54 @@ void QuickPanelHost::setGlobalSearchEnabled(bool enabled) {
     filter_->setGlobalSearchEnabled(enabled);
     emit globalSearchEnabledChanged();
 }
+bool QuickPanelHost::searchFiltersActive() const {
+    return filter_->searchFiltersActive();
+}
+bool QuickPanelHost::hasSearchCriteria() const {
+    return filter_->hasSearchCriteria();
+}
+int QuickPanelHost::searchType() const {
+    return filter_->searchType();
+}
+QString QuickPanelHost::searchSourceApp() const {
+    return filter_->searchSourceApp();
+}
+int QuickPanelHost::searchPeriod() const {
+    return filter_->searchPeriod();
+}
+QVariantList QuickPanelHost::searchTypeOptions() const {
+    return {searchOption(tr("类型不限"), int(All)), searchOption(tr("文本"), int(Text)),
+            searchOption(tr("链接"), int(Link)), searchOption(tr("图片"), int(Image)),
+            searchOption(tr("富文本"), int(RichText)), searchOption(tr("文件"), int(File)),
+            searchOption(tr("颜色"), int(Color)), searchOption(tr("文档"), int(Office))};
+}
+QVariantList QuickPanelHost::searchPeriodOptions() const {
+    return {searchOption(tr("时间不限"), int(AnyTime)), searchOption(tr("今天"), int(Today)),
+            searchOption(tr("近七天"), int(LastSevenDays))};
+}
+QVariantList QuickPanelHost::searchSourceOptions() const {
+    QVariantList options{searchOption(tr("来源不限"), QString())};
+    const auto apps = filter_->sourceApps();
+    for (const auto &name : apps) options.append(searchOption(name, name));
+    return options;
+}
+void QuickPanelHost::setSearchFilters(int type, const QString &sourceApp, int period) {
+    if (type < All || type > Office || period < AnyTime || period > LastSevenDays) return;
+    const auto appName = sourceApp.trimmed();
+    if (type == searchType() && appName == searchSourceApp() && period == searchPeriod()) return;
+    setStatus({});
+    if (application_) application_->cancelPublication();
+    filter_->setFilters(static_cast<ContentType>(type), appName, static_cast<SearchPeriod>(period));
+    emit searchFiltersChanged();
+}
+void QuickPanelHost::clearSearchFilters() {
+    setSearchFilters(All, {}, AnyTime);
+}
+void QuickPanelHost::clearSearchCriteria() {
+    setGlobalSearchEnabled(false);
+    setSearch({});
+    clearSearchFilters();
+}
 QString QuickPanelHost::itemIdAtFilteredIndex(int index) const {
     return resultItemId(index);
 }
@@ -822,6 +938,7 @@ void QuickPanelHost::resizePanelHeight(int preferredHeight) {
 }
 void QuickPanelHost::showPanel() {
     if(!window_) return;
+    filter_->refreshSearchDate();
     hideAnimationPending_=false;
     ++showCycle_;
     activatedThisShow_=false;
@@ -1042,8 +1159,7 @@ int QuickPanelHost::showSearchResultInBoard(const QString &boardId, const QStrin
     if (!boardIds().contains(boardId)) return -1;
     auto *session = application_ ? application_->board(boardId) : nullptr;
     if (!session || session->model()->rowForName(itemId) < 0) return -1;
-    setGlobalSearchEnabled(false);
-    setSearch({});
+    clearSearchCriteria();
     selectBoard(boardId);
     return session->model()->rowForName(itemId);
 }

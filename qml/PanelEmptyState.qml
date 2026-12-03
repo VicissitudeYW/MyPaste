@@ -1,4 +1,4 @@
-// input: Existing query, board kind and load status; display-only tokens.
+// input: Search activity, board kind and load status; display-only tokens.
 // output: Responsive empty/loading/search states and a clear-search intent.
 // pos: Main-panel state presentation, no new capture or search capability.
 // update: Keep qml/README.md in sync.
@@ -9,7 +9,7 @@ import QtQuick.Layouts
 Item {
     id: state
     required property var tokens
-    property string query: ""
+    property bool searching: false
     property string boardKind: "history"
     property bool loading: false
     signal clearSearch()
@@ -25,7 +25,7 @@ Item {
             PanelIcon {
                 anchors.centerIn: parent
                 visible: !state.loading || !tokens.motionEnabled
-                name: state.query.length > 0 ? "search" : "clipboard"
+                name: state.searching ? "search" : "clipboard"
                 color: tokens.muted
                 size: 32
             }
@@ -33,7 +33,7 @@ Item {
         }
         Label {
             objectName: "emptyTitle"
-            text: state.loading ? qsTr("正在载入剪贴板") : state.query.length > 0 ? qsTr("没有找到匹配内容")
+            text: state.loading ? qsTr("正在载入剪贴板") : state.searching ? qsTr("没有找到匹配内容")
                 : state.boardKind === "favorites" ? qsTr("还没有收藏内容")
                 : state.boardKind === "board" ? qsTr("看板已创建") : qsTr("复制一些内容，从这里开始")
             textFormat: Text.PlainText
@@ -49,7 +49,7 @@ Item {
         }
         Label {
             visible: state.height >= 120
-            text: state.loading ? qsTr("历史记录准备好后会显示在这里") : state.query.length > 0 ? qsTr("试试其他关键词，或清除搜索")
+            text: state.loading ? qsTr("历史记录准备好后会显示在这里") : state.searching ? qsTr("试试其他关键词或筛选条件")
                 : state.boardKind === "favorites" ? qsTr("收藏的条目会显示在这里")
                 : state.boardKind === "board" ? qsTr("内容归类功能将在后续支持") : qsTr("文字、图片、链接与文件，都可以随手收好")
             textFormat: Text.PlainText
@@ -61,8 +61,8 @@ Item {
         }
         Button {
             objectName: "clearEmptySearch"
-            visible: state.query.length > 0 && !state.loading && state.height >= 135
-            text: qsTr("清除搜索")
+            visible: state.searching && !state.loading && state.height >= 135
+            text: qsTr("清除搜索条件")
             font.pixelSize: tokens.smallSize
             Layout.alignment: Qt.AlignHCenter
             implicitHeight: 30

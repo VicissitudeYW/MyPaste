@@ -1,0 +1,104 @@
+// input: Quick search filters and available source applications.
+// output: Metadata filter changes and a clear-filters intent.
+// pos: Inline search controls; matching stays in the C++ result proxy.
+// update: Keep qml/README.md in sync.
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+RowLayout {
+    id: filters
+    required property int controlHeight
+    required property var typeOptions
+    required property var sourceOptions
+    required property var periodOptions
+    required property int contentType
+    required property string sourceApp
+    required property int period
+    required property bool filtersActive
+    readonly property bool popupOpen: typeFilter.popup.visible || sourceFilter.popup.visible || periodFilter.popup.visible
+    signal filtersChanged(int contentType, string sourceApp, int period)
+    signal clearRequested()
+    signal sourceOptionsRequested()
+    spacing: 6
+
+    component FilterBox: ComboBox {
+        id: box
+        required property int controlHeight
+        required property real filterRowWidth
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 120
+        Layout.maximumWidth: 170
+        Layout.preferredHeight: controlHeight
+        textRole: "label"
+        valueRole: "value"
+        popup.width: Math.min(box.filterRowWidth, Math.max(box.width, 170))
+        popup.x: Math.min(0, box.filterRowWidth - box.x - box.popup.width)
+        contentItem: Text {
+            leftPadding: box.leftPadding
+            rightPadding: box.rightPadding
+            text: box.displayText
+            textFormat: Text.PlainText
+            color: box.palette.buttonText
+            font: box.font
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+        delegate: ItemDelegate {
+            id: option
+            required property int index
+            required property var modelData
+            width: box.popup.width
+            text: modelData.label
+            highlighted: box.highlightedIndex === index
+            contentItem: Text {
+                text: option.text
+                textFormat: Text.PlainText
+                color: option.palette.buttonText
+                font: option.font
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+    }
+
+    FilterBox {
+        id: typeFilter
+        objectName: "searchTypeFilter"
+        Accessible.name: qsTr("内容类型")
+        controlHeight: filters.controlHeight
+        filterRowWidth: filters.width
+        model: filters.typeOptions
+        currentIndex: filters.typeOptions.findIndex(option => option.value === filters.contentType)
+        onActivated: function(index) { filters.filtersChanged(valueAt(index), filters.sourceApp, filters.period) }
+    }
+    FilterBox {
+        id: sourceFilter
+        objectName: "searchSourceFilter"
+        Accessible.name: qsTr("来源应用")
+        controlHeight: filters.controlHeight
+        filterRowWidth: filters.width
+        model: filters.sourceOptions
+        currentIndex: filters.sourceOptions.findIndex(option => option.value === filters.sourceApp)
+        onPressedChanged: if (pressed) filters.sourceOptionsRequested()
+        onActivated: function(index) { filters.filtersChanged(filters.contentType, valueAt(index), filters.period) }
+    }
+    FilterBox {
+        id: periodFilter
+        objectName: "searchPeriodFilter"
+        Accessible.name: qsTr("复制时间")
+        controlHeight: filters.controlHeight
+        filterRowWidth: filters.width
+        model: filters.periodOptions
+        currentIndex: filters.periodOptions.findIndex(option => option.value === filters.period)
+        onActivated: function(index) { filters.filtersChanged(filters.contentType, filters.sourceApp, valueAt(index)) }
+    }
+    Button {
+        objectName: "clearSearchFilters"
+        text: qsTr("清除筛选")
+        Layout.preferredHeight: filters.controlHeight
+        enabled: filters.filtersActive
+        onClicked: filters.clearRequested()
+    }
+}

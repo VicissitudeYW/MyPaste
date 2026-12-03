@@ -1,1 +1,1 @@
-<RCC><qresource prefix="/p02"><file>qml/Main.qml</file><file>qml/PanelTokens.qml</file><file>qml/PanelToolbar.qml</file><file>qml/PanelIcon.qml</file><file>qml/ClipboardCard.qml</file><file>qml/PanelEmptyState.qml</file></qresource></RCC>
+<RCC><qresource prefix="/p02"><file>qml/Main.qml</file><file>qml/PanelTokens.qml</file><file>qml/PanelToolbar.qml</file><file>qml/PanelIcon.qml</file><file>qml/ClipboardCard.qml</file><file>qml/PanelEmptyState.qml</file><file>qml/PanelSearchFilters.qml</file></qresource></RCC>

@@ -31,6 +31,12 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString searchQuery READ filterText NOTIFY searchChanged)
     Q_PROPERTY(bool globalSearchEnabled READ globalSearchEnabled NOTIFY globalSearchEnabledChanged)
+    Q_PROPERTY(bool searchFiltersActive READ searchFiltersActive NOTIFY searchFiltersChanged)
+    Q_PROPERTY(int searchType READ searchType NOTIFY searchFiltersChanged)
+    Q_PROPERTY(QString searchSourceApp READ searchSourceApp NOTIFY searchFiltersChanged)
+    Q_PROPERTY(int searchPeriod READ searchPeriod NOTIFY searchFiltersChanged)
+    Q_PROPERTY(QVariantList searchTypeOptions READ searchTypeOptions CONSTANT)
+    Q_PROPERTY(QVariantList searchPeriodOptions READ searchPeriodOptions CONSTANT)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool autoPasteEnabled READ autoPasteEnabled CONSTANT)
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
@@ -40,6 +46,8 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(int motionDuration READ motionDuration CONSTANT)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
 public:
+    enum SearchPeriod { AnyTime, Today, LastSevenDays };
+
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});
     ~QuickPanelHost() override;
     bool initialize(QString *error=nullptr);
@@ -52,6 +60,13 @@ public:
     bool isPasteStackCollecting() const;
     QString filterText() const { return filterText_; }
     bool globalSearchEnabled() const;
+    bool searchFiltersActive() const;
+    bool hasSearchCriteria() const;
+    int searchType() const;
+    QString searchSourceApp() const;
+    int searchPeriod() const;
+    QVariantList searchTypeOptions() const;
+    QVariantList searchPeriodOptions() const;
     QStringList boardIds() const;
     QVariantList navigationBoards() const;
     QVariantList archivedBoards() const;
@@ -70,6 +85,10 @@ public:
     Q_INVOKABLE void selectBoard(const QString &);
     Q_INVOKABLE void setSearch(const QString &);
     Q_INVOKABLE void setGlobalSearchEnabled(bool enabled);
+    Q_INVOKABLE void setSearchFilters(int type, const QString &sourceApp, int period);
+    Q_INVOKABLE void clearSearchFilters();
+    Q_INVOKABLE void clearSearchCriteria();
+    Q_INVOKABLE QVariantList searchSourceOptions() const;
     Q_INVOKABLE void showPanel();
     Q_INVOKABLE void hidePanel();
     Q_INVOKABLE void resizePanelHeight(int preferredHeight);
@@ -113,6 +132,7 @@ signals:
     void statusChanged();
     void searchChanged();
     void globalSearchEnabledChanged();
+    void searchFiltersChanged();
     void loadingChanged();
     void appearanceChanged();
     void motionPreferencesChanged();

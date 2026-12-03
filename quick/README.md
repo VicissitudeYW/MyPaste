@@ -53,4 +53,6 @@ Quick 展开预览按稳定 ID 读取看板模型的显示数据。正文最多�
 
 输入查询后可开启“搜索所有看板”。结果按导航顺序聚合历史、收藏与活动 Pinboard。每条结果同时保留来源看板和条目 ID，磁盘扫描每次处理一个看板。
 
+搜索代理取正文查询、类型、来源应用和本地复制日期的交集。清空正文后，仍可按元信息筛选当前看板或全部活动看板。
+
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.
