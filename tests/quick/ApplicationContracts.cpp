@@ -1786,47 +1786,29 @@ private slots:
             }
             return rect;
         };
-        const auto stampVisible=[&] {
-            const auto rect=stamp->mapRectToItem(card,stamp->boundingRect());
-            return visiblePart(stamp).contains(rect);
+        const auto fullyVisible=[&](QQuickItem *item) {
+            const auto rect=item->mapRectToItem(card,item->boundingRect());
+            return visiblePart(item).contains(rect);
         };
-        QVERIFY(!stampVisible());
+        QVERIFY(fullyVisible(time));
+        QVERIFY(viewport->height()>=12);
+        const auto bodyVisibleInViewport=[&] {
+            return preview->isVisible() && visiblePart(preview).height()>=12;
+        };
+        const bool bodyVisibleAtStart=bodyVisibleInViewport();
         const auto wheel=[&](int delta) {
-            wheelQuickItem(host.window(),card,QPoint(0,delta));
+            wheelQuickItem(host.window(),viewport,QPoint(0,delta));
             QTest::qWait(20);
         };
-        // The old clipped ColumnLayout never moves the timestamp into view.
-        bool sawBody=false;
-        const auto observeBody=[&] {
-            if(!sawBody && visiblePart(preview).height()>=12) {
-                sawBody=true;
-                return host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png"));
-            }
-            return true;
-        };
-        // Fine steps observe intermediate body text; complete notches then
-        // reach the end without assuming a fractional-wheel distance at DPI.
-        for(int step=0;step<60 && !sawBody;++step) {
-            wheel(-30); QVERIFY(observeBody());
+        bool bodyVisible=bodyVisibleAtStart;
+        for(int step=0;step<60 && !bodyVisible;++step) {
+            wheel(-30);
+            bodyVisible=bodyVisibleInViewport();
+            QVERIFY(fullyVisible(time));
         }
-        for(int step=0;step<60 && !stampVisible();++step) {
-            wheel(-120); QVERIFY(observeBody());
-        }
-        if(!stampVisible()) {
-            qInfo()<<"short-card-stamp"<<stamp->mapRectToItem(card,stamp->boundingRect())<<visiblePart(stamp);
-            for(auto *parent=stamp->parentItem();parent && parent!=card;parent=parent->parentItem())
-                if(parent->property("contentY").isValid()) qInfo()<<"short-card-scroll"<<parent->height()<<parent->property("contentHeight")<<parent->property("contentY");
-            host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02d-short-card-probe.png"));
-        }
-        QTRY_VERIFY(stampVisible());
-        QVERIFY(sawBody);
-        wheel(1200);
-        QTRY_VERIFY(!stampVisible());
-        const QString path=QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-top.png");
-        QVERIFY(host.window()->grabWindow().save(path));
-        wheel(-1200);
-        QTRY_VERIFY(stampVisible());
-        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-bottom.png")));
+        QVERIFY(bodyVisible);
+        if(!bodyVisibleAtStart) QVERIFY(viewport->property("contentY").toReal()>0.0);
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png")));
         host.hidePanel();
     }
     void quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste() {
