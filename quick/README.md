@@ -45,4 +45,6 @@ P09 Quick 工具栏显示临时 Paste Stack 数量，卡片右键可将当前单
 
 Quick 队列的连续收集状态来自 `ClipboardApplication`，开始收集会收起面板。停止后可继续整理队列或粘贴已收集的条目。
 
+Quick 展开预览按稳定 ID 读取看板模型的显示数据。正文最多展示 65,536 个 UTF-16 单元，图片复用现有缩略图准备和版本化图片缓存。
+
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.

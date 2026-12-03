@@ -17,6 +17,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
     Q_PROPERTY(QAbstractItemModel* pasteStackModel READ pasteStackModel CONSTANT)
     Q_PROPERTY(int pasteStackCount READ pasteStackCount NOTIFY pasteStackChanged)
+    Q_PROPERTY(QVariantMap expandedPreview READ expandedPreview NOTIFY expandedPreviewChanged)
     Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
     Q_PROPERTY(bool pasteStackCollecting READ isPasteStackCollecting NOTIFY pasteStackCollectingChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
@@ -40,6 +41,7 @@ public:
     QQuickWindow *window() const { return window_; }
     QSortFilterProxyModel *displayModel() const { return filter_; }
     QAbstractItemModel *pasteStackModel() const;
+    QVariantMap expandedPreview() const;
     int pasteStackCount() const;
     bool pasteStackCanUndo() const;
     bool isPasteStackCollecting() const;
@@ -84,6 +86,8 @@ public:
     Q_INVOKABLE bool pasteNextFromStack();
     Q_INVOKABLE bool pasteAllFromStack();
     Q_INVOKABLE void preparePreview(const QString &);
+    Q_INVOKABLE bool openExpandedPreview(const QString &itemId);
+    Q_INVOKABLE void clearExpandedPreview();
     void togglePanel();
 signals:
     void boardChanged();
@@ -96,6 +100,7 @@ signals:
     void presentationVisibilityChanged();
     void pasteStackChanged();
     void pasteStackCollectingChanged();
+    void expandedPreviewChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
@@ -123,6 +128,9 @@ private:
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
+    QString expandedPreviewId_;
+    QPointer<ClipboardQuickModel> expandedPreviewModel_;
+    QList<QMetaObject::Connection> expandedPreviewConnections_;
     int preferredPanelHeight_ = 360;
     QString uiFontFamily_;
     QPointer<QScreen> geometryScreen_;

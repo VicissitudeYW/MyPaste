@@ -1,10 +1,11 @@
 // input: Shared board model and image cache, owned independently of the QML engine.
-// output: Read-only QML roles with stable IDs, bounded text and versioned URLs.
+// output: Read-only card and expanded preview data with bounded text and versioned URLs.
 // pos: Display-only proxy; original MIME and item values never cross into QML.
 // update: Keep quick/README.md and application contracts in sync.
 #pragma once
 #include <QAbstractListModel>
 #include <QPointer>
+#include <QVariantMap>
 #include "app/ClipboardBoardSession.h"
 #include "ClipboardImageProvider.h"
 class ClipboardQuickModel final : public QAbstractListModel {
@@ -20,6 +21,7 @@ public:
     QVariant data(const QModelIndex &,int role=Qt::DisplayRole) const override;
     bool setData(const QModelIndex &,const QVariant &,int) override { return false; }
     void ensurePreview(const QString &itemId);
+    QVariantMap expandedPreview(const QString &itemId) const;
 private:
     void refreshImages(int first,int last);
     void pruneImages();

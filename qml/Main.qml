@@ -28,6 +28,9 @@ ApplicationWindow {
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
     readonly property real dismissedOpacity: 0.9
     readonly property real dismissedOffset: 8
+    readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
+        || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
+        || expandedPreviewDialog.visible
     property var selectedItemIds: []
     readonly property string boardKind: {
         const board = panel.navigationBoards.find(function(value) { return value.boardId === panel.selectedBoard })
@@ -69,10 +72,10 @@ ApplicationWindow {
     palette.button: tokens.control
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
+    onVisibleChanged: if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
     Shortcut {
         sequence: "Escape"
-        enabled: !createBoardDialog.visible && !archivedBoardsDialog.visible
-            && !itemContextMenu.visible && !pasteStackDialog.visible
+        enabled: !root.popupOpen
         onActivated: panel.hidePanel()
     }
     Dialog {
@@ -249,6 +252,21 @@ ApplicationWindow {
         property string sourceBoardId: ""
         property string itemId: ""
         property var itemIds: []
+        property Item returnFocusItem: null
+        MenuItem {
+            objectName: "expandedPreviewMenuItem"
+            text: qsTr("预览")
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const itemId = itemContextMenu.itemId
+                const boardId = itemContextMenu.sourceBoardId
+                const returnFocusItem = itemContextMenu.returnFocusItem
+                Qt.callLater(function() {
+                    if (panel.selectedBoard === boardId)
+                        expandedPreviewDialog.openForItem(itemId, returnFocusItem)
+                })
+            }
+        }
         MenuItem {
             objectName: "addItemsToPasteStackMenuItem"
             text: itemContextMenu.itemIds.length > 1
@@ -277,6 +295,148 @@ ApplicationWindow {
                 }
                 onObjectAdded: function(index, object) { addItemToBoardMenu.insertItem(index, object) }
                 onObjectRemoved: function(index, object) { addItemToBoardMenu.removeItem(object) }
+            }
+        }
+    }
+    Popup {
+        id: expandedPreviewDialog
+        objectName: "expandedPreviewDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.max(1, Math.min(640, root.width - 24))
+        height: Math.max(1, Math.min(420, root.height - 24))
+        padding: root.shortPanel || width < 290 ? 8 : 14
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        property Item returnFocusItem: null
+        readonly property var details: panel.expandedPreview || ({})
+        readonly property int kind: details.contentType || 0
+        readonly property string typeName: kind === 2 ? qsTr("链接") : kind === 3 ? qsTr("图片")
+            : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
+            : kind === 4 ? qsTr("富文本") : qsTr("文本")
+        readonly property bool hasImage: expandedPreviewImage.source.toString().length > 0
+        readonly property bool hasBody: expandedPreviewBody.text.length > 0
+
+        function openForItem(itemId, previousFocus) {
+            if (!itemId || !root.visible || !root.presentationVisible || root.popupOpen
+                || toolbar.inputMethodComposing || !panel.openExpandedPreview(itemId))
+                return
+            returnFocusItem = previousFocus
+            open()
+        }
+        function restoreFocus() {
+            if (visible) return
+            const previousFocus = returnFocusItem
+            returnFocusItem = null
+            if (!root.visible || !root.presentationVisible || root.popupOpen) return
+            if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                previousFocus.forceActiveFocus()
+            else
+                toolbar.forceSearchFocus()
+        }
+        onClosed: {
+            panel.clearExpandedPreview()
+            Qt.callLater(restoreFocus)
+        }
+        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+
+        contentItem: ColumnLayout {
+            spacing: root.shortPanel ? 4 : 8
+            RowLayout {
+                Layout.fillWidth: true
+                Rectangle {
+                    objectName: "expandedPreviewSwatch"
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    visible: expandedPreviewDialog.kind === 6
+                    radius: 5
+                    color: expandedPreviewDialog.details.itemColor || "transparent"
+                    border.color: tokens.cardBorder
+                }
+                Label {
+                    objectName: "expandedPreviewTitle"
+                    Layout.fillWidth: true
+                    text: expandedPreviewDialog.details.title || qsTr("预览")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: tokens.ink
+                    font.pixelSize: tokens.titleSize
+                    font.weight: Font.Medium
+                }
+                Button {
+                    objectName: "closeExpandedPreviewButton"
+                    text: qsTr("关闭")
+                    Layout.preferredHeight: 28
+                    onClicked: expandedPreviewDialog.close()
+                }
+            }
+            Label {
+                objectName: "expandedPreviewMetadata"
+                Layout.fillWidth: true
+                text: {
+                    const details = expandedPreviewDialog.details
+                    const time = details.copiedAt ? Qt.formatDateTime(details.copiedAt, "yyyy-MM-dd HH:mm") : ""
+                    return [expandedPreviewDialog.typeName, details.sourceApp || qsTr("剪贴板"), time]
+                        .filter(function(value) { return value.length > 0 }).join(" · ")
+                }
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: tokens.muted
+                font.pixelSize: tokens.smallSize
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: !expandedPreviewDialog.hasBody
+                Layout.preferredHeight: expandedPreviewDialog.availableHeight * 0.42
+                Layout.minimumHeight: 0
+                visible: expandedPreviewDialog.hasImage
+                clip: true
+                color: tokens.previewWell
+                radius: 8
+                Image {
+                    id: expandedPreviewImage
+                    objectName: "expandedPreviewImage"
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    source: expandedPreviewDialog.details.imageUrl || ""
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    Accessible.name: qsTr("图片预览")
+                }
+                Label {
+                    anchors.centerIn: parent
+                    width: Math.max(0, parent.width - 12)
+                    visible: expandedPreviewImage.status === Image.Loading
+                        || expandedPreviewImage.status === Image.Error
+                    text: expandedPreviewImage.status === Image.Loading ? qsTr("正在载入图片") : qsTr("图片预览不可用")
+                    color: tokens.muted
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                visible: !expandedPreviewDialog.hasImage || expandedPreviewDialog.hasBody
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                TextArea {
+                    id: expandedPreviewBody
+                    objectName: "expandedPreviewBody"
+                    text: expandedPreviewDialog.details.body || ""
+                    placeholderText: qsTr("没有可预览的正文")
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    readOnly: true
+                    selectByMouse: true
+                    color: tokens.ink
+                    placeholderTextColor: tokens.muted
+                    background: null
+                    Accessible.name: qsTr("预览正文")
+                }
             }
         }
     }
@@ -704,10 +864,14 @@ ApplicationWindow {
             Keys.onReturnPressed: function(event) { pasteFromKey(event) }
             Keys.onEnterPressed: function(event) { pasteFromKey(event) }
             Keys.onPressed: function(event) {
-                if (!activeFocus || toolbar.inputMethodComposing || createBoardDialog.visible
-                    || archivedBoardsDialog.visible || boardContextMenu.visible || itemContextMenu.visible
-                    || pasteStackDialog.visible)
+                if (!activeFocus || toolbar.inputMethodComposing || root.popupOpen)
                     return
+                if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
+                    event.accepted = true
+                    if (!event.isAutoRepeat)
+                        expandedPreviewDialog.openForItem(panel.itemIdAtFilteredIndex(currentIndex), root.activeFocusItem)
+                    return
+                }
                 if (!(event.modifiers & Qt.AltModifier)
                     || (event.modifiers & ~(Qt.AltModifier | Qt.ShiftModifier)))
                     return
@@ -750,6 +914,7 @@ ApplicationWindow {
                     itemContextMenu.itemId=itemId
                     itemContextMenu.itemIds=root.selectedItemIds.indexOf(itemId)>=0
                         ? root.selectedItemIds.slice() : [itemId]
+                    itemContextMenu.returnFocusItem = root.activeFocusItem
                     const mapped=itemContextMenu.parent.mapFromItem(sourceItem,position.x,position.y)
                     itemContextMenu.popup(mapped.x,mapped.y)
                 }

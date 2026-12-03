@@ -1,5 +1,5 @@
 // input: Shared model notifications on the GUI thread.
-// output: Safe display-role notifications and prepared image snapshots.
+// output: Safe card and expanded preview fields and prepared image snapshots.
 // pos: Quick adapter, performs no lazy MIME reads.
 // update: Keep quick/README.md in sync.
 #include "ClipboardQuickModel.h"
@@ -109,6 +109,30 @@ void ClipboardQuickModel::ensurePreview(const QString &name) {
         pendingNames_.insert(name); board_->model()->setPreviewState(row,ClipboardBoardModel::PreviewLoading);
         board_->service()->requestThumbnailAsync(name,item.sourceFilePath().isEmpty() ? board_->service()->filePathForName(name) : item.sourceFilePath());
     }
+}
+QVariantMap ClipboardQuickModel::expandedPreview(const QString &itemId) const {
+    if (!board_ || itemId.isEmpty()) return {};
+    const int row = board_->model()->rowForName(itemId);
+    const auto *item = board_->model()->itemPtrAt(row);
+    if (!item) return {};
+
+    const QModelIndex entry = index(row);
+    const QString alias = item->getAlias();
+    const QString title = alias.isEmpty() ? item->getTitle() : alias;
+    constexpr qsizetype maxBodyLength = 65536;
+    const QString text = item->getNormalizedText();
+    QString body = text.left(maxBodyLength);
+    if (text.size() > maxBodyLength) body.append(QChar(0x2026));
+    return {
+        {QStringLiteral("available"), true},
+        {QStringLiteral("title"), title.left(512)},
+        {QStringLiteral("body"), body},
+        {QStringLiteral("sourceApp"), data(entry, SourceAppRole)},
+        {QStringLiteral("contentType"), data(entry, TypeRole)},
+        {QStringLiteral("copiedAt"), data(entry, TimeRole)},
+        {QStringLiteral("imageUrl"), data(entry, ImageUrlRole)},
+        {QStringLiteral("itemColor"), data(entry, ColorRole)}
+    };
 }
 void ClipboardQuickModel::pruneImages() {
     QSet<QString> keep;

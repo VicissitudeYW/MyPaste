@@ -3127,6 +3127,36 @@ private slots:
         QVERIFY(search->hasActiveFocus());
         QCOMPARE(commands.count(),9);
     }
+    void quickSpaceOpensReadOnlyPreviewAndRestoresCardFocus() {
+        ClipboardBoardSession history("P05c-preview-history");
+        auto item = sample("preview", QString(600, 'x') + QStringLiteral("预览正文 <b>纯文本</b>"));
+        item.setAlias(QStringLiteral("预览条目"));
+        QVERIFY(history.appendLoaded(item));
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.showPanel();
+        auto *window = host.window();
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        QVERIFY(cards);
+        QTRY_COMPARE(cards->property("count").toInt(), 1);
+        cards->forceActiveFocus();
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        auto *popup = window->findChild<QObject *>("expandedPreviewDialog");
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("visible").toBool());
+        auto *body = visualItem(window->contentItem(), "expandedPreviewBody");
+        QVERIFY(body);
+        QCOMPARE(body->property("text").toString(), item.getNormalizedText());
+        QVERIFY(body->property("readOnly").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QVERIFY(host.expandedPreview().isEmpty());
+        host.hidePanel();
+    }
     void independentQuickHostRendersAndDefersImeSearchAndFailedPaste() {
         ClipboardBoardSession history("P02-host-history"),favorites("P02-host-favorites");
         QVERIFY(history.appendLoaded(sample("zh",QStringLiteral("中文条目"))));
