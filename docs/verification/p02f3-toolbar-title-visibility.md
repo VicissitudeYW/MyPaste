@@ -10,7 +10,9 @@
 
 Quick 与 Widgets 各 **4/4 CTest**；Windows 隔离回归均通过，分别为 [Quick 报告](../../build/p02f-ui-build/p01-verification/p01-run-9432cfdfac664d7c85b97f772852aaef/summary.json) 和 [Widgets 报告](../../build/p02f-widgets-build/p01-verification/p01-run-a166b658cbfc495196be813e02f66901/summary.json)。两次均 `systemClipboardRequested=false`，未替换或读取系统剪贴板作为验收输入。
 
-## 日常 Quick 版本
+## 日常 Quick 版本（2026-12-01 历史状态）
+
+以下安装目录、快捷方式与进程信息只描述2026-12-01当时的状态，不能作为当前部署或当前 Release 内容的证据。当前 Release 与安装目录状态以后续2026-12-04复核为准。
 
 Release 构建使用独立 `build/p02f3-daily-release`，部署目录通过 Qt 6.11.2 `windeployqt` 从新程序重新生成，并包含项目的 `MPaste_zh_CN.qm`、GPL `LICENSE` 与相对路径 `qt.conf`。安装至 `%LOCALAPPDATA%/Programs/MyPaste/versions/2026-12-01-p02f3-d57b2d39f5a7`；EXE SHA-256 为 `D57B2D39F5A7319580E6ACFF37B377900E1A940B0259787F492FD0DBD9EA546D`。桌面及仓库快捷方式均指向该 Quick 版本，原入口备份在 `build/p02f3-daily-release/daily-backup-p02f3-aed3f451873842e68bb5b85c3827f29f`。
 
@@ -36,6 +38,16 @@ Quick ON 当前构建的 `application_contracts` 为 **1/1** 通过，其中包�
 
 P02f3r 的代码和窄屏契约已验证，**日常窗口窄屏截图仍待完成**，本切片保持未完成。
 
+## 2026-12-04 紧凑工具栏回归修复与 Release 资源复核
+
+P09 增加 Paste Stack 尾部按钮后，原 204 DIP 紧凑工具栏仍按两枚尾部按钮和8 DIP间距计算空间，导致搜索、导航和尾部操作超出组合可用宽度。当前 Debug 构建定向复验重现为 `search=0`，且剪贴板标题 `truncated=true`。工具栏在不超过240 DIP时改用4 DIP间距和8 DIP导航内边距，并按3个尾部按钮计算导航空间；搜索收起/展开、居中与两个内置标题完整性定向契约 **5/0** 通过。
+
+复验使用 `build/p02-qml-build/MPaste.exe`，SHA-256 为 `ECD8BA3B4FE7DFB0FED0783C3B682693A853A7D3A503235FBFE8D37C2AC6FE15`。隔离报告和截图位于 `build/p02-qml-build/p02f3r-layout-<runId>/artifacts/`。本次没有打开日常窗口，也没有部署安装包。此前 Release 资源字节与当前源码不同；日常窄屏截图和 Release 更新后视觉复核仍待完成。
+
+当前源码另在 `build/p02f3r-review-release` 完成 Quick Release 构建，`MPASTE_BUILD_TESTS=OFF`、`MPASTE_ENABLE_QUICK_UI=ON`，生成程序 SHA-256 为 `A0275C66720D6F72A8BC14E10EAAB8A27F2027B0278AEE461AF2E737FD990843`。该构建使用当前仓库 QML 资源，未部署或启动；安装目录仍保留旧版，是否更新与日常窄屏显示仍待完成。
+
+2026-12-04 完整 Quick 回归现为 **4/4 CTest**。`sourceApplicationCardsUseStableAccessibleBrandTint` 的直接 QML 夹具补齐必需的 `sourceBoardId` 初始属性；短卡片契约改为验证相对时间固定在头部、正文经视口滚动可见。该契约还发现 P04a 短卡片头部和底部元信息把内容视口挤为 0 DIP；短卡片现在使用 5 DIP 内边距与 2 DIP 区块间距，恢复正文视口。定向两个契约通过。Quick 构建保留既有 QML moc 警告与缺少 Vulkan 开发头的可选提示。日常窗口窄屏截图和 Release 更新判断仍待完成。
+
 ### 对 2026-12-01 Release 资源结论的更正
 
-2026-12-02重新读取文件时间后，发现上述“Release 已包含当前 `PanelToolbar.qml`”结论缺少支持。源码修改时间为 2026-12-01 22:18，`build/p02f3-daily-release/MPaste_autogen/EWIEGA46WW/qrc_qml.cpp` 生成时间为 2026-12-01 10:16；安装程序 SHA-256 仍为 `D57B2D39F5A7319580E6ACFF37B377900E1A940B0259787F492FD0DBD9EA546D`。因此 Release 与当前窄屏实现一致尚未验证，先前根据不相关资源时间得出的结论作废。此次没有替换安装程序或启动日常配置。P02f3r 继续待完成 Release 内容与日常窄屏视图复验。
+2026-12-02重新读取文件时间后，发现上述“Release 已包含当前 `PanelToolbar.qml`”结论缺少支持。源码修改时间为 2026-12-01 22:18，`build/p02f3-daily-release/MPaste_autogen/EWIEGA46WW/qrc_qml.cpp` 生成时间为 2026-12-01 10:16；安装程序 SHA-256 仍为 `D57B2D39F5A7319580E6ACFF37B377900E1A940B0259787F492FD0DBD9EA546D`。因此 Release 与当前窄屏实现一致尚未验证，先前根据不相关资源时间得出的结论作废。后续完整资源核对得到旧 Release `PanelToolbar.qml` SHA-256 `9B53AC2C60003DCEB6BD841AF160F468F0B34AEA685044B96A7B208434FABBE3`，当前源码/Debug资源 SHA-256 `B4F03EEDAB491A158A47B11A8506F0B87D050B8598C323C31A76DEB71239A0FD`。旧资源已包含 `TextMetrics`、`selectedBoardButtonWidth` 与 `boardTitle.implicitWidth` 核心布局；哈希不同本身不能证明旧版缺少当前紧凑间距修复。此次没有替换安装程序或启动日常配置。P02f3r 继续待完成 Release 更新判断与日常窄屏视图复验。
