@@ -1370,6 +1370,10 @@ ClipboardItem loadFromStreamLight(QDataStream &in, const QString &filePath, bool
     if (effectiveType == Text && ContentClassifier::isWebLinkText(header.normalizedText)) {
         effectiveType = Link;
     }
+    if (effectiveType == Text && header.normalizedUrls.isEmpty()
+        && ContentClassifier::hexColorFromText(header.normalizedText).isValid()) {
+        effectiveType = Color;
+    }
     if (effectiveType == Link && !(flags & kFlagLinkPagePicture)) {
         header.thumbnail = QPixmap();
     }

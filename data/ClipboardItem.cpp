@@ -182,6 +182,20 @@ QString ClipboardItem::buildNormalizedText() const {
     return {};
 }
 
+QColor ClipboardItem::getColor() const {
+    if (mimeData_ && mimeData_->hasColor()) {
+        return qvariant_cast<QColor>(mimeData_->colorData());
+    }
+    if (!mimeDataLoaded_) {
+        return cachedContentType_ == Color ? ContentClassifier::hexColorFromText(cachedNormalizedText_) : QColor();
+    }
+    if (!mimeData_ || !mimeData_->hasText()) {
+        return {};
+    }
+    const QColor color = ContentClassifier::hexColorFromText(mimeData_->text());
+    return color.isValid() && getContentType() == Color ? color : QColor();
+}
+
 QString ClipboardItem::buildSearchableText() const {
     if (!mimeData_) {
         return {};

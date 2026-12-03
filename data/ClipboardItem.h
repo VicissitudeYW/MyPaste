@@ -191,11 +191,7 @@ public:
                                                hasDecodableImage());
     }
     QList<QUrl> getUrls() const { return mimeData_ ? mimeData_->urls() : QList<QUrl>(); }
-    QColor getColor() const {
-        return mimeData_ && mimeData_->hasColor()
-            ? qvariant_cast<QColor>(mimeData_->colorData())
-            : QColor();
-    }
+    QColor getColor() const;
 
     void setTime(const QDateTime &time) { time_ = time; }
     QDateTime getTime() const { return time_; }

@@ -190,9 +190,11 @@ QMimeData *buildMimeData(const ClipboardItem &item) {
             break;
         }
         case Color:
-            if (color.isValid()) {
+            if (source && source->hasColor() && color.isValid()) {
                 mimeData->setColorData(color);
                 setUtf8Text(mimeData, color.name(QColor::HexRgb));
+            } else {
+                setUtf8Text(mimeData, normalizedText);
             }
             break;
         case All:

@@ -6,12 +6,14 @@
 #define MPASTE_CONTENTCLASSIFIER_H
 
 #include <QBuffer>
+#include <QColor>
 #include <QDataStream>
 #include <QImage>
 #include <QMimeData>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QStringView>
 #include <QTextDocument>
 #include <QUrl>
 #include <QVariant>
@@ -394,6 +396,22 @@ inline bool shouldTreatOfficePayloadAsType(const ContentTraits &traits) {
 
 enum ClassificationMode { LightClassification, FullClassification };
 
+inline QColor hexColorFromText(QStringView text) {
+    const QStringView token = text.trimmed();
+    if (token.size() != 6 && token.size() != 7) {
+        return {};
+    }
+
+    // Without a leading hash, require a hexadecimal letter to exclude numeric IDs.
+    static const QRegularExpression pattern(
+        QStringLiteral(R"(\A(?:#[0-9A-Fa-f]{6}|(?=[0-9A-Fa-f]*[A-Fa-f])[0-9A-Fa-f]{6})\z)"));
+    const QString value = token.toString();
+    if (!pattern.match(value).hasMatch()) {
+        return {};
+    }
+    return QColor(value.startsWith(QLatin1Char('#')) ? value : QLatin1Char('#') + value);
+}
+
 inline ContentType classify(const QMimeData *mimeData,
                             const QString &normalizedText,
                             const QList<QUrl> &normalizedUrls,
@@ -464,6 +482,9 @@ inline ContentType classify(const QMimeData *mimeData,
         return Link;
     }
 
+    if (traits.hasText && hexColorFromText(normalizedText).isValid()) {
+        return Color;
+    }
     return Text;
 }
 

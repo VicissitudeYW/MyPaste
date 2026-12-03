@@ -33,6 +33,7 @@
 #include "app/ClipboardApplication.h"
 #include "app/UiHostSelection.h"
 #include "utils/ClipboardMonitor.h"
+#include "utils/ClipboardExportService.h"
 #include "widget/ScrollItemsWidget.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
@@ -483,6 +484,25 @@ private slots:
         QVERIFY(application.resolveItem("history","a").getName().isEmpty());
         QCOMPARE(stack->itemForEntryId(repeatedEntry).getMimeData()->text(),QString("first stack item"));
         QCOMPARE(stack->itemForEntryId(firstEntry).getMimeData()->text(),QString("first stack item"));
+    }
+    void recognizesStandaloneHexColorsWithoutChangingTextMime() {
+        for (const QString &text : {QString("#1A2B3C"), QString("  1a2b3c  "), QString("#123456")}) {
+            QMimeData mime;
+            mime.setText(text);
+            const ClipboardItem item(QPixmap(), &mime);
+            const ClipboardItem light = ClipboardItem::createLightweight(QPixmap(), &mime);
+            QCOMPARE(item.getContentType(), Color);
+            QCOMPARE(light.getColor(), QColor(text.trimmed().startsWith('#') ? text.trimmed() : "#"+text.trimmed()));
+            const std::unique_ptr<QMimeData> exported(ClipboardExportService::buildMimeData(item));
+            QVERIFY(exported);
+            QCOMPARE(exported->text(), text);
+            QVERIFY(!exported->hasColor());
+        }
+        for (const QString &text : {QString("123456"), QString("#FFF"), QString("rgb(1,2,3)"), QString("color #1A2B3C")}) {
+            QMimeData mime;
+            mime.setText(text);
+            QCOMPARE(ClipboardItem(QPixmap(), &mime).getContentType(), Text);
+        }
     }
     void applicationCreatesOwnedSessionForNewBoardId() {
         ClipboardBoardSession history("P07a-owned-history"),favorites("P07a-owned-favorites");
