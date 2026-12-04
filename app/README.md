@@ -19,4 +19,4 @@ PasteStackSession在应用生命周期内持有临时队列。入队会物化独
 
 Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。复用widget/中的纯编排辅助类不会创建窗口，本片不移动其文件。验证见[P02](../docs/verification/p02-qml-adapter.md)。
 
-application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。
+application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。索引就绪前到达的实时复制按到达顺序暂存并逐条处理，避免启动期间只留下最后一条；暂停采集会清空整批暂存内容。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。

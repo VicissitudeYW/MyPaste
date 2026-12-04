@@ -102,6 +102,11 @@ public:
         emit clipboardUpdated(sample("initial-capture","content present before startup"),0);
     }
 };
+class BufferedCaptureMonitor final : public ClipboardMonitor {
+public:
+    void primeCurrentClipboard() override {}
+    void push(const ClipboardItem &item) { emit clipboardUpdated(item,0); }
+};
 #ifdef MPASTE_ENABLE_QUICK_UI
 QQuickItem *visualItem(QQuickItem *parent,const QString &name) {
     if(parent->objectName()==name) return parent;
@@ -636,6 +641,38 @@ private slots:
             QCOMPARE(migrated.getText(),QStringLiteral("legacy text body"));
             QCOMPARE(migrated.getMimeData()->data(QStringLiteral("application/x-mpaste-p12")),
                      QByteArrayLiteral("legacy raw data"));
+        }
+    }
+    void startupPreservesEveryCopyWhileHistoryIndexBuilds() {
+        const QString suffix=QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P12b-history-")+suffix);
+        ClipboardBoardSession favorites(QStringLiteral("P12b-favorites-")+suffix);
+        auto monitor=std::make_unique<BufferedCaptureMonitor>();
+        auto *capture=monitor.get();
+        ClipboardApplication application({{"history",&history},{"favorites",&favorites}},
+                                         &history,&favorites,std::move(monitor));
+        QSignalSpy loaded(history.service(),&ClipboardBoardService::deferredLoadCompleted);
+        const QList<ClipboardItem> copies{
+            sample(QStringLiteral("copy-one-")+suffix,QStringLiteral("first copied text")),
+            sample(QStringLiteral("copy-two-")+suffix,QStringLiteral("second copied text")),
+            sample(QStringLiteral("copy-three-")+suffix,QStringLiteral("third copied text"))
+        };
+        for(const auto &item:copies) capture->push(item);
+
+        QVERIFY(!history.service()->isIndexReady());
+        QCOMPARE(history.model()->rowCount(),0);
+        application.loadFromSaveDir();
+
+        QTRY_COMPARE(loaded.count(),1);
+        QTRY_COMPARE(history.model()->rowCount(),copies.size());
+        QCOMPARE(history.model()->itemAt(0).getName(),copies.at(2).getName());
+        QCOMPARE(history.model()->itemAt(1).getName(),copies.at(1).getName());
+        QCOMPARE(history.model()->itemAt(2).getName(),copies.at(0).getName());
+        for(const auto &item:copies) {
+            const int row=history.model()->rowForName(item.getName());
+            QVERIFY(row>=0);
+            QCOMPARE(history.model()->itemAt(row).getText(),item.getText());
+            QTRY_VERIFY(QFileInfo::exists(history.service()->filePathForName(item.getName())));
         }
     }
     void syntheticRenderHasReadableLatinAndChineseGlyphs() {

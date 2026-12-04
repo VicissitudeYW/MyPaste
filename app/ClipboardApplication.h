@@ -7,6 +7,7 @@
 
 #include <QObject>
 #include <QPair>
+#include <QList>
 #include <optional>
 #include <memory>
 #include <QPointer>
@@ -122,9 +123,9 @@ private:
     bool startupCaptureCancelled_ = false;
     QMap<QString, ClipboardBoardSession*> boardWidgetMap_;
     ClipboardBoardSession *clipboardWidget_;
-    // A capture that arrived before the saved history was indexed (at startup the
-    // clipboard usually still holds something already saved); handled once it is.
-    std::optional<QPair<ClipboardItem, int>> heldCapture_;
+    // Captures that arrived before the saved history was indexed must be checked
+    // against that history in arrival order instead of replacing one another.
+    QList<QPair<ClipboardItem, int>> heldCaptures_;
     bool indexWaitOver_ = false;
     void releaseHeldCapture();
     ClipboardBoardSession *staredWidget_;

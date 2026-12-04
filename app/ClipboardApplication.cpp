@@ -144,7 +144,7 @@ void ClipboardApplication::initClipboard() {
     connect(monitor_, &ClipboardMonitor::capturePausedChanged, this, [this](bool paused) {
         if (paused) {
             startupCaptureCancelled_ = true;
-            heldCapture_.reset();
+            heldCaptures_.clear();
             setPasteStackCollecting(false);
         }
         emit capturePausedChanged(paused);
@@ -295,12 +295,17 @@ void ClipboardApplication::clipboardActivityObserved(int wId) {
 }
 
 void ClipboardApplication::releaseHeldCapture() {
-    if (!heldCapture_) {
+    if (heldCaptures_.isEmpty()) {
         return;
     }
-    const QPair<ClipboardItem, int> held = *heldCapture_;
-    heldCapture_.reset();
-    clipboardUpdated(held.first, held.second);
+    const auto heldCaptures = std::move(heldCaptures_);
+    heldCaptures_.clear();
+    for (const auto &capture : heldCaptures) {
+        if (isCapturePaused()) {
+            return;
+        }
+        clipboardUpdated(capture.first, capture.second);
+    }
 }
 
 void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId) {
@@ -320,9 +325,9 @@ void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId)
     ClipboardBoardService *service = clipboardWidget_->boardServiceRef();
     if (service && !service->isIndexReady() && !indexWaitOver_) {
         // Without the index a copy of something already saved looks new and
-        // would be saved twice; hold the latest capture until the index is in.
-        const bool armed = heldCapture_.has_value();
-        heldCapture_ = qMakePair(nItem, wId);
+        // would be saved twice; hold captures in order until the index is in.
+        const bool armed = !heldCaptures_.isEmpty();
+        heldCaptures_.append(qMakePair(nItem, wId));
         if (!armed) {
             connect(service, &ClipboardBoardService::indexReady, this,
                     &ClipboardApplication::releaseHeldCapture, Qt::SingleShotConnection);

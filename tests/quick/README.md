@@ -63,3 +63,5 @@ P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste`
 条目编辑、回到历史、暂停采集与组合粘贴使用隔离 profile 和合成 MIME 运行。条目编辑契约从持久化文件重新读取别名和原文。
 
 P12a 的 `legacyHistoryVersionsReadAndRewriteToVersionSeven` 使用隔离生成的 v4、v5、v6 `.mpaste` 文件，核对历史字段默认值、正文和自定义 MIME，再写为 v7 并重新读回。此共享契约已在 Quick 与 Widgets 测试构建中验证，见 [P12a](../../docs/verification/p12a-legacy-format-roundtrip.md)。
+
+P12b 的 `startupPreservesEveryCopyWhileHistoryIndexBuilds` 在历史索引未就绪时送入三条合成复制，验证索引完成后均按捕获顺序进入历史（最新项显示在最前）且文件落盘。旧实现的 RED 结果及 Widgets offscreen 隔离契约见 [P12b](../../docs/verification/p12b-startup-capture-queue.md)。
