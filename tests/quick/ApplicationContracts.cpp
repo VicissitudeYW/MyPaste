@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QCryptographicHash>
 #include <QSaveFile>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -31,6 +32,7 @@
 #include "tests/windows/NativeClipboardSmoke.h"
 #endif
 #include "utils/RuntimeProfile.h"
+#include "utils/MPasteSettings.h"
 #include "utils/WindowsHotkeyKey.h"
 #include "data/LocalSaver.h"
 #include "app/ClipboardBoardSession.h"
@@ -170,6 +172,22 @@ class ApplicationContracts : public QObject {
 private slots:
     void clipboardCapturePauseContracts() { QVERIFY(runCapturePauseContract()); }
     void clipboardMultiPasteContracts() { QVERIFY(runMultiPasteContract()); }
+    void captureExclusionPreferencePersists() {
+        auto *settings = MPasteSettings::getInst();
+        const bool originalValue = settings->isExcludeFromCapture();
+        QVERIFY(!originalValue);
+        const auto restore = qScopeGuard([settings, originalValue]() {
+            settings->setExcludeFromCapture(originalValue);
+            settings->saveSettings();
+        });
+        settings->setExcludeFromCapture(false);
+        settings->setExcludeFromCapture(true);
+        settings->saveSettings();
+
+        QSettings persisted(RuntimeProfile::settingsFile(), QSettings::IniFormat);
+        persisted.setFallbacksEnabled(false);
+        QCOMPARE(persisted.value(QStringLiteral("privacy/excludeFromCapture")).toBool(), true);
+    }
 #ifdef Q_OS_WIN
     void nativeClipboardSmokeRequiresExplicitPermission_data() {
         QTest::addColumn<QStringList>("options");

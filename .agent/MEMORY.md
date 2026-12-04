@@ -18,7 +18,8 @@
 - [x] P12a｜旧 `.mpaste` v4–v6 读取并迁移回写 v7。契约覆盖历史字段默认值、正文/自定义 MIME 读回与 v7 重写，结果见 `docs/verification/p12a-legacy-format-roundtrip.md`。
 - [x] P12b｜历史索引尚未完成时，将启动期间到达的复制内容按序暂存，并在索引完成后全部处理；暂停时清空队列。RED/GREEN 结果见 `docs/verification/p12b-startup-capture-queue.md`。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
-- [ ] P13｜偏好设置与隐私。P13a 托盘暂停/恢复、P13b GNOME 快照代次已完成隔离实现；GNOME Shell 51 桌面联验仍待完成。
+- [ ] P13｜偏好设置与隐私。P13a 托盘暂停/恢复、P13b GNOME 快照代次和 P13c Windows 捕获排除均已完成隔离实现；GNOME Shell 51 与屏幕共享程序桌面联验仍待完成。
+- [x] P13c｜Windows 隐私页可选排除 MPaste 顶层窗口的系统捕获；偏好默认关闭、持久化，Widgets/Quick 窗口共享即时策略。隔离契约和限制说明见 `docs/verification/p13c-window-capture-exclusion.md`。
 - [ ] P14｜性能与动效。
 - [ ] P15｜安装更新与桌面验收。
 - [ ] P16｜本地 MCP。
@@ -33,11 +34,11 @@
 - [x] P02f5｜外部复制标记可见；Quick 单标记发布后按 History 基线精确核验并移除唯一新增项。旧隔离样本中7条明确测试记录按备份哈希删除，4条来源未明记录保留，详见 `docs/verification/p02f5-winv-sync.md`。
 - [x] P02f3r｜紧凑工具栏计入 Paste Stack 后，359 DIP 收起搜索与 204 DIP 展开搜索的标题契约通过。Quick Release `309F20A43BECD4A7FF71713BE95521B101E782D8D08289E016BA8B755DC1A79A` 已并列安装，提交 `77615ce`；19 个 Qt DLL 来自新目录，395×204 DIP 窄窗启动后已关闭。标题截图来自隔离 profile，日常窗口截图未保存，详见 `docs/verification/p02f3-toolbar-title-visibility.md`。
 - [x] P07a–P07c｜Quick 自定义看板创建、编辑、归档与恢复完成，细节见 `docs/verification/p07a-create-pinboard.md`、`p07b-edit-pinboard.md`、`p07c-archive-pinboards.md`。
-- [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a/b｜切片状态详见上方 Active Tasks 和各目录 README。
+- [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
 
-- **近期切片（2026-12-04）**：提交 `cc2a86c` 完成 P06e、P08b、P10a、P13a；`54ea3c7` 修复 P04a 短卡片正文视口；`8e7d587` 将短卡回归改为检查头部时间固定且正文可滚入视口；`1a52cc4` 通过 GNOME 协议 v2 和隔离代次契约拒绝恢复后的晚到快照；`77615ce` 修复 Paste Stack 挤压紧凑工具栏标题。提交 `65b7403` 完成 P12a 旧 `.mpaste` v4–v6 读回与 v7 回写契约；`47599f2` 完成 P12b 启动索引期间多条复制的有序暂存。P12 验收映射见 `docs/verification/p12-history-capture-integrity.md`。Quick 完整 CTest 为 4/4；桌面验收仍按各切片说明保留。
+- **近期切片（2026-12-04）**：提交 `cc2a86c` 完成 P06e、P08b、P10a、P13a；`54ea3c7` 修复 P04a 短卡片正文视口；`8e7d587` 将短卡回归改为检查头部时间固定且正文可滚入视口；`1a52cc4` 通过 GNOME 协议 v2 和隔离代次契约拒绝恢复后的晚到快照；`77615ce` 修复 Paste Stack 挤压紧凑工具栏标题。提交 `65b7403` 完成 P12a 旧 `.mpaste` v4–v6 读回与 v7 回写契约；`47599f2` 完成 P12b 启动索引期间多条复制的有序暂存。P12 验收映射见 `docs/verification/p12-history-capture-integrity.md`。P13c 的 Windows 显示亲和性能力已完成隔离契约，真实录屏/共享程序仍待 P13 桌面联验。Quick 完整 CTest 为 4/4；桌面验收仍按各切片说明保留。
 - **P02 桌面交接**：EmEditor 焦点跳到菜单栏的问题与目标粘贴故障无关；用户要求优先继续功能并减少测试，不再复测此焦点问题。`Ctrl+Win+V` 在本机被系统占用，当前设置为 `Ctrl+Win+Shift+V`；实体按键、目标粘贴与重启仍待用户验收。原生剪贴板短锁实验曾出现空读回或超过预算的阻塞，重启前先诊断发布与接收差异，不继续盲调。
 - **P02f5 样本边界**：不要读取、覆盖或删除来源未明条目；清理只按 `docs/verification/p02f5-winv-sync.md` 明确的隔离路径核对。
 - **P02f5 反向验收**：Quick 原生 smoke 的唯一标记模式必须跳过启动种子、在创建宿主前暂停剪贴板采集、绑定标记摘要与复用 profile，并只经正常 Quick 发布一次。拒绝不完整或样本缺失的复用 profile 后才能碰系统剪贴板；WinRT 核验按基线匿名化 ID 差集只读唯一新增文本项，摘要匹配后才精确删除并复核基线。

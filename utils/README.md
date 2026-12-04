@@ -13,6 +13,8 @@ Paste Stack 的连续收集使用 `clipboardCopyCaptured`。监控器在隐私�
 
 P13 通过 `setCapturePaused` 控制本次运行的采集状态。暂停会停止稳定等待、取消图片下载、作废已经排队的 MIME 补全和重入重试，并阻断采集活动与条目信号。首次暂停后，本次启动的延迟 prime 永久作废。恢复不会采集当前剪贴板，Windows 只接受恢复时序列号之后的新复制。GNOME Wayland 同时向扩展递增快照代次，暂停/恢复会取消扩展的延迟读取和 MIME 回调，Qt 桥接与 Monitor 两侧只接收当前代次。发布控制器的临时监听重连不会改变暂停状态，历史条目仍可发布。
 
+P13c 通过 `WindowCaptureExclusion` 监听 Qt 顶层窗口的显示与原生 surface 创建事件，并依据 `privacy/excludeFromCapture` 设置 Windows display affinity；偏好默认关闭，修改后同步更新现有窗口。该系统能力只适用于受支持的捕获路径，不能作为安全边界；Linux 暂无通用捕获排除实现。
+
 P01e手动入口扩展 `RuntimeProfile`：只有Windows测试构建能接受 `--test-interactive`，同时要求绝对profile路径及 `--test-system-clipboard`，并拒绝与fixture/纯准备混用。`desktopIntegrationEnabled()`仅普通运行或显式手工模式为true；独立INI/history/logs/IPC、路径防逃逸、禁外部同步等隔离不变。
 
 P01e使 `WindowsPasteSession::start(Target, mode)` 接受发布等待之前捕获的完整身份，避免在发布完成后重新接受重用的HWND。P09a 的批次发送可在最后一步校验剪贴板，并要求续项时原目标保持前台。既有 `start(window, mode)` 仍供单次契约和平台入口使用。
@@ -37,7 +39,8 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 
 - `ClipboardMonitor.h` / `ClipboardMonitor.cpp`：系统剪贴板监听与采集逻辑。`isPrivateCopy` 在读取或记录日志之前拦下不该进历史的复制：密码管理器的“敏感”标记（`x-kde-passwordManagerHint=secret`；Windows 上还有 `ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore` 和值为 0 的 `CanIncludeInClipboardHistory`），以及忽略列表里的来源应用。
 - `HotKeyManager.h` / `HotKeyManager.cpp`：全局快捷键注册与管理；Windows 将 Qt 键值映射为虚拟键码，F1–F24 和常见导航键显式映射，其他可打印字符按当前键盘布局解析，不支持的键拒绝注册。
-- `MPasteSettings.h` / `MPasteSettings.cpp`：运行配置、持久化设置与默认值管理；Windows 新配置默认使用 `Ctrl+Win+Shift+V`，其他平台保留 `Alt+Q`。用户可在设置中修改。`privacy/skipSensitive`（默认开）与 `privacy/ignoredApps`（默认预填 Bitwarden、KeePassXC、KeePass、1Password，按来源应用名不区分大小写匹配）。
+- `MPasteSettings.h` / `MPasteSettings.cpp`：运行配置、持久化设置与默认值管理；Windows 新配置默认使用 `Ctrl+Win+Shift+V`，其他平台保留 `Alt+Q`。用户可在设置中修改。`privacy/skipSensitive`（默认开）与 `privacy/ignoredApps`（默认预填 Bitwarden、KeePassXC、KeePass、1Password，按来源应用名不区分大小写匹配）；`privacy/excludeFromCapture`（默认关）控制 Windows 窗口捕获排除。
+- `WindowCaptureExclusion.h` / `WindowCaptureExclusion.cpp`：跟踪应用顶层 Qt 窗口并将屏幕捕获可见性偏好应用到 Windows 原生窗口。
 - `ThemeManager.h` / `ThemeManager.cpp`：统一管理应用主题切换、调色板更新与 QSS token 替换。
 - `IconResolver.h` / `IconResolver.cpp`：解析亮色 / 暗色图标资源并提供主题化图标。
 - `UrlTidy.h` / `UrlTidy.cpp`：网址的参数列表与“干净链接”：标出只记录分享来源的参数（`utm_*`、`spm`、`vd_source`、`spm_id_from`、`share_source` 等、`fbclid`/`gclid` 等；`si` 只在 YouTube/Spotify、`s`/`t` 只在 X、`scene`/`srcid` 只在微信文章），去掉它们时其余参数保持原顺序和编码。`share_token`、`xsec_token` 这类有的网站要用的参数不算跟踪。

@@ -108,6 +108,8 @@ public:
     // it sends every copied address to its site.
     bool isFetchLinkPreviews() const;
     void setFetchLinkPreviews(bool enabled);
+    bool isExcludeFromCapture() const;
+    void setExcludeFromCapture(bool enabled);
 
     bool isTerminalTitle(const QString &title);
 
@@ -120,6 +122,7 @@ public:
 signals:
     void themeModeChanged(MPasteSettings::ThemeMode mode);
     void cardStyleChanged(MPasteSettings::CardStyle style);
+    void excludeFromCaptureChanged(bool enabled);
 
 private:
     MPasteSettings();
@@ -155,6 +158,7 @@ private:
     int onboardingVersion = 0;
     bool skipSensitive = true;
     bool fetchLinkPreviews = false;
+    bool excludeFromCapture = false;
     QStringList ignoredApps;
 
     int currFocusWinId;

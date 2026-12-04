@@ -66,4 +66,6 @@ P12a 的 `legacyHistoryVersionsReadAndRewriteToVersionSeven` 使用隔离生成�
 
 P12b 的 `startupPreservesEveryCopyWhileHistoryIndexBuilds` 在历史索引未就绪时送入三条合成复制，验证索引完成后均按捕获顺序进入历史（最新项显示在最前）且文件落盘。旧实现的 RED 结果及 Widgets offscreen 隔离契约见 [P12b](../../docs/verification/p12b-startup-capture-queue.md)。
 
+P13c 的 `captureExclusionPreferencePersists` 在隔离设置 profile 中切换捕获排除偏好并检查 `privacy/excludeFromCapture` 落盘，不打开桌面窗口或调用系统剪贴板。
+
 P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。

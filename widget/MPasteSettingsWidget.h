@@ -92,6 +92,7 @@ private:
     void refreshOcrModelRow(const QString &error = QString());
     ToggleSwitch *sensitiveSwitch_ = nullptr;
     ToggleSwitch *linkPreviewSwitch_ = nullptr;
+    ToggleSwitch *captureExclusionSwitch_ = nullptr;
     QLineEdit *ignoredAppsEdit_ = nullptr;
     QLabel *baiduApiKeyLabel_ = nullptr;
     QLineEdit *baiduApiKeyEdit_ = nullptr;

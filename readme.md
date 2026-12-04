@@ -65,7 +65,7 @@ Other Linux setups can build from source (below).
 - Two activation layouts for the global hotkey: the bottom panel, or a compact stack of the nine most recent items beside the text caret (Settings → Shortcuts → Opens). In the stack, `1`–`9` paste, `Shift` pastes plain text, typing filters and `Tab` opens the full panel.
 - Plain-text paste shortcuts: `Ctrl+Enter` for the current selection, or `Alt+Shift+[1-9, 0]` for quick slots.
 - Preview window on `Space` that fits its content, with Paste, Copy, text recognition (OCR) and Save as; image zoom.
-- Privacy: what a password manager marks as secret is never recorded, nor are copies from apps you list (Settings → Privacy, on by default).
+- Privacy: what a password manager marks as secret is never recorded, nor are copies from apps you list (Settings → Privacy, on by default). Windows can optionally exclude MPaste windows from supported screen-capture paths. [SetWindowDisplayAffinity documentation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 - Detailed inspector dialog for viewing normalized content and raw MIME data.
 - Alias rename, pin-to-top, multi-select, batch favorite/unfavorite, and batch delete actions.
 - Export selected items to image, HTML, or text files when supported.
@@ -112,6 +112,7 @@ The stack opens below the caret (above or beside it when there is no room). On G
 - Alt-based hotkeys have extra handling to avoid ribbon keytip conflicts in Office and WPS.
 - Paste injection supports multiple modes, including `Ctrl+V`, `Shift+Insert`, `Ctrl+Shift+V`, and `Alt+Insert`.
 - Explorer integration can reveal copied files from the item context menu.
+- Settings → Privacy can optionally exclude MPaste top-level windows from supported screen-capture paths. The effect depends on Windows composition and the capture application. [SetWindowDisplayAffinity documentation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
 ### Linux
 

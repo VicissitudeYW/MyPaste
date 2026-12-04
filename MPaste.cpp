@@ -37,6 +37,7 @@
 #include "tests/quick/ApplicationContracts.h"
 #endif
 #include "utils/SingleApplication.h"
+#include "utils/WindowCaptureExclusion.h"
 #include "utils/PlatformRelated.h"
 #include "utils/HotKeyManager.h"
 #include "utils/ThemeManager.h"
@@ -353,6 +354,7 @@ int main(int argc, char* argv[]) {
     SingleApplication singleApp(RuntimeProfile::instanceId());
 
     if (singleApp.isPrimaryInstance()) {
+        WindowCaptureExclusion windowCaptureExclusion;
         app.setApplicationName("MPaste");
         app.setWindowIcon(QIcon(":/resources/resources/mpaste.svg"));
         QNetworkProxyFactory::setUseSystemConfiguration(true);

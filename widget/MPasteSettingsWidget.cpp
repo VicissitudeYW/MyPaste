@@ -1189,9 +1189,19 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             linkPreviewSwitch_ = new ToggleSwitch(privacyPage);
             g->addWidget(linkPreviewLabel, 3, 0, Qt::AlignLeft | Qt::AlignVCenter);
             g->addWidget(linkPreviewSwitch_, 3, 1, Qt::AlignRight | Qt::AlignVCenter);
+
+#ifdef Q_OS_WIN
+            auto *captureExclusionLabel = new QLabel(
+                uiText("Exclude MPaste windows from screen capture", QStringLiteral("屏幕共享时隐藏 MPaste 窗口")),
+                privacyPage);
+            captureExclusionLabel->setMinimumHeight(44);
+            captureExclusionSwitch_ = new ToggleSwitch(privacyPage);
+            g->addWidget(captureExclusionLabel, 4, 0, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(captureExclusionSwitch_, 4, 1, Qt::AlignRight | Qt::AlignVCenter);
+#endif
             pLayout->addWidget(makeCard(g));
         }
-        auto *privacyHelp = new QLabel(uiText(
+        QString privacyHelpText = uiText(
             "Password managers such as KeePassXC mark the passwords they copy; those copies are left out of history. "
             "Copies from the apps listed are left out entirely; use the name a card shows as its source. "
             "Items already in history stay until you delete them. "
@@ -1199,7 +1209,13 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             QStringLiteral("KeePassXC 等密码管理器复制密码时会附带“敏感”标记，带标记的内容不会被记录。"
                            "列表里的应用复制的任何内容都不会被记录，名称与卡片上显示的来源应用一致。"
                            "已经记录下来的条目不受影响，需要手动删除。"
-                           "开启链接抓取后，每个复制的网址都会被访问一次，对应网站会知道这次访问。")), privacyPage);
+                           "开启链接抓取后，每个复制的网址都会被访问一次，对应网站会知道这次访问。"));
+#ifdef Q_OS_WIN
+        privacyHelpText += QStringLiteral("\n\n") + uiText(
+            "Windows capture exclusion uses the system display-affinity API and works only with supported capture paths while desktop composition is active. It does not prevent camera capture. Before Windows 10 version 2004, capture may show a blank area instead of removing the window.",
+            QStringLiteral("Windows 屏幕捕获排除使用系统窗口显示亲和性 API，仅对受支持的捕获路径和启用桌面合成的场景生效，也无法防止相机拍摄。Windows 10 2004 之前的版本在录制中可能显示空白区域，而不是完全移除窗口。"));
+#endif
+        auto *privacyHelp = new QLabel(privacyHelpText, privacyPage);
         privacyHelp->setObjectName(QStringLiteral("auroraHint"));
         privacyHelp->setWordWrap(true);
         pLayout->addWidget(privacyHelp);
@@ -1445,6 +1461,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
     if (ocrModelCombo_) connect(ocrModelCombo_, &QComboBox::currentIndexChanged, this, save);
     if (sensitiveSwitch_) connect(sensitiveSwitch_, &ToggleSwitch::toggled, this, save);
     if (linkPreviewSwitch_) connect(linkPreviewSwitch_, &ToggleSwitch::toggled, this, save);
+    if (captureExclusionSwitch_) connect(captureExclusionSwitch_, &ToggleSwitch::toggled, this, save);
     if (ignoredAppsEdit_) connect(ignoredAppsEdit_, &QLineEdit::editingFinished, this, save);
     // textEdited, not editingFinished: closing the window with the field
     // still focused must not lose the key.
@@ -1568,6 +1585,9 @@ void MPasteSettingsWidget::loadSettings()
     if (linkPreviewSwitch_) {
         linkPreviewSwitch_->setChecked(settings->isFetchLinkPreviews());
     }
+    if (captureExclusionSwitch_) {
+        captureExclusionSwitch_->setChecked(settings->isExcludeFromCapture());
+    }
     if (ignoredAppsEdit_) {
         ignoredAppsEdit_->setText(settings->getIgnoredApps().join(QStringLiteral(", ")));
     }
@@ -1687,6 +1707,9 @@ void MPasteSettingsWidget::saveAllSettings()
     }
     if (linkPreviewSwitch_) {
         settings->setFetchLinkPreviews(linkPreviewSwitch_->isChecked());
+    }
+    if (captureExclusionSwitch_) {
+        settings->setExcludeFromCapture(captureExclusionSwitch_->isChecked());
     }
     if (ignoredAppsEdit_) {
         // Commas, or the Chinese ones a Chinese input method types.

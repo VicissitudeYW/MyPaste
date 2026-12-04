@@ -161,6 +161,7 @@ void MPasteSettings::loadSettings() {
     this->skipSensitive = settings.value("privacy/skipSensitive", this->skipSensitive).toBool();
     setIgnoredApps(settings.value("privacy/ignoredApps", this->ignoredApps).toStringList());
     this->fetchLinkPreviews = settings.value("privacy/fetchLinkPreviews", this->fetchLinkPreviews).toBool();
+    this->excludeFromCapture = settings.value("privacy/excludeFromCapture", this->excludeFromCapture).toBool();
 }
 
 void MPasteSettings::saveSettings() {
@@ -189,6 +190,7 @@ void MPasteSettings::saveSettings() {
     settings.setValue("privacy/skipSensitive", this->skipSensitive);
     settings.setValue("privacy/ignoredApps", this->ignoredApps);
     settings.setValue("privacy/fetchLinkPreviews", this->fetchLinkPreviews);
+    settings.setValue("privacy/excludeFromCapture", this->excludeFromCapture);
 }
 
 bool MPasteSettings::isFetchLinkPreviews() const {
@@ -197,6 +199,18 @@ bool MPasteSettings::isFetchLinkPreviews() const {
 
 void MPasteSettings::setFetchLinkPreviews(bool enabled) {
     fetchLinkPreviews = enabled;
+}
+
+bool MPasteSettings::isExcludeFromCapture() const {
+    return excludeFromCapture;
+}
+
+void MPasteSettings::setExcludeFromCapture(bool enabled) {
+    if (excludeFromCapture == enabled) {
+        return;
+    }
+    excludeFromCapture = enabled;
+    emit excludeFromCaptureChanged(enabled);
 }
 
 bool MPasteSettings::isSkipSensitive() const {
