@@ -61,3 +61,5 @@ P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向
 P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste` 样本，确认超过 2 MiB 的文本载荷尾部及 HTML 内联标签间短语可由磁盘搜索找到；不打开桌面面板或访问系统剪贴板。
 
 条目编辑、回到历史、暂停采集与组合粘贴使用隔离 profile 和合成 MIME 运行。条目编辑契约从持久化文件重新读取别名和原文。
+
+P12a 的 `legacyHistoryVersionsReadAndRewriteToVersionSeven` 使用隔离生成的 v4、v5、v6 `.mpaste` 文件，核对历史字段默认值、正文和自定义 MIME，再写为 v7 并重新读回。此共享契约已在 Quick 与 Widgets 测试构建中验证，见 [P12a](../../docs/verification/p12a-legacy-format-roundtrip.md)。

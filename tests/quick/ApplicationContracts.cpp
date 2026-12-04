@@ -1,12 +1,13 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Behavioral contracts; no system clipboard or native input injection.
+// output: Behavioral contracts, including legacy history format migration; no system clipboard or native input injection.
 // pos: Optional application regression, invoked before any main window is created.
-// update: Keep tests/windows/README.md, tests/quick/README.md and docs/verification/p02-qml-adapter.md in sync.
+// update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
 #include <QtTest>
 #include <QApplication>
 #include <QAccessible>
 #include <QMimeData>
+#include <QDataStream>
 #include <QPointer>
 #include <QDir>
 #include <QProcess>
@@ -64,6 +65,32 @@ namespace {
 ClipboardItem sample(const QString &name,const QString &text) {
     QMimeData mime; mime.setText(text); mime.setData("application/x-p02", "original-mime");
     ClipboardItem item(QPixmap(),&mime); item.setName(name); return item;
+}
+bool writeLegacyPersistenceFixture(const QString &path,quint32 version,const QString &name,
+                                   const QString &alias,bool pinned) {
+    if(version<4 || version>6) return false;
+    QFile file(path);
+    if(!file.open(QIODevice::WriteOnly)) return false;
+
+    QDataStream stream(&file);
+    stream << QStringLiteral("MPASTE_CLIP_V%1").arg(version) << version << quint32(0);
+    stream << QDateTime::fromString(QStringLiteral("2020-01-02T03:04:05Z"),Qt::ISODate)
+           << name << QPixmap() << QPixmap() << QStringLiteral("legacy title")
+           << QStringLiteral("https://example.com/legacy");
+    if(version>=5) stream << alias;
+    if(version>=6) stream << pinned;
+    stream << quint32(Text) << QStringLiteral("legacy text body") << quint32(0)
+           << QByteArrayLiteral("legacy-fingerprint") << QPixmap();
+
+    const qint64 mimeOffsetPosition=file.pos();
+    stream << quint64(0);
+    const quint64 mimeOffset=static_cast<quint64>(file.pos());
+    stream << quint32(2)
+           << QStringLiteral("text/plain") << quint32(0) << QByteArrayLiteral("legacy text body")
+           << QStringLiteral("application/x-mpaste-p12") << quint32(1) << QByteArrayLiteral("legacy raw data");
+    if(stream.status()!=QDataStream::Ok || !file.seek(mimeOffsetPosition)) return false;
+    stream << mimeOffset;
+    return stream.status()==QDataStream::Ok;
 }
 class InitialCaptureMonitor : public ClipboardMonitor {
 public:
@@ -565,6 +592,52 @@ private slots:
         QVERIFY(!QuickPanelVisibilityPolicy::isCurrentShowCycle(11,12));
     }
 #endif
+    void legacyHistoryVersionsReadAndRewriteToVersionSeven() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        LocalSaver saver;
+        struct LegacyVersionExpectation {
+            quint32 version;
+            QString alias;
+            bool pinned;
+        };
+        const QList<LegacyVersionExpectation> versions{
+            {4,QString(),false},
+            {5,QStringLiteral("legacy alias"),false},
+            {6,QStringLiteral("legacy alias"),true}
+        };
+
+        for(const auto &expectation:versions) {
+            const QString name=QStringLiteral("legacy-v%1").arg(expectation.version);
+            const QString sourcePath=QDir(temporary.path()).filePath(name+QStringLiteral(".mpaste"));
+            QVERIFY(writeLegacyPersistenceFixture(sourcePath,expectation.version,name,
+                expectation.alias,expectation.pinned));
+
+            ClipboardItem legacy=saver.loadFromFile(sourcePath);
+            QVERIFY2(!legacy.getName().isEmpty(),qPrintable(QStringLiteral("v%1 did not load").arg(expectation.version)));
+            QCOMPARE(legacy.getName(),name);
+            QCOMPARE(legacy.getAlias(),expectation.alias);
+            QCOMPARE(legacy.isPinned(),expectation.pinned);
+            QVERIFY(legacy.getSourceApp().isEmpty());
+            QCOMPARE(legacy.getText(),QStringLiteral("legacy text body"));
+            QCOMPARE(legacy.getMimeData()->data(QStringLiteral("application/x-mpaste-p12")),
+                     QByteArrayLiteral("legacy raw data"));
+
+            legacy.setSourceApp(QStringLiteral("Migrated Source"));
+            const QString migratedPath=QDir(temporary.path()).filePath(name+QStringLiteral("-v7.mpaste"));
+            QVERIFY(saver.saveToFile(legacy,migratedPath));
+            QVERIFY(LocalSaver::isCurrentFormatFile(migratedPath));
+
+            const ClipboardItem migrated=saver.loadFromFile(migratedPath);
+            QCOMPARE(migrated.getName(),name);
+            QCOMPARE(migrated.getAlias(),expectation.alias);
+            QCOMPARE(migrated.isPinned(),expectation.pinned);
+            QCOMPARE(migrated.getSourceApp(),QStringLiteral("Migrated Source"));
+            QCOMPARE(migrated.getText(),QStringLiteral("legacy text body"));
+            QCOMPARE(migrated.getMimeData()->data(QStringLiteral("application/x-mpaste-p12")),
+                     QByteArrayLiteral("legacy raw data"));
+        }
+    }
     void syntheticRenderHasReadableLatinAndChineseGlyphs() {
 #ifdef Q_OS_WIN
         const QFontMetrics metrics(QApplication::font());
