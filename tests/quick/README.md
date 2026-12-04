@@ -65,3 +65,5 @@ P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste`
 P12a 的 `legacyHistoryVersionsReadAndRewriteToVersionSeven` 使用隔离生成的 v4、v5、v6 `.mpaste` 文件，核对历史字段默认值、正文和自定义 MIME，再写为 v7 并重新读回。此共享契约已在 Quick 与 Widgets 测试构建中验证，见 [P12a](../../docs/verification/p12a-legacy-format-roundtrip.md)。
 
 P12b 的 `startupPreservesEveryCopyWhileHistoryIndexBuilds` 在历史索引未就绪时送入三条合成复制，验证索引完成后均按捕获顺序进入历史（最新项显示在最前）且文件落盘。旧实现的 RED 结果及 Widgets offscreen 隔离契约见 [P12b](../../docs/verification/p12b-startup-capture-queue.md)。
+
+P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。
