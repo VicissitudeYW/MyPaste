@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with guarded text/image edits, ordered multipaste and confirmed publication.
+// output: Independent QML window with guarded text/image/color edits, ordered multipaste and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -809,11 +809,14 @@ bool QuickPanelHost::editItemRichText(const QString &boardId, const QString &ite
 bool QuickPanelHost::undoBoardItemEdit(const QString &boardId, const QString &itemId) {
     auto *board = activeBoard(boardId);
     const auto *item = board ? board->model()->itemPtrAt(board->model()->rowForName(itemId)) : nullptr;
-    const bool imageEdit = item && item->getContentType() == Image;
+    const ContentType contentType = item ? item->getContentType() : All;
     QString error;
     const bool restored = board && board->undoItemEdit(itemId, &error);
-    if (restored) setStatus(imageEdit ? tr("已撤销图片编辑") : tr("已撤销正文编辑"));
-    else setStatus(board ? error : tr("看板已不可用"));
+    if (restored) {
+        if (contentType == Image) setStatus(tr("已撤销图片编辑"));
+        else if (contentType == Color) setStatus(tr("已撤销颜色编辑"));
+        else setStatus(tr("已撤销正文编辑"));
+    } else setStatus(board ? error : tr("看板已不可用"));
     return restored;
 }
 

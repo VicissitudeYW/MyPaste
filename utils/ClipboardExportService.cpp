@@ -1,5 +1,5 @@
 // input: Depends on ClipboardExportService.h, ClipboardItem accessors, and Qt MIME/image utilities.
-// output: Rebuilds individual export MIME and combines ordered text or local file selections.
+// output: Rebuilds individual export MIME with alpha-aware native colors and combines ordered text or local file selections.
 // pos: utils layer clipboard export implementation.
 #include "ClipboardExportService.h"
 
@@ -195,7 +195,8 @@ QMimeData *buildMimeData(const ClipboardItem &item) {
         case Color:
             if (source && source->hasColor() && color.isValid()) {
                 mimeData->setColorData(color);
-                setUtf8Text(mimeData, color.name(QColor::HexRgb));
+                setUtf8Text(mimeData, color.name(color.alpha() != 255
+                    ? QColor::HexArgb : QColor::HexRgb).toUpper());
             } else {
                 setUtf8Text(mimeData, normalizedText);
             }

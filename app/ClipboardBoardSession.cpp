@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared lifetime/data mutation, safe Qt rich-text editing and exact-MIME one-step undo.
+// output: Shared lifetime/data mutation, edit-source checks, safe Qt rich-text editing and exact-MIME one-step undo.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -238,6 +238,14 @@ bool hasOtherMatchingContent(const ClipboardBoardModel *model, const ClipboardBo
 
 QByteArray ClipboardBoardSession::itemMimeRevisionForEdit(ClipboardItem &item) const {
     return itemMimeRevision(item);
+}
+bool ClipboardBoardSession::matchesItemSourceForEdit(ClipboardItem &visible,
+                                                    const ClipboardItem &original,
+                                                    const QByteArray &revision) const {
+    return matchesEditableSource(visible, original, revision);
+}
+bool ClipboardBoardSession::readOriginalPlainTextForEdit(ClipboardItem &item, QString *text) const {
+    return readOriginalPlainText(item, text);
 }
 bool ClipboardBoardSession::hasOtherMatchingItemForEdit(const QByteArray &fingerprint,
                                                        const QString &excludedName) const {

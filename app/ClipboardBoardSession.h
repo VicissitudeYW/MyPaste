@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, guarded text/image edits and exact-MIME one-step undo.
+// output: Shared board ownership, guarded text/image/color edits and exact-MIME one-step undo.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -33,6 +33,9 @@ public:
     bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
     bool updateItemRichText(const QString &itemId, const QString &editedHtml,
                             const QByteArray &expectedRevision, QString *errorMessage = nullptr);
+    QVariantMap itemColorEditDetails(const QString &itemId) const;
+    bool updateItemColor(const QString &itemId, const QColor &color,
+                         const QByteArray &expectedRevision, QString *errorMessage = nullptr);
     bool requestItemImageTransform(const QString &itemId, ClipboardImageTransformOperation operation,
                                    QString *errorMessage = nullptr);
     bool imageTransformBusy() const;
@@ -91,6 +94,11 @@ private:
     };
     bool commitItemEdit(const ClipboardItem &original, const ClipboardItem &edited, QString *errorMessage);
     QByteArray itemMimeRevisionForEdit(ClipboardItem &item) const;
+    bool matchesItemSourceForEdit(ClipboardItem &visible, const ClipboardItem &original,
+                                  const QByteArray &revision) const;
+    bool readOriginalPlainTextForEdit(ClipboardItem &item, QString *text) const;
+    bool readColorForEdit(ClipboardItem &item, QColor *color, bool *nativeColor,
+                          QString *errorMessage) const;
     bool hasOtherMatchingItemForEdit(const QByteArray &fingerprint, const QString &excludedName) const;
     ClipboardItem currentItemForEditUndo() const;
     void invalidateItemEditUndoIfChanged();

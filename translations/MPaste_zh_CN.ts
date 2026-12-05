@@ -595,6 +595,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>撤销颜色编辑</source>
+        <translation>撤销颜色编辑</translation>
+    </message>
+    <message>
         <location filename="../qml/Main.qml" line="165"/>
         <location filename="../qml/Main.qml" line="199"/>
         <location filename="../qml/Main.qml" line="224"/>
@@ -666,6 +670,18 @@
 </context>
 <context>
     <name>QuickPanelHost</name>
+    <message>
+        <source>请输入六位 HEX 色值</source>
+        <translation>请输入六位 HEX 色值</translation>
+    </message>
+    <message>
+        <source>Alpha 必须为 0 到 255 的整数</source>
+        <translation>Alpha 必须为 0 到 255 的整数</translation>
+    </message>
+    <message>
+        <source>已撤销颜色编辑</source>
+        <translation>已撤销颜色编辑</translation>
+    </message>
     <message>
         <location filename="../quick/QuickPanelHost.cpp" line="340"/>
         <location filename="../quick/QuickPanelHost.cpp" line="346"/>
@@ -759,6 +775,18 @@
 </context>
 <context>
     <name>ClipboardBoardSession</name>
+    <message>
+        <source>Only native colors or standalone six-digit HEX text can be edited.</source>
+        <translation>仅支持编辑原生颜色或独立的六位 HEX 颜色文本。</translation>
+    </message>
+    <message>
+        <source>The color value is invalid.</source>
+        <translation>颜色值无效。</translation>
+    </message>
+    <message>
+        <source>Plain-text colors must be fully opaque.</source>
+        <translation>纯文本颜色须完全不透明。</translation>
+    </message>
     <message>
         <source>An image edit is still in progress. Please try again.</source>
         <translation>图片编辑正在进行，请稍后重试。</translation>
@@ -896,6 +924,41 @@
     <message>
         <source>Unable to save the item. The previous content was kept.</source>
         <translation>保存失败，原内容已保留。</translation>
+    </message>
+</context>
+<context>
+    <name>PanelColorEditor</name>
+    <message>
+        <source>编辑颜色</source>
+        <translation>编辑颜色</translation>
+    </message>
+    <message>
+        <source>HEX 色值</source>
+        <translation>HEX 色值</translation>
+    </message>
+    <message>
+        <source>Alpha</source>
+        <translation>Alpha</translation>
+    </message>
+    <message>
+        <source>请输入六位 HEX 色值</source>
+        <translation>请输入六位 HEX 色值</translation>
+    </message>
+    <message>
+        <source>Alpha 必须为 0 到 255 的整数</source>
+        <translation>Alpha 必须为 0 到 255 的整数</translation>
+    </message>
+    <message>
+        <source>保存失败，请重试</source>
+        <translation>保存失败，请重试</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>保存</translation>
     </message>
 </context>
 </TS>

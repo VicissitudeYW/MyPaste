@@ -76,3 +76,5 @@ Quick 图片菜单通过共享 application 的 requestItemOcr(boardId,itemId) �
 `QuickFileExport` 将来源看板与条目 ID 交给共享 `ClipboardBoardActionService` 保存文本、HTML 或原图。文件选择器在覆盖确认前确定默认后缀，图片按最终扩展名编码。选择器打开时通过 `mpasteFileDialogOpen` 阻止失焦隐藏，并绑定 Quick 窗口为 transient parent。确认后再次核对来源指纹，原子写入成功才显示保存反馈。原图载入及编码沿用同步共享服务。
 
 itemEditorData 的 canEditRichText、html 与 editRevision 为受支持的 HTML 条目提供富文本编辑草稿和原始 MIME 版本。editItemRichText(boardId, itemId, html, expectedRevision) 按来源身份及版本提交，HTML 和纯文本由共享会话的同一个 QTextDocument 生成。QML 对未修改的规范化格式文本直接关闭，实际修改的保存失败时保留草稿，编辑成功后沿用单步正文撤销恢复完整原始 MIME。
+
+`QuickColorEdit` 的 `itemColorEditorData` 读取来源看板的颜色、原生 MIME 标记和完整 MIME 版本。`editItemColor` 校验六位 HEX、整数 Alpha 和 64 位十六进制版本后交给共享会话保存。文本颜色固定 Alpha 255，原生颜色保留独立 Alpha，保存与导出采用大写 HEX，半透明文本使用 `#AARRGGBB`。无变化提交仍交会话核对版本，成功后保留原始文件和已有撤销。颜色沿用同一单步 MIME 撤销，宿主显示颜色编辑反馈。

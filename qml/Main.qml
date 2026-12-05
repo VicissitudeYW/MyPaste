@@ -30,7 +30,8 @@ ApplicationWindow {
     readonly property real dismissedOffset: 8
     readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
-        || expandedPreviewDialog.visible || itemEditorDialog.visible || ocrResultDialog.visible || filters.popupOpen
+        || expandedPreviewDialog.visible || itemEditorDialog.visible || colorEditorDialog.visible
+        || ocrResultDialog.visible || filters.popupOpen
     property var selectedItemIds: []
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
@@ -106,6 +107,7 @@ ApplicationWindow {
     onVisibleChanged: {
         if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
         if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
+        if (!visible && colorEditorDialog.visible) colorEditorDialog.close()
     }
     Shortcut {
         sequence: "Escape"
@@ -120,6 +122,23 @@ ApplicationWindow {
     }
     PanelItemEditor {
         id: itemEditorDialog
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        panelWidth: root.width
+        panelHeight: root.height
+        onRestoreFocusRequested: function(previousFocus) {
+            Qt.callLater(function() {
+                if (!root.visible || !root.presentationVisible || root.popupOpen) return
+                if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+                else
+                    toolbar.forceSearchFocus()
+            })
+        }
+    }
+    PanelColorEditor {
+        id: colorEditorDialog
         parent: Overlay.overlay
         host: panel
         tokens: root.presentationTokens
@@ -412,6 +431,19 @@ ApplicationWindow {
             }
         }
         MenuItem {
+            objectName: "editItemColorMenuItem"
+            text: qsTranslate("PanelColorEditor", "编辑颜色")
+            visible: itemContextMenu.contentType === 6
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() { colorEditorDialog.openColor(boardId, itemId, previousFocus) })
+            }
+        }
+        MenuItem {
             objectName: "rotateImageClockwiseMenuItem"
             text: qsTr("顺时针旋转 90°")
             visible: itemContextMenu.contentType === 3
@@ -446,7 +478,8 @@ ApplicationWindow {
         MenuItem {
             id: undoItemEditMenuItem
             objectName: "undoItemEditMenuItem"
-            text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑") : qsTr("撤销正文编辑")
+            text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑")
+                : itemContextMenu.contentType === 6 ? qsTr("撤销颜色编辑") : qsTr("撤销正文编辑")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
                 || itemContextMenu.contentType === 3 || itemContextMenu.contentType === 4
                 || itemContextMenu.contentType === 6

@@ -4363,6 +4363,259 @@ private slots:
         QCOMPARE(readFile(guardedPath), guardedFileBytes);
         QCOMPARE(saver.loadFromFile(guardedPath).getMimeData()->data(plainFormat), guardedBody.toUtf8());
     }
+    void quickColorEditorKeepsSourceAlphaAndExactMimeUndo() {
+        const auto readFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P10f-text-") + token);
+        ClipboardBoardSession favorites(QStringLiteral("P10f-native-") + token);
+        const QString id = QStringLiteral("same-color-id");
+        const QStringList boardIds{QStringLiteral("history"), QStringLiteral("favorites")};
+        const QList<ClipboardBoardSession *> boards{&history, &favorites};
+        const QList<QColor> originalColors{QColor(QStringLiteral("#123456")), QColor(36, 104, 172, 128)};
+        auto *textMime = new QMimeData;
+        const QByteArray originalText("  #123456\r\n");
+        textMime->setData(QStringLiteral("text/plain"), originalText);
+        textMime->setData(QStringLiteral("text/plain;charset=utf-8"), originalText);
+        auto *nativeMime = new QMimeData;
+        nativeMime->setColorData(originalColors.at(1));
+        nativeMime->setData(QStringLiteral("application/x-p10f-private"), QByteArray::fromHex("000102ff636f6c6f72"));
+        ClipboardItem textOriginal;
+        textOriginal.setMimeData(textMime);
+        ClipboardItem nativeOriginal;
+        nativeOriginal.setMimeData(nativeMime);
+        QList<ClipboardItem> originals{textOriginal, nativeOriginal};
+        QList<QMap<QString, QByteArray>> originalPayloads;
+        QStringList paths;
+        LocalSaver saver;
+        for (int source = 0; source < boards.size(); ++source) {
+            auto &original = originals[source];
+            original.setName(id);
+            original.setTime(QDateTime::fromString(QStringLiteral("2026-12-05T10:00:00Z"), Qt::ISODate));
+            original.setAlias(QStringLiteral("原色 %1").arg(source));
+            original.setSourceApp(QStringLiteral("P10f synthetic source %1").arg(source));
+            QCOMPARE(original.getContentType(), Color);
+            const QString path = boards.at(source)->service()->filePathForName(id);
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QVERIFY(saver.saveToFile(original, path));
+            auto light = saver.loadFromFileLight(path);
+            QVERIFY(!light.isMimeDataLoaded());
+            QCOMPARE(light.getColor(), originalColors.at(source));
+            QVERIFY(!light.isMimeDataLoaded());
+            QVERIFY(boards.at(source)->appendLoaded(light));
+            QMap<QString, QByteArray> payloads;
+            for (const QString &format : original.getMimeData()->formats())
+                payloads.insert(format, original.getMimeData()->data(format));
+            originalPayloads.append(payloads);
+            paths.append(path);
+        }
+
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard(QStringLiteral("history"));
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
+        auto *editAction = host.window()->findChild<QQuickItem *>("editItemColorMenuItem");
+        auto *undoAction = host.window()->findChild<QObject *>("undoItemEditMenuItem");
+        auto *editor = host.window()->findChild<QObject *>("colorEditorDialog");
+        auto *hex = host.window()->findChild<QQuickItem *>("colorEditorHexField");
+        auto *alpha = host.window()->findChild<QQuickItem *>("colorEditorAlphaField");
+        auto *swatch = host.window()->findChild<QQuickItem *>("colorEditorSwatch");
+        auto *cancel = host.window()->findChild<QObject *>("cancelColorEditorButton");
+        auto *save = host.window()->findChild<QObject *>("saveColorEditorButton");
+        QVERIFY(menu && editAction && undoAction && editor && hex && alpha && swatch && cancel && save);
+        const auto openFromMenu = [&](const QString &boardId) {
+            return menu->setProperty("sourceBoardId", boardId)
+                && menu->setProperty("itemId", id)
+                && menu->setProperty("contentType", int(Color))
+                && QMetaObject::invokeMethod(editAction, "triggered", Qt::DirectConnection)
+                && QMetaObject::invokeMethod(menu, "close", Qt::DirectConnection);
+        };
+        auto *cards = visualItem(host.window()->contentItem(), QStringLiteral("clipList"));
+        QVERIFY(cards);
+        QVERIFY(cards->setProperty("currentIndex", 0));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = cards->property("currentItem").value<QQuickItem *>()));
+        clickQuickItem(host.window(), card, Qt::RightButton);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("contentType").toInt(), int(Color));
+        QVERIFY(editAction->isVisible() && editAction->isEnabled());
+
+        for (int source = 0; source < boards.size(); ++source) {
+            auto &board = *boards.at(source);
+            const QString boardId = boardIds.at(source);
+            const QString path = paths.at(source);
+            const auto &original = originals.at(source);
+            const QByteArray beforeEdit = readFile(path);
+            QVERIFY(!beforeEdit.isEmpty());
+            QVERIFY(openFromMenu(boardId));
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QCOMPARE(editor->property("sourceBoardId").toString(), boardId);
+            QCOMPARE(editor->property("itemId").toString(), id);
+            QCOMPARE(editor->property("nativeColor").toBool(), source == 1);
+            QCOMPARE(editor->property("editRevision").toString().size(), 64);
+            QCOMPARE(hex->property("text").toString().toLower(), originalColors.at(source).name(QColor::HexRgb));
+            QCOMPARE(alpha->property("text").toString().toInt(), originalColors.at(source).alpha());
+            QCOMPARE(swatch->property("color").value<QColor>(), originalColors.at(source));
+            QVERIFY(hex->setProperty("text", QStringLiteral("#112233")));
+            QVERIFY(QMetaObject::invokeMethod(cancel, "clicked", Qt::DirectConnection));
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QCOMPARE(readFile(path), beforeEdit);
+            QVERIFY(!board.canUndoItemEdit(id));
+
+            QVERIFY(openFromMenu(boardId));
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QVERIFY(hex->setProperty("text", originalColors.at(source).name(QColor::HexRgb).mid(1)));
+            QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QCOMPARE(readFile(path), beforeEdit);
+            QVERIFY(!board.canUndoItemEdit(id));
+
+            QVERIFY(openFromMenu(boardId));
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QVERIFY(hex->setProperty("text", QStringLiteral("invalid")));
+            QVERIFY(!save->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+            QVERIFY(editor->property("visible").toBool());
+            QCOMPARE(readFile(path), beforeEdit);
+            const QString changedRgb = source == 0 ? QStringLiteral("a1b2c3") : QStringLiteral("#abcdef");
+            const QColor changedColor = source == 0 ? QColor(QStringLiteral("#A1B2C3")) : QColor(171, 205, 239, 64);
+            QVERIFY(hex->setProperty("text", changedRgb));
+            if (source == 1) {
+                QVERIFY(alpha->setProperty("text", QStringLiteral("256")));
+                QVERIFY(!save->property("enabled").toBool());
+                QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+                QCOMPARE(readFile(path), beforeEdit);
+                QVERIFY(!host.editItemColor(boardId, id, changedRgb, 1.5,
+                    editor->property("editRevision").toString()));
+                QCOMPARE(readFile(path), beforeEdit);
+                QVERIFY(alpha->setProperty("text", QStringLiteral("64")));
+            } else {
+                hex->forceActiveFocus();
+                QInputMethodEvent composing(QStringLiteral("颜"), {});
+                QCoreApplication::sendEvent(hex, &composing);
+                QVERIFY(hex->property("inputMethodComposing").toBool());
+                QVERIFY(!save->property("enabled").toBool());
+                QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+                QCOMPARE(readFile(path), beforeEdit);
+                QInputMethodEvent clearComposition;
+                QCoreApplication::sendEvent(hex, &clearComposition);
+                QTRY_VERIFY(!hex->property("inputMethodComposing").toBool());
+            }
+            QVERIFY(save->property("enabled").toBool());
+            QCOMPARE(swatch->property("color").value<QColor>(), changedColor);
+            const QString laterAlias = QStringLiteral("打开颜色草稿后改名 %1").arg(source);
+            QVERIFY2(board.renameItem(id, laterAlias, &error), qPrintable(error));
+            const int row = board.model()->rowForName(id);
+            QVERIFY(row >= 0);
+            QVERIFY(ClipboardBoardActionService::applyPinnedState(board.model(), board.service(), row, 0, true));
+            const QString otherPath = paths.at(1 - source);
+            const QByteArray otherFileBefore = readFile(otherPath);
+            host.selectBoard(boardIds.at(1 - source));
+            QCOMPARE(editor->property("sourceBoardId").toString(), boardId);
+            QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QCOMPARE(readFile(otherPath), otherFileBefore);
+            QVERIFY2(board.canUndoItemEdit(id), qPrintable(host.status()));
+
+            auto edited = saver.loadFromFileLight(path);
+            QVERIFY(!edited.isMimeDataLoaded());
+            QCOMPARE(edited.getColor(), changedColor);
+            QVERIFY(!edited.isMimeDataLoaded());
+            QVERIFY(LocalSaver::loadMimeSection(path, edited.mimeDataFileOffset(), edited, false, true));
+            QCOMPARE(edited.getName(), original.getName());
+            QCOMPARE(edited.getTime(), original.getTime());
+            QCOMPARE(edited.getSourceApp(), original.getSourceApp());
+            QCOMPARE(edited.getAlias(), laterAlias);
+            QVERIFY(edited.isPinned());
+            QCOMPARE(edited.getMimeData()->hasColor(), source == 1);
+            if (source == 0) {
+                QCOMPARE(edited.getMimeData()->formats(), QStringList{QStringLiteral("text/plain")});
+                QCOMPARE(edited.getMimeData()->text(), changedColor.name(QColor::HexRgb).toUpper());
+            } else {
+                QCOMPARE(qvariant_cast<QColor>(edited.getMimeData()->colorData()), changedColor);
+                QCOMPARE(edited.getMimeData()->text(), changedColor.name(QColor::HexArgb).toUpper());
+                QVERIFY(!edited.getMimeData()->hasFormat(QStringLiteral("application/x-p10f-private")));
+            }
+            const std::unique_ptr<QMimeData> exported(ClipboardExportService::buildMimeData(board.resolve(id)));
+            QVERIFY(exported);
+            QCOMPARE(exported->hasColor(), source == 1);
+            QCOMPARE(exported->text(), edited.getMimeData()->text());
+            if (source == 1) QCOMPARE(qvariant_cast<QColor>(exported->colorData()), changedColor);
+            host.selectBoard(boardId);
+            QTRY_COMPARE(host.displayModel()->rowCount(), 1);
+            QCOMPARE(host.displayModel()->index(0, 0).data(ClipboardQuickModel::ColorRole).value<QColor>(), changedColor);
+            host.setSearch(changedColor.name(QColor::HexRgb).mid(1));
+            QTRY_COMPARE(host.displayModel()->rowCount(), 1);
+            host.setSearch(QString());
+
+            const QByteArray beforeNoOp = readFile(path);
+            QVERIFY(openFromMenu(boardId));
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QCOMPARE(readFile(path), beforeNoOp);
+            QVERIFY(board.canUndoItemEdit(id));
+            QVERIFY(QMetaObject::invokeMethod(menu, "refreshEditUndo", Qt::DirectConnection));
+            QVERIFY(undoAction->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(undoAction, "triggered", Qt::DirectConnection));
+            QVERIFY(!board.canUndoItemEdit(id));
+            auto restored = saver.loadFromFileLight(path);
+            QVERIFY(!restored.isMimeDataLoaded());
+            QCOMPARE(restored.getColor(), originalColors.at(source));
+            QVERIFY(!restored.isMimeDataLoaded());
+            QVERIFY(LocalSaver::loadMimeSection(path, restored.mimeDataFileOffset(), restored, false, true));
+            QStringList restoredFormats = restored.getMimeData()->formats();
+            restoredFormats.sort();
+            QCOMPARE(restoredFormats, originalPayloads.at(source).keys());
+            const auto restoredModel = board.resolve(id);
+            for (auto payload = originalPayloads.at(source).cbegin(); payload != originalPayloads.at(source).cend(); ++payload) {
+                QCOMPARE(restored.getMimeData()->data(payload.key()), payload.value());
+                QCOMPARE(restoredModel.getMimeData()->data(payload.key()), payload.value());
+            }
+            QCOMPARE(restored.getName(), original.getName());
+            QCOMPARE(restored.getTime(), original.getTime());
+            QCOMPARE(restored.getSourceApp(), original.getSourceApp());
+            QCOMPARE(restored.getAlias(), laterAlias);
+            QVERIFY(restored.isPinned());
+        }
+
+        QVERIFY(openFromMenu(QStringLiteral("favorites")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *externalMime = new QMimeData;
+        externalMime->setColorData(QColor(36, 104, 172, 129));
+        externalMime->setData(QStringLiteral("application/x-p10f-private"), originalPayloads.at(1).value(
+            QStringLiteral("application/x-p10f-private")));
+        ClipboardItem external;
+        external.setMimeData(externalMime);
+        external.setName(id);
+        external.setTime(originals.at(1).getTime());
+        external.setSourceApp(originals.at(1).getSourceApp());
+        external.setAlias(favorites.resolve(id).getAlias());
+        external.setPinned(true);
+        QVERIFY(saver.saveToFile(external, paths.at(1)));
+        const QByteArray externalBytes = readFile(paths.at(1));
+        QVERIFY(hex->setProperty("text", QStringLiteral("#334455")));
+        QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+        QVERIFY(editor->property("visible").toBool());
+        QVERIFY(!editor->property("errorText").toString().isEmpty());
+        QCOMPARE(hex->property("text").toString(), QStringLiteral("#334455"));
+        QCOMPARE(readFile(paths.at(1)), externalBytes);
+        QVERIFY(!favorites.canUndoItemEdit(id));
+        auto changedAlpha = saver.loadFromFileLight(paths.at(1));
+        QVERIFY(!changedAlpha.isMimeDataLoaded());
+        QCOMPARE(changedAlpha.getColor(), QColor(36, 104, 172, 129));
+        QVERIFY(!changedAlpha.isMimeDataLoaded());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked", Qt::DirectConnection));
+        QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+    }
     void quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo() {
         const auto encodeImage = [](const QImage &image, const char *format) {
             QByteArray bytes;

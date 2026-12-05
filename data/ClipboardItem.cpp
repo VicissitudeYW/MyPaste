@@ -1,5 +1,5 @@
 // input: Clipboard MIME payloads, cached metadata, and image/URL parsing utilities.
-// output: Fingerprinting, comparison, normalization, and cached-field search without lowercase text copies.
+// output: Fingerprinting, comparison, normalization, light color hints and cached-field search without lowercase text copies.
 // pos: Data-layer core clipboard model implementation extracted from ClipboardItem.h.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItem.h"
@@ -187,7 +187,9 @@ QColor ClipboardItem::getColor() const {
         return qvariant_cast<QColor>(mimeData_->colorData());
     }
     if (!mimeDataLoaded_) {
-        return cachedContentType_ == Color ? ContentClassifier::hexColorFromText(cachedNormalizedText_) : QColor();
+        if (cachedContentType_ != Color) return {};
+        return colorHint_.isValid() ? colorHint_
+                                   : ContentClassifier::hexColorFromText(cachedNormalizedText_);
     }
     if (!mimeData_ || !mimeData_->hasText()) {
         return {};
@@ -557,6 +559,7 @@ ClipboardItem::ClipboardItem(const ClipboardItem &other) : icon_(other.icon_) {
     normalizedUrlsCache_ = other.normalizedUrlsCache_;
     imageCache_ = other.imageCache_;
     imageSizeCache_ = other.imageSizeCache_;
+    colorHint_ = other.colorHint_;
     thumbnail_ = other.thumbnail_;
     thumbnailAvailableHint_ = other.thumbnailAvailableHint_;
     sourceFilePath_ = other.sourceFilePath_;
@@ -587,6 +590,7 @@ ClipboardItem& ClipboardItem::operator=(const ClipboardItem &other) {
         normalizedUrlsCache_ = other.normalizedUrlsCache_;
         imageCache_ = other.imageCache_;
         imageSizeCache_ = other.imageSizeCache_;
+        colorHint_ = other.colorHint_;
         thumbnail_ = other.thumbnail_;
         thumbnailAvailableHint_ = other.thumbnailAvailableHint_;
         sourceFilePath_ = other.sourceFilePath_;

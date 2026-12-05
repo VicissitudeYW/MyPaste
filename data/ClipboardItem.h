@@ -1,5 +1,5 @@
 // input: Depends on Qt mime/image/text primitives and raw clipboard payloads from the system.
-// output: Exposes a comparable clipboard item with cached search text, alias + pin metadata, and lightweight content fingerprint + image snapshot hints.
+// output: Exposes a comparable clipboard item with cached search text, alias + pin metadata, and lightweight content fingerprint + image/color hints.
 // pos: Data-layer core clipboard model used by persistence, filtering, dedup, and rendering code.
 // update: If I change, update this header block and my folder README.md (data-layer preview kind for card rendering).
 #ifndef MPASTE_CLIPBOARDITEM_H
@@ -46,6 +46,7 @@ private:
     mutable std::optional<QList<QUrl>> normalizedUrlsCache_;
     mutable std::optional<QPixmap> imageCache_;
     mutable std::optional<QSize> imageSizeCache_;
+    QColor colorHint_;
 
     // Lazy-load support (V4 format)
     QPixmap thumbnail_;
@@ -152,7 +153,10 @@ public:
         const_cast<ClipboardItem*>(this)->ensureMimeDataLoaded();
         return mimeData_.data();
     }
-    void setMimeData(QMimeData *data) { mimeData_.reset(data); }
+    void setMimeData(QMimeData *data) {
+        mimeData_.reset(data);
+        colorHint_ = QColor();
+    }
     QString getText() const { return mimeData_ ? mimeData_->text() : QString(); }
     QString getNormalizedText() const {
         if (!mimeDataLoaded_) {
@@ -192,6 +196,8 @@ public:
     }
     QList<QUrl> getUrls() const { return mimeData_ ? mimeData_->urls() : QList<QUrl>(); }
     QColor getColor() const;
+    // Display-only value read with light metadata. Never changes MIME or fingerprints.
+    void setColorHint(const QColor &color) { colorHint_ = color; }
 
     void setTime(const QDateTime &time) { time_ = time; }
     QDateTime getTime() const { return time_; }
@@ -219,6 +225,7 @@ public:
             mimeData_.reset(new QMimeData);
         }
         mimeData_->setData(format, data);
+        if (format == QStringLiteral("application/x-color")) colorHint_ = QColor();
     }
 
     void reclassifyContentType() {
@@ -259,6 +266,7 @@ public:
                         const QList<QUrl> &normUrls,
                         bool hasThumbnailHint = false) {
         mimeDataLoaded_ = false;
+        colorHint_ = QColor();
         cachedContentType_ = type;
         cachedNormalizedText_ = normText;
         cachedNormalizedUrls_ = normUrls;
@@ -285,6 +293,7 @@ public:
     void ensureMimeDataLoaded() {
         if (mimeDataLoaded_) return;
         mimeDataLoaded_ = true;
+        colorHint_ = QColor();
         if (mimeDataLoader_) {
             mimeDataLoader_(*this);
             // Invalidate caches that were built from light-loaded metadata.

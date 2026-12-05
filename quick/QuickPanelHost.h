@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands, guarded text/image edits and ordered multipaste.
+// output: Resizable Quick surface with stable-ID commands, guarded text/image/color edits and ordered multipaste.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -105,11 +105,14 @@ public:
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
     Q_INVOKABLE QVariantMap itemEditorData(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE QVariantMap itemColorEditorData(const QString &boardId, const QString &itemId);
     Q_INVOKABLE QString createTextItem(const QString &boardId, const QString &text);
     Q_INVOKABLE bool renameItem(const QString &boardId, const QString &itemId, const QString &title);
     Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId, const QString &text);
     Q_INVOKABLE bool editItemRichText(const QString &boardId, const QString &itemId,
                                     const QString &html, const QString &expectedRevision);
+    Q_INVOKABLE bool editItemColor(const QString &boardId, const QString &itemId,
+                                  const QString &rgbHex, double alpha, const QString &expectedRevision);
     Q_INVOKABLE bool transformItemImage(const QString &boardId, const QString &itemId,
                                        const QString &operation);
     Q_INVOKABLE bool boardItemImageTransformBusy(const QString &boardId) const;

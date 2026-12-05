@@ -83,3 +83,5 @@ P10c 的 `quickTextEditUndoRestoresMimeAndKeepsLaterMetadata` 在隔离历史中
 P10d 的 `quickRichTextEditorPreservesMimeAndRejectsStaleRevision` 通过真实 Main.qml 富文本卡片右键入口验证未修改保存、取消和 IME 提交后的 Ctrl+Enter 保存。初始文件包含合规 CF_HTML 头、UTF-8 字节偏移与 HTML 后尾部数据，未修改保存时完整文件字节不变，编辑撤销后通过保留 MIME 字节的磁盘读取核对原始头尾精确恢复。持久化后使用 QTextDocument 核对粗体、颜色与链接语义，并比较同一文档生成的 HTML 和纯文本。契约还验证原始 MIME 完整撤销、编辑后别名和置顶保留、仅样式外部变化时旧版本拒绝，以及未知正文 MIME 与资源 HTML 的编辑拒绝。样本和窗口均使用隔离 profile，验证状态随该切片检查结果记录。
 
 P10e 的 `quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo` 初始化真实 Main.qml 并调用四个图片菜单项，使用 5×3 非方形、逐像素独立颜色与 alpha 的原图及 2×1 缩略图，按源坐标手算旋转与翻转结果。契约读取磁盘原始 MIME，核对输出三份相同 PNG、原图尺寸与像素、剪贴板导出，以及处理期间修改的别名和置顶状态。每次撤销均逐字节比较原始 PNG、JPEG 和私有 MIME。单个 1×1 对称辅助条目验证无损 no-op 保留既有撤销，处理期间外部修改磁盘原图时验证拒绝覆盖并清理 busy 状态。样本使用隔离 profile，契约调用共享导出构建器生成 MIME。
+
+P10f 的 `quickColorEditorKeepsSourceAlphaAndExactMimeUndo` 使用两个看板中的同名 ID，通过真实 Main.qml 颜色菜单编辑纯文本和原生半透明颜色。契约覆盖初值、色块、取消、无变化、非法 HEX 与 Alpha、IME 提交门禁，以及切换当前看板后仍按打开来源保存。磁盘读取核对新 MIME、Alpha、最新别名和置顶状态，共享导出核对原生 QColor 与大写半透明文本。再次无变化保存保留已有撤销，撤销逐字节恢复全部原始 MIME，颜色轻量重载仍保持 MIME 未物化。外部仅修改 Alpha 时拒绝旧版本并保留草稿。样本使用隔离 profile，执行结果由本切片验证报告记录。

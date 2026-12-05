@@ -9,6 +9,7 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 - 富文本的 HTML 与纯文本由同一无资源 `QTextDocument` 生成，HTML 标记由 Qt 重新序列化。QML 未改草稿直接关闭，后端也比较规范化 HTML，相同内容保留原始文件字节及已有撤销。实际改写采用磁盘中的最新条目元数据，显式准备新 HTML 的缩略图，保存成功后强制刷新模型正文、预览和搜索通知。文档解析、缩略图及模型操作留在 GUI 主线程，磁盘保存复用板服务。
 - `ClipboardBoardImageEdit.cpp` 提供 `requestItemImageTransform` 和每看板 `imageTransformBusy`。四种旋转/翻转操作通过原图像素后台处理，完成后分别核对请求时的模型 MIME 版本和磁盘 raw MIME 版本，采用磁盘最新元信息原位原子保存。目标条目有待保存任务时可稍后重试，其他条目的待保存不影响请求。工作线程只接收字节和 detached QImage，session 销毁后丢弃回调并独立释放线程。
 - 图片变换输出同一份静态 PNG 的三种标准表示，并替换卡片缩略图。动图输入采用现有原图预览解码的静态帧，原全部 MIME 保存在共享单步撤销中。像素无变化及失败保留原文件和此前有效撤销。成功保存沿用 `itemEdited` 更新卡片、搜索、原图预览及导出，结束通过 `itemImageTransformFinished` 返回来源条目与结果。
+- `ClipboardBoardColorEdit.cpp` 提供 `itemColorEditDetails` 与 `updateItemColor`，接受原生颜色及通过现有六位 HEX 分类的纯文本颜色。详情返回 RGB、Alpha、来源类别及完整原始 MIME 的 SHA-256，提交校验 32 字节版本和模型来源，沿用同板去重、最新磁盘元信息、原子保存及完整 MIME 单步撤销。原生色实际修改后输出一致的颜色与大写 HEX 文本，含透明度时使用 Qt `#AARRGGBB`。纯文本色输出六位 `#RRGGBB` 且 Alpha 固定为 255。按编辑器可见的 8 位 RGBA 比较，无变化保留原文件字节与已有撤销。
 - ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
 
 每个 `ClipboardBoardSession` 为最近一次成功内容编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容指纹及完整 MIME SHA-256，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或正文、样式、MIME 集合变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。

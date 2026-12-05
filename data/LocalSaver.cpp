@@ -1,5 +1,5 @@
 // input: Depends on LocalSaver.h, Qt serialization primitives, and clipboard item metadata/MIME payloads.
-// output: Implements current `.mpaste` persistence, metadata, lazy MIME load and exact-byte edit snapshots.
+// output: Implements current `.mpaste` persistence, metadata, lazy MIME/color hints and exact-byte edit snapshots.
 // pos: Data-layer persistence implementation responsible for durable item storage and current-format reload.
 // update: If I change, update this header block and my folder README.md.
 // note: Preserve alias/pin metadata, avoid empty MIME payloads when rehydrating, and use shared card preview metrics.
@@ -1396,6 +1396,54 @@ ClipboardItem LocalSaver::loadFromRawData(const QByteArray &rawData) {
 }
 
 namespace {
+QColor readColorHint(QDataStream &in, quint64 mimeOffset) {
+    QIODevice *device = in.device();
+    if (!device || device->isSequential() || mimeOffset > quint64(device->size())
+        || !device->seek(static_cast<qint64>(mimeOffset))) return {};
+
+    quint32 count = 0;
+    in >> count;
+    struct BlobLocation {
+        qint64 offset = 0;
+        quint32 size = 0;
+    };
+    QList<BlobLocation> blobs;
+    for (quint32 entry = 0; entry < count; ++entry) {
+        QString format;
+        quint32 dataIndex = 0;
+        quint32 size = 0;
+        in >> format >> dataIndex >> size;
+        if (in.status() != QDataStream::Ok || format.isEmpty()
+            || dataIndex > quint32(blobs.size())) return {};
+
+        const bool hasPayload = size != 0 && size != 0xFFFFFFFF;
+        BlobLocation location;
+        if (hasPayload) {
+            if (device->pos() > device->size() || size > quint64(device->size() - device->pos())) return {};
+            location = {device->pos(), size};
+        } else if (dataIndex < quint32(blobs.size())) {
+            location = blobs.at(static_cast<qsizetype>(dataIndex));
+        }
+        if (dataIndex == quint32(blobs.size())) blobs.append(location);
+        else if (hasPayload) blobs[static_cast<qsizetype>(dataIndex)] = location;
+
+        if (format == QStringLiteral("application/x-color")) {
+            // Normal Qt color payloads are short ASCII color strings. Retain only
+            // file ranges for other formats, including deduplicated predecessors.
+            constexpr quint32 kMaxColorPayloadBytes = 256;
+            if (location.size == 0 || location.size > kMaxColorPayloadBytes
+                || !device->seek(location.offset)) return {};
+            const QByteArray payload = device->read(location.size);
+            if (payload.size() != location.size) return {};
+            QMimeData mime;
+            mime.setData(format, payload);
+            return qvariant_cast<QColor>(mime.colorData());
+        }
+        if (hasPayload && !skipBytes(device, size)) return {};
+    }
+    return {};
+}
+
 ClipboardItem loadFromStreamLight(QDataStream &in, const QString &filePath, bool includeThumbnail) {
     quint32 flags = 0;
     quint32 version = 0;
@@ -1504,6 +1552,7 @@ ClipboardItem loadFromStreamLight(QDataStream &in, const QString &filePath, bool
         header.normalizedText,
         header.normalizedUrls,
         !header.thumbnail.isNull());
+    if (effectiveType == Color) item.setColorHint(readColorHint(in, header.mimeDataOffset));
 
     return item;
 }
