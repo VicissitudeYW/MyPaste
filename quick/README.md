@@ -77,6 +77,8 @@ OCR 图片使用 application 提供的实际输入 `QImage` 快照，独立 64 M
 
 关闭结果、隐藏面板、切换看板、重新识别、移除条目、模型重置、来源归档和宿主销毁均清除 OCR 图片 token，并使旧展示代次失效。来源指纹或类型变化会清理展示，同指纹的缩略图与元信息通知保留当前结果。OCR 复制沿共享发布确认路径，成功才标记 `copied`，取消与失败由请求级回调按展示代次回填 `copyError`。
 
+OCR 弹层等待标识消费窗口传入的共享动效偏好。Pending 时在同一 22×22 DIP 槽内切换转圈与静态 image 图标，关闭动效即停止 BusyIndicator，等待文本及“正在识别”的可访问名称继续提供状态。Ready 与关闭清理会结束等待标识。
+
 `QuickFileExport` 将来源看板与条目 ID 交给共享 `ClipboardBoardActionService` 保存文本、HTML 或原图。文件选择器在覆盖确认前确定默认后缀，图片按最终扩展名编码。选择器打开时通过 `mpasteFileDialogOpen` 阻止失焦隐藏，并绑定 Quick 窗口为 transient parent。确认后再次核对来源指纹，原子写入成功才显示保存反馈。原图载入及编码沿用同步共享服务。
 
 itemEditorData 的 canEditRichText、html 与 editRevision 为受支持的 HTML 条目提供富文本编辑草稿和原始 MIME 版本。editItemRichText(boardId, itemId, html, expectedRevision) 按来源身份及版本提交，HTML 和纯文本由共享会话的同一个 QTextDocument 生成。QML 对未修改的规范化格式文本直接关闭，实际修改的保存失败时保留草稿，编辑成功后沿用单步正文撤销恢复完整原始 MIME。

@@ -149,12 +149,27 @@ Dialog {
                 font.weight: Font.Medium
                 elide: Text.ElideRight
             }
-            BusyIndicator {
+            Item {
+                objectName: "ocrPendingIndicator"
                 Layout.preferredWidth: 22
                 Layout.preferredHeight: 22
                 visible: dialog.pending
-                running: visible
-                Accessible.name: qsTr("正在识别")
+                PanelIcon {
+                    objectName: "ocrPendingStaticIcon"
+                    anchors.centerIn: parent
+                    visible: dialog.pending && !dialog.tokens.motionEnabled
+                    name: "image"
+                    color: dialog.tokens.muted
+                    size: 22
+                    Accessible.name: qsTr("正在识别")
+                }
+                BusyIndicator {
+                    objectName: "ocrPendingBusyIndicator"
+                    anchors.fill: parent
+                    visible: dialog.pending && dialog.tokens.motionEnabled
+                    running: visible
+                    Accessible.name: qsTr("正在识别")
+                }
             }
             Button {
                 objectName: "refreshOcrResultButton"

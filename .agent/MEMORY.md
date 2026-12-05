@@ -31,6 +31,7 @@
 - [x] P13c｜Windows 隐私页可选排除 MPaste 顶层窗口的系统捕获；偏好默认关闭、持久化，Widgets/Quick 窗口共享即时策略。隔离契约和限制说明见 `docs/verification/p13c-window-capture-exclusion.md`。
 - [ ] P14｜性能与动效。P14a Widgets 轻量历史搜索筛选避免复制条目 MIME 与反复分配长文本小写副本；固定机器综合性能矩阵和动效统一仍待后续切片。
 - [x] P14a｜Widgets 搜索过滤通过看板模型的行查询匹配轻量条目，避开 `ItemRole` 的 MIME 深复制；轻量长文本查询改用大小写不敏感匹配。100/1,000/10,000 条合成条目的测量见 `docs/verification/p14a-widget-search-filter-performance.md`。
+- [x] P14b｜OCR 等待状态遵循共享动效偏好，关闭动效时显示静态识别图标，保留等待状态与无障碍名称。构建、定向离屏契约和星驰审查通过，见 `docs/verification/p14b-ocr-reduced-motion.md`。
 - [ ] P15｜安装更新与桌面验收。
 - [ ] P16｜本地 MCP。
 - [ ] P17｜本地智能等效能力。
@@ -47,6 +48,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P14b 等待动效**：动效开关需同时控制 BusyIndicator 的显示与运行，静态图标保留等待文本和无障碍名称。未传 context 的 QQmlProperty 无法可靠读取 QML 附加属性，契约通过实际 QAccessible 接口核验。
 
 - **P11d 词框**：缓存正文先同步发出，再补来源绑定图片，词框需同时核对指纹、输入尺寸及像素摘要。文件读取和摘要在 worker，完整 MIME 图片解码仍在 GUI，自动 OCR 已统一磁盘优先选源；真实引擎、EXIF/多 MIME 及倾斜图视觉效果尚未验收。
 

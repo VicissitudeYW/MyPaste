@@ -78,6 +78,8 @@ P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 I
 
 P11d 的 `quickOcrGeometryMapsUtf16AndValidatesSidecars` 用固定 JSON 核对中文、emoji、重复词、换行的 UTF-16 区间，90° 旋转与实际宽高比例、像素摘要 golden，以及 v3 往返、损坏几何和 v2 兼容。已有缓存界面契约扩展为核对图片和词框、全部与活动搜索命中、晚回调失效、摘要失配保留正文，以及 300×200 默认文字页可达。结果见 [P11d 验证](../../docs/verification/p11d-ocr-word-highlights.md)。
 
+P14b 扩展同一 `quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible`，从当前同代次缓存 presentation 注入 Pending，切换窗口 `motionEnabled` 为 false/true，核对转圈 running、静态 image 图标可见性、22×22 DIP 槽和等待文本。在两种等待标识各自可见时通过 `QAccessible` 检查名称，并经同一接口检查正文描述，再恢复 Ready 并检查关闭清理。该合成状态断言的执行结果由本切片验证记录提供。
+
 P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临时目录验证 UTF-8 文本、原始 HTML 和带小缩略图的磁盘轻量条目导出完整图片，覆盖未知图片后缀失败时既有目标文件字节保留、共享默认名称与后缀策略，以及 Quick 两个看板中同 ID 条目和缺失 ID 的导出定位。该契约通过宿主直接导出接口写入合成文件，文件选择器的覆盖确认留待桌面验收。
 
 P10c 的 `quickTextEditUndoRestoresMimeAndKeepsLaterMetadata` 在隔离历史中编辑并撤销文本，从磁盘核对原始双 text/plain MIME 字节、ID、时间、别名和来源应用，再验证编辑后修改的别名与置顶状态随撤销保留。契约初始化 Main.qml 并调用菜单刷新方法检查撤销项启用状态，同时核对宿主转发信号。Windows 使用可读但禁止删除共享的句柄阻止原子提交，确认失败保留文件与撤销机会，释放句柄后可重试。空白文本和链接原文在指纹相同的编辑后立即可撤销，模型与磁盘恢复原 MIME 格式及精确字节。外部磁盘正文或模型空白发生变化时，撤销失败且对应内容保留。

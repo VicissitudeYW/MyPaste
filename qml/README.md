@@ -68,6 +68,8 @@ Ctrl+N 在当前看板新建文本。也可在看板右键菜单新建；宽窗�
 
 PanelOcrResultDialog 从图片卡片右键的“识别图片文字”打开，显示来源绑定的加载、错误、OCR 输入图片与可选纯文本。普通尺寸同时显示图片和正文，panelHeight 低于 240 DIP 时使用图片与文字页，默认正文页，页切换与查找共享一行以保留短窗正文、复制和关闭入口。图片只消费 host.ocrResult 提供的快照 URL、尺寸、加载及独立图片错误，正文复制继续等待 copyPending/copied/copyError 反馈，“重新识别”调用 host.refreshItemOcr()。
 
+OCR 等待标识复用共享 `tokens.motionEnabled`。`ocrPendingIndicator` 使用 22×22 DIP 槽，动效开启时显示并运行 `ocrPendingBusyIndicator`，关闭时显示 `ocrPendingStaticIcon` 的静态 image 图标。两种标识均保留“正在识别”的可访问名称，等待正文占位与可访问描述沿用 `statusText`，Ready 或关闭后结束等待显示。
+
 OCR 查找采用忽略大小写的字面量匹配，首次“下一处”生成全部 UTF-16 `{start,length}` 命中并选中首项，再次调用循环到下一项。`searchMatches` 为可观察数组，`activeMatch` 为从 0 开始的活动索引，无活动项时为 -1；正文选择、滚动和图上高亮使用同一命中。查询、正文、来源变化与关闭会清空旧命中，输入法组合期间暂停查找并清除活动选择。弹层纳入 popupOpen，面板隐藏时关闭，关闭后恢复原焦点。
 Quick 卡片菜单的“保存到文件”仅向支持文本、HTML 或图片保存的条目显示，按来源 board/item ID 发起宿主命令。文件选择器关闭后，将焦点还给仍可见面板中的原卡片。
 
