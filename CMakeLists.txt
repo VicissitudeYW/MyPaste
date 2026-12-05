@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: Qt 6 应用、MCP bridge、可选Quick宿主与应用/MCP/润色/快照共享隔离回归及打包。
+# output: Qt 6 应用、MCP bridge、可选Quick宿主与隔离回归，以及含许可证/相对Qt路径的Windows便携包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -330,9 +330,31 @@ if(WIN32)
             set(DEPLOY_DIR "${CMAKE_BINARY_DIR}")
             set(PACKAGE_DIR "${CMAKE_BINARY_DIR}/package/${PROJECT_NAME}")
             set(_mpaste_qml_deploy_args "")
+            set(_mpaste_quick_launch "This build includes the Widgets host.\n")
             if(MPASTE_ENABLE_QUICK_UI)
                 list(APPEND _mpaste_qml_deploy_args --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+                set(_mpaste_quick_launch "Quick panel launch command\n    MPaste.exe --ui=quick --show\n\n")
             endif()
+            file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/windows-portable/qt.conf"
+                    CONTENT "[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\nTranslations=translations\n")
+            file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/windows-portable/README.txt" CONTENT
+"MPaste ${VERSION} Windows portable package
+
+Extract the complete MPaste directory and keep its files together.
+Default Widgets launch command
+    MPaste.exe --show
+
+${_mpaste_quick_launch}MCP clients use MPasteMcpBridge.exe after access is enabled and granted in
+the application's local MCP settings. Copy the client command shown there.
+
+Settings and history use the application's configured user locations.
+The bundled qoffscreen platform plugin supports headless verification.
+
+MyPaste is based on SeptemberHX/MPaste and retains its GPL-3.0 license.
+Upstream source https://github.com/SeptemberHX/MPaste
+Fork source https://github.com/VicissitudeYW/MyPaste
+See LICENSE for the GPL and README.md for existing credits and documentation.
+")
 
             add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${DEPLOY_DIR}"
@@ -340,6 +362,9 @@ if(WIN32)
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${DEPLOY_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${PACKAGE_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:MPasteMcpBridge>" "${PACKAGE_DIR}"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${PACKAGE_DIR}/LICENSE"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/readme.md" "${PACKAGE_DIR}/README.md"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_BINARY_DIR}/windows-portable/README.txt" "${PACKAGE_DIR}/README.txt"
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${DEPLOY_DIR}/translations"
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${PACKAGE_DIR}/translations"
                     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_BINARY_DIR}/translations" "${DEPLOY_DIR}/translations"
@@ -378,6 +403,14 @@ if(WIN32)
                     "${PACKAGE_DIR}/${PROJECT_NAME}.exe"
                     COMMENT "Running windeployqt..."
                     COMMAND_EXPAND_LISTS
+            )
+
+            add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_BINARY_DIR}/windows-portable/qt.conf" "${DEPLOY_DIR}/qt.conf"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_BINARY_DIR}/windows-portable/qt.conf" "${PACKAGE_DIR}/qt.conf"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_qt_bin_dir}/../plugins/platforms/qoffscreen.dll" "${DEPLOY_DIR}/platforms/qoffscreen.dll"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_qt_bin_dir}/../plugins/platforms/qoffscreen.dll" "${PACKAGE_DIR}/platforms/qoffscreen.dll"
+                    COMMENT "Adding relative Qt paths and the headless platform plugin..."
             )
 
             # Remove plugins windeployqt adds that MPaste does not use.

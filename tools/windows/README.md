@@ -10,6 +10,17 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 - `bootstrap.ps1`：下载并校验发布工作流同源的 Qt 6.11.2、MinGW 13.1，以及官方便携版 CMake 3.31.6。默认安装到 `%LOCALAPPDATA%\MyPasteDev\toolchains`，不修改系统 PATH、不覆盖仓库根运行包；需要已有的 `7z` 兼容解压器（如 NanaZip）。Qt 归档按官方 `.sha1` 校验，并在本地 manifest 记录 SHA-256；CMake 使用固定 SHA-256。
 - `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。`-BuildDirectory` 可指定仓库内其他构建目录，默认仍为 `build`。
+- `package.ps1` 复用 `build.ps1` 的配置入口和工具链 manifest，以 Release、Quick 开启、测试关闭和 Windows 部署开启调用 CMake `package` 目标。默认每次新建唯一的 `build/p15a-release-<时间>-<随机值>` 目录，`-BuildDirectory` 可指定仓库内的新目录，已有目录及带链接的路径会被拒绝。`-ToolchainRoot`、`-Parallel` 与构建入口含义相同。
+
+准备好带 Quick 的工具链后，在 PowerShell 7 执行便携打包。
+
+```powershell
+./tools/windows/package.ps1
+```
+
+产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
+
+`package-result.json` 记录 running/completed/failed 状态、`passed`、源码 HEAD 和 dirty 状态、构建/包/ZIP 路径及包内应用、bridge、ZIP 的 SHA-256。失败时保留目录和失败结果供排查，再次打包需使用新目录。`passed=true` 表示打包命令及必需文件检查完成，桌面验收状态单独记录为 `not_run`。
 
 使用 PowerShell 7，在仓库根执行：
 

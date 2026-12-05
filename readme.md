@@ -216,6 +216,16 @@ autostart entry (`/etc/xdg/autostart`) and the companion under
 
 ### Windows
 
+For a current-source portable package with the optional Quick host, prepare the
+Windows toolchain with Quick support and run `./tools/windows/package.ps1` in
+PowerShell 7. Each run uses a new repository-local build directory and records
+the source revision, dirty state and packaged binary/ZIP SHA-256 values in
+`package-result.json`. Extract the complete ZIP, then run
+`MPaste.exe --ui=quick --show` for Quick or `MPaste.exe --show` for the default
+Widgets host. The package includes the MCP bridge, relative Qt paths, runtime
+dependencies, application translations, GPL license and upstream credits.
+See [Windows development tools](tools/windows/README.md).
+
 ```sh
 cmake -B build -DMPASTE_QT_ROOT=C:/Qt/6.11.2/mingw_64
 cmake --build build
