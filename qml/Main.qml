@@ -381,6 +381,23 @@ ApplicationWindow {
             }
         }
         MenuItem {
+            objectName: "saveItemToFileMenuItem"
+            text: qsTr("保存到文件")
+            visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 3
+                || itemContextMenu.contentType === 4
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() {
+                    panel.saveBoardItemToFile(boardId, itemId)
+                    if (root.visible && previousFocus) previousFocus.forceActiveFocus()
+                })
+            }
+        }
+        MenuItem {
             objectName: "recognizeImageTextMenuItem"
             text: qsTr("识别图片文字")
             visible: itemContextMenu.contentType === 3

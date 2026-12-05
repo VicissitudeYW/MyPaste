@@ -1,12 +1,15 @@
 // input: Depends on ClipboardBoardActionService.h, ClipboardBoardModel, ClipboardBoardService, and LocalSaver persistence helpers.
-// output: Implements non-visual board item actions shared by widget interaction flows.
+// output: Implements non-visual board item actions and file export policy shared by Widgets and Quick.
 // pos: Widget-layer action helper implementation for persistence-aware board mutations.
 // update: If I change, update widget/README.md.
 #include "ClipboardBoardActionService.h"
 
 #include <algorithm>
+#include <QDateTime>
+#include <QDir>
 #include <QSaveFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <functional>
 
 #include "ClipboardBoardModel.h"
@@ -16,6 +19,22 @@
 namespace ClipboardBoardActionService {
 
 namespace {
+QString sanitizeExportBaseName(QString baseName) {
+    static const QString invalidChars = QStringLiteral("<>:\"/\\|?*");
+    for (QChar &ch : baseName) {
+        if (ch.unicode() < 32 || invalidChars.contains(ch)) {
+            ch = QLatin1Char(' ');
+        }
+    }
+
+    baseName = baseName.simplified();
+    while (!baseName.isEmpty()
+           && (baseName.endsWith(QLatin1Char(' ')) || baseName.endsWith(QLatin1Char('.')))) {
+        baseName.chop(1);
+    }
+    return baseName;
+}
+
 bool writeUtf8File(const QString &filePath, const QString &contents, QString *errorMessage) {
     QSaveFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -202,9 +221,102 @@ bool applyPinnedState(ClipboardBoardModel *boardModel,
     return true;
 }
 
+bool supportsSaveToFile(ContentType type) {
+    return type == Text
+        || type == RichText
+        || type == Image;
+}
+
+QString exportBaseNameForItem(const ClipboardItem &item) {
+    QString baseName = item.getAlias().trimmed();
+    if (baseName.isEmpty()) {
+        baseName = item.getTitle().trimmed();
+    }
+    if (baseName.isEmpty()) {
+        baseName = item.getNormalizedText().section(QLatin1Char('\n'), 0, 0).trimmed();
+    }
+    if (baseName.isEmpty()) {
+        baseName = item.getName().trimmed();
+    }
+
+    baseName = sanitizeExportBaseName(baseName);
+    if (baseName.size() > 64) {
+        baseName = baseName.left(64).trimmed();
+    }
+    if (!baseName.isEmpty()) {
+        return baseName;
+    }
+
+    const QDateTime timestamp = item.getTime().isValid() ? item.getTime() : QDateTime::currentDateTime();
+    return QStringLiteral("clipboard-%1").arg(timestamp.toString(QStringLiteral("yyyyMMdd-HHmmss")));
+}
+
+QString defaultExportDirectory() {
+    const QString documentsDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return documentsDir.isEmpty() ? QDir::homePath() : documentsDir;
+}
+
+QString defaultExportSuffix(ContentType type) {
+    switch (type) {
+        case Text:
+            return QStringLiteral(".txt");
+        case RichText:
+            return QStringLiteral(".html");
+        case Image:
+            return QStringLiteral(".png");
+        default:
+            return QString();
+    }
+}
+
+QString suggestedExportPath(const ClipboardItem &item, const QString &suffix) {
+    return QDir(defaultExportDirectory()).filePath(exportBaseNameForItem(item) + suffix);
+}
+
+QString ensureFileSuffix(const QString &filePath, const QString &suffix) {
+    if (filePath.isEmpty() || !QFileInfo(filePath).suffix().isEmpty()) {
+        return filePath;
+    }
+    return filePath + suffix;
+}
+
+QString exportNameFilters(ContentType type) {
+    switch (type) {
+        case Text:
+            return QStringLiteral("Text Files (*.txt);;All Files (*)");
+        case RichText:
+            return QStringLiteral("HTML Files (*.html *.htm);;All Files (*)");
+        case Image:
+            return imageSaveFilters();
+        default:
+            return QString();
+    }
+}
+
+QString imageSaveFilters() {
+    return QStringLiteral("PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp);;WebP Image (*.webp);;All Files (*)");
+}
+
+QString defaultImageSuffixForFilter(const QString &selectedFilter) {
+    const QString lowerFilter = selectedFilter.toLower();
+    if (lowerFilter.contains(QStringLiteral("*.jpg")) || lowerFilter.contains(QStringLiteral("*.jpeg"))) {
+        return QStringLiteral(".jpg");
+    }
+    if (lowerFilter.contains(QStringLiteral("*.bmp"))) {
+        return QStringLiteral(".bmp");
+    }
+    if (lowerFilter.contains(QStringLiteral("*.webp"))) {
+        return QStringLiteral(".webp");
+    }
+    return QStringLiteral(".png");
+}
+
 bool exportItemToFile(const ClipboardItem &item,
                       const QString &filePath,
                       QString *errorMessage) {
+    if (errorMessage) {
+        errorMessage->clear();
+    }
     if (filePath.isEmpty()) {
         return false;
     }
@@ -226,13 +338,36 @@ bool exportItemToFile(const ClipboardItem &item,
         case Image: {
             item.getMimeData();
             const QPixmap pixmap = item.getImage();
-            if (!pixmap.isNull() && pixmap.save(filePath)) {
-                return true;
+            const QByteArray format = QFileInfo(filePath).suffix().toLatin1();
+            if (pixmap.isNull() || format.isEmpty()) {
+                if (errorMessage) {
+                    *errorMessage = QStringLiteral("Unable to write the image to the target file.");
+                }
+                return false;
             }
-            if (errorMessage && errorMessage->isEmpty()) {
-                *errorMessage = QStringLiteral("Unable to write the image to the target file.");
+
+            QSaveFile file(filePath);
+            if (!file.open(QIODevice::WriteOnly)) {
+                if (errorMessage) {
+                    *errorMessage = file.errorString();
+                }
+                return false;
             }
-            return false;
+            if (!pixmap.save(&file, format.constData())) {
+                if (errorMessage) {
+                    *errorMessage = file.error() == QFileDevice::NoError
+                        ? QStringLiteral("Unable to write the image to the target file.")
+                        : file.errorString();
+                }
+                return false;
+            }
+            if (!file.commit()) {
+                if (errorMessage) {
+                    *errorMessage = file.errorString();
+                }
+                return false;
+            }
+            return true;
         }
         default:
             if (errorMessage) {

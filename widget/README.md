@@ -12,6 +12,8 @@ P02：ClipboardAppController 已成为 app/ClipboardApplication 的兼容适配�
 
 Widgets OCR 弹窗继续观察共享应用的 `ocrStarted`、`ocrCompleted`、`ocrFailed` 与 `lastOcrItem()`。共享调度限制一个手动请求在途，被拒绝的新请求不会替换当前弹窗的来源，缓存命中与后台结果都会核对来源内容。
 
+`ClipboardBoardActionService` 统一文本、HTML 与原图文件保存，以及默认文件名、目录、后缀和格式过滤策略。Widgets `BoardContextMenu` 使用保存对话框实例，在覆盖确认前确定最终后缀。图片编码、文本写入与提交失败会保留既有目标文件。
+
 P13 在 Widgets 面板菜单与托盘提供共享的暂停/恢复采集动作，勾选状态和托盘提示反映应用状态。暂停立即停止 Paste Stack 连续收集，保留已有历史与队列供粘贴；恢复后连续收集需再次主动开启。暂停状态只在本次运行生效。
 
 P13c 在 Windows 的设置 → 隐私提供可选的屏幕捕获排除开关。策略覆盖 Widgets 与 Quick 的 Qt 顶层窗口，并在开关改变时立即应用；系统版本及录屏/共享程序可能影响效果，界面说明了 API 限制。

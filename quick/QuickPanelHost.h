@@ -138,6 +138,8 @@ public:
     Q_INVOKABLE bool requestItemOcr(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool copyOcrResult();
     Q_INVOKABLE void clearOcrResult();
+    Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
+    bool exportBoardItemToFile(const QString &boardId, const QString &itemId, const QString &filePath);
     void togglePanel();
 signals:
     void boardChanged();

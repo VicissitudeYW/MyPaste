@@ -44,6 +44,24 @@ bool applyPinnedState(ClipboardBoardModel *boardModel,
                       int targetRow,
                       bool pinned);
 
+bool supportsSaveToFile(ContentType type);
+
+QString exportBaseNameForItem(const ClipboardItem &item);
+
+QString defaultExportDirectory();
+
+QString defaultExportSuffix(ContentType type);
+
+QString suggestedExportPath(const ClipboardItem &item, const QString &suffix);
+
+QString ensureFileSuffix(const QString &filePath, const QString &suffix);
+
+QString exportNameFilters(ContentType type);
+
+QString imageSaveFilters();
+
+QString defaultImageSuffixForFilter(const QString &selectedFilter);
+
 bool exportItemToFile(const ClipboardItem &item,
                       const QString &filePath,
                       QString *errorMessage);

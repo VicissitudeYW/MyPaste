@@ -47,6 +47,7 @@
 #include "tests/windows/CapturePauseContract.h"
 #include "tests/windows/MultiPasteContract.h"
 #include "widget/ScrollItemsWidget.h"
+#include "widget/ClipboardBoardActionService.h"
 #include "widget/ClipboardBoardModel.h"
 #include "widget/ClipboardBoardProxyModel.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
@@ -3880,6 +3881,119 @@ private slots:
         QVERIFY(OcrService::writeSidecar(path, result));
         history.service()->refreshIndexedItemForPath(path);
         QTRY_COMPARE(host.displayModel()->rowCount(), 1);
+    }
+private slots:
+    void quickContentSaveExportsOriginalsAndPreservesFailedTargets() {
+        namespace Export = ClipboardBoardActionService;
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto readFile = [](const QString &path) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly)) {
+                return QByteArray();
+            }
+            return file.readAll();
+        };
+
+        const QString textBody = QStringLiteral("文本保存 <b>literal</b>");
+        auto text = sample(QStringLiteral("text-export"), textBody);
+        const QString textPath = temporary.filePath(QStringLiteral("note.txt"));
+        QString error;
+        QVERIFY2(Export::exportItemToFile(text, textPath, &error), qPrintable(error));
+        QCOMPARE(readFile(textPath), textBody.toUtf8());
+
+        QMimeData richMime;
+        const QString html = QStringLiteral("<!DOCTYPE html><html><body><b>保留 HTML</b></body></html>");
+        richMime.setText(QStringLiteral("保留 HTML"));
+        richMime.setHtml(html);
+        ClipboardItem richText(QPixmap(), &richMime);
+        richText.setName(QStringLiteral("html-export"));
+        QCOMPARE(richText.getContentType(), RichText);
+        const QString htmlPath = temporary.filePath(QStringLiteral("note.html"));
+        QVERIFY2(Export::exportItemToFile(richText, htmlPath, &error), qPrintable(error));
+        QCOMPARE(readFile(htmlPath), html.toUtf8());
+
+        QImage original(640, 480, QImage::Format_RGB32);
+        original.fill(QColor(QStringLiteral("#2468ac")));
+        original.setPixelColor(639, 479, QColor(QStringLiteral("#ff8040")));
+        QMimeData imageMime;
+        imageMime.setImageData(original);
+        ClipboardItem image(QPixmap(), &imageMime);
+        image.setName(QStringLiteral("image-export"));
+        image.setThumbnail(QPixmap::fromImage(original.scaled(64, 48)));
+        LocalSaver saver;
+        const QString persistedPath = temporary.filePath(QStringLiteral("image.mpaste"));
+        QVERIFY(saver.saveToFile(image, persistedPath));
+        auto lightImage = saver.loadFromFileLight(persistedPath, true);
+        QVERIFY(!lightImage.isMimeDataLoaded());
+        QVERIFY(!lightImage.thumbnail().isNull());
+        QVERIFY(lightImage.thumbnail().width() < original.width());
+        QVERIFY(lightImage.thumbnail().height() < original.height());
+        const QString imagePath = temporary.filePath(QStringLiteral("original.png"));
+        QVERIFY2(Export::exportItemToFile(lightImage, imagePath, &error), qPrintable(error));
+        const QImage exported(imagePath);
+        QCOMPARE(exported.size(), original.size());
+        QCOMPARE(exported.pixelColor(0, 0), original.pixelColor(0, 0));
+        QCOMPARE(exported.pixelColor(639, 479), original.pixelColor(639, 479));
+
+        const QString failedPath = temporary.filePath(QStringLiteral("existing.unsupported-image"));
+        const QByteArray retainedBytes = QByteArrayLiteral("existing target must survive");
+        QFile existing(failedPath);
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write(retainedBytes), qint64(retainedBytes.size()));
+        existing.close();
+        QVERIFY(!Export::exportItemToFile(lightImage, failedPath, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(readFile(failedPath), retainedBytes);
+
+        text.setAlias(QStringLiteral("  导出:草稿?.  "));
+        QCOMPARE(Export::exportBaseNameForItem(text), QStringLiteral("导出 草稿"));
+        QVERIFY(Export::supportsSaveToFile(Text));
+        QVERIFY(Export::supportsSaveToFile(RichText));
+        QVERIFY(Export::supportsSaveToFile(Image));
+        QVERIFY(!Export::supportsSaveToFile(File));
+        QCOMPARE(Export::defaultExportSuffix(Text), QStringLiteral(".txt"));
+        QCOMPARE(Export::defaultExportSuffix(RichText), QStringLiteral(".html"));
+        QCOMPARE(Export::defaultExportSuffix(Image), QStringLiteral(".png"));
+        QVERIFY(Export::defaultExportSuffix(File).isEmpty());
+        QVERIFY(!Export::defaultExportDirectory().isEmpty());
+        QCOMPARE(Export::suggestedExportPath(text, Export::defaultExportSuffix(Text)),
+                 QDir(Export::defaultExportDirectory()).filePath(QStringLiteral("导出 草稿.txt")));
+        QCOMPARE(Export::ensureFileSuffix(temporary.filePath(QStringLiteral("plain")), QStringLiteral(".txt")),
+                 temporary.filePath(QStringLiteral("plain.txt")));
+        QCOMPARE(Export::ensureFileSuffix(temporary.filePath(QStringLiteral("chosen.JPEG")), QStringLiteral(".png")),
+                 temporary.filePath(QStringLiteral("chosen.JPEG")));
+        QVERIFY(Export::ensureFileSuffix(QString(), QStringLiteral(".txt")).isEmpty());
+        QVERIFY(Export::exportNameFilters(Text).contains(QStringLiteral("*.txt")));
+        QVERIFY(Export::exportNameFilters(RichText).contains(QStringLiteral("*.htm")));
+        QCOMPARE(Export::exportNameFilters(Image), Export::imageSaveFilters());
+        QCOMPARE(Export::defaultImageSuffixForFilter(QStringLiteral("JPEG Image (*.jpg *.jpeg)")), QStringLiteral(".jpg"));
+        QCOMPARE(Export::defaultImageSuffixForFilter(QStringLiteral("BMP Image (*.bmp)")), QStringLiteral(".bmp"));
+        QCOMPARE(Export::defaultImageSuffixForFilter(QStringLiteral("WebP Image (*.webp)")), QStringLiteral(".webp"));
+        QCOMPARE(Export::defaultImageSuffixForFilter(QStringLiteral("All Files (*)")), QStringLiteral(".png"));
+
+        const QString categoryToken = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P11c-history-") + categoryToken);
+        ClipboardBoardSession favorites(QStringLiteral("P11c-favorites-") + categoryToken);
+        const QString sharedId = QStringLiteral("same-export-id");
+        const QString historyText = QStringLiteral("history board content");
+        const QString favoritesText = QStringLiteral("favorites board content");
+        QVERIFY(history.appendLoaded(sample(sharedId, historyText)));
+        QVERIFY(favorites.appendLoaded(sample(sharedId, favoritesText)));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application, nullptr, temporary.filePath(QStringLiteral("pinboards.json")));
+        host.selectBoard(QStringLiteral("history"));
+        const QString favoritesPath = temporary.filePath(QStringLiteral("favorites.txt"));
+        const QString historyPath = temporary.filePath(QStringLiteral("history.txt"));
+        QVERIFY(host.exportBoardItemToFile(QStringLiteral("favorites"), sharedId, favoritesPath));
+        QCOMPARE(readFile(favoritesPath), favoritesText.toUtf8());
+        QVERIFY(host.exportBoardItemToFile(QStringLiteral("history"), sharedId, historyPath));
+        QCOMPARE(readFile(historyPath), historyText.toUtf8());
+        const QString missingPath = temporary.filePath(QStringLiteral("missing.txt"));
+        QVERIFY(!host.exportBoardItemToFile(QStringLiteral("history"), QStringLiteral("missing"), missingPath));
+        QVERIFY(!QFile::exists(missingPath));
+        QVERIFY(!host.exportBoardItemToFile(QStringLiteral("missing-board"), sharedId, missingPath));
+        QVERIFY(!QFile::exists(missingPath));
     }
     void quickSearchFindsFullMemoryAndPersistedMime() {
         ClipboardBoardSession history("P06b-search-history"), favorites("P06b-search-favorites");

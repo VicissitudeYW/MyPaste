@@ -15,9 +15,10 @@
 - [ ] P09｜Paste Stack。P09a–c 已完成，原生接收端顺序读回与桌面拖放验收仍待完成。
 - [ ] P10｜详情编辑与变换。P10a 已完成 Quick 文本新建、别名及安全正文编辑。
 - [x] P10b｜Quick 原图大预览与缩放。后台读取原始图片，关闭及条目变更使晚到结果失效；独立 64 MiB 解码缓存，支持缩放、拖动和适应窗口。三项离屏契约通过，证据与内存边界见 `docs/verification/p10b-original-image-preview.md`。
+- [ ] P10c｜正文编辑后的单步撤销。共享会话记录成功编辑快照，核对来源与当前指纹后原子恢复，Quick 提供撤销入口。
 - [ ] P11｜OCR 与内容识别。P11a 独立颜色识别已完成。
 - [x] P11b｜Quick 图片文字识别与即时搜索。共享 OCR 绑定来源/指纹/代次，结果弹层支持查找和确认复制；侧车按保存事件持久化并刷新当前搜索。构建及两项定向离屏契约通过，真实引擎与图片词框仍待后续验收，见 `docs/verification/p11b-quick-ocr-search.md`。
-- [ ] P11c｜Quick 内容保存。共享文本、HTML 和原图文件导出，统一默认文件名与后缀，文件选择器确认最终目标，失败保留已有文件。
+- [x] P11c｜Quick 内容保存。共享文本、HTML 和原图文件导出，统一默认文件名与后缀，文件选择器确认最终目标，失败保留已有文件。构建、定向离屏契约及星驰审查通过，原生选择器与焦点恢复仍待桌面验收，见 `docs/verification/p11c-quick-content-save.md`。
 - [x] P12a｜旧 `.mpaste` v4–v6 读取并迁移回写 v7。契约覆盖历史字段默认值、正文/自定义 MIME 读回与 v7 重写，结果见 `docs/verification/p12a-legacy-format-roundtrip.md`。
 - [x] P12b｜历史索引尚未完成时，将启动期间到达的复制内容按序暂存，并在索引完成后全部处理；暂停时清空队列。RED/GREEN 结果见 `docs/verification/p12b-startup-capture-queue.md`。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
@@ -41,6 +42,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P11c 文件保存**：覆盖确认前通过文件选择器的 defaultSuffix 决定最终后缀，确认后直接使用 selectedFiles。图片先编码到 QSaveFile，再提交，避免编码失败截断旧文件；原图编码目前仍为同步路径。
 
 - **P11b OCR**：应用映射 board ID 可能不同于 session category，请求必须保存实际映射 ID。首次大图保存可能晚于 OCR 完成，侧车持久化等待每个目标的保存事件，按来源代次与指纹失效；发布取消回调异步派发，界面须清理复制等待状态。
 

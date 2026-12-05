@@ -6,14 +6,10 @@
 
 #include <QApplication>
 #include <QColor>
-#include <QDateTime>
-#include <QDir>
-#include <QFileInfo>
 #include <QLocale>
 #include <QMenu>
 #include <QObject>
 #include <QPalette>
-#include <QStandardPaths>
 #include <QString>
 #include <QStyle>
 #include <QStyleFactory>
@@ -310,86 +306,6 @@ inline QString saveFailedMessage(const QString &reason) {
     return reason.isEmpty()
         ? QStringLiteral("Failed to save the file.")
         : QStringLiteral("Failed to save the file.\n%1").arg(reason);
-}
-
-inline bool supportsSaveToFile(ContentType type) {
-    return type == Text
-        || type == RichText
-        || type == Image;
-}
-
-inline QString sanitizeExportBaseName(QString baseName) {
-    static const QString invalidChars = QStringLiteral("<>:\"/\\|?*");
-    for (QChar &ch : baseName) {
-        if (ch.unicode() < 32 || invalidChars.contains(ch)) {
-            ch = QLatin1Char(' ');
-        }
-    }
-
-    baseName = baseName.simplified();
-    while (!baseName.isEmpty()
-           && (baseName.endsWith(QLatin1Char(' ')) || baseName.endsWith(QLatin1Char('.')))) {
-        baseName.chop(1);
-    }
-    return baseName;
-}
-
-inline QString exportBaseNameForItem(const ClipboardItem &item) {
-    QString baseName = item.getAlias().trimmed();
-    if (baseName.isEmpty()) {
-        baseName = item.getTitle().trimmed();
-    }
-    if (baseName.isEmpty()) {
-        baseName = item.getNormalizedText().section(QLatin1Char('\n'), 0, 0).trimmed();
-    }
-    if (baseName.isEmpty()) {
-        baseName = item.getName().trimmed();
-    }
-
-    baseName = sanitizeExportBaseName(baseName);
-    if (baseName.size() > 64) {
-        baseName = baseName.left(64).trimmed();
-    }
-    if (!baseName.isEmpty()) {
-        return baseName;
-    }
-
-    const QDateTime timestamp = item.getTime().isValid() ? item.getTime() : QDateTime::currentDateTime();
-    return QStringLiteral("clipboard-%1").arg(timestamp.toString(QStringLiteral("yyyyMMdd-HHmmss")));
-}
-
-inline QString defaultExportDirectory() {
-    const QString documentsDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    return documentsDir.isEmpty() ? QDir::homePath() : documentsDir;
-}
-
-inline QString suggestedExportPath(const ClipboardItem &item, const QString &suffix) {
-    return QDir(defaultExportDirectory()).filePath(exportBaseNameForItem(item) + suffix);
-}
-
-inline QString ensureFileSuffix(const QString &filePath, const QString &suffix) {
-    if (filePath.isEmpty() || !QFileInfo(filePath).suffix().isEmpty()) {
-        return filePath;
-    }
-    return filePath + suffix;
-}
-
-inline QString imageSaveFilters() {
-    return QStringLiteral("PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp);;WebP Image (*.webp);;All Files (*)");
-}
-
-inline QString defaultImageSuffixForFilter(const QString &selectedFilter) {
-    const QString lowerFilter = selectedFilter.toLower();
-    if (lowerFilter.contains(QStringLiteral("*.jpg")) || lowerFilter.contains(QStringLiteral("*.jpeg"))) {
-        return QStringLiteral(".jpg");
-    }
-    if (lowerFilter.contains(QStringLiteral("*.bmp"))) {
-        return QStringLiteral(".bmp");
-    }
-    if (lowerFilter.contains(QStringLiteral("*.webp"))) {
-        return QStringLiteral(".webp");
-    }
-    return QStringLiteral(".png");
 }
 
 } // namespace BoardHelpers

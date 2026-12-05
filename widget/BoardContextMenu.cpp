@@ -138,7 +138,7 @@ void ScrollItemsWidget::populateSingleSelectionMenu(QMenu *menu, const QModelInd
     const bool canOpenFolder = contentType == File
         && !urls.isEmpty()
         && std::all_of(urls.begin(), urls.end(), [](const QUrl &url) { return url.isLocalFile(); });
-    const bool canSaveToFile = supportsSaveToFile(contentType);
+    const bool canSaveToFile = ClipboardBoardActionService::supportsSaveToFile(contentType);
 
     menu->addAction(tr("Add to Paste Stack"), this, [this, item]() {
         emit pasteStackRequested(getCategory(), QStringList{item.getName()});
@@ -252,45 +252,34 @@ void ScrollItemsWidget::populateSingleSelectionMenu(QMenu *menu, const QModelInd
 
 void ScrollItemsWidget::saveItemToFile(const ClipboardItem &item) {
     const ContentType contentType = item.getContentType();
-    if (!supportsSaveToFile(contentType)) {
+    if (!ClipboardBoardActionService::supportsSaveToFile(contentType)) {
         return;
     }
 
-    QString selectedFilter;
-    QString filePath;
     // Keep the panel up while the dialog has the focus (see the auto-hide in MPaste.cpp).
     // The dialog has no parent window: GNOME attaches a modal dialog to its parent,
     // and dragging it would drag the docked panel along.
     qApp->setProperty("mpasteFileDialogOpen", true);
     const auto clearFlag = qScopeGuard([]() { qApp->setProperty("mpasteFileDialogOpen", false); });
-    switch (contentType) {
-        case Image:
-            selectedFilter = QStringLiteral("PNG Image (*.png)");
-            filePath = QFileDialog::getSaveFileName(nullptr,
-                                                    saveDialogTitle(contentType),
-                                                    suggestedExportPath(item, QStringLiteral(".png")),
-                                                    imageSaveFilters(),
-                                                    &selectedFilter);
-            filePath = ensureFileSuffix(filePath, defaultImageSuffixForFilter(selectedFilter));
-            break;
-        case RichText:
-            filePath = QFileDialog::getSaveFileName(nullptr,
-                                                    saveDialogTitle(contentType),
-                                                    suggestedExportPath(item, QStringLiteral(".html")),
-                                                    QStringLiteral("HTML Files (*.html *.htm);;All Files (*)"));
-            filePath = ensureFileSuffix(filePath, QStringLiteral(".html"));
-            break;
-        case Text:
-            filePath = QFileDialog::getSaveFileName(nullptr,
-                                                    saveDialogTitle(contentType),
-                                                    suggestedExportPath(item, QStringLiteral(".txt")),
-                                                    QStringLiteral("Text Files (*.txt);;All Files (*)"));
-            filePath = ensureFileSuffix(filePath, QStringLiteral(".txt"));
-            break;
-        default:
-            return;
+    const QString suffix = ClipboardBoardActionService::defaultExportSuffix(contentType);
+    QFileDialog dialog(nullptr,
+                       saveDialogTitle(contentType),
+                       ClipboardBoardActionService::suggestedExportPath(item, suffix),
+                       ClipboardBoardActionService::exportNameFilters(contentType));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setDefaultSuffix(suffix.mid(1));
+    if (contentType == Image) {
+        QObject::connect(&dialog, &QFileDialog::filterSelected, &dialog,
+                         [&dialog](const QString &filter) {
+            dialog.setDefaultSuffix(ClipboardBoardActionService::defaultImageSuffixForFilter(filter).mid(1));
+        });
+    }
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
     }
 
+    const QString filePath = dialog.selectedFiles().value(0);
     if (filePath.isEmpty()) {
         return;
     }

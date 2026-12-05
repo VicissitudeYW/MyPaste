@@ -901,6 +901,7 @@ bool QuickPanelHost::initialize(QString *error) {
                 const quint64 capturedCycle=showCycle_;
                 QTimer::singleShot(100,this,[this,capturedCycle] {
                     if(window_ && window_->isVisible()
+                        && !qApp->property("mpasteFileDialogOpen").toBool()
                         && QuickPanelVisibilityPolicy::isCurrentShowCycle(capturedCycle,showCycle_)
                         && QuickPanelVisibilityPolicy::shouldHideAfterInactive(
                             activatedThisShow_,QGuiApplication::applicationState()==Qt::ApplicationActive))
