@@ -88,3 +88,5 @@ itemEditorData 的 canEditRichText、html 与 editRevision 为受支持的 HTML 
 `QuickLinkActions` 的 `itemLinkActionDetails` 从活动来源看板完整加载条目 MIME，核对单个 HTTP(S) 地址并提供四项动作能力。URL 列表优先，完整正文次之，二者均为空时兼容旧 URL 元数据。派生输出支持长地址，干净链接和 Markdown 使用共享 `UrlTidy`，标题取 `getTitle().simplified()`。`performItemLinkAction` 通过 application 发布纯文本，确认成功后隐藏面板，Markdown 粘贴沿已捕获目标发送并按来源身份重排。`linkActionPending` 禁止重复请求，隐藏、切板、搜索及其他发布入口先递增代次并清 pending，终态回调仅处理其对应代次，失败保留可重试状态。
 
 Quick 托盘的“本地 MCP 设置”打开共享 `LocalMcpSettingsDialog`，传入活动及归档看板的显示标题，授权身份使用 application 中的精确 board ID。默认关闭的 MCP 服务由共享 application 持有，已保存的自定义看板授权在相应会话注册后可用。
+
+`requestItemRewrite(boardId,itemId)` 将卡片的真实来源身份和独立展示代次交给共享 `LocalWritingService`，`writingResult` 仅暴露代次匹配的状态。`copyWritingResult` 发起确认复制，`clearWritingResult` 在关闭结果、切换看板、隐藏面板与宿主销毁时作废旧结果并取消请求。单条纯文本卡片菜单始终提供“本地润色”，禁用状态的结果页可通过设置按钮打开共享 `LocalWritingSettingsDialog`，Quick 托盘的“本地写作设置”复用该窗口。

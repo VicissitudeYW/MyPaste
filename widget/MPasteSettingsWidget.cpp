@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置、快捷键及本地 MCP 管理入口；隔离 profile 阻断系统复制命令。
+// output: 设置、快捷键及本地 MCP/润色管理入口；隔离 profile 阻断系统复制命令。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
@@ -1223,6 +1223,10 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         mcpButton->setObjectName(QStringLiteral("openLocalMcpSettings"));
         connect(mcpButton, &QPushButton::clicked, this, &MPasteSettingsWidget::localMcpRequested);
         pLayout->addWidget(mcpButton);
+        auto *writingButton = new QPushButton(tr("Local writing settings"), privacyPage);
+        writingButton->setObjectName(QStringLiteral("openLocalWritingSettings"));
+        connect(writingButton, &QPushButton::clicked, this, &MPasteSettingsWidget::localWritingRequested);
+        pLayout->addWidget(writingButton);
         pLayout->addStretch();
         stack->addWidget(privacyPage);
 

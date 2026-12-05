@@ -1,7 +1,7 @@
 <!--
 
 input: 依赖 widget 目录的实际结构、界面职责与近期实现变化。
-output: 提供 widget 目录的中文说明与文件清单。
+output: 提供 widget 目录的中文说明与文件清单，记录共享本地写作设置窗口职责。
 pos: 界面层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -255,3 +255,5 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 - `OnboardingDialog.*`：首次启动引导，约一分钟：欢迎 →（仅 GNOME Wayland 且扩展未启用时）启用扩展 → 全局快捷键（真按一次，键帽亮起打勾；在这里选“底部面板 / 光标旁堆栈”、跳到设置改快捷键）→ 练习区（四张虚构卡片：方向键、Enter、按住 Alt 看编号、Alt+2）→ 找到它（打字搜索、空格预览、Tab 收藏、右键）→ 最后确认（开机自启、隐私、图片文字识别的状态与安装命令）。随时可跳过；跳过或完成都写入 `main/onboardingVersion`。引导打开时全局快捷键交给它（`MPasteWidget::consumeHotkeyForOnboarding()`），不弹面板。设置 → 关于 →“重看新手引导”可再打开；`MPasteSettingsWidget::showPage()` 按页打开设置。
 
 `LocalMcpSettingsDialog` 是两个宿主共享的非模态本地 MCP 管理窗口。隐私页通过 `localMcpRequested` 打开，Quick 托盘复用同一窗口。窗口提供启用开关、客户端工具及精确看板勾选、保存、撤销和不含凭据的 bridge JSON。新客户端的工具和看板默认均未选择，更新授权会使旧 bridge 连接失效，需由客户端重新连接。
+
+`LocalWritingSettingsDialog` 是两个宿主共享的非模态本地写作设置窗口，按 `LocalWritingService` 去重，关闭后销毁。Widgets 隐私页通过 `localWritingRequested` 打开，Quick 托盘和结果页复用同一入口。窗口提供默认关闭的启用开关、本地引擎和 GGUF 模型路径及文件选择器，应用时调用共享服务校验并保存，失败保留输入与错误提示。

@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel surface, type-specific cards, source-bound link actions and expanded preview.
+// output: Bottom-panel surface, type-specific cards, source-bound actions and result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -31,7 +31,7 @@ ApplicationWindow {
     readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
         || expandedPreviewDialog.visible || itemEditorDialog.visible || colorEditorDialog.visible
-        || ocrResultDialog.visible || filters.popupOpen
+        || ocrResultDialog.visible || writingResultDialog.visible || filters.popupOpen
     property var selectedItemIds: []
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
@@ -107,6 +107,7 @@ ApplicationWindow {
     onVisibleChanged: {
         if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
         if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
+        if (!visible && writingResultDialog.visible) writingResultDialog.close()
         if (!visible && colorEditorDialog.visible) colorEditorDialog.close()
     }
     Shortcut {
@@ -156,6 +157,23 @@ ApplicationWindow {
     }
     PanelOcrResultDialog {
         id: ocrResultDialog
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        panelWidth: root.width
+        panelHeight: root.height
+        onRestoreFocusRequested: function(previousFocus) {
+            Qt.callLater(function() {
+                if (!root.visible || !root.presentationVisible || root.popupOpen) return
+                if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+                else
+                    toolbar.forceSearchFocus()
+            })
+        }
+    }
+    PanelWritingResultDialog {
+        id: writingResultDialog
         parent: Overlay.overlay
         host: panel
         tokens: root.presentationTokens
@@ -452,6 +470,19 @@ ApplicationWindow {
                 const itemId = itemContextMenu.itemId
                 const previousFocus = itemContextMenu.returnFocusItem
                 Qt.callLater(function() { itemEditorDialog.openText(boardId, itemId, previousFocus) })
+            }
+        }
+        MenuItem {
+            objectName: "polishItemTextMenuItem"
+            text: qsTr("本地润色")
+            visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() { writingResultDialog.openForItem(boardId, itemId, previousFocus) })
             }
         }
         MenuItem {
@@ -1131,6 +1162,7 @@ ApplicationWindow {
         target: panel
         ignoreUnknownSignals: true
         function onBoardChanged() {
+            if (writingResultDialog.visible) writingResultDialog.close()
             root.clearSelectedItems()
             filters.refreshSourceOptions()
         }
@@ -1149,8 +1181,10 @@ ApplicationWindow {
             filters.refreshSourceOptions()
         }
         function onPresentationVisibilityChanged() {
-            if (!panel.presentationVisible)
+            if (!panel.presentationVisible) {
+                if (writingResultDialog.visible) writingResultDialog.close()
                 root.clearSelectedItems()
+            }
         }
     }
     Item {

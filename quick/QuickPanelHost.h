@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands, guarded edits and source-bound OCR presentation.
+// output: Resizable Quick surface with stable-ID commands, guarded edits and source-bound OCR/writing presentation.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -24,6 +24,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(int pasteStackCount READ pasteStackCount NOTIFY pasteStackChanged)
     Q_PROPERTY(QVariantMap expandedPreview READ expandedPreview NOTIFY expandedPreviewChanged)
     Q_PROPERTY(QVariantMap ocrResult READ ocrResult NOTIFY ocrResultChanged)
+    Q_PROPERTY(QVariantMap writingResult READ writingResult NOTIFY writingResultChanged)
     Q_PROPERTY(bool linkActionPending READ linkActionPending NOTIFY linkActionPendingChanged)
     Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
     Q_PROPERTY(bool pasteStackCollecting READ isPasteStackCollecting NOTIFY pasteStackCollectingChanged)
@@ -60,6 +61,7 @@ public:
     QAbstractItemModel *pasteStackModel() const;
     QVariantMap expandedPreview() const;
     QVariantMap ocrResult() const { return ocrResult_; }
+    QVariantMap writingResult() const;
     bool linkActionPending() const { return linkActionPending_; }
     int pasteStackCount() const;
     bool pasteStackCanUndo() const;
@@ -153,6 +155,10 @@ public:
     Q_INVOKABLE bool refreshItemOcr();
     Q_INVOKABLE bool copyOcrResult();
     Q_INVOKABLE void clearOcrResult();
+    Q_INVOKABLE bool requestItemRewrite(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE bool copyWritingResult();
+    Q_INVOKABLE void clearWritingResult();
+    Q_INVOKABLE void openLocalWritingSettings();
     Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
     bool exportBoardItemToFile(const QString &boardId, const QString &itemId, const QString &filePath);
     void togglePanel();
@@ -171,6 +177,7 @@ signals:
     void pasteStackCollectingChanged();
     void expandedPreviewChanged();
     void ocrResultChanged();
+    void writingResultChanged();
     void linkActionPendingChanged();
     void itemEditUndoChanged();
     void itemImageTransformStateChanged();
@@ -231,6 +238,7 @@ private:
     QByteArray ocrResultFingerprint_;
     QList<QMetaObject::Connection> ocrResultConnections_;
     quint64 ocrResultGeneration_ = 0;
+    quint64 writingResultGeneration_ = 0;
     quint64 linkActionGeneration_ = 0;
     bool linkActionPending_ = false;
     int preferredPanelHeight_ = 360;

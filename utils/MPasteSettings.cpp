@@ -1,5 +1,5 @@
 // input: RuntimeProfile and either the original native settings or an isolated INI.
-// output: Persisted settings with test history confined to its profile directory.
+// output: Persisted settings and default-off local writing paths within the selected profile.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -162,6 +162,9 @@ void MPasteSettings::loadSettings() {
     setIgnoredApps(settings.value("privacy/ignoredApps", this->ignoredApps).toStringList());
     this->fetchLinkPreviews = settings.value("privacy/fetchLinkPreviews", this->fetchLinkPreviews).toBool();
     this->excludeFromCapture = settings.value("privacy/excludeFromCapture", this->excludeFromCapture).toBool();
+    this->localWritingEnabled = settings.value("localWriting/enabled", false).toBool();
+    this->localWritingEnginePath = settings.value("localWriting/enginePath").toString();
+    this->localWritingModelPath = settings.value("localWriting/modelPath").toString();
 }
 
 void MPasteSettings::saveSettings() {
@@ -191,6 +194,33 @@ void MPasteSettings::saveSettings() {
     settings.setValue("privacy/ignoredApps", this->ignoredApps);
     settings.setValue("privacy/fetchLinkPreviews", this->fetchLinkPreviews);
     settings.setValue("privacy/excludeFromCapture", this->excludeFromCapture);
+    settings.setValue("localWriting/enabled", this->localWritingEnabled);
+    settings.setValue("localWriting/enginePath", this->localWritingEnginePath);
+    settings.setValue("localWriting/modelPath", this->localWritingModelPath);
+}
+
+bool MPasteSettings::isLocalWritingEnabled() const {
+    return localWritingEnabled;
+}
+
+void MPasteSettings::setLocalWritingEnabled(bool enabled) {
+    localWritingEnabled = enabled;
+}
+
+const QString &MPasteSettings::getLocalWritingEnginePath() const {
+    return localWritingEnginePath;
+}
+
+void MPasteSettings::setLocalWritingEnginePath(const QString &path) {
+    localWritingEnginePath = path;
+}
+
+const QString &MPasteSettings::getLocalWritingModelPath() const {
+    return localWritingModelPath;
+}
+
+void MPasteSettings::setLocalWritingModelPath(const QString &path) {
+    localWritingModelPath = path;
 }
 
 bool MPasteSettings::isFetchLinkPreviews() const {

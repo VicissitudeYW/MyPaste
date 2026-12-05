@@ -1,5 +1,5 @@
 // input: Qt settings values and the selected startup profile.
-// output: Settings API with an immutable per-instance test storage boundary.
+// output: Settings API with isolated storage and default-off local writing preferences.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -110,6 +110,12 @@ public:
     void setFetchLinkPreviews(bool enabled);
     bool isExcludeFromCapture() const;
     void setExcludeFromCapture(bool enabled);
+    bool isLocalWritingEnabled() const;
+    void setLocalWritingEnabled(bool enabled);
+    const QString &getLocalWritingEnginePath() const;
+    void setLocalWritingEnginePath(const QString &path);
+    const QString &getLocalWritingModelPath() const;
+    void setLocalWritingModelPath(const QString &path);
 
     bool isTerminalTitle(const QString &title);
 
@@ -159,6 +165,9 @@ private:
     bool skipSensitive = true;
     bool fetchLinkPreviews = false;
     bool excludeFromCapture = false;
+    bool localWritingEnabled = false;
+    QString localWritingEnginePath;
+    QString localWritingModelPath;
     QStringList ignoredApps;
 
     int currFocusWinId;

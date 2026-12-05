@@ -1,6 +1,6 @@
 <!--
 input: 依赖所属目录的真实结构、职责与文件变化。
-output: 对外提供目录级架构说明与文件清单。
+output: 对外提供目录级架构说明与文件清单，记录本地写作界面与服务译文职责。
 pos: 目录级维护文档与变更约束入口。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
@@ -37,3 +37,5 @@ P10g 补充链接派生复制与粘贴菜单，以及来源校验、发布失败
 P11d 补充图片词框与底图失配提示、重新识别入口和紧凑结果页切换文案。
 
 P16a 补充共享本地 MCP 管理窗口、隐私页入口、Quick 托盘入口，以及凭据保存、客户端授权和监听状态的中文译文。协议与工具返回保持协议用英文文案。
+
+P17a 补充 Main、QuickPanelHost、MPasteSettingsWidget、LocalWritingSettingsDialog、PanelWritingResultDialog 和 LocalWritingService 六个上下文的本地润色入口、配置、等待、来源校验与确认复制译文。中文 QML 源文案使用相同中文译文，新增条目按所属上下文插入。

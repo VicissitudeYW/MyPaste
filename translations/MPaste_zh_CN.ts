@@ -228,6 +228,10 @@
         <source>Manage local MCP access</source>
         <translation>管理本地 MCP 访问</translation>
     </message>
+    <message>
+        <source>Local writing settings</source>
+        <translation>本地写作设置</translation>
+    </message>
 </context>
 <context>
     <name>MPasteWidget</name>
@@ -687,6 +691,10 @@
         <source>加入到看板</source>
         <translation>加入到看板</translation>
     </message>
+    <message>
+        <source>本地润色</source>
+        <translation>本地润色</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanelHost</name>
@@ -774,6 +782,10 @@
     <message>
         <source>本地 MCP 设置</source>
         <translation>本地 MCP 设置</translation>
+    </message>
+    <message>
+        <source>本地写作设置</source>
+        <translation>本地写作设置</translation>
     </message>
 </context>
 <context>
@@ -1163,6 +1175,255 @@
     <message>
         <source>The selected local MCP client no longer exists.</source>
         <translation>所选的本地 MCP 客户端已不存在。</translation>
+    </message>
+</context>
+<context>
+    <name>PanelWritingResultDialog</name>
+    <message>
+        <source>正在本地润色…</source>
+        <translation>正在本地润色…</translation>
+    </message>
+    <message>
+        <source>结果达到长度上限，请核对完整性</source>
+        <translation>结果达到长度上限，请核对完整性</translation>
+    </message>
+    <message>
+        <source>尚无润色结果</source>
+        <translation>尚无润色结果</translation>
+    </message>
+    <message>
+        <source>正在复制…</source>
+        <translation>正在复制…</translation>
+    </message>
+    <message>
+        <source>已复制</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <source>本地润色</source>
+        <translation>本地润色</translation>
+    </message>
+    <message>
+        <source>正在本地润色</source>
+        <translation>正在本地润色</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>仅在本机处理所选文本</source>
+        <translation>仅在本机处理所选文本</translation>
+    </message>
+    <message>
+        <source>润色结果</source>
+        <translation>润色结果</translation>
+    </message>
+    <message>
+        <source>设置</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>重试</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>复制结果</source>
+        <translation>复制结果</translation>
+    </message>
+</context>
+<context>
+    <name>LocalWritingSettingsDialog</name>
+    <message>
+        <source>Local writing</source>
+        <translation>本地写作</translation>
+    </message>
+    <message>
+        <source>Enable local writing</source>
+        <translation>启用本地写作</translation>
+    </message>
+    <message>
+        <source>Only the selected text is processed on this computer. Choose a local llama.cpp server executable and a GGUF model to enable writing.</source>
+        <translation>仅在本机处理所选文本。选择本地 llama.cpp 服务端可执行文件和 GGUF 模型以启用写作。</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Choose local engine</source>
+        <translation>选择本地引擎</translation>
+    </message>
+    <message>
+        <source>Engine executable</source>
+        <translation>引擎可执行文件</translation>
+    </message>
+    <message>
+        <source>Choose GGUF model</source>
+        <translation>选择 GGUF 模型</translation>
+    </message>
+    <message>
+        <source>GGUF model</source>
+        <translation>GGUF 模型</translation>
+    </message>
+    <message>
+        <source>Service unavailable</source>
+        <translation>服务不可用</translation>
+    </message>
+    <message>
+        <source>Local writing is enabled</source>
+        <translation>本地写作已启用</translation>
+    </message>
+    <message>
+        <source>Local writing is disabled</source>
+        <translation>本地写作已关闭</translation>
+    </message>
+    <message>
+        <source>Settings saved</source>
+        <translation>设置已保存</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Executable files (*.exe);;All files (*)</source>
+        <translation>可执行文件 (*.exe);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>GGUF models (*.gguf);;All files (*)</source>
+        <translation>GGUF 模型 (*.gguf);;所有文件 (*)</translation>
+    </message>
+</context>
+<context>
+    <name>LocalWritingService</name>
+    <message>
+        <source>History is still loading. Retry shortly.</source>
+        <translation>历史记录仍在加载，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The selected item is still being saved. Retry shortly.</source>
+        <translation>所选条目仍在保存，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The selected item changed. Select it again to retry.</source>
+        <translation>所选条目已变更，请重新选择后重试。</translation>
+    </message>
+    <message>
+        <source>Select a saved plain-text item to polish.</source>
+        <translation>请选择一条已保存的纯文本进行润色。</translation>
+    </message>
+    <message>
+        <source>The stored text encoding is not supported.</source>
+        <translation>不支持已保存文本的编码。</translation>
+    </message>
+    <message>
+        <source>The selected text could not be read. Retry the request.</source>
+        <translation>无法读取所选文本，请重试。</translation>
+    </message>
+    <message>
+        <source>Choose an existing local llama-server executable.</source>
+        <translation>请选择现有的本地 llama-server 可执行文件。</translation>
+    </message>
+    <message>
+        <source>Choose a readable GGUF model no larger than 3.5 GiB.</source>
+        <translation>请选择可读取且不大于 3.5 GiB 的 GGUF 模型。</translation>
+    </message>
+    <message>
+        <source>The selected model does not have a GGUF header.</source>
+        <translation>所选模型缺少 GGUF 文件头。</translation>
+    </message>
+    <message>
+        <source>Local writing timed out. Retry the request.</source>
+        <translation>本地写作已超时，请重试。</translation>
+    </message>
+    <message>
+        <source>The local model did not become ready within 45 seconds.</source>
+        <translation>本地模型未能在 45 秒内就绪。</translation>
+    </message>
+    <message>
+        <source>The selected text exceeds the 24 KiB input limit.</source>
+        <translation>所选文本超过 24 KiB 的输入上限。</translation>
+    </message>
+    <message>
+        <source>The selected text is empty.</source>
+        <translation>所选文本为空。</translation>
+    </message>
+    <message>
+        <source>Loading local model…</source>
+        <translation>正在加载本地模型…</translation>
+    </message>
+    <message>
+        <source>A private local engine key could not be created.</source>
+        <translation>无法创建本地引擎私有密钥。</translation>
+    </message>
+    <message>
+        <source>A private local engine port could not be reserved.</source>
+        <translation>无法预留本地引擎私有端口。</translation>
+    </message>
+    <message>
+        <source>The local engine could not be started. Check its files and dependencies.</source>
+        <translation>无法启动本地引擎，请检查其文件与依赖。</translation>
+    </message>
+    <message>
+        <source>The local engine stopped before completing the request.</source>
+        <translation>本地引擎在完成请求前已停止。</translation>
+    </message>
+    <message>
+        <source>The private local engine listener could not be verified.</source>
+        <translation>无法核验本地引擎的私有监听。</translation>
+    </message>
+    <message>
+        <source>The local engine response exceeded the safe size limit.</source>
+        <translation>本地引擎响应超过安全大小上限。</translation>
+    </message>
+    <message>
+        <source>The local engine attempted an unsupported redirect.</source>
+        <translation>本地引擎尝试了不支持的重定向。</translation>
+    </message>
+    <message>
+        <source>The local engine rejected the request or returned an invalid response.</source>
+        <translation>本地引擎拒绝了请求或返回了无效响应。</translation>
+    </message>
+    <message>
+        <source>Polishing text…</source>
+        <translation>正在润色文本…</translation>
+    </message>
+    <message>
+        <source>The local model did not provide a usable chat template.</source>
+        <translation>本地模型未提供可用的对话模板。</translation>
+    </message>
+    <message>
+        <source>The local model could not measure the selected text.</source>
+        <translation>本地模型无法测量所选文本的 token 数量。</translation>
+    </message>
+    <message>
+        <source>The selected text exceeds the 2560-token prompt limit.</source>
+        <translation>所选文本超过 2560 token 的提示上限。</translation>
+    </message>
+    <message>
+        <source>The local model did not return a usable plain-text result.</source>
+        <translation>本地模型未返回可用的纯文本结果。</translation>
+    </message>
+    <message>
+        <source>Enable local writing in settings to polish selected text.</source>
+        <translation>请在设置中启用本地写作以润色所选文本。</translation>
+    </message>
+    <message>
+        <source>Reading selected text…</source>
+        <translation>正在读取所选文本…</translation>
+    </message>
+    <message>
+        <source>Copy was cancelled. Retry when ready.</source>
+        <translation>复制已取消，可稍后重试。</translation>
+    </message>
+    <message>
+        <source>The result could not be copied. Retry the copy.</source>
+        <translation>无法复制结果，请重试。</translation>
     </message>
 </context>
 </TS>

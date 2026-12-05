@@ -36,6 +36,7 @@
 - [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
 - [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
 - [ ] P17｜本地智能等效能力。
+- [x] P17a｜Quick 选中纯文本的本地润色。默认关闭，自建 llama.cpp 与 GGUF、来源绑定、结果预览及确认复制；构建、真实双语模型契约 4/0/0 和星驰独立复审通过。资源与剩余验收边界见 `docs/verification/p17a-local-writing.md`。L1 初始提交指针 `03c9704`（最终提交含本指针回填）。
 - [ ] P18｜同步与共享等效能力。
 
 ## 已完成里程碑
@@ -49,6 +50,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P17a 本地润色**：跨异步阶段共用的 60 秒请求预算须传递剩余值，模型启动另计 45 秒。真实 Qwen3-4B Q4_K_M 双语样本保留日期、金额及 URL，引擎约 2.85 GiB RAM、增量显存约 3.08 GiB；准备阶段取消与恢复通过，token 生成中取消、真实超时及原生设置层级仍待验收。
 
 - **P16a 本地 MCP**：QLocalServer 的 UserAccessOption 只限制合法服务接收方，bridge 发凭据前还需核对服务端用户；Windows 同用户 HANDLE→PID→SID 已通过真实往返，跨用户拒绝和 Unix 分支只静态审查。全文 scanner 要保留 MIME charset，工具要求内部 ID 时应在获准 schema 中提供枚举；来源保护继续使用有界 stat 快照。
 

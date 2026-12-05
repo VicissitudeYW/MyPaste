@@ -42,3 +42,7 @@ Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget
 application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。索引就绪前到达的实时复制按到达顺序暂存并逐条处理，避免启动期间只留下最后一条；暂停采集会清空整批暂存内容。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。
 
 `ClipboardApplication` 持有 `LocalMcpService`，在其他应用服务退出前关闭私有监听和外部请求。服务默认关闭，按客户端、工具及精确看板 ID 校验每次请求，授权变更会关闭受影响连接并取消后台读取。`server/discover`、`ping`、`tools/list` 和 `tools/call` 使用 2026-07-28 协议，工具输入 schema 枚举当前客户端获准的看板 ID，三项工具复用板服务的全文搜索、有界正文与 checked 别名提交。凭据原子保存成功后才发布权限状态，客户端名称仅用于管理显示。详细配置见 `../mcp/README.md`。
+
+`ClipboardApplication` 持有默认关闭的 `LocalWritingService`，退出时先停止其自建的 llama-server 进程。服务从指定看板读取一条已保存纯文本，通过板服务的异步正文读取限制输入为 24 KiB，并在推理请求、结果和确认复制时核对来源快照。来源核验沿用索引、内容指纹和磁盘 stat 快照，外部写入若保留相同 stat 信息仍受既有有界核验限制。
+
+`LocalWritingService` 校验用户选择的本地可执行文件和最大 3.5 GiB 的 GGUF 模型，以私有密钥通过本机回环地址访问自建引擎。实际提示上限为 2560 token，输出上限为 512 token，读取正文、应用模板、分词和生成共用 60 秒预算，模型启动另有独立的 45 秒预算。取消、清理和配置变更使旧回调失效并停止自建引擎。结果通过 `stateChanged` 提供纯文本、截断提示和复制状态，`copyResult` 复用共享发布确认路径，复制成功后保留结果供核对。

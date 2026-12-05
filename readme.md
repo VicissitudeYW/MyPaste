@@ -77,6 +77,12 @@ Other Linux setups can build from source (below).
 - Optional sync folder (Syncthing, a cloud drive) watched for changes from other machines.
 - Optional local MCP access, disabled by default. Grant each client specific tools and boards in Widgets Settings → Privacy → Manage local MCP access, or the Quick tray menu → 本地 MCP 设置. The separate stdio bridge supports protocol `2026-07-28` and tools for history search, bounded plain-text reads and alias changes. Copy the generated command/args configuration into a compatible client. [Local MCP setup](mcp/README.md)
 
+## Local writing
+
+Local writing is disabled by default. Prepare a local llama.cpp `llama-server` executable and a GGUF model up to 3.5 GiB, then select both paths and enable local writing in Widgets Settings → Privacy → Local writing settings, or the Quick tray menu → 本地写作设置. In Quick, select one saved plain-text item and choose 本地润色 from its context menu. Review the result, then choose 复制结果 to copy it. The result window shows processing and copy feedback and provides retry, cancel and settings actions.
+
+Test builds support `MPaste --test-profile <absolute-isolated-directory> --writing-contracts`. Set `MPASTE_WRITING_CONTRACT_ENGINE` and `MPASTE_WRITING_CONTRACT_MODEL` to run real-model contracts. [Local writing contracts](tests/writing/README.md)
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |

@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, shared MCP tray management, guarded edits and confirmed publication.
+// output: Independent QML window, local service settings, guarded edits and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -35,6 +35,8 @@
 #include "utils/RuntimeProfile.h"
 #include "widget/WindowBlurHelper.h"
 #include "widget/LocalMcpSettingsDialog.h"
+#include "widget/LocalWritingSettingsDialog.h"
+#include "app/LocalWritingService.h"
 
 namespace {
 QString resolvedMetadataPath(const QString &path) {
@@ -405,6 +407,9 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     connect(application, &ClipboardApplication::ocrPresentationChanged,
             this, &QuickPanelHost::applyOcrPresentation);
     connect(this, &QuickPanelHost::boardChanged, this, &QuickPanelHost::clearOcrResult);
+    connect(this, &QuickPanelHost::boardChanged, this, &QuickPanelHost::clearWritingResult);
+    connect(application->localWritingService(), &LocalWritingService::stateChanged,
+            this, &QuickPanelHost::writingResultChanged);
     connect(application->pasteStack(),&PasteStackSession::countChanged,this,[this] {
         emit pasteStackChanged();
     });
@@ -421,6 +426,7 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
 QuickPanelHost::~QuickPanelHost() {
     invalidateLinkAction();
     clearOcrResult();
+    clearWritingResult();
     if(application_) application_->cancelPublication();
     clearExpandedPreview();
     const auto previewThreads = findChildren<QThread *>(
@@ -881,8 +887,39 @@ void QuickPanelHost::setStatus(const QString &status) { if(status_!=status) { st
 void QuickPanelHost::setPresentationVisible(bool visible) {
     if(presentationVisible_==visible) return;
     presentationVisible_=visible;
-    if(!visible) clearOcrResult();
+    if(!visible) {
+        clearOcrResult();
+        clearWritingResult();
+    }
     emit presentationVisibilityChanged();
+}
+QVariantMap QuickPanelHost::writingResult() const {
+    const auto *service = application_ ? application_->localWritingService() : nullptr;
+    if (!service) return {};
+    const QVariantMap state = service->state();
+    return state.value(QStringLiteral("viewGeneration")).toULongLong() == writingResultGeneration_
+        ? state : QVariantMap();
+}
+bool QuickPanelHost::requestItemRewrite(const QString &boardId, const QString &itemId) {
+    auto *service = application_ ? application_->localWritingService() : nullptr;
+    if (!service) return false;
+    ++writingResultGeneration_;
+    return service->requestRewrite(boardId, itemId, writingResultGeneration_);
+}
+bool QuickPanelHost::copyWritingResult() {
+    auto *service = application_ ? application_->localWritingService() : nullptr;
+    if (!service || writingResult().isEmpty()) return false;
+    invalidateLinkAction();
+    return service->copyResult(this);
+}
+void QuickPanelHost::clearWritingResult() {
+    ++writingResultGeneration_;
+    if (application_ && application_->localWritingService())
+        application_->localWritingService()->clear();
+    emit writingResultChanged();
+}
+void QuickPanelHost::openLocalWritingSettings() {
+    if (application_) LocalWritingSettingsDialog::showFor(application_->localWritingService());
 }
 bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
@@ -940,6 +977,9 @@ bool QuickPanelHost::initialize(QString *error) {
             }
             LocalMcpSettingsDialog::showFor(application_->localMcpService(), titles);
         });
+        auto *writingSettingsAction = menu->addAction(tr("本地写作设置"),
+            this, &QuickPanelHost::openLocalWritingSettings);
+        writingSettingsAction->setObjectName(QStringLiteral("localWritingSettingsAction"));
         menu->addAction(tr("退出"),qApp,&QCoreApplication::quit);
         tray->setContextMenu(menu); tray->show();
         connect(tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason) { if(reason==QSystemTrayIcon::Trigger) togglePanel(); });
