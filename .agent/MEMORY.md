@@ -4,8 +4,8 @@
 
 ## 当前工作区与交接
 
-- 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P04e 设置键盘焦点。Quick 构建 exit0，浅深主题侧栏六页与三个主题按钮的 Tab/方向键/Space、焦点像素及尺寸检查通过，含初始化和清理共 3 PASS / 0 FAIL，426 ms，PID 46424 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、确认缺陷 0 项，报告见 `docs/verification/p04e-settings-keyboard-focus.md`。
-- 本片交付为主工作区源码，P03/P04 整体样式与真实桌面验收继续开放。两项契约覆盖缺陷已修复，初始 TabFocus 在显示前检查，从组外真实 Tab 进入，显示后应用主题并检查实际表面。接续 P04f 自定义空看板提示。
+- 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P04f 自定义空看板提示。Quick 构建 exit0，复用创建空板契约检查当前右键加入提示、PlainText、无截断及可见几何，含初始化和清理共 3 PASS / 0 FAIL，208 ms，PID 36648 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、确认缺陷 0 项，报告见 `docs/verification/p04f-empty-board-guidance.md`。
+- 本片交付为主工作区源码，P03/P04 整体样式与真实桌面验收继续开放。新提示动态范围为 800×360 深色离屏，268×168 仍为创建失败表单，右键加入链路本片只静态核对。下一片 P04g 核对成功/中性状态的主面板提示色，再接 P05g 编辑快捷键。
 - P05g 仅有 F2 重命名、Ctrl+E 正文编辑、Ctrl+Z 单步撤销的部分源码，尚缺契约与 README 同步，未构建、运行、独立审查或提交。接续见本树 `build/p05g-paused-handoff.md` 及主目录 `build/p05g-brief.md`，先复核重命名的正文读取和菜单延后执行后的焦点恢复。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
@@ -22,7 +22,8 @@
   - [x] P04c｜来源图标加载失败时显示既有通用图标。2026-12-06 完成 Ready 状态互斥展示，浅深主题四阶段实际帧与相邻契约及独立审查通过，Loading 动态注入边界见正式报告。
   - [x] P04d｜OCR 查找无匹配后，复制结果反馈仍应可见。2026-12-06 完成新复制反馈清理旧查找提示，实际失败/复制中/取消、再次查找和短窗契约及独立审查通过，验证边界见正式报告。
   - [x] P04e｜Widgets 完整设置侧栏与外观分段按钮的键盘焦点反馈。2026-12-06 完成原生按钮组键盘导航与等外尺寸焦点轮廓，浅深主题实际表面、六页及主题切换契约和独立审查通过，边界见正式报告。
-  - [ ] P04f｜自定义空看板提示改为当前可用的右键加入看板入口，替换“内容归类功能将在后续支持”的过期提示。范围见 `build/p04-following-style-audit.md`。
+  - [x] P04f｜自定义空看板提示改为当前可用的右键加入看板入口。2026-12-06 完成单条提示及翻译同步，既有创建契约的 PlainText、无截断和可见几何与独立审查通过，边界见正式报告。
+  - [ ] P04g｜主面板成功/中性状态使用对应提示色。只读审计确认现有统一错误色覆盖成功加入、撤销、图片处理与文件保存等可见反馈，候选与调用点见 `build/p04g-status-tone-audit.md`。
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
 - [ ] C01｜前端完成后统一提供清理命令，仅处理 P02b/c/d 临时文件及全 DONE CSV。保留正式报告、源码、可用构建、手工 profile、运行包、日常数据及来源未明记录。
 
@@ -59,6 +60,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P04f 空看板提示 -> commit `56e3ff4`（收尾 amend 前），`docs/verification/p04f-empty-board-guidance.md`。提示对齐现有 P07e 右键入口，复用实际创建空板契约检查完整可见呈现。
 - 2026-12-06 P04e 设置键盘焦点 -> commit `2951cd4`（收尾 amend 前），`docs/verification/p04e-settings-keyboard-focus.md`。保留 Qt 原生互斥组单 Tab 入口，初始策略与实际主题在焦点导航前分别核对。
 - 2026-12-06 P04d OCR 复制反馈 -> commit `ef8ff66`（收尾 amend 前），`docs/verification/p04d-ocr-copy-feedback.md`。新复制消息清理旧查找提示，后续查找仍能显示新提示，验证实际页脚文本。
 - 2026-12-06 P04c 来源图标失效回退 -> commit `a31d618`（收尾 amend 前），`docs/verification/p04c-source-icon-fallback.md`。来源图标与通用图标由实际 Ready 状态互斥展示，主预览失效提示保持独立。

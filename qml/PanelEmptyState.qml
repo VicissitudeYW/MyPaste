@@ -1,5 +1,5 @@
 // input: Search activity, board kind and load status; display-only tokens.
-// output: Responsive empty/loading/search states and a clear-search intent.
+// output: Responsive empty/loading/search states, current board guidance and a clear-search intent.
 // pos: Main-panel state presentation, no new capture or search capability.
 // update: Keep qml/README.md in sync.
 import QtQuick
@@ -51,7 +51,7 @@ Item {
             visible: state.height >= 120
             text: state.loading ? qsTr("历史记录准备好后会显示在这里") : state.searching ? qsTr("试试其他关键词或筛选条件")
                 : state.boardKind === "favorites" ? qsTr("收藏的条目会显示在这里")
-                : state.boardKind === "board" ? qsTr("内容归类功能将在后续支持") : qsTr("文字、图片、链接与文件，都可以随手收好")
+                : state.boardKind === "board" ? qsTr("在其他看板中右键条目，选择“加入到看板”") : qsTr("文字、图片、链接与文件，都可以随手收好")
             textFormat: Text.PlainText
             color: tokens.muted
             font.pixelSize: tokens.smallSize

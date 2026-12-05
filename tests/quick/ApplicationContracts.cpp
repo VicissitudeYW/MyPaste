@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for settings keyboard focus, stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for current empty-board guidance, settings keyboard focus, stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -4060,9 +4060,15 @@ private slots:
         QVERIFY(button->property("checked").toBool());
         QCOMPARE(host.displayModel()->rowCount(),0);
         host.window()->resize(QSize(800,360));
+        QTRY_COMPARE(surface->width(),784.0);
         QTRY_VERIFY(visualText(host.window()->contentItem(),QStringLiteral("看板已创建")));
-        auto *subtitle=visualText(host.window()->contentItem(),QStringLiteral("内容归类功能将在后续支持")); QVERIFY(subtitle);
+        auto *subtitle=visualText(host.window()->contentItem(),QStringLiteral("在其他看板中右键条目，选择“加入到看板”")); QVERIFY(subtitle);
         QTRY_VERIFY(subtitle->isVisible());
+        QCOMPARE(subtitle->property("textFormat").toInt(),int(Qt::PlainText));
+        QTRY_VERIFY(!subtitle->property("truncated").toBool());
+        QTRY_VERIFY(subtitle->width()>0 && subtitle->height()>0);
+        QTRY_VERIFY(visibleSceneRect(subtitle).contains(subtitle->mapRectToScene(
+            QRectF(1,1,subtitle->width()-2,subtitle->height()-2))));
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p07a-created-empty.png")));
         QList<QuickBoardMetadata> saved; QuickBoardMetadataStore store(path);
         QVERIFY2(store.load(&saved,&error),qPrintable(error)); QCOMPARE(saved.size(),1);

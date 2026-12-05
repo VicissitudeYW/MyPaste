@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <!-- input: Qt translatable local UI and service messages.
-  output: 提供 checked 删除错误、共享日历保留设置与本地服务的简体中文界面文案。
+  output: 提供空看板操作提示、checked 删除错误、共享日历保留设置与本地服务的简体中文界面文案。
      update: Keep translations/README.md in sync and preserve existing message state. -->
 <TS version="2.1" language="zh_CN">
 <context>
@@ -836,8 +836,8 @@
     </message>
     <message>
         <location filename="../qml/PanelEmptyState.qml" line="54"/>
-        <source>内容归类功能将在后续支持</source>
-        <translation>内容归类功能将在后续支持</translation>
+        <source>在其他看板中右键条目，选择“加入到看板”</source>
+        <translation>在其他看板中右键条目，选择“加入到看板”</translation>
     </message>
 </context>
 <context>
