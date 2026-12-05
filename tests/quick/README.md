@@ -96,6 +96,8 @@ P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 I
 
 P04d 扩展前一项契约，在无匹配查找后检查实际 `ocrResultFeedback` 显示复制失败，Windows 还检查复制中与取消状态覆盖旧提示。随后重新查找及 300×200 短窗反馈几何保持可用，并保存正常与短窗两张合成截图。
 
+P04e 的 `settingsButtonsSupportKeyboardFocus` 使用隔离配置，在浅深主题发送真实 Tab、Shift+Tab、方向键与 Space，检查六个侧栏按钮的可达性、切页和三个主题按钮切换。Qt 互斥组只保留一个 Tab 入口，组内使用方向键移动并激活。契约同时比较聚焦/失焦边缘像素、180×40 DIP 侧栏尺寸与 28 DIP 主题按钮高度，并保存四张合成截图。结束恢复原主题值。
+
 P11d 的 `quickOcrGeometryMapsUtf16AndValidatesSidecars` 用固定 JSON 核对中文、emoji、重复词、换行的 UTF-16 区间，90° 旋转与实际宽高比例、像素摘要 golden，以及 v3 往返、损坏几何和 v2 兼容。已有缓存界面契约扩展为核对图片和词框、全部与活动搜索命中、晚回调失效、摘要失配保留正文，以及 300×200 默认文字页可达。结果见 [P11d 验证](../../docs/verification/p11d-ocr-word-highlights.md)。
 
 P14b 扩展同一 `quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible`，从当前同代次缓存 presentation 注入 Pending，切换窗口 `motionEnabled` 为 false/true，核对转圈 running、静态 image 图标可见性、22×22 DIP 槽和等待文本。在两种等待标识各自可见时通过 `QAccessible` 检查名称，并经同一接口检查正文描述，再恢复 Ready 并检查关闭清理。该合成状态断言的执行结果由本切片验证记录提供。

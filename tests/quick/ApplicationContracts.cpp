@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for settings keyboard focus, stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -28,6 +28,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QToolButton>
+#include <QStackedWidget>
 #include <QScrollBar>
 #include <QFontMetrics>
 #include <QFontDatabase>
@@ -550,6 +551,117 @@ private slots:
         QCOMPARE(loaded.value("value").toInt(), 2);
         QCOMPARE(loaded.value("unit").toInt(), 3);
         QVERIFY(loaded.value("error").toString().isEmpty());
+    }
+    void settingsButtonsSupportKeyboardFocus() {
+        auto *settings = MPasteSettings::getInst();
+        const auto originalTheme = settings->getThemeMode();
+        const auto restoreTheme = qScopeGuard([&] {
+            settings->setThemeMode(originalTheme);
+            settings->saveSettings();
+        });
+        const QColor focusColor(QStringLiteral("#5B8DEF"));
+        const auto edgeColor = [](QWidget *button) {
+            const QImage pixels = button->grab().toImage();
+            return pixels.pixelColor(pixels.width() / 2, qRound(pixels.devicePixelRatio()));
+        };
+        const auto tabTo = [](QWidget *target) {
+            for (int step = 0; step < 64 && QApplication::focusWidget() != target; ++step) {
+                auto *focused = QApplication::focusWidget();
+                if (!focused) return false;
+                QTest::keyClick(focused, Qt::Key_Tab);
+                QCoreApplication::processEvents();
+            }
+            return QApplication::focusWidget() == target;
+        };
+        for (bool dark : {false, true}) {
+            const auto theme = dark ? MPasteSettings::ThemeDark : MPasteSettings::ThemeLight;
+            settings->setThemeMode(theme);
+            MPasteSettingsWidget widgets;
+            auto *stack = widgets.findChild<QStackedWidget *>("settingsStack");
+            const auto navigation = widgets.findChildren<QToolButton *>("navBtn");
+            auto *segment = widgets.findChild<QWidget *>("auroraSegment");
+            QVERIFY(stack && segment);
+            QCOMPARE(navigation.size(), 6);
+            const auto themes = segment->findChildren<QPushButton *>(QString(), Qt::FindDirectChildrenOnly);
+            QCOMPARE(themes.size(), 3);
+            // Check before focusInEvent can add TabFocus to a programmatically focused button.
+            for (auto *button : navigation) QCOMPARE(button->focusPolicy(), Qt::TabFocus);
+            for (auto *button : themes) QCOMPARE(button->focusPolicy(), Qt::TabFocus);
+            widgets.show();
+            widgets.activateWindow();
+            QTRY_VERIFY(widgets.isActiveWindow());
+            widgets.applyTheme(dark);
+            const auto surfaceIsDark = [&] {
+                const QImage pixels = widgets.grab().toImage();
+                const qreal dpr = pixels.devicePixelRatio();
+                return qGray(pixels.pixel(qRound(12 * dpr), qRound(widgets.height() * 0.5 * dpr))) < 128;
+            };
+            QTRY_COMPARE(surfaceIsDark(), dark);
+            for (auto *button : navigation) {
+                QCOMPARE(button->size(), QSize(180, 40));
+            }
+            auto *outsideGroup = widgets.findChild<QSlider *>("itemScaleSlider");
+            QVERIFY(outsideGroup && outsideGroup->isVisible() && outsideGroup->isEnabled());
+            outsideGroup->setFocus(Qt::TabFocusReason);
+            QTRY_COMPARE(QApplication::focusWidget(), outsideGroup);
+            QVERIFY2(tabTo(navigation.at(0)), "Sidebar is unreachable through Tab navigation");
+            // Qt keeps one Tab entry per exclusive group and moves within it with arrows.
+            QCOMPARE(navigation.at(0)->focusPolicy(), Qt::TabFocus);
+            for (int i = 1; i < navigation.size(); ++i) {
+                QCOMPARE(navigation.at(i)->focusPolicy(), Qt::NoFocus);
+            }
+            QTest::keyClick(navigation.at(0), Qt::Key_Down);
+            QCOMPARE(QApplication::focusWidget(), navigation.at(1));
+            QTRY_COMPARE(edgeColor(navigation.at(1)), focusColor);
+            QTest::keyClick(navigation.at(1), Qt::Key_Space);
+            QCOMPARE(stack->currentIndex(), 1);
+            QVERIFY(navigation.at(1)->isChecked());
+            QCOMPARE(edgeColor(navigation.at(1)), focusColor);
+            const QString themeName = dark ? QStringLiteral("dark") : QStringLiteral("light");
+            QVERIFY(widgets.grab().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p04e-" + themeName + "-nav.png")));
+            QTest::keyClick(navigation.at(1), Qt::Key_Up);
+            QCOMPARE(QApplication::focusWidget(), navigation.at(0));
+            QTRY_VERIFY(edgeColor(navigation.at(1)) != focusColor);
+            QCOMPARE(navigation.at(1)->size(), QSize(180, 40));
+            QTest::keyClick(navigation.at(0), Qt::Key_Space);
+            QCOMPARE(stack->currentIndex(), 0);
+            for (int i = 1; i < navigation.size(); ++i) {
+                QTest::keyClick(navigation.at(i - 1), Qt::Key_Down);
+                QCOMPARE(QApplication::focusWidget(), navigation.at(i));
+                QCOMPARE(stack->currentIndex(), i);
+            }
+            for (int i = navigation.size() - 2; i >= 0; --i) {
+                QTest::keyClick(navigation.at(i + 1), Qt::Key_Up);
+                QCOMPARE(QApplication::focusWidget(), navigation.at(i));
+                QCOMPARE(stack->currentIndex(), i);
+            }
+            const int targetIndex = dark ? 2 : 1;
+            QVERIFY2(tabTo(themes.at(0)), "Theme segment is unreachable through Tab navigation");
+            QCOMPARE(themes.at(0)->focusPolicy(), Qt::TabFocus);
+            QTest::keyClick(themes.at(0), Qt::Key_Space);
+            QCOMPARE(settings->getThemeMode(), MPasteSettings::ThemeSystem);
+            QTest::keyClick(themes.at(0), Qt::Key_Right);
+            QCOMPARE(QApplication::focusWidget(), themes.at(1));
+            QCOMPARE(settings->getThemeMode(), MPasteSettings::ThemeLight);
+            QTRY_COMPARE(edgeColor(themes.at(1)), focusColor);
+            QTest::keyClick(themes.at(1), Qt::Key_Right);
+            QCOMPARE(QApplication::focusWidget(), themes.at(2));
+            QCOMPARE(settings->getThemeMode(), MPasteSettings::ThemeDark);
+            if (!dark) QTest::keyClick(themes.at(2), Qt::Key_Left);
+            QCOMPARE(QApplication::focusWidget(), themes.at(targetIndex));
+            QTest::keyClick(themes.at(targetIndex), Qt::Key_Space);
+            QCOMPARE(settings->getThemeMode(), theme);
+            QVERIFY(themes.at(targetIndex)->isChecked());
+            QTRY_COMPARE(edgeColor(themes.at(targetIndex)), focusColor);
+            const QSize focusedSize = themes.at(targetIndex)->size();
+            QCOMPARE(focusedSize.height(), 28);
+            QVERIFY(widgets.grab().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p04e-" + themeName + "-theme.png")));
+            QTest::keyClick(themes.at(targetIndex), Qt::Key_Tab, Qt::ShiftModifier);
+            QVERIFY(QApplication::focusWidget() != themes.at(targetIndex));
+            QTRY_VERIFY(edgeColor(themes.at(targetIndex)) != focusColor);
+            QCOMPARE(themes.at(targetIndex)->size(), focusedSize);
+            widgets.close();
+        }
     }
     void historyRetentionSharedHostsAndCaptureContracts() {
         QVERIFY(RuntimeProfile::isTest());

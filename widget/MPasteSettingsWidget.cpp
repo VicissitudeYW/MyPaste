@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置、系统恢复时保留的历史期限草稿及本地存储、MCP/润色入口。
+// output: 设置键盘导航、主题焦点、系统恢复时保留的历史期限草稿及本地存储、MCP/润色入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
@@ -554,10 +554,14 @@ static QString settingsAuroraStyle(bool dark) {
         "QLabel#section { color: %3; font-size: 12px; font-weight: 500; padding-left: 4px; background: transparent; }"
         "QFrame#card { background: %7; border: 1px solid %8; border-radius: 16px; }"
         // Every box property is set: a native style would otherwise size the tabs itself.
-        "QToolButton#navBtn { min-height: 40px; max-height: 40px; margin: 0px; border: none; border-radius: 19px;"
-        "  padding: 0 14px; text-align: left; background: transparent; color: %2; font-size: 14px; }"
+        "QToolButton#navBtn { min-height: 36px; max-height: 36px; margin: 0px; border: 2px solid transparent; border-radius: 19px;"
+        "  padding: 0 12px; text-align: left; background: transparent; color: %2; font-size: 14px; }"
         "QToolButton#navBtn:hover:!checked { background: %4; color: %1; }"
         "QToolButton#navBtn:checked { background: %6; color: %1; font-weight: 600; }"
+        "QToolButton#navBtn:focus { border-color: #5B8DEF; }"
+        "QWidget#auroraSegment QPushButton { min-height: 24px; max-height: 24px; padding: 0 11px;"
+        "  border: 2px solid transparent; }"
+        "QWidget#auroraSegment QPushButton:focus { border-color: #5B8DEF; }"
         "QComboBox, QLineEdit, QSpinBox, QKeySequenceEdit { min-height: 32px; max-height: 32px; padding: 0 12px;"
         "  border: 1px solid %8; border-radius: 15px; background: %4; color: %1; }"
         "QComboBox:hover, QLineEdit:hover, QSpinBox:hover { background: %5; }"
@@ -584,7 +588,7 @@ QWidget *MPasteSettingsWidget::makeSegmentFor(QComboBox *combo, QWidget *parent)
         auto *button = new QPushButton(combo->itemText(i), segment);
         button->setCheckable(true);
         button->setCursor(Qt::PointingHandCursor);
-        button->setFocusPolicy(Qt::NoFocus);
+        button->setFocusPolicy(Qt::TabFocus);
         group->addButton(button, i);
         layout->addWidget(button);
     }
@@ -1034,7 +1038,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             btn->setCheckable(true);
             btn->setFixedSize(180, 40);
             btn->setCursor(Qt::PointingHandCursor);
-            btn->setFocusPolicy(Qt::NoFocus);
+            btn->setFocusPolicy(Qt::TabFocus);
             navGroup->addButton(btn, id);
             sideLayout->addWidget(btn, 0, Qt::AlignHCenter);
         };
