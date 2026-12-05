@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared lifetime/data mutation, edit-source checks, safe Qt rich-text editing and exact-MIME one-step undo.
+// output: Shared edits, indexed unpaged rename, safe rich text and exact-MIME one-step undo.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -351,19 +351,35 @@ QString ClipboardBoardSession::createTextItem(const QString &text, const QString
 bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &alias,
                                       QString *errorMessage) {
     if (errorMessage) errorMessage->clear();
-    const int row = model_->rowForName(itemId);
-    if (row < 0) {
-        if (errorMessage) *errorMessage = tr("The item is no longer available.");
+    ClipboardBoardService::IndexedSourceSnapshot source;
+    const auto status = service_->snapshotIndexedItem(itemId, &source);
+    if (status != ClipboardBoardService::ExternalAccessStatus::Ok) {
+        if (errorMessage) {
+            if (status == ClipboardBoardService::ExternalAccessStatus::ItemSaving)
+                *errorMessage = tr("The item is still being saved. Please try again.");
+            else if (status == ClipboardBoardService::ExternalAccessStatus::IndexNotReady)
+                *errorMessage = tr("History is still loading. Please try again.");
+            else *errorMessage = tr("The item is no longer available.");
+        }
         return false;
     }
-    ClipboardItem item = model_->itemAt(row);
+    ClipboardItem item = service_->loadItemLight(source.meta.filePath, false);
+    if (item.getName() != itemId || item.fingerprint() != source.meta.fingerprint
+        || service_->filePathForItem(item) != source.meta.filePath
+        || !service_->isIndexedSourceCurrent(source)) {
+        if (errorMessage) *errorMessage = tr("The item changed. Please try again.");
+        return false;
+    }
     const QString title = alias.trimmed();
-    if (item.getAlias() == title) return true;
-    item.setAlias(title);
-    if (!service_->updateMetadataChecked(item, errorMessage)) return false;
-    ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item), true);
-    if (saved.getName().isEmpty()) saved = item;
-    model_->updateItem(row, saved);
+    if (item.getAlias() != title) {
+        item.setAlias(title);
+        if (!service_->updateMetadataChecked(item, errorMessage)) return false;
+    }
+    ClipboardItem saved = service_->loadItemLight(source.meta.filePath, true);
+    if (saved.getName() != itemId) saved = item;
+    const int row = model_->rowForName(itemId);
+    const ClipboardItem *visible = model_->itemPtrAt(row);
+    if (visible && visible->getName() == itemId) model_->updateItem(row, saved);
     emit itemEdited(itemId);
     return true;
 }

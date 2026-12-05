@@ -224,6 +224,10 @@
         <source>Auto-start is currently only supported on Windows.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Manage local MCP access</source>
+        <translation>管理本地 MCP 访问</translation>
+    </message>
 </context>
 <context>
     <name>MPasteWidget</name>
@@ -767,6 +771,10 @@
         <source>已加入「%1」</source>
         <translation>已加入「%1」</translation>
     </message>
+    <message>
+        <source>本地 MCP 设置</source>
+        <translation>本地 MCP 设置</translation>
+    </message>
 </context>
 <context>
     <name>PanelEmptyState</name>
@@ -1045,6 +1053,116 @@
     <message>
         <source>图片</source>
         <translation>图片</translation>
+    </message>
+</context>
+<context>
+    <name>LocalMcpSettingsDialog</name>
+    <message>
+        <source>Local MCP</source>
+        <translation>本地 MCP</translation>
+    </message>
+    <message>
+        <source>Enable local MCP access</source>
+        <translation>启用本地 MCP 访问</translation>
+    </message>
+    <message>
+        <source>Authorized clients can send the text they read to their model provider. Select the tools and boards each client may access. New boards require another grant.</source>
+        <translation>已授权客户端可以把读取的正文发送给其模型提供方。请选择各客户端可访问的工具和看板。新增看板需要另行授权。</translation>
+    </message>
+    <message>
+        <source>Clients</source>
+        <translation>客户端</translation>
+    </message>
+    <message>
+        <source>New client</source>
+        <translation>新建客户端</translation>
+    </message>
+    <message>
+        <source>Client name</source>
+        <translation>客户端名称</translation>
+    </message>
+    <message>
+        <source>Search history</source>
+        <translation>搜索历史</translation>
+    </message>
+    <message>
+        <source>Read stored plain text</source>
+        <translation>读取已保存的纯文本</translation>
+    </message>
+    <message>
+        <source>Change item aliases</source>
+        <translation>修改条目别名</translation>
+    </message>
+    <message>
+        <source>Allowed tools</source>
+        <translation>允许的工具</translation>
+    </message>
+    <message>
+        <source>Allowed boards</source>
+        <translation>允许的看板</translation>
+    </message>
+    <message>
+        <source>Save grant</source>
+        <translation>保存授权</translation>
+    </message>
+    <message>
+        <source>Revoke client</source>
+        <translation>撤销客户端</translation>
+    </message>
+    <message>
+        <source>Bridge configuration</source>
+        <translation>桥接配置</translation>
+    </message>
+    <message>
+        <source>Service unavailable</source>
+        <translation>服务不可用</translation>
+    </message>
+    <message>
+        <source>Listening for authorized local clients</source>
+        <translation>正在等待已授权的本地客户端连接</translation>
+    </message>
+    <message>
+        <source>Local MCP is disabled</source>
+        <translation>本地 MCP 已关闭</translation>
+    </message>
+</context>
+<context>
+    <name>LocalMcpService</name>
+    <message>
+        <source>The local MCP credentials could not be loaded safely.</source>
+        <translation>无法安全加载本地 MCP 凭据。</translation>
+    </message>
+    <message>
+        <source>Use a nonempty client label of at most 128 characters.</source>
+        <translation>请输入非空的客户端名称，最长 128 个字符。</translation>
+    </message>
+    <message>
+        <source>A client with this label already exists.</source>
+        <translation>已存在同名客户端。</translation>
+    </message>
+    <message>
+        <source>Select at least one distinct supported tool.</source>
+        <translation>请至少选择一个受支持的工具，且不要重复。</translation>
+    </message>
+    <message>
+        <source>Select between 1 and 64 distinct existing boards.</source>
+        <translation>请选择 1 至 64 个现有看板，且不要重复。</translation>
+    </message>
+    <message>
+        <source>The local MCP permissions could not be saved safely.</source>
+        <translation>无法安全保存本地 MCP 权限。</translation>
+    </message>
+    <message>
+        <source>The private local MCP listener could not be started.</source>
+        <translation>无法启动本地 MCP 私有监听。</translation>
+    </message>
+    <message>
+        <source>The local MCP client limit of 128 has been reached.</source>
+        <translation>本地 MCP 客户端数量已达到 128 个的上限。</translation>
+    </message>
+    <message>
+        <source>The selected local MCP client no longer exists.</source>
+        <translation>所选的本地 MCP 客户端已不存在。</translation>
     </message>
 </context>
 </TS>

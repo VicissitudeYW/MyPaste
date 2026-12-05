@@ -1,8 +1,9 @@
 // input: Boards, runtime profile, services and optional isolated publication backends.
-// output: Capture, publication and OCR image/text states bound to source and view generations.
+// output: Capture, publication, OCR image/text states and application-owned local MCP lifecycle.
 // pos: Host-independent application orchestration shared by both UI hosts.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
+#include "LocalMcpService.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -133,9 +134,11 @@ ClipboardApplication::ClipboardApplication(
         });
     }
     setupSyncWatcher();
+    localMcpService_ = new LocalMcpService(this, this);
 }
 
 ClipboardApplication::~ClipboardApplication() {
+    delete localMcpService_;
     delete pasteController_; // Its pending publication cleanup still needs the monitor.
     delete monitor_;
 }

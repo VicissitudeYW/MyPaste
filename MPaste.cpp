@@ -1,5 +1,5 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: 提供Widgets/可选Quick宿主选择、独立自动/手工测试profile、单实例与平台初始化。
+// output: Widgets/Quick宿主、隔离应用与MCP契约、单实例及平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
 // update: 修改本文件时，同步更新文件头注释与根目录 README.md。
 #include <QApplication>
@@ -35,6 +35,7 @@
 #endif
 #ifdef MPASTE_BUILD_TESTS
 #include "tests/quick/ApplicationContracts.h"
+#include "tests/mcp/LocalMcpContracts.h"
 #endif
 #include "utils/SingleApplication.h"
 #include "utils/WindowCaptureExclusion.h"
@@ -233,6 +234,8 @@ int main(int argc, char* argv[]) {
     const QString uiHost=selectUiHost(startupArguments,quickAvailable,&hostError);
     if(uiHost.isEmpty()) { std::cerr << hostError.toStdString() << std::endl; return 2; }
     const bool applicationContracts=startupArguments.contains(QStringLiteral("--application-contracts"));
+    const bool mcpContracts=startupArguments.contains(QStringLiteral("--mcp-contracts"));
+    const bool mcpContractHost=startupArguments.contains(QStringLiteral("--mcp-contract-host"));
     const bool quickSmoke=startupArguments.contains(QStringLiteral("--quick-host-smoke"));
     const bool nativeClipboardSmoke=startupArguments.contains(QStringLiteral("--p02-native-clipboard-smoke"));
     const bool nativeClipboardReadback=startupArguments.contains(QStringLiteral("--p02-native-clipboard-readback"));
@@ -254,6 +257,18 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 #endif
+    if (mcpContracts || mcpContractHost) {
+#ifndef MPASTE_BUILD_TESTS
+        std::cerr << "MCP contracts require a test build" << std::endl; return 2;
+#else
+        if (!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled()
+            || RuntimeProfile::isInteractive() || applicationContracts || quickSmoke
+            || nativeClipboardSmoke || nativeClipboardReadback || (mcpContracts && mcpContractHost)
+            || startupArguments.contains("--fixture-smoke") || startupArguments.contains("--prepare-manual-profile")) {
+            std::cerr << "MCP contracts require only an isolated profile" << std::endl; return 2;
+        }
+#endif
+    }
     if(nativeClipboardSmoke || nativeClipboardReadback) {
 #if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
         if(!RuntimeProfile::isTest() || !RuntimeProfile::systemClipboardEnabled() || RuntimeProfile::isInteractive()
@@ -343,6 +358,8 @@ int main(int argc, char* argv[]) {
 #endif
     configureApplicationFont(app);
 #ifdef MPASTE_BUILD_TESTS
+    if(mcpContracts) return runLocalMcpContracts();
+    if(mcpContractHost) return runLocalMcpContractHost(app);
     if(applicationContracts) return runApplicationContracts();
 #ifdef Q_OS_WIN
     if(nativeClipboardReadback) return runNativeClipboardReadback();

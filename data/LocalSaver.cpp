@@ -1,5 +1,5 @@
 // input: Depends on LocalSaver.h, Qt serialization primitives, and clipboard item metadata/MIME payloads.
-// output: Implements current `.mpaste` persistence, metadata, lazy MIME/color hints and exact-byte edit snapshots.
+// output: Implements `.mpaste` persistence, exact MIME, bounded plain reads and charset-aware external search.
 // pos: Data-layer persistence implementation responsible for durable item storage and current-format reload.
 // update: If I change, update this header block and my folder README.md.
 // note: Preserve alias/pin metadata, avoid empty MIME payloads when rehydrating, and use shared card preview metrics.
@@ -385,7 +385,8 @@ QSize probeImageSizeFromMimeData(const QMimeData *mimeData) {
 // written again (its thumbnail drawn again, an alias set) holds the old
 // position, which now points into the header: the header is then read again
 // for the current one. Seeks the file there; false if neither checks out.
-bool seekToMimeSection(QFile &file, quint64 offset, quint64 *resolved = nullptr) {
+bool seekToMimeSection(QFile &file, quint64 offset, quint64 *resolved = nullptr,
+                       bool allowHeaderFallback = true) {
     auto holdsOwnPosition = [&file](quint64 candidate) {
         if (candidate < sizeof(quint64) || candidate > static_cast<quint64>(file.size())
             || !file.seek(static_cast<qint64>(candidate - sizeof(quint64)))) {
@@ -398,6 +399,7 @@ bool seekToMimeSection(QFile &file, quint64 offset, quint64 *resolved = nullptr)
     };
     quint64 actual = offset;
     if (!holdsOwnPosition(actual)) {
+        if (!allowHeaderFallback) return false;
         if (!file.seek(0)) {
             return false;
         }
@@ -499,10 +501,16 @@ bool formatContainsHtml(const QString &format) {
     return format.toLower().contains(QStringLiteral("html"));
 }
 
-bool payloadContainsKeyword(const QByteArray &data, const QString &lowerKeyword);
+enum class StoredPlainEncoding { Utf8, Utf16Le, Utf16Be, Utf16Bom, Unsupported };
+
+StoredPlainEncoding storedPlainEncoding(const QString &format);
+bool payloadContainsKeyword(const QByteArray &data, const QString &lowerKeyword,
+                            StoredPlainEncoding encoding = StoredPlainEncoding::Unsupported);
 
 bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyword,
-                  bool stripHtml, bool *readSucceeded) {
+                  bool stripHtml, bool *readSucceeded,
+                  const std::atomic_bool *cancelled = nullptr,
+                  const QString *externalFormat = nullptr) {
     const qint64 restorePosition = file.pos();
     if (!file.seek(static_cast<qint64>(offset))) {
         *readSucceeded = false;
@@ -521,10 +529,17 @@ bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyw
     int commentOpenIndex = 0;
     int commentClosingDashes = 0;
     bool utf16 = false;
+    bool utf16BigEndian = false;
+    StoredPlainEncoding searchEncoding = StoredPlainEncoding::Unsupported;
     ushort quoteCharacter = 0;
     bool encodingChecked = false;
 
     while (remaining > 0) {
+        if (cancelled && cancelled->load()) {
+            *readSucceeded = false;
+            file.seek(restorePosition);
+            return false;
+        }
         const qint64 requested = qMin(kChunkSize, remaining);
         bytes = file.read(requested);
         if (bytes.size() != requested) {
@@ -535,18 +550,50 @@ bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyw
         remaining -= bytes.size();
 
         if (!encodingChecked) {
-            const int probeLength = qMin(bytes.size(), 8);
-            int oddNullBytes = 0;
-            for (int index = 1; index < probeLength; index += 2)
-                if (bytes.at(index) == '\0') ++oddNullBytes;
-            const int probedPairs = probeLength / 2;
-            utf16 = probedPairs >= 2 && oddNullBytes * 2 >= probedPairs;
+            const StoredPlainEncoding declared = externalFormat
+                ? storedPlainEncoding(*externalFormat) : StoredPlainEncoding::Unsupported;
+            const bool littleEndianBom = externalFormat
+                && bytes.startsWith(QByteArray::fromHex("fffe"));
+            const bool bigEndianBom = externalFormat
+                && bytes.startsWith(QByteArray::fromHex("feff"));
+            if ((littleEndianBom && declared == StoredPlainEncoding::Utf16Be)
+                || (bigEndianBom && declared == StoredPlainEncoding::Utf16Le)
+                || (declared == StoredPlainEncoding::Utf16Bom && !littleEndianBom && !bigEndianBom)) {
+                *readSucceeded = false;
+                file.seek(restorePosition);
+                return false;
+            }
+            if (littleEndianBom || bigEndianBom
+                || declared == StoredPlainEncoding::Utf16Le
+                || declared == StoredPlainEncoding::Utf16Be) {
+                utf16 = true;
+                utf16BigEndian = bigEndianBom || declared == StoredPlainEncoding::Utf16Be;
+                if (littleEndianBom || bigEndianBom) bytes.remove(0, 2);
+            } else {
+                const int probeLength = qMin(bytes.size(), 8);
+                int oddNullBytes = 0;
+                for (int index = 1; index < probeLength; index += 2)
+                    if (bytes.at(index) == '\0') ++oddNullBytes;
+                const int probedPairs = probeLength / 2;
+                utf16 = probedPairs >= 2 && oddNullBytes * 2 >= probedPairs;
+            }
+            if (externalFormat && utf16) {
+                searchEncoding = utf16BigEndian ? StoredPlainEncoding::Utf16Be
+                                               : StoredPlainEncoding::Utf16Le;
+            }
             encodingChecked = true;
+        }
+        // Fixed even-sized reads and a two-byte BOM keep UTF-16 code units
+        // aligned. An odd final byte is an incomplete stored code unit.
+        if (externalFormat && utf16 && bytes.size() % 2 != 0) {
+            *readSucceeded = false;
+            file.seek(restorePosition);
+            return false;
         }
 
         if (!stripHtml) {
             searchableTail.append(bytes);
-            if (payloadContainsKeyword(searchableTail, keyword)) {
+            if (payloadContainsKeyword(searchableTail, keyword, searchEncoding)) {
                 file.seek(restorePosition);
                 return true;
             }
@@ -610,8 +657,9 @@ bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyw
         if (utf16) {
             const int evenLength = bytes.size() - (bytes.size() % 2);
             for (int index = 0; index + 1 < evenLength; index += 2) {
-                const ushort codeUnit = static_cast<ushort>(static_cast<unsigned char>(bytes.at(index)))
-                    | (static_cast<ushort>(static_cast<unsigned char>(bytes.at(index + 1))) << 8);
+                const ushort first = static_cast<unsigned char>(bytes.at(index));
+                const ushort second = static_cast<unsigned char>(bytes.at(index + 1));
+                const ushort codeUnit = utf16BigEndian ? (first << 8) | second : first | (second << 8);
                 processHtmlCodeUnit(codeUnit, bytes.constData() + index, 2);
             }
         } else {
@@ -621,7 +669,7 @@ bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyw
         }
 
         searchableTail.append(visibleText);
-        if (payloadContainsKeyword(searchableTail, keyword)) {
+        if (payloadContainsKeyword(searchableTail, keyword, searchEncoding)) {
             file.seek(restorePosition);
             return true;
         }
@@ -635,9 +683,23 @@ bool scanMimeBlob(QFile &file, quint64 offset, quint32 size, const QString &keyw
     return false;
 }
 
-bool payloadContainsKeyword(const QByteArray &data, const QString &lowerKeyword) {
+bool payloadContainsKeyword(const QByteArray &data, const QString &lowerKeyword,
+                            StoredPlainEncoding encoding) {
     if (data.isEmpty() || lowerKeyword.isEmpty()) {
         return false;
+    }
+
+    if (encoding == StoredPlainEncoding::Utf16Le || encoding == StoredPlainEncoding::Utf16Be) {
+        QString text;
+        text.reserve(data.size() / 2);
+        for (int index = 0; index + 1 < data.size(); index += 2) {
+            const ushort first = static_cast<unsigned char>(data.at(index));
+            const ushort second = static_cast<unsigned char>(data.at(index + 1));
+            const ushort codeUnit = encoding == StoredPlainEncoding::Utf16Be
+                ? (first << 8) | second : first | (second << 8);
+            text.append(QChar(codeUnit));
+        }
+        return text.toLower().contains(lowerKeyword);
     }
 
     const QByteArray keywordUtf8 = lowerKeyword.toUtf8();
@@ -734,6 +796,142 @@ bool readByteArrayWithLimit(QDataStream &in, quint32 maxBytes, QByteArray *out) 
     return true;
 }
 
+// Validate the QString allocation before letting QDataStream materialize a
+// format name. MIME payload bytes remain on disk, including deduplicated blobs.
+bool readBoundedMimeHeader(QDataStream &in, QFile &file, QString &format,
+                           quint32 &dataIndex, quint32 &dataSize) {
+    const qint64 entryPosition = file.pos();
+    quint32 stringBytes = 0;
+    in >> stringBytes;
+    constexpr quint32 kMaxFormatBytes = 8192;
+    if (in.status() != QDataStream::Ok || stringBytes == 0
+        || stringBytes > kMaxFormatBytes || stringBytes % 2 != 0
+        || static_cast<qint64>(stringBytes) + 8 > file.size() - file.pos()
+        || !file.seek(entryPosition)) return false;
+    in >> format >> dataIndex >> dataSize;
+    return in.status() == QDataStream::Ok && !format.isEmpty();
+}
+
+StoredPlainEncoding storedPlainEncoding(const QString &format) {
+    const QStringList parts = format.split(QLatin1Char(';'));
+    for (int index = 1; index < parts.size(); ++index) {
+        const QString parameter = parts.at(index).trimmed();
+        const int equals = parameter.indexOf(QLatin1Char('='));
+        if (equals < 0 || parameter.left(equals).trimmed().compare(
+                QStringLiteral("charset"), Qt::CaseInsensitive) != 0) continue;
+        QString charset = parameter.mid(equals + 1).trimmed().toLower();
+        if (charset.startsWith(QLatin1Char('"')) && charset.endsWith(QLatin1Char('"')))
+            charset = charset.mid(1, charset.size() - 2);
+        if (charset == QStringLiteral("utf-8") || charset == QStringLiteral("utf8"))
+            return StoredPlainEncoding::Utf8;
+        if (charset == QStringLiteral("utf-16le")) return StoredPlainEncoding::Utf16Le;
+        if (charset == QStringLiteral("utf-16be")) return StoredPlainEncoding::Utf16Be;
+        if (charset == QStringLiteral("utf-16")) return StoredPlainEncoding::Utf16Bom;
+        return StoredPlainEncoding::Unsupported;
+    }
+    return StoredPlainEncoding::Utf8;
+}
+
+LocalSaver::PlainTextReadResult decodeBoundedPlain(
+    QFile &file, quint64 offset, quint32 size, StoredPlainEncoding encoding,
+    qint64 maxUtf8Bytes, const std::atomic_bool *cancelled) {
+    LocalSaver::PlainTextReadResult result;
+    result.sourcePayloadBytes = size;
+    if (!file.seek(static_cast<qint64>(offset))) return result;
+    // Two input bytes per output byte cover UTF-16 ASCII, plus one scalar/BOM.
+    const qint64 wanted = qMin<qint64>(size, maxUtf8Bytes * 2 + 8);
+    QByteArray bytes;
+    bytes.reserve(static_cast<int>(wanted));
+    while (bytes.size() < wanted) {
+        if (cancelled && cancelled->load()) {
+            result.status = LocalSaver::PlainTextReadStatus::Cancelled;
+            return result;
+        }
+        const qint64 count = qMin<qint64>(16384, wanted - bytes.size());
+        const QByteArray chunk = file.read(count);
+        if (chunk.size() != count) return result;
+        bytes.append(chunk);
+    }
+
+    int position = 0;
+    if (bytes.startsWith(QByteArray::fromHex("fffe"))) {
+        if (encoding == StoredPlainEncoding::Utf16Be) return result;
+        encoding = StoredPlainEncoding::Utf16Le;
+        position = 2;
+    } else if (bytes.startsWith(QByteArray::fromHex("feff"))) {
+        if (encoding == StoredPlainEncoding::Utf16Le) return result;
+        encoding = StoredPlainEncoding::Utf16Be;
+        position = 2;
+    } else if (encoding == StoredPlainEncoding::Utf16Bom && size > 0) {
+        result.status = LocalSaver::PlainTextReadStatus::UnsupportedEncoding;
+        return result;
+    } else if (encoding == StoredPlainEncoding::Utf8
+               && bytes.startsWith(QByteArray::fromHex("efbbbf"))) {
+        position = 3;
+    }
+
+    QString text;
+    qint64 outputBytes = 0;
+    while (position < bytes.size()) {
+        if (cancelled && cancelled->load()) {
+            result.status = LocalSaver::PlainTextReadStatus::Cancelled;
+            return result;
+        }
+        if (outputBytes == maxUtf8Bytes) break;
+        uint scalar = 0;
+        int inputBytes = 0;
+        if (encoding == StoredPlainEncoding::Utf8) {
+            const auto lead = static_cast<unsigned char>(bytes.at(position));
+            if (lead < 0x80) { scalar = lead; inputBytes = 1; }
+            else if (lead >= 0xc2 && lead <= 0xdf) { scalar = lead & 0x1f; inputBytes = 2; }
+            else if (lead >= 0xe0 && lead <= 0xef) { scalar = lead & 0x0f; inputBytes = 3; }
+            else if (lead >= 0xf0 && lead <= 0xf4) { scalar = lead & 0x07; inputBytes = 4; }
+            else return result;
+            if (position + inputBytes > bytes.size()) return result;
+            for (int index = 1; index < inputBytes; ++index) {
+                const auto next = static_cast<unsigned char>(bytes.at(position + index));
+                if ((next & 0xc0) != 0x80) return result;
+                scalar = (scalar << 6) | (next & 0x3f);
+            }
+            const uint minimum[] = {0, 0, 0x80, 0x800, 0x10000};
+            if (scalar < minimum[inputBytes] || scalar > 0x10ffff
+                || (scalar >= 0xd800 && scalar <= 0xdfff)) return result;
+        } else {
+            if (position + 2 > bytes.size()) return result;
+            const auto codeUnitAt = [&bytes, encoding](int at) -> uint {
+                const uint first = static_cast<unsigned char>(bytes.at(at));
+                const uint second = static_cast<unsigned char>(bytes.at(at + 1));
+                return encoding == StoredPlainEncoding::Utf16Be
+                    ? (first << 8) | second : first | (second << 8);
+            };
+            scalar = codeUnitAt(position);
+            inputBytes = 2;
+            if (scalar >= 0xd800 && scalar <= 0xdbff) {
+                if (position + 4 > bytes.size()) return result;
+                const uint low = codeUnitAt(position + 2);
+                if (low < 0xdc00 || low > 0xdfff) return result;
+                scalar = 0x10000 + ((scalar - 0xd800) << 10) + low - 0xdc00;
+                inputBytes = 4;
+            } else if (scalar >= 0xdc00 && scalar <= 0xdfff) return result;
+        }
+        const int encodedBytes = scalar < 0x80 ? 1
+            : scalar < 0x800 ? 2 : scalar < 0x10000 ? 3 : 4;
+        if (outputBytes + encodedBytes > maxUtf8Bytes) break;
+        if (scalar < 0x10000) text.append(QChar(static_cast<ushort>(scalar)));
+        else {
+            scalar -= 0x10000;
+            text.append(QChar(static_cast<ushort>(0xd800 + (scalar >> 10))));
+            text.append(QChar(static_cast<ushort>(0xdc00 + (scalar & 0x3ff))));
+        }
+        outputBytes += encodedBytes;
+        position += inputBytes;
+    }
+    result.status = LocalSaver::PlainTextReadStatus::Ok;
+    result.text = text;
+    result.truncated = static_cast<quint64>(position) < size;
+    return result;
+}
+
 } // namespace
 
 bool LocalSaver::mimeFormatNames(const QString &filePath, quint64 offset, QStringList *formats) {
@@ -770,103 +968,111 @@ bool LocalSaver::mimeFormatNames(const QString &filePath, quint64 offset, QStrin
     return true;
 }
 
-bool LocalSaver::mimeSectionContainsKeyword(const QString &filePath, quint64 offset, const QString &keyword) {
-    if (filePath.isEmpty() || keyword.isEmpty()) {
-        return false;
+LocalSaver::PlainTextReadResult LocalSaver::readPlainTextBounded(
+    const QString &filePath, quint64 mimeOffset, qint64 maxUtf8Bytes,
+    const std::atomic_bool *cancelled) {
+    PlainTextReadResult failure;
+    if (cancelled && cancelled->load()) {
+        failure.status = PlainTextReadStatus::Cancelled;
+        return failure;
     }
-
+    if (filePath.isEmpty() || maxUtf8Bytes < 1 || maxUtf8Bytes > 65536) return failure;
     QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return false;
+    // External readers reject a stale offset. Header fallback creates GUI fields.
+    if (!file.open(QIODevice::ReadOnly)
+        || !seekToMimeSection(file, mimeOffset, nullptr, false)) return failure;
+    QDataStream in(&file);
+    quint32 count = 0;
+    in >> count;
+    constexpr quint32 kMaxMimeFormats = 4096;
+    if (in.status() != QDataStream::Ok || count > kMaxMimeFormats
+        || static_cast<qint64>(count) > (file.size() - file.pos()) / 12) return failure;
+    struct BlobLocation { quint64 offset = 0; quint32 size = 0; };
+    QList<BlobLocation> blobs;
+    bool unsupportedPlain = false;
+    for (quint32 index = 0; index < count; ++index) {
+        if (cancelled && cancelled->load()) {
+            failure.status = PlainTextReadStatus::Cancelled;
+            return failure;
+        }
+        QString format;
+        quint32 dataIndex = 0, dataSize = 0;
+        if (!readBoundedMimeHeader(in, file, format, dataIndex, dataSize)
+            || dataIndex > index) return failure;
+        while (blobs.size() <= static_cast<int>(dataIndex)) blobs.append(BlobLocation{});
+        if (dataSize != 0 && dataSize != 0xffffffff) {
+            if (static_cast<qint64>(dataSize) > file.size() - file.pos()) return failure;
+            blobs[static_cast<int>(dataIndex)] = {static_cast<quint64>(file.pos()), dataSize};
+            if (!skipBytes(&file, dataSize)) return failure;
+        }
+        if (format.section(QLatin1Char(';'), 0, 0).trimmed().compare(
+                QStringLiteral("text/plain"), Qt::CaseInsensitive) != 0) continue;
+        const StoredPlainEncoding encoding = storedPlainEncoding(format);
+        if (encoding == StoredPlainEncoding::Unsupported) {
+            unsupportedPlain = true;
+            continue;
+        }
+        const BlobLocation blob = blobs.at(static_cast<int>(dataIndex));
+        if (blob.size == 0) {
+            PlainTextReadResult empty;
+            empty.status = PlainTextReadStatus::Ok;
+            return empty;
+        }
+        return decodeBoundedPlain(file, blob.offset, blob.size, encoding,
+                                  maxUtf8Bytes, cancelled);
     }
+    failure.status = unsupportedPlain ? PlainTextReadStatus::UnsupportedEncoding
+                                     : PlainTextReadStatus::NoPlainText;
+    return failure;
+}
 
-    if (!seekToMimeSection(file, offset)) {
-        file.close();
-        return false;
-    }
-
+bool LocalSaver::mimeSectionContainsKeyword(const QString &filePath, quint64 offset,
+                                            const QString &keyword, bool *readSucceeded,
+                                            const std::atomic_bool *cancelled) {
+    if (readSucceeded) *readSucceeded = false;
+    if (filePath.isEmpty() || keyword.isEmpty()) return false;
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)
+        || !seekToMimeSection(file, offset, nullptr, cancelled == nullptr)) return false;
     const QString lowerKeyword = keyword.toLower();
     QDataStream in(&file);
     quint32 formatCount = 0;
     in >> formatCount;
-    if (in.status() != QDataStream::Ok) {
-        file.close();
-        return false;
-    }
-
-    struct BlobLocation {
-        quint64 offset = 0;
-        quint32 size = 0;
-    };
+    constexpr quint32 kMaxMimeFormats = 4096;
+    const bool boundedExternalRead = readSucceeded || cancelled;
+    if (in.status() != QDataStream::Ok || (boundedExternalRead && formatCount > kMaxMimeFormats)
+        || static_cast<qint64>(formatCount) > (file.size() - file.pos()) / 12) return false;
+    struct BlobLocation { quint64 offset = 0; quint32 size = 0; };
     QList<BlobLocation> uniqueBlobs;
-    for (quint32 i = 0; i < formatCount; ++i) {
+    for (quint32 index = 0; index < formatCount; ++index) {
+        if (cancelled && cancelled->load()) return false;
         QString format;
-        quint32 dataIndex = 0;
-        in >> format >> dataIndex;
-        // The writer hands out indexes densely, so entry i never points past i.
-        // A larger one is corruption, and would otherwise size the blob list.
-        if (dataIndex > i) {
-            in.setStatus(QDataStream::ReadCorruptData);
+        quint32 dataIndex = 0, dataSize = 0;
+        if (boundedExternalRead) {
+            if (!readBoundedMimeHeader(in, file, format, dataIndex, dataSize)) return false;
+        } else in >> format >> dataIndex >> dataSize;
+        if (in.status() != QDataStream::Ok || dataIndex > index) return false;
+        while (uniqueBlobs.size() <= static_cast<int>(dataIndex))
+            uniqueBlobs.append(BlobLocation{});
+        if (dataSize != 0 && dataSize != 0xffffffff) {
+            if (static_cast<qint64>(dataSize) > file.size() - file.pos()) return false;
+            uniqueBlobs[static_cast<int>(dataIndex)] = {
+                static_cast<quint64>(file.pos()), dataSize};
+            if (!skipBytes(&file, dataSize)) return false;
         }
-        if (in.status() != QDataStream::Ok) {
-            file.close();
-            return false;
-        }
-
-        quint32 dataSize = 0;
-        in >> dataSize;
-        if (in.status() != QDataStream::Ok) {
-            file.close();
-            return false;
-        }
-        while (uniqueBlobs.size() <= static_cast<int>(dataIndex)) uniqueBlobs.append(BlobLocation{});
-        const bool shouldInspect = formatMayContainSearchText(format);
-
-        // Null and empty byte arrays carry no MIME payload. For a first
-        // occurrence, retain only its file range so later duplicate formats
-        // can scan it without keeping large data blobs in memory.
-        if (dataSize == 0 || dataSize == 0xFFFFFFFF) {
-            const auto &blob = uniqueBlobs.at(static_cast<int>(dataIndex));
-            if (shouldInspect && blob.size > 0) {
-                bool readSucceeded = true;
-                const bool matched = scanMimeBlob(file, blob.offset, blob.size, lowerKeyword,
-                    formatContainsHtml(format), &readSucceeded);
-                if (!readSucceeded) {
-                    file.close();
-                    return false;
-                }
-                if (matched) {
-                    file.close();
-                    return true;
-                }
-            }
-            continue;
-        }
-
-        const quint64 payloadOffset = static_cast<quint64>(file.pos());
-        if (payloadOffset + dataSize > static_cast<quint64>(file.size())
-            || !skipBytes(&file, dataSize)) {
-            file.close();
-            return false;
-        }
-        uniqueBlobs[static_cast<int>(dataIndex)] = {payloadOffset, dataSize};
-
-        if (shouldInspect) {
-            bool readSucceeded = true;
-            const bool matched = scanMimeBlob(file, payloadOffset, dataSize, lowerKeyword,
-                formatContainsHtml(format), &readSucceeded);
-            if (!readSucceeded) {
-                file.close();
-                return false;
-            }
-            if (matched) {
-                file.close();
-                return true;
-            }
+        const BlobLocation blob = uniqueBlobs.at(static_cast<int>(dataIndex));
+        if (!formatMayContainSearchText(format) || blob.size == 0) continue;
+        bool scanned = true;
+        const bool matched = scanMimeBlob(file, blob.offset, blob.size, lowerKeyword,
+                                          formatContainsHtml(format), &scanned, cancelled,
+                                          boundedExternalRead ? &format : nullptr);
+        if (!scanned) return false;
+        if (matched) {
+            if (readSucceeded) *readSucceeded = true;
+            return true;
         }
     }
-
-    file.close();
+    if (readSucceeded) *readSucceeded = true;
     return false;
 }
 

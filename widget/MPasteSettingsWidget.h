@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 对外提供 MPasteSettingsWidget 的声明接口。
+// output: 设置页接口及共享本地 MCP 管理入口请求。
 // pos: widget 层中的 MPasteSettingsWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef MPASTESETTINGSWIDGET_H
@@ -33,6 +33,7 @@ signals:
     void shortcutChanged(const QString &newShortcut);
     // About → "Show the guide again".
     void onboardingRequested();
+    void localMcpRequested();
     void historyRetentionChanged();
     void themeChanged();
     void saveDirChanged();

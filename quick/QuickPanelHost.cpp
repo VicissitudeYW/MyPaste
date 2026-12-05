@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with guarded edits, OCR presentation and confirmed publication.
+// output: Independent QML window, shared MCP tray management, guarded edits and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -34,6 +34,7 @@
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/WindowBlurHelper.h"
+#include "widget/LocalMcpSettingsDialog.h"
 
 namespace {
 QString resolvedMetadataPath(const QString &path) {
@@ -924,6 +925,21 @@ bool QuickPanelHost::initialize(QString *error) {
         connect(pauseAction, &QAction::triggered, application_, &ClipboardApplication::setCapturePaused);
         connect(application_, &ClipboardApplication::capturePausedChanged, this, showCaptureState);
         showCaptureState(application_->isCapturePaused());
+        menu->addAction(tr("本地 MCP 设置"), this, [this] {
+            if (!application_) return;
+            QMap<QString, QString> titles;
+            for (const QVariant &value : navigationBoards()) {
+                const QVariantMap board = value.toMap();
+                titles.insert(board.value(QStringLiteral("boardId")).toString(),
+                              board.value(QStringLiteral("title")).toString());
+            }
+            for (const QVariant &value : archivedBoards()) {
+                const QVariantMap board = value.toMap();
+                titles.insert(board.value(QStringLiteral("boardId")).toString(),
+                              board.value(QStringLiteral("title")).toString());
+            }
+            LocalMcpSettingsDialog::showFor(application_->localMcpService(), titles);
+        });
         menu->addAction(tr("退出"),qApp,&QCoreApplication::quit);
         tray->setContextMenu(menu); tray->show();
         connect(tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason) { if(reason==QSystemTrayIcon::Trigger) togglePanel(); });

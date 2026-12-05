@@ -86,3 +86,5 @@ itemEditorData 的 canEditRichText、html 与 editRevision 为受支持的 HTML 
 `QuickColorEdit` 的 `itemColorEditorData` 读取来源看板的颜色、原生 MIME 标记和完整 MIME 版本。`editItemColor` 校验六位 HEX、整数 Alpha 和 64 位十六进制版本后交给共享会话保存。文本颜色固定 Alpha 255，原生颜色保留独立 Alpha，保存与导出采用大写 HEX，半透明文本使用 `#AARRGGBB`。无变化提交仍交会话核对版本，成功后保留原始文件和已有撤销。颜色沿用同一单步 MIME 撤销，宿主显示颜色编辑反馈。
 
 `QuickLinkActions` 的 `itemLinkActionDetails` 从活动来源看板完整加载条目 MIME，核对单个 HTTP(S) 地址并提供四项动作能力。URL 列表优先，完整正文次之，二者均为空时兼容旧 URL 元数据。派生输出支持长地址，干净链接和 Markdown 使用共享 `UrlTidy`，标题取 `getTitle().simplified()`。`performItemLinkAction` 通过 application 发布纯文本，确认成功后隐藏面板，Markdown 粘贴沿已捕获目标发送并按来源身份重排。`linkActionPending` 禁止重复请求，隐藏、切板、搜索及其他发布入口先递增代次并清 pending，终态回调仅处理其对应代次，失败保留可重试状态。
+
+Quick 托盘的“本地 MCP 设置”打开共享 `LocalMcpSettingsDialog`，传入活动及归档看板的显示标题，授权身份使用 application 中的精确 board ID。默认关闭的 MCP 服务由共享 application 持有，已保存的自定义看板授权在相应会话注册后可用。

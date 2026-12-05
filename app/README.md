@@ -5,6 +5,7 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 - UiHostSelection：GUI/设置/IPC前校验--ui=widgets|quick，默认Widgets，缺Quick时明确拒绝。
 - ClipboardBoardSession：category的service/model所有者，共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。
 - `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。纯文本编辑直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
+- `renameItem` 先精确命中完整索引并加载最新磁盘轻量元信息，支持尚未分页到模型的条目，保留最新 pinned/时间和原 MIME。checked 元信息 commit 成功后才更新存在的模型行并通知编辑。索引未完成、正在保存或来源变更时允许稍后重试，元信息重写仍沿既有同步磁盘路径。
 - `updateItemRichText` 编辑 Qt 富文本引擎支持的 HTML 语义，包括基础格式、段落、链接和表格。原条目须仅含 UTF-8 的 `text/html` 和可选 `text/plain`，同类格式的多份表示须一致。带私有正文 MIME、资源标签或资源 CSS 的条目返回拒绝原因。`itemEditDetails` 为符合条件的条目增加 `canEditRichText`、Qt 规范化后的 `html` 和十六进制 `editRevision`。提交接口接收原始 32 字节 SHA-256，版本来自磁盘中未经清理的完整 MIME 格式集合与载荷，覆盖样式、空白及 CF_HTML 头尾变化的冲突。当前模型须与磁盘原文或既有显示构造器产生的 CF_HTML 清理结果精确一致，以兼容已经物化的历史条目。
 - 富文本的 HTML 与纯文本由同一无资源 `QTextDocument` 生成，HTML 标记由 Qt 重新序列化。QML 未改草稿直接关闭，后端也比较规范化 HTML，相同内容保留原始文件字节及已有撤销。实际改写采用磁盘中的最新条目元数据，显式准备新 HTML 的缩略图，保存成功后强制刷新模型正文、预览和搜索通知。文档解析、缩略图及模型操作留在 GUI 主线程，磁盘保存复用板服务。
 - `ClipboardBoardImageEdit.cpp` 提供 `requestItemImageTransform` 和每看板 `imageTransformBusy`。四种旋转/翻转操作通过原图像素后台处理，完成后分别核对请求时的模型 MIME 版本和磁盘 raw MIME 版本，采用磁盘最新元信息原位原子保存。目标条目有待保存任务时可稍后重试，其他条目的待保存不影响请求。工作线程只接收字节和 detached QImage，session 销毁后丢弃回调并独立释放线程。
@@ -39,3 +40,5 @@ PasteStackSession在应用生命周期内持有临时队列。入队会物化独
 Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。复用widget/中的纯编排辅助类不会创建窗口，本片不移动其文件。验证见[P02](../docs/verification/p02-qml-adapter.md)。
 
 application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。索引就绪前到达的实时复制按到达顺序暂存并逐条处理，避免启动期间只留下最后一条；暂停采集会清空整批暂存内容。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。
+
+`ClipboardApplication` 持有 `LocalMcpService`，在其他应用服务退出前关闭私有监听和外部请求。服务默认关闭，按客户端、工具及精确看板 ID 校验每次请求，授权变更会关闭受影响连接并取消后台读取。`server/discover`、`ping`、`tools/list` 和 `tools/call` 使用 2026-07-28 协议，工具输入 schema 枚举当前客户端获准的看板 ID，三项工具复用板服务的全文搜索、有界正文与 checked 别名提交。凭据原子保存成功后才发布权限状态，客户端名称仅用于管理显示。详细配置见 `../mcp/README.md`。

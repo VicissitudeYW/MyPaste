@@ -33,7 +33,8 @@
 - [x] P14a｜Widgets 搜索过滤通过看板模型的行查询匹配轻量条目，避开 `ItemRole` 的 MIME 深复制；轻量长文本查询改用大小写不敏感匹配。100/1,000/10,000 条合成条目的测量见 `docs/verification/p14a-widget-search-filter-performance.md`。
 - [x] P14b｜OCR 等待状态遵循共享动效偏好，关闭动效时显示静态识别图标，保留等待状态与无障碍名称。构建、定向离屏契约和星驰审查通过，见 `docs/verification/p14b-ocr-reduced-motion.md`。
 - [ ] P15｜安装更新与桌面验收。
-- [ ] P16｜本地 MCP。
+- [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
+- [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
 - [ ] P17｜本地智能等效能力。
 - [ ] P18｜同步与共享等效能力。
 
@@ -48,6 +49,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P16a 本地 MCP**：QLocalServer 的 UserAccessOption 只限制合法服务接收方，bridge 发凭据前还需核对服务端用户；Windows 同用户 HANDLE→PID→SID 已通过真实往返，跨用户拒绝和 Unix 分支只静态审查。全文 scanner 要保留 MIME charset，工具要求内部 ID 时应在获准 schema 中提供枚举；来源保护继续使用有界 stat 快照。
 
 - **P14b 等待动效**：动效开关需同时控制 BusyIndicator 的显示与运行，静态图标保留等待文本和无障碍名称。未传 context 的 QQmlProperty 无法可靠读取 QML 附加属性，契约通过实际 QAccessible 接口核验。
 

@@ -7,6 +7,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 # utils
 
+`LocalMcpCredentialStore.h/.cpp` 提供应用与独立 bridge 共用的凭据路径、IPC 名和原子存储。日常记录位于 GenericConfigLocation/MyPaste/mcp，隔离记录位于 profile/mcp，均独立于历史同步目录。Windows 使用当前用户 DPAPI 与私有可继承 DACL，两个目标链接 crypt32、advapi32。其他平台使用当前用户所有权及 0700/0600 权限。损坏、保护失败或超过 1 MiB 的记录返回错误。
+
 P02 将首次剪贴板快照纳入共享 application 的单次启动生命周期；`ClipboardMonitor::primeCurrentClipboard` 与既有连接/断开方法一样可替换。默认平台采集、敏感过滤和 RuntimeProfile 系统许可检查不变，隔离回归以独占 monitor 替身提供合成初始内容。
 
 Paste Stack 的连续收集使用 `clipboardCopyCaptured`。监控器在隐私、自粘贴回流与重复采集检查通过后，为实时复制发送此信号。Qt 启动时的剪贴板快照走历史初始化。
@@ -55,6 +57,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 ## 维护约定
 
 - `ClipboardBoardService::saveItemChecked` 和 `updateMetadataChecked` 为显式编辑返回持久化结果，原子提交失败时保留旧文件。条目仍有后台或延迟保存时拒绝编辑并允许稍后重试。异步缩略图回补会核对条目编辑代次，避免在正文编辑后恢复旧预览。
+- `ClipboardBoardService` 的 external search/plain 请求使用独立 token、共享原子取消标记和 tracked worker，覆盖未分页索引，完成最早在下一轮 GUI event loop 发出。结果回送前复核唯一 name、索引 path/fingerprint/MIME offset/元信息和文件 stat，原有 UI keyword worker 保持独立。此来源快照检测服务已观察的变更及可见 stat 变化，绕过服务且保留同 stat 的外部改写仍有竞态窗口。取消、析构及失效请求丢弃晚结果。
 - 修改平台相关逻辑时，同时检查 Windows / Linux 的行为是否一致。
 - 新增设置项时，同时补齐默认值、读写路径和界面联动。
 - 若本目录结构或职责发生变化，请同步更新本 README。

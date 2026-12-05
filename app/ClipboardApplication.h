@@ -1,5 +1,5 @@
 // input: Shared board sessions, stable identities and optional isolated publication backends.
-// output: Capture, publication, Paste Stack and source-bound OCR image/text presentations.
+// output: Capture, publication, Paste Stack, source-bound OCR and optional local MCP access.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -28,6 +28,7 @@ class CopySoundPlayer;
 class SyncWatcher;
 class ClipboardBoardSession;
 class ClipboardCardDelegate;
+class LocalMcpService;
 
 /// Application-level orchestration extracted from MPasteWidget.
 ///
@@ -68,6 +69,7 @@ public:
 
     ClipboardBoardSession *board(const QString &id) const { return boardWidgetMap_.value(id,nullptr); }
     QStringList boardIds() const { return boardWidgetMap_.keys(); }
+    LocalMcpService *localMcpService() const { return localMcpService_; }
     ClipboardBoardSession *createBoardSession(const QString &boardId);
     ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
     PasteStackSession *pasteStack() const { return pasteStack_; }
@@ -218,6 +220,7 @@ private:
     CopySoundPlayer *copySoundPlayer_ = nullptr;
     OcrService *ocrService_ = nullptr;
     SyncWatcher *syncWatcher_ = nullptr;
+    LocalMcpService *localMcpService_ = nullptr;
 
     bool copiedWhenHide_ = false;
 };

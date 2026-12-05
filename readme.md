@@ -75,6 +75,7 @@ Other Linux setups can build from source (below).
 - Configurable history retention, item scale, theme, card style, sound, and paste shortcut mode.
 - Configurable global hotkey and optional auto-paste on selection.
 - Optional sync folder (Syncthing, a cloud drive) watched for changes from other machines.
+- Optional local MCP access, disabled by default. Grant each client specific tools and boards in Widgets Settings → Privacy → Manage local MCP access, or the Quick tray menu → 本地 MCP 设置. The separate stdio bridge supports protocol `2026-07-28` and tools for history search, bounded plain-text reads and alias changes. Copy the generated command/args configuration into a compatible client. [Local MCP setup](mcp/README.md)
 
 ## Keyboard Shortcuts
 

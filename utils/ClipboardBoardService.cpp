@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, MPasteSettings, and Qt IO/threading utilities.
-// output: Implements core board service: construction, index management, loading, queries, and deferred load internals.
+// output: Implements board index/loading, exact external source snapshots and deferred load internals.
 // pos: utils layer board service implementation (core).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -139,6 +139,8 @@ ClipboardBoardService::ClipboardBoardService(const QString &category, QObject *p
 }
 
 ClipboardBoardService::~ClipboardBoardService() {
+    for (const auto &cancelled : externalRequests_) cancelled->store(true);
+    externalRequests_.clear();
     // Flush any pending deferred saves before destruction.
     if (deferredSaveTimer_) {
         deferredSaveTimer_->stop();
@@ -983,4 +985,42 @@ void ClipboardBoardService::decrementTotalItemCount() {
         return;
     }
     updateTotalItemCount(totalItemCount_ - 1);
+}
+
+ClipboardBoardService::ExternalAccessStatus ClipboardBoardService::snapshotIndexedItem(
+    const QString &itemId, IndexedSourceSnapshot *snapshot) const {
+    if (!snapshot || itemId.isEmpty()) return ExternalAccessStatus::InvalidArgument;
+    *snapshot = IndexedSourceSnapshot{};
+    if (!indexReady_) return ExternalAccessStatus::IndexNotReady;
+    const IndexedItemMeta *match = nullptr;
+    for (const auto &meta : indexedItems_) {
+        if (meta.name != itemId) continue;
+        if (match) return ExternalAccessStatus::SourceChanged;
+        match = &meta;
+    }
+    if (!match) return ExternalAccessStatus::ItemNotFound;
+    if (isItemSavePending(match->name)) return ExternalAccessStatus::ItemSaving;
+    const QFileInfo info(match->filePath);
+    if (match->filePath.isEmpty() || info.absolutePath() != QDir(saveDir()).absolutePath()
+        || !info.exists() || !info.isFile()) return ExternalAccessStatus::ItemNotFound;
+    if (!LocalSaver::isCurrentFormatFile(match->filePath)) return ExternalAccessStatus::ReadFailed;
+    snapshot->meta = *match;
+    snapshot->fileSize = info.size();
+    snapshot->lastModified = info.lastModified();
+    return ExternalAccessStatus::Ok;
+}
+
+bool ClipboardBoardService::isIndexedSourceCurrent(const IndexedSourceSnapshot &source) const {
+    IndexedSourceSnapshot current;
+    if (snapshotIndexedItem(source.meta.name, &current) != ExternalAccessStatus::Ok) return false;
+    const auto &left = source.meta;
+    const auto &right = current.meta;
+    return left.filePath == right.filePath && left.name == right.name
+        && left.fingerprint == right.fingerprint && left.mimeDataOffset == right.mimeDataOffset
+        && left.title == right.title && left.alias == right.alias && left.url == right.url
+        && left.time == right.time && left.pinned == right.pinned
+        && left.contentType == right.contentType && left.previewKind == right.previewKind
+        && left.hasThumbnailHint == right.hasThumbnailHint
+        && left.searchableText == right.searchableText && left.normalizedUrls == right.normalizedUrls
+        && source.fileSize == current.fileSize && source.lastModified == current.lastModified;
 }

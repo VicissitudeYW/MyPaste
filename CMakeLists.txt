@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 提供 Qt 6 构建图、可选Quick宿主及应用/Windows隔离回归，追踪图标依赖；构建时不改写翻译源文件。
+# output: Qt 6 应用、独立 MCP console bridge、可选Quick宿主与隔离回归构建及打包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -168,6 +168,8 @@ if(WIN32)
             psapi
             version
             winmm
+            crypt32
+            advapi32
     )
 else()
     target_link_libraries(${BIN_NAME} PRIVATE
@@ -180,6 +182,16 @@ else()
 endif()
 
 target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_VERSION="${VERSION}")
+
+add_executable(MPasteMcpBridge mcp/MPasteMcpBridge.cpp
+        utils/LocalMcpCredentialStore.cpp utils/RuntimeProfile.cpp)
+set_target_properties(MPasteMcpBridge PROPERTIES WIN32_EXECUTABLE FALSE)
+target_include_directories(MPasteMcpBridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(MPasteMcpBridge PRIVATE Qt6::Core Qt6::Network)
+if(WIN32)
+    target_link_libraries(MPasteMcpBridge PRIVATE crypt32 advapi32 shell32)
+endif()
+add_dependencies(${BIN_NAME} MPasteMcpBridge)
 
 if(MPASTE_ENABLE_QUICK_UI)
     find_package(Qt6 REQUIRED COMPONENTS Qml Quick QuickControls2)
@@ -196,7 +208,8 @@ endif()
 if(MPASTE_BUILD_TESTS)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h)
+    target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h
+        tests/mcp/LocalMcpContracts.cpp tests/mcp/LocalMcpContracts.h)
     add_test(NAME application_contracts COMMAND ${BIN_NAME} --test-profile "${CMAKE_CURRENT_BINARY_DIR}/p02-contract-profile" --application-contracts)
     set_tests_properties(application_contracts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     target_link_libraries(${BIN_NAME} PRIVATE Qt6::Test)
@@ -324,6 +337,7 @@ if(WIN32)
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${PACKAGE_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${DEPLOY_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${PACKAGE_DIR}"
+                    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:MPasteMcpBridge>" "${PACKAGE_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${DEPLOY_DIR}/translations"
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${PACKAGE_DIR}/translations"
                     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_BINARY_DIR}/translations" "${DEPLOY_DIR}/translations"
