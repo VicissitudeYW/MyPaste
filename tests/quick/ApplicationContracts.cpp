@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for checked board copies, cancellable persisted search, presentation performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for checked board copies, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -3165,22 +3165,61 @@ private slots:
         ClipboardApplication app({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
         QuickPanelHost host(&app); QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
         auto *content=host.window()->contentItem();
+        auto *window=host.window();
+        auto *cards=visualItem(content,"clipList"); QVERIFY(cards);
+        const auto currentId=[cards]() {
+            const auto *current=cards->property("currentItem").value<QObject*>();
+            return current ? current->property("stableId").toString() : QString();
+        };
+        QSignalSpy selectionPrunes(window,SIGNAL(selectionPruneScheduledChanged()));
+        QVERIFY(selectionPrunes.isValid());
         QQuickItem *title=nullptr; QTRY_VERIFY((title=visualItem(content,"emptyTitle")));
         QCOMPARE(title->property("text").toString(),QStringLiteral("复制一些内容，从这里开始"));
         host.selectBoard("Stared");
         QTRY_COMPARE(title->property("text").toString(),QStringLiteral("还没有收藏内容"));
-        host.selectBoard("Clipboard"); QVERIFY(history.appendLoaded(sample("present","find me")));
+        host.selectBoard("Clipboard");
+        // Complete the real empty-model prune before inserting the first row.
+        QVERIFY(QMetaObject::invokeMethod(window,"scheduleSelectionPrune"));
+        QVERIFY(window->property("selectionPruneScheduled").toBool());
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("count").toInt(),0);
+        QCOMPARE(cards->property("currentIndex").toInt(),-1);
+        QVERIFY(!cards->property("currentItem").value<QObject*>());
+        selectionPrunes.clear();
+        QVERIFY(history.appendLoaded(sample("present","find me")));
+        QTRY_VERIFY(selectionPrunes.count()>=2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("count").toInt(),1);
+        QCOMPARE(cards->property("currentIndex").toInt(),0);
+        QTRY_COMPARE(currentId(),QString("present"));
+        selectionPrunes.clear();
         host.setSearch("missing");
         QTRY_COMPARE(title->property("text").toString(),QStringLiteral("没有找到匹配内容"));
+        QTRY_VERIFY(selectionPrunes.count()>=2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("count").toInt(),0);
+        QCOMPARE(cards->property("currentIndex").toInt(),-1);
+        QVERIFY(!cards->property("currentItem").value<QObject*>());
         auto *clear=visualItem(content,"clearEmptySearch"); QVERIFY(clear); QVERIFY(clear->isVisible());
+        selectionPrunes.clear();
         clickQuickItem(host.window(),clear);
         QTRY_COMPARE(host.filterText(),QString()); QCOMPARE(host.displayModel()->rowCount(),1);
+        QTRY_VERIFY(selectionPrunes.count()>=2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("currentIndex").toInt(),0);
+        QTRY_COMPARE(currentId(),QString("present"));
         QTRY_VERIFY(!title->isVisible());
+        selectionPrunes.clear();
         history.loadFromSaveDirDeferred();
         QVERIFY(host.property("loading").toBool());
         QCOMPARE(title->property("text").toString(),QStringLiteral("正在载入剪贴板"));
         QTRY_VERIFY(!host.property("loading").toBool());
         QTRY_COMPARE(title->property("text").toString(),QStringLiteral("复制一些内容，从这里开始"));
+        QTRY_VERIFY(selectionPrunes.count()>=2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("count").toInt(),0);
+        QCOMPARE(cards->property("currentIndex").toInt(),-1);
+        QVERIFY(!cards->property("currentItem").value<QObject*>());
         host.hidePanel();
     }
     void liveThemeAndErrorRecoveryRefreshPresentation() {
@@ -6242,6 +6281,12 @@ private slots:
         auto *search = visualItem(window->contentItem(), "searchField");
         auto *toolbar = visualItem(window->contentItem(), "panelToolbar");
         QVERIFY(cards && search && toolbar);
+        const auto currentId = [cards]() {
+            const auto *current = cards->property("currentItem").value<QObject *>();
+            return current ? current->property("stableId").toString() : QString();
+        };
+        QSignalSpy selectionPrunes(window, SIGNAL(selectionPruneScheduledChanged()));
+        QVERIFY(selectionPrunes.isValid());
         window->resize(1000, 360);
         QTRY_COMPARE(cards->property("count").toInt(), 4);
         const auto selected = [window]() {
@@ -6334,13 +6379,57 @@ private slots:
         QCOMPARE(selected(), beforeTextFocus);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        selectionPrunes.clear();
         QVERIFY(search->setProperty("text", "no matching result"));
         QTRY_COMPARE(cards->property("count").toInt(), 0);
+        QTRY_VERIFY(selectionPrunes.count() >= 2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
         cards->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
         QVERIFY(selected().isEmpty());
         QCOMPARE(cards->property("currentIndex").toInt(), -1);
+        QVERIFY(!cards->property("currentItem").value<QObject *>());
+
+        selectionPrunes.clear();
+        QVERIFY(search->setProperty("text", "match"));
+        QTRY_COMPARE(host.filterText(), QString("match"));
+        QTRY_COMPARE(cards->property("count").toInt(), 4);
+        QTRY_VERIFY(selectionPrunes.count() >= 2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("currentIndex").toInt(), 0);
+        QTRY_COMPARE(currentId(), QString("key-0"));
+        QVERIFY(selected().isEmpty());
+        QVERIFY(window->property("selectionAnchor").value<QJSValue>().toVariant().toMap().isEmpty());
+        QVERIFY(window->property("selectionLead").value<QJSValue>().toVariant().toMap().isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(window, "clearSelectedItems"));
+        QVERIFY(cards->setProperty("currentIndex", 2));
+        QTRY_COMPARE(currentId(), QString("key-2"));
+        auto renamed = history.resolve("key-1");
+        renamed.setAlias("match alias with valid current");
+        selectionPrunes.clear();
+        QVERIFY(history.model()->updateItem(history.model()->rowForName("key-1"), renamed));
+        QTRY_VERIFY(selectionPrunes.count() >= 2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(cards->property("currentIndex").toInt(), 2);
+        QTRY_COMPARE(currentId(), QString("key-2"));
+        QVERIFY(selected().isEmpty());
+        QVERIFY(window->property("selectionAnchor").value<QJSValue>().toVariant().toMap().isEmpty());
+        QVERIFY(window->property("selectionLead").value<QJSValue>().toVariant().toMap().isEmpty());
+
+        QVERIFY(request("chooseSelectionItem", "key-2"));
+        const QVariantMap expectedLead{{"boardId", "history"}, {"itemId", "key-2"}};
+        QCOMPARE(window->property("selectionLead").value<QJSValue>().toVariant().toMap(), expectedLead);
+        renamed.setAlias("match alias with valid lead");
+        selectionPrunes.clear();
+        QVERIFY(history.model()->updateItem(history.model()->rowForName("key-1"), renamed));
+        QTRY_VERIFY(selectionPrunes.count() >= 2);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QCOMPARE(window->property("selectionLead").value<QJSValue>().toVariant().toMap(), expectedLead);
+        QCOMPARE(cards->property("currentIndex").toInt(), 2);
+        QTRY_COMPARE(currentId(), QString("key-2"));
         host.hidePanel();
         QVERIFY(QMetaObject::invokeMethod(window, "selectAllItems"));
         QVERIFY(selected().isEmpty());

@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with shared relative time, semantic status colors, stable selection, scoped edit keys and local result previews.
+// output: Bottom-panel cards with shared relative time, semantic status colors, recoverable current selection, scoped edit keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -175,6 +175,8 @@ ApplicationWindow {
         else {
             selectionLead = null
             if (entries.length === 0) cards.currentIndex = -1
+            else if (cards.currentIndex < 0 || cards.currentIndex >= entries.length)
+                cards.currentIndex = 0
         }
     }
     function scheduleSelectionPrune() {

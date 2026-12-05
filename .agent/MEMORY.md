@@ -16,6 +16,8 @@
 
 - P07h 已完成单条加入看板的实际保存结果、内容预留和身份冲突处理。Quick Debug exit0，两组定向契约含初始化和清理共 4 PASS / 0 FAIL / 0 SKIP，1174 ms，PID 71616 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，边界见 `docs/verification/p07h-checked-board-copies.md`。下一片 P05h 修复空结果恢复当前卡片缺口，随后继续 P07i 批量加入看板。
 
+- P05h 已完成空板首条与无结果查询恢复后的有效当前卡片。Quick Debug exit0，两组定向契约含初始化和清理共 4 PASS / 0 FAIL / 0 SKIP，327 ms，PID 41044 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，行号/身份语义与离屏边界见 `docs/verification/p05h-current-card-recovery.md`。下一片 P07i 批量加入看板。
+
 ## 未完成切片
 
 ### 样式阶段
@@ -44,7 +46,7 @@
 - [ ] P02｜快捷键呼出与焦点。双宿主共享 application/session、原始 MIME、稳定 ID 与入口已实现，Esc、中文搜索及其他应用 Enter 粘贴已有确认。当前快捷键 `Ctrl+Win+Shift+V`，物理按键未确认。EmEditor 焦点跳至菜单栏且关闭后不恢复，用户要求暂不复测。原生等待取消短锁诊断三轮未收敛，保持暂停，见 `docs/verification/p02-qml-adapter.md`。
 - [ ] P05｜键盘选择、预览与拖出。P05a–d/f/g 已完成，系统拖放接收及取消后重拖仍待桌面验收，编辑快捷键边界见 P05g 报告。
 - [x] P05g｜重命名、编辑与撤销快捷键。2026-12-06 完成精确 F2/Ctrl+E/Ctrl+Z、稳定目标、轻量 alias 和菜单派发，两组定向契约及独立审查通过，真实桌面边界见正式报告。
-- [ ] P05h｜空模型恢复为非空后恢复有效当前卡片。空看板首条插入或搜索无结果后恢复时，保留有效 lead 和 current，无有效当前行则选择首条，接续现有选择规则。
+- [x] P05h｜空模型恢复为非空后恢复有效当前卡片。2026-12-06 完成空板首条插入、无结果查询恢复及有效 lead/current 保持，定向契约与独立审查通过，验证边界见正式报告。
 - [ ] P06｜搜索、筛选与跳回历史。P06a–e 已完成搜索、跨看板条件过滤及按内容指纹跳回历史。总项仍开放，其余范围尚未细分，历史加载中可稍后重试。
 - [ ] P07｜彩色看板整理。P07a–g 已完成看板整理与兼容实现，真实桌面拖放验收待完成。
   - [x] P07h｜单条加入看板按实际后台保存结果提交，失败保留模型并允许重试，目标名称冲突分配新 ID，按内容预留处理中请求并拦截晚到状态。2026-12-06 完成定向契约与独立审查，外部抢写与同进程恢复边界见正式报告。
@@ -75,6 +77,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P05h 空结果恢复当前卡片 -> commit `810178c`（收尾 amend 前），`docs/verification/p05h-current-card-recovery.md`。统一修剪在无有效 lead 且非空结果的 current 越界时回到首条；契约先完成真实空态修剪，再等待模型通知触发的恢复与保持。
 - 2026-12-06 P07h checked 看板复制 -> commit `b409b8e`（收尾 amend 前），`docs/verification/p07h-checked-board-copies.md`。后台保存并轻读身份成功后才提交模型；新建看板启动 deferred load，完整索引就绪后接受复制。三个夹具失败点分别修正并保留原断言。
 - 2026-12-06 P04j 归档看板名称纯文本 -> commit `f413717`（收尾 amend 前），`docs/verification/p04j-archived-board-literal-title.md`。实际归档列表在恢复前核对 PlainText 和参考布局，归档与恢复均读回元数据原文。
 - 2026-12-06 P04i 颜色卡焦点内圈 -> commit `0a5b7dc`（收尾 amend 前），`docs/verification/p04i-swatch-keyboard-focus.md`。颜色卡复用已有合成底色的黑白 foreground，普通卡保持 ink，焦点条件由 current 和列表 activeFocus 共同决定。
