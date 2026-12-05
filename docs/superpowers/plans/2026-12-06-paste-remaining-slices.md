@@ -15,7 +15,7 @@
 | 3 | 搜索栏、彩色看板标签与右键菜单 | P03/P04，关联 P05–P07 | 搜索、看板标签和菜单已有实现 | 对齐控件尺寸、间距、图标、焦点与窄窗口可达性 |
 | 4 | 大预览、编辑窗口、图片文字结果与设置页 | P04/P10/P11/P13 的界面部分 | 对应功能已有窗口，P04d 已修 OCR 复制反馈，P04e 已补设置键盘焦点，P04f 已更新空看板操作提示，P04g 已区分成功/中性与错误提示色 | 继续按实际差异收敛，整体验收边界见正式报告 |
 | 5 | 面板显隐、滚动、选择与等待动画 | P02g，P14 的动效部分 | 已有面板收起、OCR 等待及减少动画偏好 | 核对过渡手感、减少动画和高对比下的可读性 |
-| 6 | 前端临时材料整理 | C01，维护事项 | 清理范围已有约定 | 前端阶段结束后给出精确清理命令，保留正式报告、源码、有效构建及运行资料 |
+| 6 | 前端临时材料整理 | C01，维护事项 | 已核对原七目标的清理结果，并交付当前全 DONE 旧 CSV 的精确预览命令 | 命令见[清理说明](../../verification/c01-frontend-cleanup.md)，实际清理由用户执行 |
 
 本阶段先使用既有截图和检查记录定位差异，按实际问题实施小片。测试遵循用户当前要求，减少重复检查，使用合成数据与隐藏/离屏方式，结束关闭本轮测试进程。
 
@@ -54,6 +54,6 @@ P16 让用户授权的 AI 工具访问历史。P17 帮助用户查找相关历�
 - **P18 已于 2026-12-06 取消。** 跨设备同步、共享快照、双向关联更新、发布者/接收者身份配对、接收人加密授权和撤权全部移出产品范围，P18d2a/P18d2b/P18d3 后续任务关闭为取消。专用源码、菜单、设置、配置读写和契约随本片移除。
 - 保留本机历史保存目录及其文件变更监听。旧共享资料继续保存在原位置，正式历史报告供追溯删除前行为。
 - 当前首项为主面板外观对照，其后依次为类型卡片、现有控件/窗口与动效。实施前按实际差异形成小片，优先复用已有成果。
-- P05g 编辑快捷键与 P04h 卡片相对时间刷新已完成，源码在主工作区，原暂停树继续保留。下一片为 C01 精确清理命令交付，再推进 P14e 性能基线。P17c 保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。当前状态与接续指针见[项目记忆](../../../.agent/MEMORY.md)。
+- P05g 编辑快捷键、P04h 卡片相对时间刷新与 C01 清理命令交付已完成。下一片为 P14e 性能基线。P17c 保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。当前状态与接续指针见[项目记忆](../../../.agent/MEMORY.md)。
 
 详细实现及待验边界分别见 [P02](../../verification/p02-qml-adapter.md)、[P05f](../../verification/p05f-quick-range-selection.md)、[P07](../../verification/p07g-reorder-pinboard-items.md)、[P08](../../verification/p08a-multi-select-paste.md)、[P09](../../verification/p09-paste-stack.md)、[P10](../../verification/p10d-rich-text-editing.md)、[P11](../../verification/p11d-ocr-word-highlights.md)、[P12](../../verification/p12-history-capture-integrity.md)、[P13](../../verification/p13d1-history-retention-settings.md)、[P14](../../verification/p14d-scroll-motion-preference.md)、[P15](../../verification/p15d-windows-license-materials.md)、[P16](../../verification/p16a-local-mcp.md)、[P17b](../../verification/p17b-local-related-items.md) 和 [P17c](../../verification/p17c-current-application-context.md)。
