@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Behavioral contracts, including legacy history format migration; no system clipboard or native input injection.
+// output: Behavioral contracts, including history migration and large-history search/pagination, using isolated data.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -18,6 +18,7 @@
 #include <QCryptographicHash>
 #include <QSaveFile>
 #include <QSettings>
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -43,6 +44,8 @@
 #include "tests/windows/CapturePauseContract.h"
 #include "tests/windows/MultiPasteContract.h"
 #include "widget/ScrollItemsWidget.h"
+#include "widget/ClipboardBoardModel.h"
+#include "widget/ClipboardBoardProxyModel.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
 #include "quick/QuickBoardMetadataStore.h"
@@ -187,6 +190,111 @@ private slots:
         QSettings persisted(RuntimeProfile::settingsFile(), QSettings::IniFormat);
         persisted.setFallbacksEnabled(false);
         QCOMPARE(persisted.value(QStringLiteral("privacy/excludeFromCapture")).toBool(), true);
+    }
+    void widgetSearchFiltersLargeLightweightHistories() {
+        const QList<int> historySizes{100, 1000, 10000};
+        for (const int historySize : historySizes) {
+            ClipboardBoardModel model;
+            const QString longText = QString(1024, QLatin1Char('x'));
+            for (int row = 0; row < historySize; ++row) {
+                QMimeData mime;
+                mime.setText(longText + (row == historySize - 1
+                    ? QStringLiteral(" target-%1").arg(historySize)
+                    : QString()));
+                ClipboardItem item = ClipboardItem::createLightweight(QPixmap(), &mime);
+                item.setName(QStringLiteral("P14a-%1-%2").arg(historySize).arg(row));
+                if (row == 0) item.setAlias(QStringLiteral("needle-alias"));
+                if (row == 1) item.setTitle(QStringLiteral("needle-title"));
+                if (row == 2) item.setUrl(QStringLiteral("https://example.com/needle-url"));
+                model.appendItem(item, false);
+            }
+
+            if (historySize >= 3) {
+                QVERIFY(model.itemPtrAt(0)->contains(QStringLiteral("NEEDLE-ALIAS")));
+                QVERIFY(model.itemPtrAt(1)->contains(QStringLiteral("NEEDLE-TITLE")));
+                QVERIFY(model.itemPtrAt(2)->contains(QStringLiteral("NEEDLE-URL")));
+            }
+
+            ClipboardBoardProxyModel loadedFilter;
+            loadedFilter.setSourceModel(&model);
+            ClipboardBoardProxyModel visibleFilter;
+            visibleFilter.setSourceModel(&loadedFilter);
+            const QString keyword = QStringLiteral("TARGET-%1").arg(historySize);
+            QVector<qint64> copiedScanTimings;
+            QVector<qint64> proxyFilterTimings;
+            const auto measureCopiedScan = [&model, historySize](const QString &query) {
+                QElapsedTimer timer;
+                timer.start();
+                int matches = 0;
+                for (int row = 0; row < historySize; ++row) {
+                    const ClipboardItem copied = model.data(model.index(row, 0), ClipboardBoardModel::ItemRole)
+                                                     .value<ClipboardItem>();
+                    if (!copied.getName().isEmpty() && copied.contains(query)) {
+                        ++matches;
+                    }
+                }
+                return qMakePair(timer.nsecsElapsed(), matches);
+            };
+            const auto measureProxyFilter = [&visibleFilter, historySize](const QString &query) {
+                QElapsedTimer timer;
+                timer.start();
+                visibleFilter.setKeyword(query);
+                const int count = visibleFilter.rowCount();
+                const QString matchName = count == 1
+                    ? visibleFilter.index(0, 0).data(ClipboardBoardModel::NameRole).toString()
+                    : QString();
+                return qMakePair(timer.nsecsElapsed(), qMakePair(count, matchName));
+            };
+
+            // Prime model, MIME and allocator paths before collecting paired samples.
+            measureCopiedScan(keyword);
+            measureProxyFilter(keyword);
+            measureCopiedScan(keyword.toLower());
+            measureProxyFilter(keyword.toLower());
+            for (int round = 0; round < 5; ++round) {
+                const QString query = round % 2 == 0 ? keyword : keyword.toLower();
+                const auto copiedScan = measureCopiedScan(query);
+                QCOMPARE(copiedScan.second, 1);
+                copiedScanTimings.append(copiedScan.first);
+
+                const auto proxyFilter = measureProxyFilter(query);
+                QCOMPARE(proxyFilter.second.first, 1);
+                QCOMPARE(proxyFilter.second.second,
+                         QStringLiteral("P14a-%1-%2").arg(historySize).arg(historySize - 1));
+                proxyFilterTimings.append(proxyFilter.first);
+            }
+            std::sort(copiedScanTimings.begin(), copiedScanTimings.end());
+            std::sort(proxyFilterTimings.begin(), proxyFilterTimings.end());
+            qInfo().noquote() << QStringLiteral("[P14a-search] rows=%1 copiedItemScanMs=%2 proxyFilterAndCountMs=%3")
+                                     .arg(historySize)
+                                     .arg(copiedScanTimings.at(2) / 1000000.0, 0, 'f', 3)
+                                     .arg(proxyFilterTimings.at(2) / 1000000.0, 0, 'f', 3);
+        }
+    }
+    void widgetSearchPaginationUsesFilteredProxyRows() {
+        ClipboardBoardModel model;
+        for (int row = 0; row < 100; ++row) {
+            QMimeData mime;
+            const bool matchesPageQuery = row == 10 || row == 50 || row == 90;
+            mime.setText(matchesPageQuery ? QStringLiteral("page-match") : QStringLiteral("ordinary"));
+            ClipboardItem item = ClipboardItem::createLightweight(QPixmap(), &mime);
+            item.setName(QStringLiteral("P14a-page-%1").arg(row));
+            model.appendItem(item, false);
+        }
+
+        ClipboardBoardProxyModel searchFilter;
+        searchFilter.setSourceModel(&model);
+        searchFilter.setKeyword(QStringLiteral("page-match"));
+
+        ClipboardBoardProxyModel pageFilter;
+        pageFilter.setSourceModel(&searchFilter);
+        pageFilter.setPageSize(2);
+        pageFilter.setPageIndex(1);
+
+        QCOMPARE(searchFilter.rowCount(), 3);
+        QCOMPARE(pageFilter.rowCount(), 1);
+        QCOMPARE(pageFilter.index(0, 0).data(ClipboardBoardModel::NameRole).toString(),
+                 QStringLiteral("P14a-page-90"));
     }
 #ifdef Q_OS_WIN
     void nativeClipboardSmokeRequiresExplicitPermission_data() {

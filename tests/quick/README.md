@@ -68,4 +68,6 @@ P12b 的 `startupPreservesEveryCopyWhileHistoryIndexBuilds` 在历史索引未�
 
 P13c 的 `captureExclusionPreferencePersists` 在隔离设置 profile 中切换捕获排除偏好并检查 `privacy/excludeFromCapture` 落盘，不打开桌面窗口或调用系统剪贴板。
 
+P14a 的 `widgetSearchFiltersLargeLightweightHistories` 生成 100、1,000 和 10,000 条各含 1 KiB 正文的轻量条目，验证代理过滤的实际结果及别名/标题/网址大小写不敏感匹配，并记录逐条复制扫描和模型代理筛选耗时。`widgetSearchPaginationUsesFilteredProxyRows` 通过仅三条稀疏匹配的嵌套代理确认第二页以筛选结果行号分页。结果为同进程合成微基准，不代表全量 UI 帧率或真实历史打开时间。
+
 P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。

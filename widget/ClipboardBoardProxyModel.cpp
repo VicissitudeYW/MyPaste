@@ -1,8 +1,10 @@
-// input: Depends on ClipboardBoardProxyModel.h and board model item-role payloads.
-// output: Implements keyword and content-type filtering for clipboard boards.
+// input: Board-owned items resolved through proxy indexes, with an item-role fallback.
+// output: Implements keyword/type filtering without MIME copies and preserves source-row pagination.
 // pos: Widget-layer proxy implementation that keeps ScrollItemsWidget filtering lightweight.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardProxyModel.h"
+
+#include <QAbstractProxyModel>
 
 #include "ClipboardBoardModel.h"
 
@@ -70,23 +72,39 @@ int ClipboardBoardProxyModel::pageIndex() const {
 }
 
 bool ClipboardBoardProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const {
-    if (!sourceModel()) {
+    const QAbstractItemModel *itemModel = sourceModel();
+    if (!itemModel) {
         return false;
     }
 
-    const QModelIndex sourceIndex = sourceModel()->index(sourceRow, 0, sourceParent);
-    const ClipboardItem item = sourceIndex.data(ClipboardBoardModel::ItemRole).value<ClipboardItem>();
-    if (item.getName().isEmpty()) {
+    QModelIndex sourceIndex = itemModel->index(sourceRow, 0, sourceParent);
+    while (const auto *sourceProxy = qobject_cast<const QAbstractProxyModel *>(itemModel)) {
+        sourceIndex = sourceProxy->mapToSource(sourceIndex);
+        itemModel = sourceProxy->sourceModel();
+        if (!sourceIndex.isValid() || !itemModel) {
+            return false;
+        }
+    }
+
+    ClipboardItem fallbackItem;
+    const ClipboardItem *item = nullptr;
+    if (const auto *boardModel = qobject_cast<const ClipboardBoardModel *>(itemModel)) {
+        item = boardModel->itemPtrAt(sourceIndex.row());
+    } else {
+        fallbackItem = sourceIndex.data(ClipboardBoardModel::ItemRole).value<ClipboardItem>();
+        item = &fallbackItem;
+    }
+    if (!item || item->getName().isEmpty()) {
         return false;
     }
 
-    if (typeFilter_ != All && item.getContentType() != typeFilter_) {
+    if (typeFilter_ != All && item->getContentType() != typeFilter_) {
         return false;
     }
 
     const bool keywordAccepted = keyword_.isEmpty()
-        || item.contains(keyword_)
-        || asyncMatchedNames_.contains(item.getName());
+        || item->contains(keyword_)
+        || asyncMatchedNames_.contains(item->getName());
     if (!keywordAccepted) {
         return false;
     }

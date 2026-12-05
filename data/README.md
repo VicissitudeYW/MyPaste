@@ -18,6 +18,7 @@ update: 修改本目录文件时，同步更新本 README。
 ## 文件说明
 
 - `ClipboardItem.h`：剪贴板条目核心模型，负责文本、图片、文件、链接等内容的统一表示。
+- 轻量未载入条目的大小写不敏感搜索直接匹配缓存文本与元数据字段，避免为每个候选生成整段小写副本。
 - `ContentClassifier.h` 从独立的六位十六进制纯文本识别颜色，允许外侧空白。带 `#` 的六位数字有效，省略 `#` 时必须含 A–F 字母。历史轻加载按相同规则识别旧文本条目，预览直接使用文本计算色值并保留原始 MIME。
 - `CardPreviewMetrics.h`：卡片预览尺寸常量，供缩略图生成与 UI 渲染保持一致；`cardPreviewSize` 给出某个卡片缩放下的预览尺寸（缩略图按它生成、读回时也按它保留）；`cardPictureThumbnail` 把图片裁成卡片比例，形状差太多（细长条、超长页，超过 `kCardPictureCoverLimit`）时改为完整缩放、四周透明；`cardTextThumbnail` 让旧比例的文字类缩略图按宽度缩放、保留顶部；两者都按像素绘制，高分屏读回的缩略图不会缩成一角。
 - `CfHtml.h`：去掉部分应用（如 WPS）放进 text/html 的 Windows CF_HTML 头（Version/StartHTML…）；`cleanClipboardHtml` 再去掉 `</html>` 之后的多余字节（Linux 版 WPS 会带上一段内存内容），采集、缩略图、预览与粘贴都用它。

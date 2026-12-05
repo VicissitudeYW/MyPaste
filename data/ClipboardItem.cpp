@@ -1,5 +1,5 @@
 // input: Clipboard MIME payloads, cached metadata, and image/URL parsing utilities.
-// output: ClipboardItem method implementations for fingerprinting, comparison, search, and content normalization.
+// output: Fingerprinting, comparison, normalization, and cached-field search without lowercase text copies.
 // pos: Data-layer core clipboard model implementation extracted from ClipboardItem.h.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItem.h"
@@ -828,15 +828,14 @@ bool ClipboardItem::contains(const QString &keyword) const {
         return false;
     }
 
-    const QString lower = keyword.toLower();
-
     if (!mimeDataLoaded_) {
-        return cachedNormalizedText_.toLower().contains(lower)
-            || title_.toLower().contains(lower)
-            || url_.toLower().contains(lower)
-            || alias_.toLower().contains(lower);
+        return cachedNormalizedText_.contains(keyword, Qt::CaseInsensitive)
+            || title_.contains(keyword, Qt::CaseInsensitive)
+            || url_.contains(keyword, Qt::CaseInsensitive)
+            || alias_.contains(keyword, Qt::CaseInsensitive);
     }
 
+    const QString lower = keyword.toLower();
     if (!mimeData_) {
         return false;
     }
