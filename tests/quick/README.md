@@ -1,5 +1,11 @@
 # P02应用与Quick契约
 
+P14g 新增 `asyncKeywordCancellationKeepsOriginalCompletionAndQueuedBoundary` 与 `quickKeywordSearchCancelsObsoleteFileScans`。服务组使用三个仅额外 XML MIME 尾词命中的小型持久化文件和一个空路径候选，检查预取消零文件读取、原 token 空集合完成，在 worker 的 `finished` 直接连接屏障后、GUI queued 结果交付前取消仍为空，以及取消后同一服务的三参数兼容调用完整命中。正常完整正文、长 MIME/HTML 与跨板同 ID 保护继续复用 `quickSearchFindsFullMemoryAndPersistedMime`、`persistedSearchScansLargeMimeAndHtmlAcrossTags`、`quickGlobalSearchKeepsDuplicateItemIdsScopedToTheirBoards`。
+
+Quick 组包含替换查询、清空查询、切换范围、正在扫描看板刷新、其他看板刷新与销毁宿主六个数据行。两个看板各三个合成持久化文件，包含同名 ID、短纯文本头和额外 XML 尾词。清空查询且没有其他筛选条件时，预期集合由实际 `selectedBoard()` 生成，展示当前看板的三项；随后重新输入查询仍按已启用的全局范围搜索。读后 hook 的快照在旧扫描完成第一个文件后暂停，后续请求替换 hook 以独立计数。屏障期间推进正常事件循环跨过防抖，核对全板最多一个扫描；释放后检查取消行只读一个文件、其他看板刷新时旧扫描继续读完三个，原 token 完成、完整看板/条目结果身份、无旧命中回填，以及清空或销毁后新查询可继续。正在扫描看板刷新还先替换已读文件的 XML 尾词，防止旧命中重新出现。worker 屏障最多等待五秒，失败退出的 scope guard 在会话析构前释放。测试 hook 仅测试构建可用，并受隔离 test profile 和实际 offscreen 平台门禁保护。
+
+精确新组筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=asyncKeywordCancellationKeepsOriginalCompletionAndQueuedBoundary,quickKeywordSearchCancelsObsoleteFileScans`，沿用关闭系统剪贴板与桌面集成的独立 profile。契约分区只完成源码与定点差异检查，主流程统一构建和 hidden/offscreen/software 执行后记录结果。取消检查发生在文件之间，正在读取的文件会完成，本组不测输入延迟或真实桌面表现。
+
 P04h 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 和 `shortCardsKeepHeaderTimeAndBodyVisible`。前者通过 Main 的正常 `displayTimeMs` 属性，在同一持久 delegate 上推进固定复制时间后的 59 秒、60 秒、3599 秒和 3600 秒，核对“刚刚”“1 分钟”“59 分钟”“1 小时”、稳定 ID、来源看板及模型和会话中的原复制时间。随后检查唯一共享 `cardTimeClock` 的默认 60000ms 与 repeat/running，将同一 Timer 间隔暂改为 10ms，等待实际 `triggered` 调度更新根时间和两张既有 delegate，再恢复 60000ms，沿用原类型卡片合成截图。
 
 短卡组检查首次显示前停止、显示时立即刷新、隐藏后停止及再次展示时立即刷新。启动刷新用不超过 1000ms 的 QTRY 预算等待正常事件循环的首触发。在 268×168 合成窗口中通过正常时间属性核对“刚刚”和“2 分钟”的完整头部几何与无截断、正文滚动可达，并沿用原短卡截图。重新展示还检查同一 delegate、原复制时间和短卡时间完整可见。两组使用隔离 profile，源码和定点静态检查由契约分区交付，构建及隐藏 offscreen/software 的执行结果由主流程记录，真实桌面和物理 DPI 验收继续开放。

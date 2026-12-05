@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, MPaste settings, and Qt threading/timer APIs.
-// output: Board persistence, checked explicit/expiry deletion, stable-name positions and related text reads.
+// output: Board persistence, checked explicit/expiry deletion, stable-name positions, cancellable keyword search and related text reads.
 // pos: utils layer board service.
 // update: If I change, update this header block and my folder README.md.
 // note: Adds async thumbnail fetch for on-demand UI loading with bounded worker concurrency.
@@ -211,7 +211,11 @@ public:
     void requestThumbnailAsync(const QString &expectedName, const QString &filePath);
     void startAsyncKeywordSearch(const QList<QPair<QString, quint64>> &candidates,
                                  const QString &keyword,
-                                 quint64 token);
+                                 quint64 token,
+                                 std::shared_ptr<std::atomic_bool> cancelled = {});
+#ifdef MPASTE_BUILD_TESTS
+    bool setKeywordSearchFileReadHookForTest(std::function<void()> hook);
+#endif
     ExternalAccessStatus snapshotIndexedItem(
         const QString &itemId, IndexedSourceSnapshot *snapshot) const;
     bool isIndexedSourceCurrent(const IndexedSourceSnapshot &snapshot) const;
@@ -261,6 +265,9 @@ private:
     QThread *indexRefreshThread_ = nullptr;
     QThread *deferredLoadThread_ = nullptr;
     QThread *keywordSearchThread_ = nullptr;
+#ifdef MPASTE_BUILD_TESTS
+    std::function<void()> keywordSearchFileReadHookForTest_;
+#endif
     QList<QThread *> processingThreads_;
     std::unique_ptr<QThreadPool> thumbnailTaskPool_;
     QSet<QString> failedFullLoadPaths_;

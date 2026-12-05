@@ -1,11 +1,13 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录说明，记录 checked 删除与过期清理、共享日历保留设置、本地服务与本机历史存储职责。
+output: 提供 utils 目录说明，记录 checked 删除与过期清理、可取消关键词扫描、共享日历保留设置、本地服务与本机历史存储职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
 
 # utils
+
+P14g 的 `startAsyncKeywordSearch` 接受默认空的共享原子取消标记。worker 在文件之间检查取消，每个文件沿既有三参数 `LocalSaver::mimeSectionContainsKeyword` 路径读完，完成及 queued 交付使用原 token，交付前再次检查取消并发送空命中。测试构建提供 `setKeywordSearchFileReadHookForTest`，setter 同时要求隔离测试 profile 与实际 offscreen，worker 捕获 hook 快照并在每个非空候选的读取结束后调用。正式构建不包含该接口或 hook 成员。
 
 2026-12-06 删除 P18 快照包与配对身份模块，`MPasteSettings` 不再读取或写入其配置项。已有 profile 的历史与旧共享资料保留在磁盘，本地目录监听继续用于刷新保存目录。
 

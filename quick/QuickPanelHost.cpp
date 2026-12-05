@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, typed status feedback, ordered selection/alias metadata and shared application commands.
+// output: Independent QML window, cancellable disk search, typed status feedback, ordered selection/alias metadata and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -67,6 +67,10 @@ public:
         connect(&searchTimer_, &QTimer::timeout, this, &QuickBoardSearchFilter::startDiskSearch);
     }
 
+    ~QuickBoardSearchFilter() override {
+        cancelDiskSearch();
+    }
+
     void watchBoard(const QString &boardId, ClipboardBoardSession *board, ClipboardQuickModel *model) {
         boards_.insert(boardId, {board, model});
         modelBoardIds_.insert(model, boardId);
@@ -105,10 +109,12 @@ public:
         connect(service, &ClipboardBoardService::keywordMatched, this,
                 [this, boardId, service](const QSet<QString> &matchedNames, quint64 token) {
             if (searchService_ != service || token != runningToken_) return;
+            const bool cancelled = searchCancelled_ && searchCancelled_->load();
             searchService_ = nullptr;
+            searchBoardId_.clear();
+            searchCancelled_.reset();
             continueDiskSearch();
-            // Scope/query changes clear the cache. While this scan was running,
-            // the cleared entry could not be recreated by a second scan.
+            if (cancelled) return;
             auto search = diskSearches_.find(boardId);
             if (search == diskSearches_.end()) return;
             const auto previousCount = search->matchedNames.size();
@@ -118,7 +124,10 @@ public:
         connect(service, &QObject::destroyed, this, [this, boardId, service] {
             diskSearches_.remove(boardId);
             if (searchService_ == service) {
+                cancelDiskSearch();
                 searchService_ = nullptr;
+                searchBoardId_.clear();
+                searchCancelled_.reset();
                 continueDiskSearch();
             }
         });
@@ -267,6 +276,7 @@ private:
         const bool scopeChanged = scope != searchedBoardIds_ || aggregate != bool(globalSource_);
         if (!scopeChanged && !keywordChanged) return false;
 
+        cancelDiskSearch();
         searchedBoardIds_ = scope;
         diskSearches_.clear();
         searchTimer_.stop();
@@ -292,6 +302,7 @@ private:
 
     void refreshDiskSearch(const QString &boardId) {
         if (keyword_.isEmpty() || !searchedBoardIds_.contains(boardId)) return;
+        if (searchBoardId_ == boardId) cancelDiskSearch();
         const bool hadMatches = !diskSearches_.take(boardId).matchedNames.isEmpty();
         searchTimer_.start(SearchDebounceMs);
         if (hadMatches) invalidateFilter();
@@ -299,6 +310,10 @@ private:
 
     void continueDiskSearch() {
         if (!keyword_.isEmpty() && !searchTimer_.isActive()) searchTimer_.start(0);
+    }
+
+    void cancelDiskSearch() {
+        if (searchCancelled_) searchCancelled_->store(true);
     }
 
     void startDiskSearch() {
@@ -330,7 +345,9 @@ private:
                 continueDiskSearch();
             } else {
                 searchService_ = service;
-                service->startAsyncKeywordSearch(candidates, keyword_, ++runningToken_);
+                searchBoardId_ = boardId;
+                searchCancelled_ = std::make_shared<std::atomic_bool>(false);
+                service->startAsyncKeywordSearch(candidates, keyword_, ++runningToken_, searchCancelled_);
             }
             if (!search.matchedNames.isEmpty()) invalidateFilter();
             return;
@@ -352,6 +369,8 @@ private:
     bool globalSearchEnabled_ = false;
     QHash<QString, BoardDiskSearch> diskSearches_;
     ClipboardBoardService *searchService_ = nullptr;
+    QString searchBoardId_;
+    std::shared_ptr<std::atomic_bool> searchCancelled_;
     quint64 runningToken_ = 0;
 };
 

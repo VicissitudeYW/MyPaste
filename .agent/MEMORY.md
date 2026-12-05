@@ -8,6 +8,7 @@
 - P04h 使用一个展示期 60 秒共享时钟，并在每次开始运行的事件循环首触发刷新。持久 delegate 的刚刚/分钟/小时与短窗呈现已核对，未真实等待一分钟。P05g 已提交，原暂停树仍只读保存。
 - C01 已完成精确清理命令交付，见 `docs/verification/c01-frontend-cleanup.md`。P14e 三档持久化检索与载荷驻留基线已完成，Quick Debug exit0，三档六进程及关联契约均通过，七个所属 PID 已退出，两组星驰 Verifier 和独立 Skeptic 均 PASS、确认缺陷 0 项。10000 条三类搜索 p95 为 1551.75/1547.18/1720.91 ms，搜索 Private Bytes 采样峰值 903.82 MiB，边界见正式报告。
 - P14f 正常首卡可读与完全隐藏后重显基线已完成。Quick Debug exit0，100/1000/10000 首显单样本为 122.59/170.06/1218.78 ms，十次重显 p95 为 31.30/31.23/44.82 ms，关联契约 4 PASS / 0 FAIL / 1 SKIP，七所属 PID 全部退出。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认缺陷 0 项，边界见正式报告。P03/P04 整体样式及真实桌面验收继续开放。P15 本地许可审计未找到新增原件候选，见 `build/p04h/p15-following-scope-audit.md`。
+- P14g 已完成文件间的过期磁盘搜索取消。Quick Debug exit0，两个新组最终 9 PASS / 0 FAIL，3917 ms，三项旧搜索回归初轮通过，两个所属 PID 均已退出。两组星驰 Verifier 与干净 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p14g-obsolete-search-cancellation.md`。下一片为颜色卡键盘焦点内圈对比色 P04i，随后收敛归档看板名称的字面显示。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
 
@@ -29,6 +30,7 @@
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
   - [x] P14e｜固定机器持久化检索与载荷驻留基线。2026-12-06 完成 100/1000/10000 条合成混合历史、三类正常异步查询的原始耗时与 p50/p95、隐藏 CPU/内存采样和 MIME 驻留统计，真实矩阵及独立审查通过，测量边界见 `docs/verification/p14e-persisted-search-baseline.md`。
   - [x] P14f｜正常首卡可读与重显基线。2026-12-06 完成正常载入/显示顺序、身份/正文/几何/实际文字像素终点与三档各十次完全隐藏后重显，真实矩阵及独立审查通过，暖缓存、单首显样本和软件离屏边界见 `docs/verification/p14f-panel-readable-baseline.md`。
+  - [x] P14g｜连续输入时取消过期磁盘搜索。2026-12-06 完成文件间协作取消、原 token 完成与最新查询接续，查询/范围及同板数据失效跳过剩余文件，别板刷新保留有效扫描。定向契约与独立审查通过，性能及原生边界见正式报告。
 - [x] C01｜2026-12-06 完成精确清理命令交付。原 P02b/c/d 七目标已清理，旧入口已自删；当前仅对已跟踪的全 DONE P02f4 CSV 提供默认预览命令，实际清理由用户执行，证据与保留约定见正式报告。
 
 ### 核心功能与交付阶段
@@ -64,6 +66,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P14g 过期磁盘搜索取消 -> commit `9428bb7`（收尾 amend 前），`docs/verification/p14g-obsolete-search-cancellation.md`。保留 LocalSaver 三参数读取和原 token 完成，取消粒度为文件之间；空查询无其他条件恢复当前板。GNU MinGW 契约单源使用 bigobj 解决 section 上限。
 - 2026-12-06 P14f 首卡可读与重显基线 -> commit `0a0a7f8`（收尾 amend 前），`docs/verification/p14f-panel-readable-baseline.md`。正常 load/show 顺序，以身份、正文、几何和真实文字像素共同判定终点，最终隐藏空闲后才编码截图；计时含观察成本。
 - 2026-12-06 P14e 持久化检索基线 -> commit `ef1a6e2`（收尾 amend 前），`docs/verification/p14e-persisted-search-baseline.md`。prepare/measure 独立进程，完整 deferred load 后查询按精确 token 和完整集合验证；完整 normalizedText 仍驻留，离屏无窗口结果按实际采样间隔解释。
 - 2026-12-06 C01 清理命令交付 -> commit `b8c8604`（收尾 amend 前），`docs/verification/c01-frontend-cleanup.md`。按现存文件重新盘点，旧入口成功后已自删，提供精确 WhatIf 命令并披露已跟踪 CSV 的删除差异。

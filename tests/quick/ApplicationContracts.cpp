@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for persisted search/presentation performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for cancellable persisted search, presentation performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -35,6 +35,7 @@
 #include <QFontInfo>
 #include <QLineF>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -99,6 +100,20 @@ namespace {
 ClipboardItem sample(const QString &name,const QString &text) {
     QMimeData mime; mime.setText(text); mime.setData("application/x-p02", "original-mime");
     ClipboardItem item(QPixmap(),&mime); item.setName(name); return item;
+}
+bool writeKeywordCancellationItem(ClipboardBoardService *service, const QString &name,
+                                  const QString &tail, const QDateTime &time) {
+    QMimeData mime;
+    mime.setText(QStringLiteral("short plain header"));
+    mime.setData(QStringLiteral("application/xml"),
+        QByteArrayLiteral("<synthetic>") + QByteArray(128, 'x') + tail.toUtf8()
+            + QByteArrayLiteral("</synthetic>"));
+    ClipboardItem item(QPixmap(), &mime);
+    item.setName(name);
+    item.setTime(time);
+    const QString path = service->filePathForName(name);
+    LocalSaver saver;
+    return QDir().mkpath(QFileInfo(path).absolutePath()) && saver.saveToFile(item, path);
 }
 bool writeLegacyPersistenceFixture(const QString &path,quint32 version,const QString &name,
                                    const QString &alias,bool pinned) {
@@ -7882,6 +7897,249 @@ private slots:
                 {"finalState", residentState()}, {"processExitVerificationOwner", "runner"}}}};
         QVERIFY(writeJson(resultPath, result));
     }
+    void asyncKeywordCancellationKeepsOriginalCompletionAndQueuedBoundary() {
+        QVERIFY(RuntimeProfile::isTest());
+        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen"));
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        ClipboardBoardSession board(QStringLiteral("P14g-service-")
+            + QUuid::createUuid().toString(QUuid::Id128));
+        auto *service = board.service();
+        const QString keyword = QStringLiteral("p14g-service-tail");
+        const QDateTime base = QDateTime::fromString(QStringLiteral("2026-01-02T03:04:05Z"), Qt::ISODate);
+        QList<QPair<QString, quint64>> candidates;
+        QSet<QString> expected;
+        LocalSaver saver;
+        for (int index = 0; index < 3; ++index) {
+            const QString name = QStringLiteral("candidate-%1").arg(index);
+            QVERIFY(writeKeywordCancellationItem(service, name, keyword, base.addSecs(-index)));
+            const auto item = saver.loadFromFileLight(service->filePathForName(name), false);
+            QVERIFY(!item.getName().isEmpty());
+            QVERIFY(!item.contains(keyword));
+            QVERIFY(!item.isMimeDataLoaded());
+            candidates.append(qMakePair(item.sourceFilePath(), item.mimeDataFileOffset()));
+            expected.insert(name);
+        }
+        // Empty paths neither read a file nor invoke the read hook.
+        candidates.prepend(qMakePair(QString(), quint64(0)));
+        auto reads = std::make_shared<std::atomic_int>(0);
+        QVERIFY(service->setKeywordSearchFileReadHookForTest([reads] { reads->fetch_add(1); }));
+        const auto clearHook = qScopeGuard([service] {
+            service->setKeywordSearchFileReadHookForTest({});
+        });
+        QSignalSpy matches(service, &ClipboardBoardService::keywordMatched);
+        QVERIFY(matches.isValid());
+        auto cancelled = std::make_shared<std::atomic_bool>(true);
+        constexpr quint64 preCancelledToken = 71401;
+        service->startAsyncKeywordSearch(candidates, keyword, preCancelledToken, cancelled);
+        QTRY_COMPARE(matches.count(), 1);
+        QCOMPARE(matches.first().at(1).toULongLong(), preCancelledToken);
+        QVERIFY(qvariant_cast<QSet<QString>>(matches.first().at(0)).isEmpty());
+        QCOMPARE(reads->load(), 0);
+
+        // Block GUI delivery until QThread::finished proves the worker has posted its result.
+        auto workerFinished = std::make_shared<QSemaphore>();
+        QVERIFY(service->setKeywordSearchFileReadHookForTest([reads, workerFinished] {
+            if (reads->fetch_add(1) + 1 == 3) {
+                QObject::connect(QThread::currentThread(), &QThread::finished,
+                    QThread::currentThread(), [workerFinished] { workerFinished->release(); },
+                    Qt::DirectConnection);
+            }
+        }));
+        matches.clear();
+        cancelled = std::make_shared<std::atomic_bool>(false);
+        constexpr quint64 queuedToken = 71402;
+        service->startAsyncKeywordSearch(candidates, keyword, queuedToken, cancelled);
+        QVERIFY2(workerFinished->tryAcquire(1, 5000), "Keyword worker must finish within the finite barrier budget");
+        QCOMPARE(reads->load(), 3);
+        QCOMPARE(matches.count(), 0);
+        cancelled->store(true);
+        QTRY_COMPARE(matches.count(), 1);
+        QCOMPARE(matches.first().at(1).toULongLong(), queuedToken);
+        QVERIFY(qvariant_cast<QSet<QString>>(matches.first().at(0)).isEmpty());
+
+        // A later legacy three-argument request still completes normally on the same service.
+        matches.clear();
+        reads->store(0);
+        QVERIFY(service->setKeywordSearchFileReadHookForTest([reads] { reads->fetch_add(1); }));
+        constexpr quint64 compatibleToken = 71403;
+        service->startAsyncKeywordSearch(candidates, keyword, compatibleToken);
+        QTRY_COMPARE(matches.count(), 1);
+        QCOMPARE(matches.first().at(1).toULongLong(), compatibleToken);
+        QCOMPARE(qvariant_cast<QSet<QString>>(matches.first().at(0)), expected);
+        QCOMPARE(reads->load(), 3);
+    }
+
+    void quickKeywordSearchCancelsObsoleteFileScans_data() {
+        QTest::addColumn<int>("change");
+        QTest::newRow("replace-query") << 0;
+        QTest::newRow("clear-query") << 1;
+        QTest::newRow("switch-scope") << 2;
+        QTest::newRow("refresh-running-board") << 3;
+        QTest::newRow("refresh-other-board") << 4;
+        QTest::newRow("destroy-host") << 5;
+    }
+
+    void quickKeywordSearchCancelsObsoleteFileScans() {
+        QFETCH(int, change);
+        QVERIFY(RuntimeProfile::isTest());
+        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen"));
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString suffix = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P14g-history-") + suffix);
+        ClipboardBoardSession favorites(QStringLiteral("P14g-favorites-") + suffix);
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        auto panel = std::make_unique<QuickPanelHost>(&application, nullptr, temporary.filePath("boards.json"));
+        const QString runningId = panel->boardIds().first();
+        const QString otherId = runningId == QStringLiteral("history")
+            ? QStringLiteral("favorites") : QStringLiteral("history");
+        auto *running = application.board(runningId);
+        auto *other = application.board(otherId);
+        auto *service = running->service();
+        const QString oldQuery = QStringLiteral("p14g-old-xml-tail");
+        const QString currentQuery = QStringLiteral("p14g-current-xml-tail");
+        const QDateTime base = QDateTime::fromString(QStringLiteral("2026-01-02T03:04:05Z"), Qt::ISODate);
+        for (auto *board : {running, other}) {
+            QVERIFY(writeKeywordCancellationItem(board->service(), QStringLiteral("shared-id"),
+                board == running ? oldQuery : currentQuery, base));
+            QVERIFY(writeKeywordCancellationItem(board->service(), QStringLiteral("old-only"),
+                board == running ? QStringLiteral("neutral") : oldQuery, base.addSecs(-1)));
+            QVERIFY(writeKeywordCancellationItem(board->service(), QStringLiteral("neutral"),
+                QStringLiteral("neutral"), base.addSecs(-2)));
+            board->loadFromSaveDirDeferred();
+            QTRY_VERIFY(board->service()->isIndexReady());
+            QTRY_COMPARE(board->model()->rowCount(), 3);
+            QTRY_VERIFY(!board->service()->deferredLoadActive());
+            QCOMPARE(board->service()->indexedItemsMeta().size(), 3);
+            QCOMPARE(board->service()->indexedItemsMeta().first().name, QStringLiteral("shared-id"));
+            for (const auto &meta : board->service()->indexedItemsMeta()) {
+                QVERIFY(!meta.searchableText.contains(oldQuery));
+                QVERIFY(!meta.searchableText.contains(currentQuery));
+                QVERIFY(!board->resolve(meta.name).isMimeDataLoaded());
+            }
+        }
+
+        struct FirstFileBarrier {
+            std::atomic_int reads{0};
+            std::atomic_bool timedOut{false};
+            QSemaphore reached;
+            QSemaphore resume;
+        };
+        auto barrier = std::make_shared<FirstFileBarrier>();
+        auto laterReads = std::make_shared<std::atomic_int>(0);
+        auto otherReads = std::make_shared<std::atomic_int>(0);
+        const auto releaseWorkers = qScopeGuard([&] {
+            barrier->resume.release();
+            service->setKeywordSearchFileReadHookForTest({});
+            other->service()->setKeywordSearchFileReadHookForTest({});
+        });
+        QVERIFY(service->setKeywordSearchFileReadHookForTest([barrier] {
+            if (barrier->reads.fetch_add(1) == 0) {
+                barrier->reached.release();
+                if (!barrier->resume.tryAcquire(1, 5000)) barrier->timedOut.store(true);
+            }
+        }));
+        QVERIFY(other->service()->setKeywordSearchFileReadHookForTest([otherReads] {
+            otherReads->fetch_add(1);
+        }));
+        QSignalSpy runningMatches(service, &ClipboardBoardService::keywordMatched);
+        QSignalSpy otherMatches(other->service(), &ClipboardBoardService::keywordMatched);
+        QVERIFY(runningMatches.isValid());
+        QVERIFY(otherMatches.isValid());
+        panel->setGlobalSearchEnabled(true);
+        panel->setSearch(oldQuery);
+        QTRY_VERIFY_WITH_TIMEOUT(barrier->reached.available() > 0, 3000);
+        QVERIFY(barrier->reached.tryAcquire());
+        QCOMPARE(barrier->reads.load(), 1);
+        QCOMPARE(panel->displayModel()->rowCount(), 0);
+        // The existing worker retains its hook snapshot when later requests receive a new one.
+        QVERIFY(service->setKeywordSearchFileReadHookForTest([laterReads] { laterReads->fetch_add(1); }));
+
+        QSet<QString> expected{otherId + QStringLiteral("/old-only")};
+        if (change == 0) expected = {otherId + QStringLiteral("/shared-id")};
+        if (change == 1) {
+            expected.clear();
+            const QString boardId = panel->selectedBoard();
+            for (const auto &itemId : {QStringLiteral("shared-id"), QStringLiteral("old-only"), QStringLiteral("neutral")})
+                expected.insert(boardId + QLatin1Char('/') + itemId);
+        }
+        if (change == 4) expected.insert(runningId + QStringLiteral("/shared-id"));
+        bool staleResultObserved = false;
+        const auto resultIds = [&] {
+            QSet<QString> ids;
+            if (panel) for (int row = 0; row < panel->displayModel()->rowCount(); ++row)
+                ids.insert(panel->resultBoardId(row) + QLatin1Char('/') + panel->resultItemId(row));
+            return ids;
+        };
+        QObject resultObserver;
+        const auto observeResults = [&] {
+            const auto check = [&] {
+                for (const auto &id : resultIds()) if (!expected.contains(id)) staleResultObserved = true;
+            };
+            connect(panel->displayModel(), &QAbstractItemModel::rowsInserted, &resultObserver, check);
+            connect(panel->displayModel(), &QAbstractItemModel::modelReset, &resultObserver, check);
+            connect(panel->displayModel(), &QAbstractItemModel::dataChanged, &resultObserver, check);
+        };
+        observeResults();
+        if (change == 0) panel->setSearch(currentQuery);
+        else if (change == 1) panel->setSearch({});
+        else if (change == 2) {
+            panel->setGlobalSearchEnabled(false);
+            panel->selectBoard(otherId);
+        } else if (change == 3) {
+            QVERIFY(writeKeywordCancellationItem(service, QStringLiteral("shared-id"), currentQuery, base));
+            service->refreshIndexedItemForPath(service->filePathForName(QStringLiteral("shared-id")));
+        } else if (change == 4) {
+            other->service()->refreshIndexedItemForPath(other->service()->filePathForName(QStringLiteral("shared-id")));
+        } else panel.reset();
+        // Let the real 120 ms debounce expire while the old worker still owns the scan slot.
+        QTest::qWait(180);
+        QCOMPARE(barrier->reads.load(), 1);
+        QCOMPARE(laterReads->load(), 0);
+        QCOMPARE(otherReads->load(), 0);
+        QCOMPARE(runningMatches.count(), 0);
+        QCOMPARE(otherMatches.count(), 0);
+        barrier->resume.release();
+        QTRY_VERIFY(runningMatches.count() >= 1);
+        QCOMPARE(runningMatches.first().at(1).toULongLong(), quint64(1));
+        const QSet<QString> oldMatches = change == 4 ? QSet<QString>{QStringLiteral("shared-id")} : QSet<QString>{};
+        QCOMPARE(qvariant_cast<QSet<QString>>(runningMatches.first().at(0)), oldMatches);
+        QCOMPARE(barrier->reads.load(), change == 4 ? 3 : 1);
+        QVERIFY(!barrier->timedOut.load());
+
+        int expectedRunningCompletions = change == 0 || change == 3 ? 2 : 1;
+        int expectedOtherCompletions = change == 1 || change == 5 ? 0 : 1;
+        QTRY_COMPARE(runningMatches.count(), expectedRunningCompletions);
+        QTRY_COMPARE(otherMatches.count(), expectedOtherCompletions);
+        QCOMPARE(laterReads->load(), change == 0 || change == 3 ? 3 : 0);
+        QCOMPARE(otherReads->load(), expectedOtherCompletions * 3);
+        if (panel) {
+            QTRY_COMPARE(resultIds(), expected);
+            QCOMPARE(panel->displayModel()->rowCount(), expected.size());
+        }
+        QVERIFY(!staleResultObserved);
+
+        // Clearing a query and destroying its host must both leave the service available to a new query.
+        if (change == 1 || change == 5) {
+            expected = {otherId + QStringLiteral("/shared-id")};
+            if (!panel) {
+                panel = std::make_unique<QuickPanelHost>(&application, nullptr, temporary.filePath("replacement.json"));
+                panel->selectBoard(otherId);
+                observeResults();
+            } else ++expectedRunningCompletions;
+            ++expectedOtherCompletions;
+            panel->setSearch(currentQuery);
+            QTRY_COMPARE(runningMatches.count(), expectedRunningCompletions);
+            QTRY_COMPARE(otherMatches.count(), expectedOtherCompletions);
+            QTRY_COMPARE(resultIds(), expected);
+            QCOMPARE(panel->displayModel()->rowCount(), 1);
+            QVERIFY(!staleResultObserved);
+        }
+    }
+
     void quickSearchFindsFullMemoryAndPersistedMime() {
         ClipboardBoardSession history("P06b-search-history"), favorites("P06b-search-favorites");
         const QString diskNeedle = QStringLiteral("persisted-tail-keyword");

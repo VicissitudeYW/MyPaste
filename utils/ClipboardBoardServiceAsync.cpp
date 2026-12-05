@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, ThumbnailBuilder, and Qt threading utilities.
-// output: Tracked background tasks, external text reads and complete-MIME related privacy checks.
+// output: Tracked background tasks, cancellable keyword search, external text reads and complete-MIME related privacy checks.
 // pos: utils layer board service implementation (async / background tasks).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -26,6 +26,11 @@
 #include "data/LocalSaver.h"
 #include "utils/MPasteSettings.h"
 #include "utils/ThumbnailBuilder.h"
+#ifdef MPASTE_BUILD_TESTS
+#include <QGuiApplication>
+#include <utility>
+#include "utils/RuntimeProfile.h"
+#endif
 
 namespace {
 
@@ -477,32 +482,54 @@ void ClipboardBoardService::requestThumbnailAsync(const QString &expectedName, c
 
 // --- Async keyword search ---
 
+#ifdef MPASTE_BUILD_TESTS
+bool ClipboardBoardService::setKeywordSearchFileReadHookForTest(std::function<void()> hook) {
+    if (!RuntimeProfile::isTest() || QGuiApplication::platformName() != QStringLiteral("offscreen"))
+        return false;
+    keywordSearchFileReadHookForTest_ = std::move(hook);
+    return true;
+}
+#endif
+
 void ClipboardBoardService::startAsyncKeywordSearch(const QList<QPair<QString, quint64>> &candidates,
                                                     const QString &keyword,
-                                                    quint64 token) {
+                                                    quint64 token,
+                                                    std::shared_ptr<std::atomic_bool> cancelled) {
     if (candidates.isEmpty() || keyword.isEmpty()) {
         return;
     }
 
     QPointer<ClipboardBoardService> guard(this);
-    QThread *thread = startTrackedThread([guard, candidates, keyword, token]() {
+#ifdef MPASTE_BUILD_TESTS
+    const auto fileReadHook = keywordSearchFileReadHookForTest_;
+#endif
+    QThread *thread = startTrackedThread([guard, candidates, keyword, token, cancelled
+#ifdef MPASTE_BUILD_TESTS
+                                         , fileReadHook
+#endif
+                                        ]() {
         QSet<QString> matchedNames;
         for (const auto &candidate : candidates) {
+            if (cancelled && cancelled->load()) break;
             if (candidate.first.isEmpty()) {
                 continue;
             }
-            if (LocalSaver::mimeSectionContainsKeyword(candidate.first, candidate.second, keyword)) {
+            const bool matched = LocalSaver::mimeSectionContainsKeyword(candidate.first, candidate.second, keyword);
+#ifdef MPASTE_BUILD_TESTS
+            if (fileReadHook) fileReadHook();
+#endif
+            if (matched) {
                 const QFileInfo info(candidate.first);
                 matchedNames.insert(info.completeBaseName());
             }
         }
 
         if (guard) {
-            QMetaObject::invokeMethod(guard.data(), [guard, matchedNames, token]() {
+            QMetaObject::invokeMethod(guard.data(), [guard, matchedNames, token, cancelled]() {
                 if (!guard) {
                     return;
                 }
-                emit guard->keywordMatched(matchedNames, token);
+                emit guard->keywordMatched(cancelled && cancelled->load() ? QSet<QString>{} : matchedNames, token);
             }, Qt::QueuedConnection);
         }
     });
