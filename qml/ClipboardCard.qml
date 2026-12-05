@@ -196,7 +196,7 @@ Rectangle {
                     visible: card.imageAvailable
                     asynchronous: true
                     cache: false
-                    fillMode: card.photo ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                    fillMode: Image.PreserveAspectFit
                     sourceSize: Qt.size(480,400)
                     clip: true
                     Layout.fillWidth: true

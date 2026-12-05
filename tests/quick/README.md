@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04b 新增 `photoCardsKeepThumbnailEdgesAtDifferentHeights`，使用普通彩色四边缩略图和经过生产 `cardPictureThumbnail` 生成的透明留边长图，经真实 provider 与 QML 卡片，在浅深主题、238×240 和 238×104 局部窗口检查 painted 尺寸及实际帧边缘像素。短视口把采样位置滚入可见区，并核对头部时间固定可见。相邻宿主回归沿用图片说明与短卡片正文契约，执行结果见 [P04b](../../docs/verification/p04b-picture-thumbnail-fit.md)。
+
 P03d 扩展 `toolbarCapturesLightDarkAndInteractionStates`，先填已提交搜索文字再发送合成预编辑，覆盖浅深主题及 1440×360、300×200。检查清除、看板导航、新建文本的 enabled/内容透明度、被禁点击零命令、搜索与几何稳定，结束组词后恢复。导航正文的实际像素从完整墨色变淡后才保存禁用截图，结果见 [P03d](../../docs/verification/p03d-toolbar-disabled-feedback.md)。
 
 P12d 增加两组复用 `HistoryExpiryFixture` 和既有 Windows 无删除共享句柄探针的业务契约。`explicitDeletionCommitsActualResults` 覆盖 standalone、Widgets 连续/分页入口的真实锁失败和重试、已匹配失败、去重部分成功、延迟保存、未物化同内容不同名副本、纯模型兼容及公开包装的通知/重复命令语义。连续和分页 Widgets 还以 A/B/C 合成条目验证选中 A 后从单项入口成功删除 B，磁盘与计数确认完成后选择 C。分页数据在 55 条合成历史上通过实际 Delete 入口验证失败选择、预览状态、卡片缓存、OCR pending 与页尾补入。`unfavoriteWaitsForCheckedCopyRemovalInBothHosts` 覆盖双宿主的历史/Favorites 来源、锁失败、保存暂缓、未物化副本及部分失败批量取消收藏，Widgets 还经现有菜单与 hover 控件验证失败星标和重试。源码实施与静态检查由切片工作树交付，实际构建和这些组的执行结果由主流程记录。

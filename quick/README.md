@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `CardPreviewMetrics.h` 的完整展示约定。长图缩略图已带透明留边，预览槽的动态高度由现有卡片布局分配，验证见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
+
 2026-12-06 移除 P18 条目快照菜单与托盘共享入口，保留本地编辑、MCP 和润色命令。
 
 仅MPASTE_ENABLE_QUICK_UI=ON编译；Widgets默认。Quick直接建立sessions/application/QQmlApplicationEngine，不构造隐藏MPasteWidget。

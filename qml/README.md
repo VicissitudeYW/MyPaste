@@ -1,5 +1,7 @@
 # Quick底部面板
 
+P04b 让 `ClipboardCard` 完整 fit 已塑形的图片缩略图，常规图与带透明留边长图均按原比例显示。较矮的内容视口继续通过既有纵向滚动查看，合成边缘像素检查见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
+
 2026-12-06 移除 Main 的 P18 单条快照共享菜单。P05g 未完成的编辑快捷键单独保存在隔离工作树，状态见项目记忆。
 
 Main.qml是独立ApplicationWindow，资源qrc:/p02/qml/Main.qml；无边框透明Tool顶层、圆角半透明底层和GPU软阴影，Basic Controls、横向卡片、板块选择、搜索及失败/空状态。没有用桌面截图伪造模糊，真实原生材质仍留P02d验收；software渲染不加载阴影。

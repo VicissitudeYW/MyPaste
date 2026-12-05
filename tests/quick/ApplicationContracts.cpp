@@ -57,6 +57,7 @@
 #include "utils/MPasteSettings.h"
 #include "utils/WindowsHotkeyKey.h"
 #include "data/LocalSaver.h"
+#include "data/CardPreviewMetrics.h"
 #include "app/ClipboardBoardSession.h"
 #include "app/ClipboardApplication.h"
 #include "app/UiHostSelection.h"
@@ -3003,6 +3004,89 @@ private slots:
         QVERIFY(!message->property("text").toString().contains(QStringLiteral("Shift+Enter")));
         host.setSearch("new query"); QVERIFY(host.status().isEmpty());
         host.hidePanel(); QVERIFY(!host.window()->isVisible());
+    }
+    void photoCardsKeepThumbnailEdgesAtDifferentHeights() {
+        QImage ordinary(kCardPreviewWidth,kCardPreviewHeight,QImage::Format_ARGB32);
+        ordinary.fill(QColor("#60a49c"));
+        const QList<QColor> edges={QColor("#ed284b"),QColor("#2f52e0"),QColor("#e0b52f"),QColor("#a42fed")};
+        QPainter painter(&ordinary);
+        painter.fillRect(0,0,ordinary.width(),16,edges.at(0));
+        painter.fillRect(0,ordinary.height()-16,ordinary.width(),16,edges.at(1));
+        painter.fillRect(0,16,16,ordinary.height()-32,edges.at(2));
+        painter.fillRect(ordinary.width()-16,16,16,ordinary.height()-32,edges.at(3));
+        painter.end();
+        QImage tall(80,960,QImage::Format_ARGB32); tall.fill(QColor("#60a49c"));
+        QPainter tallPainter(&tall);
+        tallPainter.fillRect(0,0,80,80,edges.at(0));
+        tallPainter.fillRect(0,880,80,80,edges.at(1));
+        tallPainter.end();
+        const auto longThumbnail=cardPictureThumbnail(tall,ordinary.size());
+        QCOMPARE(longThumbnail.pixelColor(8,90).alpha(),0);
+        const QList<QImage> thumbnails={ordinary,longThumbnail};
+
+        auto cache=std::make_shared<ClipboardImageCache>();
+        QQmlEngine engine; engine.addImageProvider("clipboard",new ClipboardImageProvider(cache));
+        QQmlComponent tokensComponent(&engine,QUrl("qrc:/p02/qml/PanelTokens.qml"));
+        QScopedPointer<QObject> tokens(tokensComponent.create()); QVERIFY2(tokens,qPrintable(tokensComponent.errorString()));
+        tokens->setProperty("uiFontFamily",QApplication::font().family());
+        QQmlComponent component(&engine,QUrl("qrc:/p02/qml/ClipboardCard.qml"));
+        const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        const QList<QPointF> probes={QPointF(128,8),QPointF(128,172),QPointF(8,90),QPointF(248,90)};
+        for(const bool dark:{false,true}) {
+            tokens->setProperty("dark",dark);
+            for(int imageIndex=0;imageIndex<thumbnails.size();++imageIndex) {
+                QVariantMap entry{{"itemId",QString("edges-%1").arg(imageIndex)},{"contentType",3},
+                    {"previewText",QString()},{"title",QString()},{"alias",QStringLiteral("图片说明")},
+                    {"sourceApp",QStringLiteral("Synthetic")},{"copiedAt",QDateTime::currentDateTime()},
+                    {"pinned",false},{"previewState",0},{"iconUrl",QString()},{"itemColor",QColor(Qt::transparent)},
+                    {"imageUrl","image://clipboard/"+cache->publish(QString("edges-%1").arg(imageIndex),thumbnails.at(imageIndex))}};
+                QScopedPointer<QObject> object(component.createWithInitialProperties({{"entry",entry},
+                    {"tokens",QVariant::fromValue(tokens.data())},{"sourceBoardId",QStringLiteral("Clipboard")}}));
+                QVERIFY2(object,qPrintable(component.errorString()));
+                auto *card=qobject_cast<QQuickItem*>(object.data()); QVERIFY(card);
+                QQuickWindow window; window.resize(238,240);
+                card->setParentItem(window.contentItem()); card->setSize(QSizeF(238,240)); window.show();
+                QTest::mouseMove(&window,QPoint(1,1));
+                auto *preview=visualItem(card,"cardImage"); QVERIFY(preview);
+                auto *viewport=visualItem(card,"cardContentViewport"); QVERIFY(viewport);
+                auto *time=visualItem(card,"cardTime"); QVERIFY(time);
+                QTRY_COMPARE(preview->property("status").toInt(),1);
+                for(const int height:{240,104}) {
+                    window.resize(238,height); card->setSize(QSizeF(238,height));
+                    QTRY_VERIFY(viewport->height()>10 && preview->width()>10 && preview->height()>=72);
+                    QTRY_VERIFY(preview->property("paintedWidth").toReal()>0);
+                    QTRY_VERIFY(preview->property("paintedWidth").toReal()<=preview->width()+0.5);
+                    QTRY_VERIFY(preview->property("paintedHeight").toReal()<=preview->height()+0.5);
+                    QTRY_VERIFY(qAbs(preview->property("paintedWidth").toReal()/preview->property("paintedHeight").toReal()
+                        -qreal(kCardPreviewWidth)/kCardPreviewHeight)<0.01);
+                    for(int edge=0;edge<(imageIndex==0 ? probes.size() : 2);++edge) {
+                        QColor actual;
+                        const auto pixelMatches=[&] {
+                            // Resizing can polish the layout after the first painted-size update.
+                            const qreal paintedWidth=preview->property("paintedWidth").toReal();
+                            const qreal paintedHeight=preview->property("paintedHeight").toReal();
+                            const QPointF point((preview->width()-paintedWidth)/2+probes.at(edge).x()*paintedWidth/kCardPreviewWidth,
+                                (preview->height()-paintedHeight)/2+probes.at(edge).y()*paintedHeight/kCardPreviewHeight);
+                            const qreal targetY=viewport->property("contentY").toReal()+preview->mapToItem(viewport,point).y()-viewport->height()/2;
+                            viewport->setProperty("contentY",qBound(0.0,targetY,qMax(0.0,viewport->property("contentHeight").toReal()-viewport->height())));
+                            if(!visibleSceneRect(preview).contains(preview->mapToScene(point))) return false;
+                            const auto frame=window.grabWindow();
+                            if(frame.isNull()) return false;
+                            const auto scene=preview->mapToScene(point);
+                            actual=frame.pixelColor(qBound(0,qRound(scene.x()*frame.width()/window.width()),frame.width()-1),
+                                qBound(0,qRound(scene.y()*frame.height()/window.height()),frame.height()-1));
+                            const QColor expected=edges.at(edge);
+                            return qAbs(actual.red()-expected.red())<20 && qAbs(actual.green()-expected.green())<20
+                                && qAbs(actual.blue()-expected.blue())<20;
+                        };
+                        QTRY_VERIFY2(pixelMatches(),qPrintable(QString("theme=%1 image=%2 height=%3 edge=%4 actual=%5").arg(dark).arg(imageIndex).arg(height).arg(edge).arg(actual.name())));
+                        QVERIFY(visibleSceneRect(time).height()>=time->height()-0.5);
+                    }
+                    QVERIFY(window.grabWindow().save(artifacts+QString("/p04b-%1-image%2-height%3.png").arg(dark ? "dark" : "light").arg(imageIndex).arg(height)));
+                }
+                window.hide(); card->setParentItem(nullptr);
+            }
+        }
     }
     void normalPhotoCaptionAndSwatchesRemainReadable() {
         ClipboardBoardSession history("P02d-fit");
