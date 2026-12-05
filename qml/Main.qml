@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with semantic status colors, stable range selection and local result previews.
+// output: Bottom-panel cards with semantic status colors, stable selection, scoped edit keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -28,8 +28,9 @@ ApplicationWindow {
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
     readonly property real dismissedOpacity: 0.9
     readonly property real dismissedOffset: 8
-    readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
-        || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
+    readonly property bool popupOpen: itemContextMenu.visible || otherPopupOpen
+    readonly property bool otherPopupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
+        || boardContextMenu.visible || pasteStackDialog.visible
         || expandedPreviewDialog.visible || itemEditorDialog.visible || colorEditorDialog.visible
         || ocrResultDialog.visible || writingResultDialog.visible || relatedItemsDialog.visible
         || filters.popupOpen
@@ -115,6 +116,48 @@ ApplicationWindow {
         return root.visible && root.presentationVisible && !root.popupOpen
             && !toolbar.selectionInputPending && toolbar.searchText === panel.searchQuery
             && (!requireListFocus || cards.activeFocus)
+    }
+    function displayedEditTarget(identity) {
+        const entries = panel.selectionEntries()
+        const row = selectionRow(entries, identity)
+        return row >= 0 ? entries[row] : null
+    }
+    function keyboardEditTarget() {
+        if (!canChangeSelection(true) || selectedItemIds.length > 1) return null
+        const entries = panel.selectionEntries()
+        const row = selectedItemIds.length === 1
+            ? selectionRow(entries, selectedItemIds[0]) : cards.currentIndex
+        return row >= 0 && row < entries.length ? entries[row] : null
+    }
+    function textEditAvailable(entry) {
+        return entry && (entry.contentType === 1 || entry.contentType === 2
+            || entry.contentType === 4 || entry.contentType === 6)
+    }
+    function itemEditUndoAvailable(entry) {
+        return entry && (textEditAvailable(entry) || entry.contentType === 3)
+            && panel.canUndoBoardItemEdit(entry.boardId, entry.itemId)
+            && (entry.contentType !== 3 || !panel.boardItemImageTransformBusy(entry.boardId))
+    }
+    function requestItemEdit(action, entry, previousFocus, requireListFocus) {
+        const identity = selectionIdentity(entry)
+        if (!identity) return
+        Qt.callLater(function() {
+            if (requireListFocus) {
+                if (!canChangeSelection(true) || selectedItemIds.length > 1) return
+            } else if (!root.visible || !root.presentationVisible || root.otherPopupOpen) return
+            const target = displayedEditTarget(identity)
+            if (!target) return
+            if (action === "rename") {
+                itemEditorDialog.openRename(target.boardId, target.itemId, target.alias, previousFocus)
+            } else if (action === "text" && textEditAvailable(target)) {
+                itemEditorDialog.openText(target.boardId, target.itemId, previousFocus)
+            } else if (action === "undo" && itemEditUndoAvailable(target)) {
+                panel.undoBoardItemEdit(target.boardId, target.itemId)
+                if (root.visible && root.presentationVisible && previousFocus
+                    && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+            }
+        })
     }
     function pruneSelection(entries) {
         const selected = Object.create(null)
@@ -557,7 +600,6 @@ ApplicationWindow {
         parent: Overlay.overlay
         property string sourceBoardId: ""
         property string itemId: ""
-        property string itemAlias: ""
         property int contentType: 0
         property var itemIds: []
         property bool globalResult: false
@@ -567,8 +609,9 @@ ApplicationWindow {
         readonly property bool canTransformImage: contentType === 3 && itemId.length > 0
             && !imageTransformBusy
         function refreshEditUndo() {
-            undoItemEditMenuItem.enabled = panel.canUndoBoardItemEdit(sourceBoardId, itemId)
-                && (contentType !== 3 || !imageTransformBusy)
+            undoItemEditMenuItem.enabled = root.itemEditUndoAvailable({
+                boardId: sourceBoardId, itemId: itemId, contentType: contentType
+            })
         }
         function refreshImageTransformState() {
             imageTransformBusy = panel.boardItemImageTransformBusy(sourceBoardId)
@@ -621,29 +664,19 @@ ApplicationWindow {
             objectName: "renameItemMenuItem"
             text: qsTranslate("PanelItemEditor", "重命名")
             enabled: itemContextMenu.itemId.length > 0
-            onTriggered: {
-                const boardId = itemContextMenu.sourceBoardId
-                const itemId = itemContextMenu.itemId
-                const itemAlias = itemContextMenu.itemAlias
-                const previousFocus = itemContextMenu.returnFocusItem
-                Qt.callLater(function() {
-                    itemEditorDialog.openRename(boardId, itemId, itemAlias, previousFocus)
-                })
-            }
+            onTriggered: root.requestItemEdit("rename", {
+                boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
+            }, itemContextMenu.returnFocusItem, false)
         }
         MenuItem {
             objectName: "editItemTextMenuItem"
             text: qsTranslate("PanelItemEditor", "编辑正文")
-            visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
-                || itemContextMenu.contentType === 4 || itemContextMenu.contentType === 6
+            visible: root.textEditAvailable({contentType: itemContextMenu.contentType})
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.itemId.length > 0
-            onTriggered: {
-                const boardId = itemContextMenu.sourceBoardId
-                const itemId = itemContextMenu.itemId
-                const previousFocus = itemContextMenu.returnFocusItem
-                Qt.callLater(function() { itemEditorDialog.openText(boardId, itemId, previousFocus) })
-            }
+            onTriggered: root.requestItemEdit("text", {
+                boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
+            }, itemContextMenu.returnFocusItem, false)
         }
         MenuItem {
             objectName: "polishItemTextMenuItem"
@@ -762,13 +795,9 @@ ApplicationWindow {
                 || itemContextMenu.contentType === 6
             height: visible ? implicitHeight : 0
             enabled: false
-            onTriggered: {
-                panel.undoBoardItemEdit(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
-                const previousFocus = itemContextMenu.returnFocusItem
-                Qt.callLater(function() {
-                    if (root.visible && previousFocus) previousFocus.forceActiveFocus()
-                })
-            }
+            onTriggered: root.requestItemEdit("undo", {
+                boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
+            }, itemContextMenu.returnFocusItem, false)
         }
         MenuItem {
             objectName: "saveItemToFileMenuItem"
@@ -1588,6 +1617,15 @@ ApplicationWindow {
             Keys.onReturnPressed: function(event) { pasteFromKey(event) }
             Keys.onEnterPressed: function(event) { pasteFromKey(event) }
             Keys.onPressed: function(event) {
+                const editAction = event.key === Qt.Key_F2 && event.modifiers === Qt.NoModifier ? "rename"
+                    : event.key === Qt.Key_E && event.modifiers === Qt.ControlModifier ? "text"
+                    : event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier ? "undo" : ""
+                if (editAction) {
+                    event.accepted = true
+                    if (!event.isAutoRepeat)
+                        root.requestItemEdit(editAction, root.keyboardEditTarget(), root.activeFocusItem, true)
+                    return
+                }
                 if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
                     event.accepted = true
                     if (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)
@@ -1660,7 +1698,6 @@ ApplicationWindow {
                 onContextMenuRequested: function(itemId,position,sourceItem) {
                     itemContextMenu.sourceBoardId=sourceBoardId
                     itemContextMenu.itemId=itemId
-                    itemContextMenu.itemAlias = model["alias"] || ""
                     itemContextMenu.contentType = model.contentType
                     itemContextMenu.globalResult=root.showingGlobalResults
                     itemContextMenu.itemIds=root.selectionIndex(sourceBoardId, itemId)>=0

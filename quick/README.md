@@ -17,7 +17,9 @@ P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `C
 
 Quick 面板支持拖动上缘调整高度，底边锚定当前显示器工作区。宿主在本次运行内保留首选高度，并在较矮的工作区裁剪显示高度。低于 240 DIP 时使用紧凑布局。P03c 的 QML 握柄在顶部留白内悬停揭示，绘制位置与完整上缘命中区分别计算，正常及紧凑模式都受表面边界约束。
 
-P05f 的 `QuickPanelHost.selectionEntries()` 按当前展示代理行序一次返回仅含 `boardId`、`itemId` 与 `contentType` 的轻量列表，使用已有 ResultBoardIdRole、ItemIdRole 和 TypeRole，供范围选择、列表全选和模型变化后的身份修剪使用。选择域覆盖当前模型内视口外的行。QML 以来源看板和稳定条目 ID 保存锚点与 lead，Text、Link、RichText、File 可进入显式多选，消费继续沿用 pasteItems 与 pasteSearchResults。新增选择输入检查面板显示、列表焦点、弹层、搜索预编辑与查询同步状态。两组定向契约及执行边界由 tests/quick/README.md 和主流程切片报告登记。
+P05f 的 `QuickPanelHost.selectionEntries()` 按当前展示代理行序一次返回含 `boardId`、`itemId`、`contentType` 与 `alias` 的轻量列表，使用已有 ResultBoardIdRole、ItemIdRole、TypeRole 和 AliasRole。alias 由模型轻元信息截断到 512 字符，供 P05g 重命名初值读取。该列表供范围选择、列表全选和模型变化后的身份修剪使用，选择域覆盖当前模型内视口外的行。QML 以来源看板和稳定条目 ID 保存锚点与 lead，Text、Link、RichText、File 可进入显式多选，消费继续沿用 pasteItems 与 pasteSearchResults。新增选择输入检查面板显示、列表焦点、弹层、搜索预编辑与查询同步状态。两组定向契约及执行边界由 tests/quick/README.md 和主流程切片报告登记。
+
+P05g 的列表 F2、Ctrl+E 和 Ctrl+Z 复用既有重命名、正文编辑和单步 MIME 撤销。精确修饰符、自动重复、焦点、展示、弹层、预编辑、查询同步和显式多选门禁由 Main 的键盘入口与延后回调共同核对。目标始终捕获来源看板与稳定条目 ID，回调在当前展示快照重新定位后读取 alias 或执行原命令。正文保留 Text、Link、RichText、Color 菜单能力规则，图片撤销继续受来源看板图片处理忙状态限制。共享菜单派发保留实际命中目标和原焦点，延后执行时核对面板展示与其他冲突弹层。
 
 P02a使用无边框透明Tool窗口，唤起仍按原有光标屏幕选择并在显示前固定外部目标；显示后的单次几何校正、当前窗口屏幕/工作区变化不重新捕获目标。QML基础参数见PanelTokens，小工作区的卡片内容可纵向滚动。P02b完成轻量搜索、胶囊导航和收起图标，268×168搜索展开后的导航滚轮、点击与正反Tab/Space契约已通过；显示名称/提示按纯文本，命令ID不变。实现和验证边界见[P02b](../docs/verification/p02b-toolbar-navigation.md)。类型卡片归P02c。原生字体探针与离屏布局证据分开，见[P02a](../docs/verification/p02a-panel-typography.md)。
 

@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P05g 仅新增 `quickEditKeysUseStableItemTargets` 和 `quickEditKeysRespectFocusImeAndSelection`。前者先将真实纯文本与 HTML 合成 MIME 保存至 GUID 分类，再等待异步索引与载入完成，验证 F2 读取并保存已有别名、Ctrl+E 保存纯文本及 Ctrl+Z 从磁盘逐字节恢复原始 MIME。全局结果含两个看板的同名 ID，检查单项显式选择优先于当前行、富文本能力、实际右键并点击重命名/编辑/撤销菜单后的命中身份与原搜索焦点恢复，以及派发前重排、移除或过滤离开展示域后的稳定目标。既有 P05f 的快照精确键断言同步增加轻量 `alias`，保留原有身份断言。
+
+后一组扩展既有 `selectionCommandProbeSource` 的编辑命令边界计数，使用真实 Main.qml 合成按键聚合搜索焦点、正文局部 Ctrl+Z、IME/preedit、查询尚未同步、弹层、空结果、多选/单选、额外修饰符、自动重复、图片忙门禁及取消后列表焦点。正文局部撤销先由真实按键产生可撤销输入，F2 额外检查零正文读取。probe 的合成条目仅用于 UI 派发计数，真实持久化与原始 MIME 由前一组覆盖。两组使用隔离 profile，不访问系统剪贴板，源码静态检查由契约分区完成，构建及 hidden/offscreen 执行结果由主流程记录，原生输入法、物理按键与桌面焦点验收仍待后续验证。
+
 P04g 仅扩展 `liveThemeAndErrorRecoveryRefreshPresentation` 和 `quickPanelAddsCardToActiveCustomBoard`。前者在同一实际宿主中切换浅深主题，核对表面与当前 token 一致、加入 Paste Stack 的 Success/muted、发布失败的 Error/error，以及搜索清空后的 Info、空文案和隐藏状态，同时通过元对象读取 `statusIsError`。后者在真实右键加入菜单关闭后检查 Success 提示可见、指纹重复加入为 Info/muted、无效目标为 Error/error，保留来源数据和独立持久化保护。两组使用现有隔离 profile 与合成数据，保存带 `p04g` 标识的三张结果帧。源码扩展与定点静态检查由本分区交付，构建和执行结果由主流程记录。同文案切换语义的通知路径只做静态审查，现有公开 API 缺少低成本的动态复现入口。
 
 P04f 复用 `quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste`，在实际创建的自定义空看板中检查当前右键加入提示、PlainText、完整可见几何与无截断，沿用原有失败重试、中文输入和零粘贴检查及空态截图。

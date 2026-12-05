@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for semantic panel status colors, current empty-board guidance, settings keyboard focus, stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -352,6 +352,11 @@ QByteArray selectionCommandProbeSource() {
                 property bool pasteStackCanUndo: false
                 property bool pasteStackCollecting: false
                 property bool globalSearchEnabled: false
+                property int editorReadCount: 0
+                property int itemUndoCount: 0
+                property bool imageEditBusy: false
+                property var lastEditorTarget: ({})
+                property var lastUndoTarget: ({})
                 signal pasteCommand(string itemId, bool plainText)
                 signal boardChanged()
                 signal searchChanged()
@@ -379,12 +384,24 @@ QByteArray selectionCommandProbeSource() {
                 function selectionEntries() {
                     if (selectionSnapshot.length > 0) return selectionSnapshot
                     return [
-                        {boardId: "history", itemId: "command-item", contentType: 1},
-                        {boardId: "history", itemId: "second-command-item", contentType: 1},
-                        {boardId: "history", itemId: "rich-command-item", contentType: 4},
-                        {boardId: "history", itemId: "link-command-item", contentType: 2}
+                        {boardId: "history", itemId: "command-item", contentType: 1, alias: "first alias"},
+                        {boardId: "history", itemId: "second-command-item", contentType: 1, alias: "second alias"},
+                        {boardId: "history", itemId: "rich-command-item", contentType: 4, alias: "rich alias"},
+                        {boardId: "history", itemId: "link-command-item", contentType: 2, alias: "link alias"}
                     ]
                 }
+                function itemEditorData(board, item) {
+                    editorReadCount += 1
+                    lastEditorTarget = {boardId: board, itemId: item}
+                    return {canEditText: true, text: "probe body", title: "unused body title"}
+                }
+                function canUndoBoardItemEdit(board, item) { return true }
+                function undoBoardItemEdit(board, item) {
+                    itemUndoCount += 1
+                    lastUndoTarget = {boardId: board, itemId: item}
+                    return true
+                }
+                function boardItemImageTransformBusy(board) { return imageEditBusy }
                 function canMoveBoard(id, direction) { return false }
                 function moveBoard(id, direction) { return false }
                 function createBoard(title, color) { return false }
@@ -5644,7 +5661,8 @@ private slots:
         const QList<int> expectedTypes{Text, Image, RichText, File, Color, Link, Office, Text};
         for (int row = 0; row < snapshot.size(); ++row) {
             const auto entry = snapshot.at(row).toMap();
-            QCOMPARE(entry.keys(), QStringList({"boardId", "contentType", "itemId"}));
+            QCOMPARE(entry.keys(), QStringList({"alias", "boardId", "contentType", "itemId"}));
+            QCOMPARE(entry.value("alias").toString(), QString("match row %1").arg(row));
             QCOMPARE(entry.value("boardId").toString(), QString("history"));
             QCOMPARE(entry.value("itemId").toString(), ids.at(row));
             if (row < expectedTypes.size()) QCOMPARE(entry.value("contentType").toInt(), expectedTypes.at(row));
@@ -5904,6 +5922,360 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "selectAllItems"));
         QVERIFY(selected().isEmpty());
         QVERIFY(window->property("selectionAnchor").value<QJSValue>().toVariant().toMap().isEmpty());
+    }
+    void quickEditKeysUseStableItemTargets() {
+        const QString category = "P05g-targets-" + QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(category), favorites(category + "-favorites");
+        QMimeData plainMime, richMime;
+        const QByteArray plainBytes("  match survivor original\r\nexact bytes  ");
+        plainMime.setData("text/plain", plainBytes);
+        plainMime.setData("text/plain;charset=utf-8", plainBytes);
+        richMime.setText("match independent rich body");
+        richMime.setHtml("<p><b>match independent rich body</b></p>");
+        ClipboardItem plain(QPixmap(), &plainMime), rich(QPixmap(), &richMime);
+        plain.setName("shared"); plain.setAlias("match history alias");
+        rich.setName("shared"); rich.setAlias("match favorite alias");
+        history.service()->saveItemQuiet(plain);
+        favorites.service()->saveItemQuiet(rich);
+        QMimeData tailMime;
+        tailMime.setText("match removable target");
+        ClipboardItem tail(QPixmap(), &tailMime);
+        tail.setName("tail");
+        history.service()->saveItemQuiet(tail);
+        QSignalSpy historyLoaded(history.service(), &ClipboardBoardService::deferredLoadCompleted);
+        QSignalSpy favoritesLoaded(favorites.service(), &ClipboardBoardService::deferredLoadCompleted);
+        history.loadFromSaveDirDeferred(); favorites.loadFromSaveDirDeferred();
+        QTRY_VERIFY(history.service()->isIndexReady() && favorites.service()->isIndexReady());
+        QTRY_COMPARE(historyLoaded.count(), 1);
+        QTRY_COMPARE(favoritesLoaded.count(), 1);
+        QTRY_COMPARE(history.model()->rowCount(), 2);
+        QTRY_COMPARE(favorites.model()->rowCount(), 1);
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard("history"); host.showPanel();
+        auto *window = host.window(); window->resize(1200, 360);
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        auto *search = visualItem(window->contentItem(), "searchField");
+        auto *editor = window->findChild<QObject *>("itemEditorDialog");
+        auto *title = window->findChild<QQuickItem *>("itemEditorTitleField");
+        auto *body = window->findChild<QQuickItem *>("itemEditorBodyField");
+        auto *save = window->findChild<QQuickItem *>("saveItemEditorButton");
+        auto *cancel = window->findChild<QQuickItem *>("cancelItemEditorButton");
+        auto *menu = window->findChild<QObject *>("itemContextMenu");
+        QVERIFY(cards && search && editor && title && body && save && cancel && menu);
+        const auto rowFor = [&host](const QString &board, const QString &id) {
+            const auto entries = host.selectionEntries();
+            for (int row = 0; row < entries.size(); ++row) {
+                const auto entry = entries.at(row).toMap();
+                if (entry.value("boardId").toString() == board && entry.value("itemId").toString() == id)
+                    return row;
+            }
+            return -1;
+        };
+        const auto queueEdit = [window, cards](const QString &action, const QString &board, const QString &id) {
+            const QVariantMap identity{{"boardId", board}, {"itemId", id}};
+            return QMetaObject::invokeMethod(window, "requestItemEdit", Qt::DirectConnection,
+                Q_ARG(QVariant, action), Q_ARG(QVariant, identity),
+                Q_ARG(QVariant, QVariant::fromValue(cards)), Q_ARG(QVariant, true));
+        };
+        const QString path = history.service()->filePathForName("shared");
+        const QString favoritePath = favorites.service()->filePathForName("shared");
+        LocalSaver saver;
+        QTRY_COMPARE(cards->property("count").toInt(), 2);
+        QVERIFY(cards->setProperty("currentIndex", rowFor("history", "shared")));
+        cards->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_F2);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(editor->property("operation").toString(), QString("rename"));
+        QCOMPARE(editor->property("sourceBoardId").toString(), QString("history"));
+        QCOMPARE(editor->property("itemId").toString(), QString("shared"));
+        QCOMPARE(title->property("text").toString(), plain.getAlias());
+        QVERIFY(title->setProperty("text", "match renamed alias"));
+        clickQuickItem(window, save);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QCOMPARE(saver.loadFromFile(path).getAlias(), QString("match renamed alias"));
+        QCOMPARE(favorites.resolve("shared").getAlias(), rich.getAlias());
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(editor->property("operation").toString(), QString("text"));
+        QVERIFY(body->property("text").toString().contains("match survivor original"));
+        QVERIFY(body->setProperty("text", "match survivor edited body"));
+        clickQuickItem(window, save);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QVERIFY(history.canUndoItemEdit("shared"));
+        QCOMPARE(saver.loadFromFile(path).getMimeData()->text(), QString("match survivor edited body"));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(!history.canUndoItemEdit("shared"));
+        auto restored = saver.loadFromFileLight(path);
+        QVERIFY(LocalSaver::loadMimeSection(path, restored.mimeDataFileOffset(), restored, false, true));
+        QStringList actualFormats = restored.getMimeData()->formats(), expectedFormats = plainMime.formats();
+        actualFormats.sort(); expectedFormats.sort();
+        QCOMPARE(actualFormats, expectedFormats);
+        for (const auto &format : expectedFormats)
+            QCOMPARE(restored.getMimeData()->data(format), plainMime.data(format));
+        QCOMPARE(restored.getAlias(), QString("match renamed alias"));
+        QCOMPARE(restored.getName(), QString("shared"));
+        QCOMPARE(restored.getTime(), plain.getTime());
+
+        QVERIFY(search->setProperty("text", "match"));
+        host.setGlobalSearchEnabled(true);
+        QTRY_COMPARE(host.selectionEntries().size(), 3);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+            Q_ARG(QVariant, QString("favorites")), Q_ARG(QVariant, QString("shared"))));
+        QVERIFY(cards->setProperty("currentIndex", rowFor("history", "shared")));
+        cards->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(editor->property("sourceBoardId").toString(), QString("favorites"));
+        QCOMPARE(editor->property("itemId").toString(), QString("shared"));
+        QCOMPARE(editor->property("operation").toString(), QString("richText"));
+        QVERIFY(editor->property("textEditingAllowed").toBool());
+        clickQuickItem(window, cancel);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(window, "clearSelectedItems"));
+
+        // Menus capture the clicked identity and the focus preceding the popup.
+        for (const auto &actionName : {"renameItemMenuItem", "editItemTextMenuItem", "undoItemEditMenuItem"}) {
+            const bool undoAction = QString::fromLatin1(actionName) == "undoItemEditMenuItem";
+            if (undoAction) {
+                const auto details = host.itemEditorData("favorites", "shared");
+                QVERIFY(host.editItemRichText("favorites", "shared", "<p>match changed menu body</p>",
+                    details.value("editRevision").toString()));
+                QVERIFY(favorites.canUndoItemEdit("shared"));
+            }
+            QVERIFY(cards->setProperty("currentIndex", rowFor("favorites", "shared")));
+            QQuickItem *favoriteCard = nullptr;
+            QTRY_VERIFY((favoriteCard = cards->property("currentItem").value<QQuickItem *>()));
+            QTRY_COMPARE(favoriteCard->property("sourceBoardId").toString(), QString("favorites"));
+            QVERIFY(cards->setProperty("currentIndex", rowFor("history", "shared")));
+            search->forceActiveFocus();
+            QTRY_VERIFY(search->hasActiveFocus());
+            clickQuickItem(window, favoriteCard, Qt::RightButton);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QCOMPARE(menu->property("sourceBoardId").toString(), QString("favorites"));
+            auto *action = window->findChild<QQuickItem *>(actionName);
+            QVERIFY(action && action->isEnabled() && action->isVisible());
+            clickQuickItem(window, action);
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            if (undoAction) {
+                QTRY_VERIFY(!favorites.canUndoItemEdit("shared"));
+                QTRY_VERIFY(search->hasActiveFocus());
+                QVERIFY(!editor->property("visible").toBool());
+                continue;
+            }
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QCOMPARE(editor->property("sourceBoardId").toString(), QString("favorites"));
+            QCOMPARE(editor->property("itemId").toString(), QString("shared"));
+            if (QString::fromLatin1(actionName) == "renameItemMenuItem")
+                QCOMPARE(title->property("text").toString(), rich.getAlias());
+            else
+                QCOMPARE(editor->property("operation").toString(), QString("richText"));
+            clickQuickItem(window, cancel);
+            QTRY_VERIFY(!editor->property("visible").toBool());
+            QTRY_VERIFY(search->hasActiveFocus());
+        }
+        auto restoredRich = saver.loadFromFileLight(favoritePath);
+        QVERIFY(LocalSaver::loadMimeSection(favoritePath, restoredRich.mimeDataFileOffset(), restoredRich, false, true));
+        for (const auto &format : richMime.formats())
+            QCOMPARE(restoredRich.getMimeData()->data(format), richMime.data(format));
+
+        // Synchronous mutations precede callLater, so row changes cannot redirect the request.
+        cards->forceActiveFocus();
+        QVERIFY(queueEdit("rename", "history", "shared"));
+        const int beforeMove = history.model()->rowForName("shared");
+        QVERIFY(history.model()->moveItemToRow(beforeMove, 1 - beforeMove));
+        QVERIFY(history.model()->rowForName("shared") != beforeMove);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(editor->property("sourceBoardId").toString(), QString("history"));
+        QCOMPARE(editor->property("itemId").toString(), QString("shared"));
+        QCOMPARE(title->property("text").toString(), QString("match renamed alias"));
+        clickQuickItem(window, cancel);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QSignalSpy opened(editor, SIGNAL(opened()));
+        QVERIFY(opened.isValid());
+        QVERIFY(queueEdit("rename", "history", "tail"));
+        QVERIFY(history.model()->removeItemAt(history.model()->rowForName("tail")));
+        QVERIFY(queueEdit("rename", "history", "shared"));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(editor->property("itemId").toString(), QString("shared"));
+        clickQuickItem(window, cancel);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        opened.clear();
+        QVERIFY(queueEdit("rename", "favorites", "shared"));
+        QVERIFY(search->setProperty("text", "survivor"));
+        QCOMPARE(rowFor("favorites", "shared"), -1);
+        QVERIFY(queueEdit("rename", "history", "shared"));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(editor->property("sourceBoardId").toString(), QString("history"));
+        QCOMPARE(title->property("text").toString(), QString("match renamed alias"));
+        clickQuickItem(window, cancel);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        host.hidePanel();
+    }
+    void quickEditKeysRespectFocusImeAndSelection() {
+        const QString category = "P05g-gates-" + QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(category);
+        QVERIFY(history.appendLoaded(sample("command-item", "match first body")));
+        QVERIFY(history.appendLoaded(sample("second-command-item", "match second body")));
+        QMimeData imageMime;
+        QImage image(2, 2, QImage::Format_RGB32); image.fill(Qt::blue);
+        imageMime.setImageData(image);
+        ClipboardItem imageItem(QPixmap(), &imageMime); imageItem.setName("image-item");
+        QVERIFY(history.appendLoaded(imageItem));
+        ClipboardQuickModel model(&history);
+        QSortFilterProxyModel filter;
+        filter.setFilterRole(ClipboardQuickModel::PreviewTextRole); filter.setSourceModel(&model);
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(selectionCommandProbeSource(), QUrl());
+        QScopedPointer<QObject> probe(component.create());
+        QVERIFY2(probe, qPrintable(component.errorString()));
+        probe->setProperty("itemModel", QVariant::fromValue<QObject *>(&filter));
+        probe->setProperty("selectionSnapshot", QVariantList{
+            QVariantMap{{"boardId", "history"}, {"itemId", "command-item"}, {"contentType", int(Text)}, {"alias", "first alias"}},
+            QVariantMap{{"boardId", "history"}, {"itemId", "second-command-item"}, {"contentType", int(Text)}, {"alias", "second alias"}},
+            QVariantMap{{"boardId", "history"}, {"itemId", "image-item"}, {"contentType", int(Image)}, {"alias", "image alias"}}});
+        probe->setProperty("navigationBoards", QVariantList{QVariantMap{
+            {"boardId", "history"}, {"title", "history"}, {"kind", "history"}, {"color", "#4a90e2"}}});
+        probe->setProperty("uiFontFamily", QApplication::font().family());
+        engine.rootContext()->setContextProperty("panel", probe.data());
+        engine.load(QUrl("qrc:/p02/qml/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window); window->show();
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        auto *search = visualItem(window->contentItem(), "searchField");
+        auto *toolbar = visualItem(window->contentItem(), "panelToolbar");
+        auto *editor = window->findChild<QObject *>("itemEditorDialog");
+        auto *title = window->findChild<QQuickItem *>("itemEditorTitleField");
+        auto *body = window->findChild<QQuickItem *>("itemEditorBodyField");
+        QVERIFY(cards && search && toolbar && editor && title && body);
+        QTRY_COMPARE(cards->property("count").toInt(), 3);
+        QSignalSpy opened(editor, SIGNAL(opened()));
+        QVERIFY(opened.isValid());
+        const auto editKeys = [window] {
+            QTest::keyClick(window, Qt::Key_F2);
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+            QCoreApplication::processEvents();
+        };
+        const auto commandCounts = [&probe, &opened] {
+            return QList<int>{opened.count(), probe->property("editorReadCount").toInt(),
+                probe->property("itemUndoCount").toInt()};
+        };
+        cards->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_F2);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(title->property("text").toString(), QString("first alias"));
+        QCOMPARE(probe->property("editorReadCount").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(probe->property("editorReadCount").toInt(), 1);
+        QTRY_VERIFY(body->hasActiveFocus());
+        const QString initialText = body->property("text").toString();
+        QTest::keyClick(window, Qt::Key_End, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_X);
+        QTRY_COMPARE(body->property("text").toString(), initialText + 'x');
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(body->property("text").toString(), initialText);
+        QCOMPARE(probe->property("itemUndoCount").toInt(), 0);
+        const auto editorCounts = commandCounts();
+        editKeys();
+        QCOMPARE(commandCounts(), editorCounts);
+        QVERIFY(editor->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(cards->hasActiveFocus());
+
+        const auto noCommands = commandCounts();
+        search->forceActiveFocus();
+        editKeys();
+        QCOMPARE(commandCounts(), noCommands);
+        cards->forceActiveFocus();
+        for (const auto modifiers : {Qt::ShiftModifier, Qt::AltModifier, Qt::KeypadModifier}) {
+            QTest::keyClick(window, Qt::Key_F2, modifiers);
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier | modifiers);
+            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier | modifiers);
+        }
+        for (const auto key : {Qt::Key_F2, Qt::Key_E, Qt::Key_Z}) {
+            QKeyEvent repeated(QEvent::KeyPress, key,
+                key == Qt::Key_F2 ? Qt::NoModifier : Qt::ControlModifier, QString(), true);
+            QCoreApplication::sendEvent(window, &repeated);
+        }
+        QCoreApplication::processEvents();
+        QCOMPARE(commandCounts(), noCommands);
+        QInputMethodEvent composing(QStringLiteral("中"), {});
+        QCoreApplication::sendEvent(search, &composing);
+        QVERIFY(toolbar->property("selectionInputPending").toBool());
+        editKeys();
+        QCOMPARE(commandCounts(), noCommands);
+        QInputMethodEvent finish;
+        QCoreApplication::sendEvent(search, &finish);
+        QTRY_VERIFY(!toolbar->property("selectionInputPending").toBool());
+        QCoreApplication::processEvents();
+        // Deliberately hold the host query behind the displayed search field.
+        QVERIFY(probe->setProperty("searchQuery", "uncommitted host query"));
+        QVERIFY(toolbar->property("searchText").toString() != probe->property("searchQuery").toString());
+        editKeys();
+        QCOMPARE(commandCounts(), noCommands);
+        QVERIFY(probe->setProperty("searchQuery", ""));
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        const auto popupCounts = commandCounts();
+        editKeys();
+        QCOMPARE(commandCounts(), popupCounts);
+        QCOMPARE(editor->property("operation").toString(), QString("create"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(cards->hasActiveFocus());
+
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+            Q_ARG(QVariant, QString("history")), Q_ARG(QVariant, QString("command-item"))));
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+            Q_ARG(QVariant, QString("history")), Q_ARG(QVariant, QString("second-command-item"))));
+        const auto multiCounts = commandCounts();
+        editKeys();
+        QCOMPARE(commandCounts(), multiCounts);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+            Q_ARG(QVariant, QString("history")), Q_ARG(QVariant, QString("second-command-item"))));
+        QVERIFY(cards->setProperty("currentIndex", 1));
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(editor->property("itemId").toString(), QString("command-item"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(window, "clearSelectedItems"));
+        QVERIFY(cards->setProperty("currentIndex", 2));
+        QVERIFY(probe->setProperty("imageEditBusy", true));
+        const auto busyCounts = commandCounts();
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCoreApplication::processEvents();
+        QCOMPARE(commandCounts(), busyCounts);
+        QVERIFY(probe->setProperty("imageEditBusy", false));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(probe->property("itemUndoCount").toInt(), 1);
+        const auto undoTarget = probe->property("lastUndoTarget").value<QJSValue>().toVariant().toMap();
+        QCOMPARE(undoTarget.value("boardId").toString(), QString("history"));
+        QCOMPARE(undoTarget.value("itemId").toString(), QString("image-item"));
+        QVERIFY(search->setProperty("text", "no matching result"));
+        QTRY_COMPARE(cards->property("count").toInt(), 0);
+        QTRY_COMPARE(cards->property("currentIndex").toInt(), -1);
+        cards->forceActiveFocus();
+        const auto emptyCounts = commandCounts();
+        editKeys();
+        QCOMPARE(commandCounts(), emptyCounts);
+        QVERIFY(!editor->property("visible").toBool());
+        window->hide();
     }
     void quickSpaceOpensReadOnlyPreviewAndRestoresCardFocus() {
         ClipboardBoardSession history("P05c-preview-history");

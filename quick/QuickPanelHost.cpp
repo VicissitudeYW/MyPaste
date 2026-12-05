@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, typed status feedback, ordered selection metadata and shared application commands.
+// output: Independent QML window, typed status feedback, ordered selection/alias metadata and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -1178,7 +1178,8 @@ QVariantList QuickPanelHost::selectionEntries() const {
         entries.append(QVariantMap{
             {QStringLiteral("boardId"), filter_->data(index, QuickBoardSearchFilter::ResultBoardIdRole)},
             {QStringLiteral("itemId"), filter_->data(index, ClipboardQuickModel::ItemIdRole)},
-            {QStringLiteral("contentType"), filter_->data(index, ClipboardQuickModel::TypeRole)}
+            {QStringLiteral("contentType"), filter_->data(index, ClipboardQuickModel::TypeRole)},
+            {QStringLiteral("alias"), filter_->data(index, ClipboardQuickModel::AliasRole)}
         });
     }
     return entries;
