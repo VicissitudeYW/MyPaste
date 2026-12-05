@@ -26,7 +26,7 @@
 | 快捷键呼出、关闭并回到原应用 | P02 | 新旧界面复用采集和粘贴内核，用户已确认 Esc、中文搜索和其他应用 Enter 粘贴 | 全局快捷键实体确认、目标应用焦点与原生等待取消仍有待验边界。EmEditor 焦点问题及三轮未收敛诊断保持暂停 |
 | 键盘选择、预览、右键操作与拖出 | P05 | 已有导航、Space 预览、范围选择、全选和原格式拖出，P05g 已补精确 F2 重命名、Ctrl+E 编辑和 Ctrl+Z 条目撤销，P05h 已修复空结果恢复后的当前卡片 | 真实接收端、取消后再次拖出及原生输入焦点继续待验 |
 | 搜索所有历史和看板，按条件筛选，跳回历史 | P06 | 已有中文/全文搜索、跨看板搜索、类型/来源/时间筛选和定位原条目 | 按已有需求核对剩余筛选呈现与交互。历史加载中可能需要稍后重试 |
-| 彩色收藏分组 Pinboards | P07 | 已有建组、改名、配色、排序、添加条目、拖入和组内拖排，以及旧格式兼容，P07h 已补实际保存结果与副本身份冲突处理 | P07i 批量加入看板，真实桌面拖放反馈和完整操作流程待验 |
+| 彩色收藏分组 Pinboards | P07 | 已有建组、改名、配色、排序、添加条目、拖入、组内拖排和批量加入看板，以及旧格式兼容，P07h/i 已补实际保存结果、副本身份与批量来源隔离 | P07j 单条载荷失效来源隔离，真实桌面拖放反馈和完整操作流程待验 |
 | 原格式、纯文本与多项粘贴 | P08 | 已有直接粘贴、文本合并粘贴和去重的本地文件列表 | 真实目标应用的格式接收待验，混合类型沿已有支持范围处理 |
 | 临时粘贴队列 Paste Stack | P09 | 已有连续收集、多选建栈、重排/逆序、逐项/全部粘贴、撤销消费和拖出 | 原生接收端的顺序与拖出消费待验。旧“最近九条选择器”继续保留自己的名称 |
 | 预览、改名和编辑剪贴板内容 | P10 | 已有文本/富文本编辑、图片缩放旋转翻转、颜色编辑、链接变体及单步撤销 | 真实格式、焦点和大图片边界待验。图片变换当前输出静态 PNG，每看板保留一份进程内撤销 |
@@ -54,6 +54,6 @@ P16 让用户授权的 AI 工具访问历史。P17 帮助用户查找相关历�
 - **P18 已于 2026-12-06 取消。** 跨设备同步、共享快照、双向关联更新、发布者/接收者身份配对、接收人加密授权和撤权全部移出产品范围，P18d2a/P18d2b/P18d3 后续任务关闭为取消。专用源码、菜单、设置、配置读写和契约随本片移除。
 - 保留本机历史保存目录及其文件变更监听。旧共享资料继续保存在原位置，正式历史报告供追溯删除前行为。
 - 当前首项为主面板外观对照，其后依次为类型卡片、现有控件/窗口与动效。实施前按实际差异形成小片，优先复用已有成果。
-- P05g 编辑快捷键、P04h 卡片相对时间刷新、[P04i 颜色卡焦点内圈](../../verification/p04i-swatch-keyboard-focus.md)、[P04j 归档看板名称](../../verification/p04j-archived-board-literal-title.md)、C01 清理命令交付、[P14e 持久化检索基线](../../verification/p14e-persisted-search-baseline.md)、[P14f 首卡可读与重显基线](../../verification/p14f-panel-readable-baseline.md)、[P14g 过期搜索取消](../../verification/p14g-obsolete-search-cancellation.md)及 [P07h 单条看板复制](../../verification/p07h-checked-board-copies.md)已完成。P05h 已完成空结果恢复后的当前卡片，下一片 P07i 批量加入看板。P17c 保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。当前状态与接续指针见[项目记忆](../../../.agent/MEMORY.md)。
+- P05g 编辑快捷键、P04h 卡片相对时间刷新、[P04i 颜色卡焦点内圈](../../verification/p04i-swatch-keyboard-focus.md)、[P04j 归档看板名称](../../verification/p04j-archived-board-literal-title.md)、C01 清理命令交付、[P14e 持久化检索基线](../../verification/p14e-persisted-search-baseline.md)、[P14f 首卡可读与重显基线](../../verification/p14f-panel-readable-baseline.md)、[P14g 过期搜索取消](../../verification/p14g-obsolete-search-cancellation.md)及 [P07h 单条看板复制](../../verification/p07h-checked-board-copies.md)已完成。P05h 已完成空结果恢复后的当前卡片，[P07i 批量加入看板](../../verification/p07i-batch-board-copies.md)已完成，下一片 P04k 预览头部字面显示，其后继续核对窄窗筛选样式及 P07j 单条来源隔离。P17c 保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。当前状态与接续指针见[项目记忆](../../../.agent/MEMORY.md)。
 
 详细实现及待验边界分别见 [P02](../../verification/p02-qml-adapter.md)、[P05f](../../verification/p05f-quick-range-selection.md)、[P07](../../verification/p07g-reorder-pinboard-items.md)、[P08](../../verification/p08a-multi-select-paste.md)、[P09](../../verification/p09-paste-stack.md)、[P10](../../verification/p10d-rich-text-editing.md)、[P11](../../verification/p11d-ocr-word-highlights.md)、[P12](../../verification/p12-history-capture-integrity.md)、[P13](../../verification/p13d1-history-retention-settings.md)、[P14](../../verification/p14d-scroll-motion-preference.md)、[P15](../../verification/p15d-windows-license-materials.md)、[P16](../../verification/p16a-local-mcp.md)、[P17b](../../verification/p17b-local-related-items.md) 和 [P17c](../../verification/p17c-current-application-context.md)。

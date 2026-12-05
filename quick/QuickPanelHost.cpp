@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, cancellable search, guarded async-copy status and shared application commands.
+// output: Independent QML window, cancellable search, source-bound batch copies, guarded async-copy status and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -923,6 +923,111 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
         return false;
     }
     return true;
+}
+int QuickPanelHost::addItemsToBoard(const QVariantList &entries,const QString &targetBoardId) {
+    const QUuid targetUuid(targetBoardId);
+    const QString canonicalTargetId=targetUuid.toString(QUuid::WithoutBraces).toLower();
+    if(!application_ || !metadataWritable_ || targetUuid.isNull() || targetBoardId!=canonicalTargetId) {
+        setStatus(tr("无法将条目加入此看板"));
+        return 0;
+    }
+    const auto targetMetadata=std::find_if(customBoards_.cbegin(),customBoards_.cend(),[&](const auto &metadata) {
+        return canonicalBoardId(metadata.id)==targetBoardId && !metadata.archived;
+    });
+    auto *targetSession=application_->board(targetBoardId);
+    if(targetMetadata==customBoards_.cend() || !targetSession) {
+        setStatus(tr("无法将条目加入此看板"));
+        return 0;
+    }
+    if(!targetSession->service()->isIndexReady()) {
+        setStatus(tr("看板仍在载入，请稍后重试"));
+        return 0;
+    }
+
+    QList<QPair<QString,QString>> snapshot;
+    QSet<QPair<QString,QString>> seen;
+    for(const auto &entry:entries) {
+        const auto fields=entry.toMap();
+        const QPair<QString,QString> identity(fields.value(QStringLiteral("boardId")).toString(),
+                                            fields.value(QStringLiteral("itemId")).toString());
+        if(seen.contains(identity)) continue;
+        seen.insert(identity);
+        snapshot.append(identity);
+    }
+
+    struct Batch {
+        int started=0;
+        int added=0;
+        int skipped=0;
+        int failed=0;
+        int remaining=0;
+        bool dispatching=true;
+        bool finished=false;
+    };
+    const auto batch=std::make_shared<Batch>();
+    const QString targetTitle=targetMetadata->title;
+    const QPointer<QuickPanelHost> guard(this);
+    const QPointer<ClipboardBoardSession> targetGuard(targetSession);
+    const quint64 statusGeneration=statusGeneration_+1;
+    const auto finish=[batch,guard,targetGuard,targetBoardId,targetTitle,statusGeneration] {
+        if(batch->dispatching || batch->remaining!=0 || batch->finished) return;
+        batch->finished=true;
+        if(!guard || !targetGuard || !guard->application_
+            || guard->application_->board(targetBoardId)!=targetGuard.data()
+            || guard->statusGeneration_!=statusGeneration) return;
+        const auto tone=batch->failed>0 ? StatusTone::Error
+            : (batch->added>0 ? StatusTone::Success : StatusTone::Info);
+        guard->setStatus(tr("已加入 %1 项到「%2」，跳过 %3 项，失败 %4 项")
+            .arg(QString::number(batch->added),targetTitle,
+                 QString::number(batch->skipped),QString::number(batch->failed)),tone);
+    };
+    setStatus(tr("正在将所选条目加入「%1」").arg(targetTitle),StatusTone::Info);
+
+    for(const auto &[boardId,itemId]:snapshot) {
+        auto *sourceSession=guard ? guard->activeBoard(boardId) : nullptr;
+        ClipboardItem item=sourceSession ? sourceSession->resolve(itemId) : ClipboardItem{};
+        const auto contentType=item.getContentType();
+        if(itemId.isEmpty() || item.getName().isEmpty()
+            || (contentType!=Text && contentType!=Link && contentType!=RichText && contentType!=File)) {
+            ++batch->failed;
+            continue;
+        }
+        if(boardId==targetBoardId) {
+            ++batch->skipped;
+            continue;
+        }
+
+        const QMimeData *mimeData=item.getMimeData();
+        const auto loadedContentType=item.getContentType();
+        if(!mimeData || mimeData->formats().isEmpty()
+            || (loadedContentType!=Text && loadedContentType!=Link
+                && loadedContentType!=RichText && loadedContentType!=File)
+            || !guard || !targetGuard || !guard->application_
+            || guard->application_->board(targetBoardId)!=targetGuard.data()) {
+            ++batch->failed;
+            continue;
+        }
+
+        // Reserve before dispatch so an immediate completion cannot finish the batch early.
+        ++batch->remaining;
+        const auto result=targetGuard->copyItemAsync(item,[batch,finish](bool success,const QString &) {
+            if(success) ++batch->added;
+            else ++batch->failed;
+            --batch->remaining;
+            finish();
+        });
+        if(result==ClipboardBoardSession::ItemCopyResult::Started) {
+            ++batch->started;
+        } else {
+            --batch->remaining;
+            if(result==ClipboardBoardSession::ItemCopyResult::AlreadyPresent
+                || result==ClipboardBoardSession::ItemCopyResult::Pending) ++batch->skipped;
+            else ++batch->failed;
+        }
+    }
+    batch->dispatching=false;
+    finish();
+    return batch->started;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
 bool QuickPanelHost::autoPasteEnabled() const { return MPasteSettings::getInst()->isAutoPaste(); }

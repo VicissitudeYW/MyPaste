@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with shared relative time, semantic status colors, recoverable current selection, scoped edit keys and local result previews.
+// output: Bottom-panel cards with shared relative time, batch board copies, recoverable current selection, scoped edit keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -889,12 +889,16 @@ ApplicationWindow {
         }
         MenuSeparator {}
         readonly property var targetBoards: panel.navigationBoards.filter(function(board) {
-            return board.kind === "board" && board.boardId !== itemContextMenu.sourceBoardId
+            return board.kind === "board" && itemContextMenu.itemIds.some(function(entry) {
+                return entry.boardId !== board.boardId
+            })
         })
         Menu {
             id: addItemToBoardMenu
             objectName: "addItemToBoardMenu"
-            title: qsTr("加入到看板")
+            title: itemContextMenu.itemIds.length > 1
+                ? qsTr("加入到看板（%1 项）").arg(itemContextMenu.itemIds.length)
+                : qsTr("加入到看板")
             enabled: itemContextMenu.targetBoards.length > 0
             Instantiator {
                 model: itemContextMenu.targetBoards
@@ -902,8 +906,13 @@ ApplicationWindow {
                     required property var modelData
                     objectName: "addItemToBoardMenuItem:" + modelData.boardId
                     text: modelData.title
-                    onTriggered: panel.addItemToBoard(
-                        itemContextMenu.sourceBoardId,itemContextMenu.itemId,modelData.boardId)
+                    onTriggered: {
+                        if (itemContextMenu.itemIds.length > 1)
+                            panel.addItemsToBoard(itemContextMenu.itemIds.slice(), modelData.boardId)
+                        else
+                            panel.addItemToBoard(itemContextMenu.sourceBoardId,
+                                itemContextMenu.itemId, modelData.boardId)
+                    }
                 }
                 onObjectAdded: function(index, object) { addItemToBoardMenu.insertItem(index, object) }
                 onObjectRemoved: function(index, object) { addItemToBoardMenu.removeItem(object) }

@@ -1,11 +1,13 @@
 <!--
 input: 依赖所属目录的真实结构、职责与文件变化。
-output: 提供翻译目录说明，记录 checked 复制与删除反馈、空看板提示及共享设置的翻译同步规则。
+output: 提供翻译目录说明，记录批量看板复制、checked 删除反馈、空看板提示及共享设置的翻译同步规则。
 pos: 目录级维护文档与变更约束入口。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
 
 # translations
+
+P07i 定点补充 Main 的批量加入看板数量标题，以及 QuickPanelHost 的批次处理中和新增、跳过、失败汇总反馈。
 
 P07h 定点补充 ClipboardBoardSession 的索引载入与异步复制保存失败重试提示。
 

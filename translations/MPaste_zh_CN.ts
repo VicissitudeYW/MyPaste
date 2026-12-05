@@ -715,6 +715,10 @@
         <translation>加入到看板</translation>
     </message>
     <message>
+        <source>加入到看板（%1 项）</source>
+        <translation>加入到看板（%1 项）</translation>
+    </message>
+    <message>
         <source>本地润色</source>
         <translation>本地润色</translation>
     </message>
@@ -725,6 +729,14 @@
 </context>
 <context>
     <name>QuickPanelHost</name>
+    <message>
+        <source>正在将所选条目加入「%1」</source>
+        <translation>正在将所选条目加入「%1」</translation>
+    </message>
+    <message>
+        <source>已加入 %1 项到「%2」，跳过 %3 项，失败 %4 项</source>
+        <translation>已加入 %1 项到「%2」，跳过 %3 项，失败 %4 项</translation>
+    </message>
     <message>
         <source>文字识别请求未能启动，请重试</source>
         <translation>文字识别请求未能启动，请重试</translation>

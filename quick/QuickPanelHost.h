@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with guarded async-copy status, stable selection metadata and local edits.
+// output: Resizable Quick surface with guarded single/batch async-copy status, stable selection metadata and local edits.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -115,6 +115,7 @@ public:
     Q_INVOKABLE bool canMoveBoard(const QString &boardId,int direction) const;
     Q_INVOKABLE bool moveBoard(const QString &boardId,int direction);
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
+    Q_INVOKABLE int addItemsToBoard(const QVariantList &entries,const QString &targetBoardId);
     Q_INVOKABLE QVariantMap itemEditorData(const QString &boardId, const QString &itemId);
     Q_INVOKABLE QVariantMap itemColorEditorData(const QString &boardId, const QString &itemId);
     Q_INVOKABLE QVariantMap itemLinkActionDetails(const QString &boardId, const QString &itemId) const;
