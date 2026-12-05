@@ -22,6 +22,34 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 `package-result.json` 记录 running/completed/failed 状态、`passed`、源码 HEAD 和 dirty 状态、构建/包/ZIP 路径及包内应用、bridge、ZIP 的 SHA-256。失败时保留目录和失败结果供排查，再次打包需使用新目录。`passed=true` 表示打包命令及必需文件检查完成，桌面验收状态单独记录为 `not_run`。
 
+## 当前用户安装管理
+
+`install.ps1` 在 PowerShell 7 中接收已解压的便携包，默认安装至 `%LOCALAPPDATA%\Programs\MyPaste`，管理当前用户桌面的单个 `MyPaste.lnk`。每次安装使用新的 `versions` 子目录，逐文件核对大小与 SHA-256 后切换 `current.json` 和快捷方式。升级时重新调用 Install。
+
+```powershell
+./tools/windows/install.ps1 -PackageDirectory 'D:\Packages\MPaste'
+./tools/windows/install.ps1 -Action Rollback
+./tools/windows/install.ps1 -Action Uninstall
+```
+
+参数仅有 `-Action Install|Rollback|Uninstall`、`-PackageDirectory`、`-InstallRoot` 和 `-ShortcutDirectory`。Action 默认 Install，此操作要求显式提供 PackageDirectory。自定义 InstallRoot 与 ShortcutDirectory 后，后续回退及卸载也使用相同两条路径。所有目录规范化为绝对路径，程序、包和快捷方式目录必须互不包含，路径祖先与包内容中的链接会被拒绝。支持普通盘符路径和 UNC 路径，设备路径与扩展命名空间（例如 `\\?\` 和 `\\.\`）会在访问文件前拒绝。普通已有安装根可以继续使用。
+
+```powershell
+./tools/windows/install.ps1 -PackageDirectory 'D:\Packages\MPaste' -InstallRoot 'D:\Apps\MyPaste' -ShortcutDirectory 'D:\Shortcuts'
+./tools/windows/install.ps1 -Action Rollback -InstallRoot 'D:\Apps\MyPaste' -ShortcutDirectory 'D:\Shortcuts'
+./tools/windows/install.ps1 -Action Uninstall -InstallRoot 'D:\Apps\MyPaste' -ShortcutDirectory 'D:\Shortcuts'
+```
+
+快捷方式直接启动该版本 `MPaste.exe`，参数为 `--ui=quick --show`。安装与回退的 `RequiresRestart=true` 表示入口已切换，使用者需要正常退出旧实例，再通过快捷方式启动目标版本。脚本只管理文件入口。
+
+已有无 schema 的 current.json 须指向该安装根的直接 `versions` 子目录，程序 SHA-256 必须一致。首次接管保存 current.json 和指定快捷方式的原始字节，回退可恢复上一份有效程序入口。原 JSON 中其他 Shortcuts 字段保留在备份中，写入范围由本次 ShortcutDirectory 确定。
+
+卸载前拒绝仍在运行或被占用的受管理程序。卸载先核对版本标记摘要、安装身份及双方完整文件和目录清单，再删除摘要一致的自有文件和已确认归属的空目录。标记与管理记录不一致时整版保留。新安装记录包含包内目录归属，旧记录缺少目录字段时仅认领版本根和已记录文件的祖先目录。被修改、额外新增、带链接或无所有权的路径保留，并列入 PreservedPaths，其中包括用户新增的空目录。当前入口仍与管理快照一致时，卸载恢复首次接管的原字节。工具外修改过的 current.json 或快捷方式会保留。历史、注册表设置、凭据和模型等独立应用数据继续由其原保存路径持有。
+
+成功时 stdout 输出 JSON，包含 Action、Status、InstalledDirectory、Binary、BinarySha256、RequiresRestart、PreservedPaths、passed 与 DesktopAcceptance。安装根 install-result.json 记录取得独占锁后的本次结果，失败会抛出并记录 passed=false。路径预检或独占锁获取失败时，以调用异常判断失败。DesktopAcceptance 为 `not_run`。
+
+根内 `.mypaste-install.json` 保存安装身份、原入口、状态快照和文件清单，`.mypaste-transaction.json` 保护多文件入口切换。中断后的下一次调用先恢复事务，再执行请求。`.mypaste-install.lock` 由操作全程独占持有，文件保留属于正常状态。卸载后管理记录和结果保留，供重试与核对剩余路径使用。恢复时发现入口被独立修改会抛出，保留事务供检查。
+
 使用 PowerShell 7，在仓库根执行：
 
 ```powershell
