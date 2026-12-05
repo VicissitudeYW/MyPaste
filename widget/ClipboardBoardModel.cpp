@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardModel.h and ClipboardItem metatype support.
-// output: Implements the in-memory clipboard board row model with alias-aware metadata for delegate-based views.
+// output: Implements clipboard rows and role updates, including raw-text changes with identical normalized content.
 // pos: Widget-layer model implementation used by ScrollItemsWidget.
 // update: If I change, update this header block and my folder README.md (metadata updates for link previews + preview kind + row index for thumbnail refreshes).
 #include "ClipboardBoardModel.h"
@@ -229,13 +229,20 @@ int ClipboardBoardModel::insertItem(int row, const ClipboardItem &item, bool fav
     return clampedRow;
 }
 
-bool ClipboardBoardModel::updateItem(int row, const ClipboardItem &item) {
+bool ClipboardBoardModel::updateItem(int row, const ClipboardItem &item, bool textBodyChanged) {
     if (row < 0 || row >= entries_.size()) {
         return false;
     }
 
     const ClipboardItem &existing = entries_[row].item;
-    const QList<int> roles = changedRolesForItem(existing, item);
+    QList<int> roles = changedRolesForItem(existing, item);
+    // The editor knows raw text changed even when URL normalization hides it.
+    // Keep that knowledge explicit instead of loading MIME for every model update.
+    if (textBodyChanged) {
+        for (int role : {int(Qt::DisplayRole), int(NormalizedTextRole), int(TextLengthRole)}) {
+            if (!roles.contains(role)) roles.append(role);
+        }
+    }
     // If only ItemRole changed (always included), nothing visible differs.
     if (roles.size() == 1 && roles.first() == ItemRole) {
         return false;

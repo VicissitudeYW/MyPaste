@@ -4185,6 +4185,181 @@ private slots:
         QTRY_COMPARE(host.displayModel()->rowCount(), 1);
         QCOMPARE(host.resultBoardId(0), QStringLiteral("history"));
     }
+    void quickTextEditUndoRestoresMimeAndKeepsLaterMetadata() {
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P10c-undo-") + token);
+        const QString id = QStringLiteral("undo-text");
+        const QString plainFormat = QStringLiteral("text/plain");
+        const QString charsetFormat = QStringLiteral("text/plain;charset=utf-8");
+        const QByteArray originalBytes = QStringLiteral("  原始正文\r\n保留字节  ").toUtf8();
+        QMimeData mime;
+        mime.setData(plainFormat, originalBytes);
+        mime.setData(charsetFormat, originalBytes);
+        ClipboardItem original(QPixmap(), &mime);
+        original.setName(id);
+        original.setTime(QDateTime::fromString(QStringLiteral("2026-12-01T08:00:00Z"), Qt::ISODate));
+        original.setAlias(QStringLiteral("原始别名"));
+        original.setSourceApp(QStringLiteral("P10c synthetic source"));
+        const QString path = history.service()->filePathForName(id);
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        LocalSaver saver;
+        QVERIFY(saver.saveToFile(original, path));
+        QVERIFY(history.appendLoaded(saver.loadFromFileLight(path)));
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *contextMenu = host.window()->findChild<QObject *>("itemContextMenu");
+        auto *undoMenuItem = host.window()->findChild<QObject *>("undoItemEditMenuItem");
+        QVERIFY(contextMenu && undoMenuItem);
+        QVERIFY(contextMenu->setProperty("sourceBoardId", QStringLiteral("history")));
+        QVERIFY(contextMenu->setProperty("itemId", id));
+        QVERIFY(contextMenu->setProperty("contentType", int(Text)));
+        QVERIFY(QMetaObject::invokeMethod(contextMenu, "refreshEditUndo", Qt::DirectConnection));
+        QVERIFY(!undoMenuItem->property("enabled").toBool());
+        QSignalSpy undoChanged(&history, &ClipboardBoardSession::itemEditUndoChanged);
+        QSignalSpy hostUndoChanged(&host, &QuickPanelHost::itemEditUndoChanged);
+        const auto readFile = [](const QString &filePath) {
+            QFile file(filePath);
+            if (!file.open(QIODevice::ReadOnly)) {
+                return QByteArray();
+            }
+            return file.readAll();
+        };
+
+        QVERIFY(!history.canUndoItemEdit(id));
+        QVERIFY2(history.updateItemText(id, QStringLiteral("first edited body"), &error), qPrintable(error));
+        QVERIFY(history.canUndoItemEdit(id));
+        QVERIFY(host.canUndoBoardItemEdit(QStringLiteral("history"), id));
+        QVERIFY(!host.canUndoBoardItemEdit(QStringLiteral("missing-board"), id));
+        QVERIFY(!undoChanged.isEmpty());
+        QVERIFY(!hostUndoChanged.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(contextMenu, "refreshEditUndo", Qt::DirectConnection));
+        QVERIFY(undoMenuItem->property("enabled").toBool());
+        undoChanged.clear();
+        hostUndoChanged.clear();
+        QVERIFY(host.undoBoardItemEdit(QStringLiteral("history"), id));
+        QVERIFY(!history.canUndoItemEdit(id));
+        QVERIFY(!host.canUndoBoardItemEdit(QStringLiteral("history"), id));
+        QVERIFY(!undoChanged.isEmpty());
+        QVERIFY(!hostUndoChanged.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(contextMenu, "refreshEditUndo", Qt::DirectConnection));
+        QVERIFY(!undoMenuItem->property("enabled").toBool());
+        auto restored = saver.loadFromFile(path);
+        QCOMPARE(restored.getName(), original.getName());
+        QCOMPARE(restored.getTime(), original.getTime());
+        QCOMPARE(restored.getAlias(), original.getAlias());
+        QCOMPARE(restored.getSourceApp(), original.getSourceApp());
+        QStringList restoredFormats = restored.getMimeData()->formats();
+        QStringList originalFormats{plainFormat, charsetFormat};
+        restoredFormats.sort();
+        originalFormats.sort();
+        QCOMPARE(restoredFormats, originalFormats);
+        QCOMPARE(restored.getMimeData()->data(plainFormat), originalBytes);
+        QCOMPARE(restored.getMimeData()->data(charsetFormat), originalBytes);
+
+        QVERIFY2(history.updateItemText(id, QStringLiteral("second edited body"), &error), qPrintable(error));
+        const QString laterAlias = QStringLiteral("编辑后修改的别名");
+        QVERIFY2(history.renameItem(id, laterAlias, &error), qPrintable(error));
+        const int row = history.model()->rowForName(id);
+        QVERIFY(row >= 0);
+        QVERIFY(ClipboardBoardActionService::applyPinnedState(history.model(), history.service(), row, 0, true));
+        QVERIFY(history.canUndoItemEdit(id));
+        QCOMPARE(history.resolve(id).getAlias(), laterAlias);
+        QVERIFY(history.resolve(id).isPinned());
+
+#ifdef Q_OS_WIN
+        const QByteArray beforeFailedUndo = readFile(path);
+        QVERIFY(!beforeFailedUndo.isEmpty());
+        {
+            const HANDLE locked = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            QVERIFY2(locked != INVALID_HANDLE_VALUE,
+                qPrintable(QStringLiteral("CreateFileW failed: %1").arg(GetLastError())));
+            const auto closeLocked = qScopeGuard([locked] { CloseHandle(locked); });
+            QVERIFY(!history.undoItemEdit(id, &error));
+            QVERIFY(!error.isEmpty());
+            QVERIFY(history.canUndoItemEdit(id));
+            QCOMPARE(history.resolve(id).getNormalizedText(), QStringLiteral("second edited body"));
+            QCOMPARE(readFile(path), beforeFailedUndo);
+        }
+#endif
+        QVERIFY2(history.undoItemEdit(id, &error), qPrintable(error));
+        QVERIFY(!history.canUndoItemEdit(id));
+        restored = saver.loadFromFile(path);
+        QCOMPARE(restored.getName(), original.getName());
+        QCOMPARE(restored.getTime(), original.getTime());
+        QCOMPARE(restored.getAlias(), laterAlias);
+        QVERIFY(restored.isPinned());
+        QCOMPARE(restored.getMimeData()->data(plainFormat), originalBytes);
+        QCOMPARE(restored.getMimeData()->data(charsetFormat), originalBytes);
+
+        QVERIFY2(history.updateItemText(id, QStringLiteral("third edited body"), &error), qPrintable(error));
+        QMimeData externalMime;
+        externalMime.setText(QStringLiteral("external disk content"));
+        ClipboardItem external(original.getIcon(), &externalMime);
+        external.setName(id);
+        external.setTime(original.getTime());
+        external.setAlias(laterAlias);
+        external.setPinned(true);
+        QVERIFY(saver.saveToFile(external, path));
+        const QByteArray externalFileBytes = readFile(path);
+        QVERIFY(!externalFileBytes.isEmpty());
+        QVERIFY(!history.undoItemEdit(id, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(readFile(path), externalFileBytes);
+        QCOMPARE(saver.loadFromFile(path).getNormalizedText(), QStringLiteral("external disk content"));
+
+        const QList<QPair<QString, QByteArray>> whitespaceBodies{
+            {QStringLiteral("undo-whitespace"), QByteArray("  undo whitespace body\r\n")},
+            {QStringLiteral("undo-link"), QByteArray(" https://example.com/undo-link \r\n")}
+        };
+        for (const auto &entry : whitespaceBodies) {
+            QMimeData whitespaceMime;
+            whitespaceMime.setData(charsetFormat, entry.second);
+            ClipboardItem whitespaceOriginal(QPixmap(), &whitespaceMime);
+            whitespaceOriginal.setName(entry.first);
+            const QString whitespacePath = history.service()->filePathForName(entry.first);
+            QVERIFY(saver.saveToFile(whitespaceOriginal, whitespacePath));
+            QVERIFY(history.appendLoaded(saver.loadFromFileLight(whitespacePath)));
+            const QString editedText = QString::fromUtf8(entry.second).trimmed();
+            QVERIFY2(history.updateItemText(entry.first, editedText, &error), qPrintable(error));
+            QCOMPARE(history.resolve(entry.first).fingerprint(), whitespaceOriginal.fingerprint());
+            QVERIFY(history.canUndoItemEdit(entry.first));
+            QCOMPARE(history.itemEditDetails(entry.first).value("text").toString(), editedText);
+            QCOMPARE(history.resolve(entry.first).getMimeData()->formats(), QStringList{plainFormat});
+            QCOMPARE(history.resolve(entry.first).getMimeData()->data(plainFormat), editedText.toUtf8());
+            QVERIFY2(history.undoItemEdit(entry.first, &error), qPrintable(error));
+            QVERIFY(!history.canUndoItemEdit(entry.first));
+            QCOMPARE(history.itemEditDetails(entry.first).value("text").toString(), QString::fromUtf8(entry.second));
+            QCOMPARE(history.resolve(entry.first).getMimeData()->formats(), QStringList{charsetFormat});
+            QCOMPARE(history.resolve(entry.first).getMimeData()->data(charsetFormat), entry.second);
+            const auto whitespaceRestored = saver.loadFromFile(whitespacePath);
+            QCOMPARE(whitespaceRestored.getMimeData()->formats(), QStringList{charsetFormat});
+            QCOMPARE(whitespaceRestored.getMimeData()->data(charsetFormat), entry.second);
+        }
+
+        const QString whitespaceId = QStringLiteral("undo-whitespace");
+        const QString guardedBody = QStringLiteral("model whitespace guard");
+        QVERIFY2(history.updateItemText(whitespaceId, guardedBody, &error), qPrintable(error));
+        QVERIFY(history.canUndoItemEdit(whitespaceId));
+        const QString guardedPath = history.service()->filePathForName(whitespaceId);
+        const QByteArray guardedFileBytes = readFile(guardedPath);
+        QVERIFY(!guardedFileBytes.isEmpty());
+        auto modelChanged = history.resolve(whitespaceId);
+        modelChanged.ensureMimeDataLoaded();
+        const QByteArray modelChangedBytes = QByteArray("  ") + guardedBody.toUtf8() + QByteArray("\r\n");
+        modelChanged.setMimeFormat(plainFormat, modelChangedBytes);
+        QVERIFY(history.model()->updateItem(history.model()->rowForName(whitespaceId), modelChanged, true));
+        QVERIFY(!history.canUndoItemEdit(whitespaceId));
+        QVERIFY(!history.undoItemEdit(whitespaceId, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(history.resolve(whitespaceId).getMimeData()->data(plainFormat), modelChangedBytes);
+        QCOMPARE(readFile(guardedPath), guardedFileBytes);
+        QCOMPARE(saver.loadFromFile(guardedPath).getMimeData()->data(plainFormat), guardedBody.toUtf8());
+    }
     void quickSearchCombinesTypeSourceAndLocalCopyDate() {
         ClipboardBoardSession history("P06d-history"), favorites("P06d-favorites");
         const QDate today = QDate::currentDate();

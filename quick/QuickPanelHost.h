@@ -108,6 +108,8 @@ public:
     Q_INVOKABLE QString createTextItem(const QString &boardId, const QString &text);
     Q_INVOKABLE bool renameItem(const QString &boardId, const QString &itemId, const QString &title);
     Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId, const QString &text);
+    Q_INVOKABLE bool canUndoBoardItemEdit(const QString &boardId, const QString &itemId) const;
+    Q_INVOKABLE bool undoBoardItemEdit(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool startNativePasteStackEntryDrag(const QString &entryId, QQuickItem *handle);
     Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
@@ -156,6 +158,7 @@ signals:
     void pasteStackCollectingChanged();
     void expandedPreviewChanged();
     void ocrResultChanged();
+    void itemEditUndoChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:

@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QVariantMap>
 #include <functional>
+#include <optional>
 #include "widget/ClipboardBoardModel.h"
 #include "utils/ClipboardBoardService.h"
 class ClipboardBoardSession : public QObject {
@@ -29,6 +30,8 @@ public:
     QString createTextItem(const QString &text, const QString &alias, QString *errorMessage = nullptr);
     bool renameItem(const QString &itemId, const QString &alias, QString *errorMessage = nullptr);
     bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
+    bool canUndoItemEdit(const QString &itemId) const;
+    bool undoItemEdit(const QString &itemId, QString *errorMessage = nullptr);
     Q_INVOKABLE QVariantMap itemEditDetails(const QString &itemId) const;
     void setRetainAfterHistoryExpiry(bool retain) { retainAfterHistoryExpiry_=retain; }
     void bindPresentation(Presentation callbacks) { presentation_=std::move(callbacks); managed_=true; }
@@ -70,12 +73,22 @@ signals:
     void aliasChanged(const QByteArray &,const QString &);
     void localPersistenceChanged();
     void itemEdited(const QString &itemId);
+    void itemEditUndoChanged();
     void ocrPendingChanged(const QString &,bool);
 private:
+    struct ItemEditUndo {
+        ClipboardItem original;
+        QByteArray editedFingerprint;
+        QByteArray editedPlainText;
+    };
+    ClipboardItem currentItemForEditUndo() const;
+    void invalidateItemEditUndoIfChanged();
     ClipboardBoardModel *model_;
     ClipboardBoardService *service_;
     Presentation presentation_;
     bool managed_=false;
     bool retainAfterHistoryExpiry_=false;
     QSet<QByteArray> favorites_;
+    std::optional<ItemEditUndo> itemEditUndo_;
+    bool itemEditSaveInProgress_=false;
 };

@@ -352,6 +352,16 @@ ApplicationWindow {
         property var itemIds: []
         property bool globalResult: false
         property Item returnFocusItem: null
+        function refreshEditUndo() {
+            undoItemEditMenuItem.enabled = panel.canUndoBoardItemEdit(sourceBoardId, itemId)
+        }
+        onAboutToShow: refreshEditUndo()
+        Connections {
+            target: panel
+            function onItemEditUndoChanged() {
+                if (itemContextMenu.visible) itemContextMenu.refreshEditUndo()
+            }
+        }
         MenuItem {
             objectName: "renameItemMenuItem"
             text: qsTranslate("PanelItemEditor", "重命名")
@@ -378,6 +388,22 @@ ApplicationWindow {
                 const itemId = itemContextMenu.itemId
                 const previousFocus = itemContextMenu.returnFocusItem
                 Qt.callLater(function() { itemEditorDialog.openText(boardId, itemId, previousFocus) })
+            }
+        }
+        MenuItem {
+            id: undoItemEditMenuItem
+            objectName: "undoItemEditMenuItem"
+            text: qsTr("撤销正文编辑")
+            visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
+                || itemContextMenu.contentType === 6
+            height: visible ? implicitHeight : 0
+            enabled: false
+            onTriggered: {
+                panel.undoBoardItemEdit(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() {
+                    if (root.visible && previousFocus) previousFocus.forceActiveFocus()
+                })
             }
         }
         MenuItem {

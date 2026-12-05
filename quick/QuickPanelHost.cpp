@@ -494,6 +494,8 @@ void QuickPanelHost::registerBoardModel(const QString &id) {
     if(!board) return;
     auto *model = new ClipboardQuickModel(board, this, images_);
     models_.insert(id, model);
+    connect(board, &ClipboardBoardSession::itemEditUndoChanged,
+            this, &QuickPanelHost::itemEditUndoChanged);
     filter_->watchBoard(id, board, model);
     auto *service=board->service();
     const auto updateLoading=[this,id,service] {
@@ -773,6 +775,19 @@ bool QuickPanelHost::editItemText(const QString &boardId, const QString &itemId,
     const bool saved = board && board->updateItemText(itemId, text, &error);
     setStatus(board ? error : tr("看板已不可用"));
     return saved;
+}
+
+bool QuickPanelHost::canUndoBoardItemEdit(const QString &boardId, const QString &itemId) const {
+    const auto *board = activeBoard(boardId);
+    return board && board->canUndoItemEdit(itemId);
+}
+
+bool QuickPanelHost::undoBoardItemEdit(const QString &boardId, const QString &itemId) {
+    auto *board = activeBoard(boardId);
+    QString error;
+    const bool restored = board && board->undoItemEdit(itemId, &error);
+    setStatus(restored ? tr("已撤销正文编辑") : board ? error : tr("看板已不可用"));
+    return restored;
 }
 
 bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId) {

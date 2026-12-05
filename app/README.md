@@ -7,6 +7,8 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 - `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。编辑表单直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛仅接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
 - ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
 
+每个 `ClipboardBoardSession` 为最近一次成功正文编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或内容变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。
+
 `requestItemOcr(boardId, itemId)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，同一条目的自动识别尚在进行时返回忙碌错误。成功缓存命中也发送携带身份的完成信号。
 
 OCR 结果只向磁盘指纹仍匹配的来源或相同内容副本写入侧车，并刷新对应搜索索引。新侧车记录内容指纹，兼容旧侧车缺少该字段的缓存。Widgets 继续使用既有识别信号和 `lastOcrItem()`，被拒绝的请求不会覆盖当前手动来源。

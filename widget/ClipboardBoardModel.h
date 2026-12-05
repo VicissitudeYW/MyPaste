@@ -1,5 +1,5 @@
 // input: Depends on Qt item-model APIs and ClipboardItem value semantics.
-// output: Exposes a lightweight board model that stores clipboard rows, including custom aliases, for delegate painting.
+// output: Exposes a lightweight board model with aliases and explicit raw-text updates for delegate painting.
 // pos: Widget-layer model backing clipboard and favorites boards.
 // update: If I change, update this header block and my folder README.md (metadata updates for preview kind + row index for thumbnail refreshes).
 #ifndef MPASTE_CLIPBOARDBOARDMODEL_H
@@ -65,7 +65,7 @@ public:
     int prependItem(const ClipboardItem &item, bool favorite);
     int appendItem(const ClipboardItem &item, bool favorite);
     int insertItem(int row, const ClipboardItem &item, bool favorite);
-    bool updateItem(int row, const ClipboardItem &item);
+    bool updateItem(int row, const ClipboardItem &item, bool textBodyChanged = false);
     bool removeItemAt(int row);
     bool moveItemToFront(int row);
     bool moveItemToRow(int row, int targetRow);

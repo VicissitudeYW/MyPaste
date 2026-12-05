@@ -7,6 +7,7 @@
 #include "utils/MPasteSettings.h"
 #include "data/LocalSaver.h"
 #include <QFileInfo>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QUuid>
 
@@ -63,6 +64,17 @@ bool readOriginalPlainText(ClipboardItem &item, QString *text) {
     return true;
 }
 
+bool matchesEditedPlainText(ClipboardItem &item, const QByteArray &fingerprint,
+                            const QByteArray &plainText) {
+    if (item.fingerprint() != fingerprint) return false;
+    if (!item.isMimeDataLoaded() && !LocalSaver::loadMimeSection(
+            item.sourceFilePath(), item.mimeDataFileOffset(), item, false)) return false;
+    const QMimeData *mime = item.getMimeData();
+    // Content fingerprints normalize whitespace, so also compare the saved MIME bytes.
+    return mime && mime->formats() == QStringList{QStringLiteral("text/plain")}
+        && mime->data(QStringLiteral("text/plain")) == plainText;
+}
+
 bool hasOtherMatchingContent(const ClipboardBoardModel *model, const ClipboardBoardService *service,
                             const QByteArray &fingerprint, const QString &excludedName = {}) {
     for (int row = 0; row < model->rowCount(); ++row) {
@@ -91,7 +103,18 @@ ClipboardBoardSession::ClipboardBoardSession(const QString &c,QObject *p)
         if(!managed_) applyThumbnail(name,image);
         emit thumbnailArrived(name,image);
     });
-    connect(service_,&ClipboardBoardService::localPersistenceChanged,this,[this] { if(!managed_) emit localPersistenceChanged(); });
+    connect(service_,&ClipboardBoardService::localPersistenceChanged,this,[this] {
+        invalidateItemEditUndoIfChanged();
+        if(!managed_) emit localPersistenceChanged();
+    });
+    connect(model_,&QAbstractItemModel::rowsRemoved,this,[this] { invalidateItemEditUndoIfChanged(); });
+    connect(model_,&QAbstractItemModel::modelReset,this,[this] { invalidateItemEditUndoIfChanged(); });
+    connect(model_,&QAbstractItemModel::dataChanged,this,
+            [this](const QModelIndex &first,const QModelIndex &last,const QList<int> &roles) {
+        if (!itemEditUndo_ || (!roles.isEmpty() && !roles.contains(ClipboardBoardModel::ItemRole))) return;
+        const int row = model_->rowForName(itemEditUndo_->original.getName());
+        if (row >= first.row() && row <= last.row()) invalidateItemEditUndoIfChanged();
+    });
 }
 bool ClipboardBoardSession::appendLoaded(const ClipboardItem &item,bool favorite) {
     if(item.getName().isEmpty() || model_->rowForName(item.getName())>=0) return false;
@@ -170,6 +193,10 @@ bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &ali
 bool ClipboardBoardSession::updateItemText(const QString &itemId, const QString &text,
                                           QString *errorMessage) {
     if (errorMessage) errorMessage->clear();
+    if (itemEditSaveInProgress_) {
+        if (errorMessage) *errorMessage = tr("The item is still being saved. Please try again.");
+        return false;
+    }
     const int row = model_->rowForName(itemId);
     if (row < 0) {
         if (errorMessage) *errorMessage = tr("The item is no longer available.");
@@ -202,12 +229,83 @@ bool ClipboardBoardSession::updateItemText(const QString &itemId, const QString 
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return false;
     }
-    if (!service_->saveItemChecked(item, true, errorMessage)) return false;
-    ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item));
-    if (saved.getName().isEmpty()) saved = item;
-    model_->updateItem(row, saved);
-    model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
-        || favorites_.contains(saved.fingerprint()));
+    {
+        QScopedValueRollback<bool> saving(itemEditSaveInProgress_, true);
+        if (!service_->saveItemChecked(item, true, errorMessage)) return false;
+        ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item));
+        if (saved.getName().isEmpty()) saved = item;
+        const int currentRow = model_->rowForName(itemId);
+        if (currentRow >= 0) model_->updateItem(currentRow, saved, true);
+        model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
+            || favorites_.contains(saved.fingerprint()));
+        itemEditUndo_ = ItemEditUndo{original, item.fingerprint(), text.toUtf8()};
+    }
+    emit itemEditUndoChanged();
+    emit itemEdited(itemId);
+    return true;
+}
+ClipboardItem ClipboardBoardSession::currentItemForEditUndo() const {
+    if (!itemEditUndo_) return {};
+    const ItemEditUndo &undo = *itemEditUndo_;
+    const QString itemId = undo.original.getName();
+    const int row = model_->rowForName(itemId);
+    const ClipboardItem *item = model_->itemPtrAt(row);
+    // Row indexes can still be rebuilding while rowsRemoved is being emitted.
+    if (item && item->getName() == itemId) {
+        ClipboardItem visible = *item;
+        if (!matchesEditedPlainText(visible, undo.editedFingerprint, undo.editedPlainText)) return {};
+    }
+    ClipboardItem current = service_->loadItemLight(service_->filePathForName(itemId));
+    if (current.getName() != itemId
+        || !matchesEditedPlainText(current, undo.editedFingerprint, undo.editedPlainText)) return {};
+    return current;
+}
+void ClipboardBoardSession::invalidateItemEditUndoIfChanged() {
+    if (!itemEditUndo_ || itemEditSaveInProgress_) return;
+    if (!currentItemForEditUndo().getName().isEmpty()) return;
+    itemEditUndo_.reset();
+    emit itemEditUndoChanged();
+}
+bool ClipboardBoardSession::canUndoItemEdit(const QString &itemId) const {
+    return !itemEditSaveInProgress_ && itemEditUndo_ && itemEditUndo_->original.getName() == itemId
+        && !currentItemForEditUndo().getName().isEmpty();
+}
+bool ClipboardBoardSession::undoItemEdit(const QString &itemId, QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    if (itemEditSaveInProgress_ || !itemEditUndo_ || itemEditUndo_->original.getName() != itemId) {
+        if (errorMessage) *errorMessage = tr("There is no recent text edit to undo for this item.");
+        return false;
+    }
+    const ClipboardItem current = currentItemForEditUndo();
+    if (current.getName().isEmpty()) {
+        itemEditUndo_.reset();
+        emit itemEditUndoChanged();
+        if (errorMessage) *errorMessage = tr("The item was removed or its content changed. The edit cannot be undone.");
+        return false;
+    }
+    ClipboardItem restored = itemEditUndo_->original;
+    restored.setName(current.getName());
+    restored.setIcon(current.getIcon());
+    restored.setTime(current.getTime());
+    restored.setAlias(current.getAlias());
+    restored.setPinned(current.isPinned());
+    restored.setSourceApp(current.getSourceApp());
+    if (hasOtherMatchingContent(model_, service_, restored.fingerprint(), itemId)) {
+        if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
+        return false;
+    }
+    {
+        QScopedValueRollback<bool> saving(itemEditSaveInProgress_, true);
+        if (!service_->saveItemChecked(restored, true, errorMessage)) return false;
+        ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(restored));
+        if (saved.getName().isEmpty()) saved = restored;
+        const int row = model_->rowForName(itemId);
+        if (row >= 0) model_->updateItem(row, saved, true);
+        model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
+            || favorites_.contains(saved.fingerprint()));
+        itemEditUndo_.reset();
+    }
+    emit itemEditUndoChanged();
     emit itemEdited(itemId);
     return true;
 }

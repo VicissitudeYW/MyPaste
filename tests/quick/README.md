@@ -77,3 +77,5 @@ P10b 的 `quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests` 检查�
 P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 ID、不同看板和内容的合成图片侧车，验证缓存来源、QML 纯文本与查找、复制失败保留结果、短窗和关闭清理。quickOcrSidecarRefreshesActiveSearchAndRejectsStaleFingerprint 验证正在查询时侧车更新、过期指纹拒绝和旧侧车兼容。仅运行离屏缓存路径，系统 OCR 引擎和系统剪贴板均未访问。
 
 P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临时目录验证 UTF-8 文本、原始 HTML 和带小缩略图的磁盘轻量条目导出完整图片，覆盖未知图片后缀失败时既有目标文件字节保留、共享默认名称与后缀策略，以及 Quick 两个看板中同 ID 条目和缺失 ID 的导出定位。该契约通过宿主直接导出接口写入合成文件，文件选择器的覆盖确认留待桌面验收。
+
+P10c 的 `quickTextEditUndoRestoresMimeAndKeepsLaterMetadata` 在隔离历史中编辑并撤销文本，从磁盘核对原始双 text/plain MIME 字节、ID、时间、别名和来源应用，再验证编辑后修改的别名与置顶状态随撤销保留。契约初始化 Main.qml 并调用菜单刷新方法检查撤销项启用状态，同时核对宿主转发信号。Windows 使用可读但禁止删除共享的句柄阻止原子提交，确认失败保留文件与撤销机会，释放句柄后可重试。空白文本和链接原文在指纹相同的编辑后立即可撤销，模型与磁盘恢复原 MIME 格式及精确字节。外部磁盘正文或模型空白发生变化时，撤销失败且对应内容保留。
