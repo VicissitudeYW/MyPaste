@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, cancellable search, source-bound batch copies, guarded async-copy status and shared application commands.
+// output: Independent QML window, cancellable search, source-bound single/batch copies, guarded async-copy status and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -888,12 +888,8 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
 
     const QMimeData *mimeData=item.getMimeData();
     if(!mimeData || mimeData->formats().isEmpty()) {
-        ClipboardItem rehydrated=ClipboardItem::rehydrate(item);
-        if(!rehydrated.getName().isEmpty()) {
-            rehydrated.setAlias(item.getAlias());
-            rehydrated.setPinned(item.isPinned());
-            item=rehydrated;
-        }
+        setStatus(tr("无法将条目加入此看板"));
+        return false;
     }
 
     const QString targetTitle = targetMetadata->title;

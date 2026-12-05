@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with missing-source isolation, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -5519,6 +5519,16 @@ private slots:
         const QString missingTargetId = host.navigationBoards().constLast().toMap().value("boardId").toString();
         auto *missingTarget = application.board(missingTargetId); QVERIFY(missingTarget);
         QTRY_VERIFY(missingTarget->service()->isIndexReady());
+        QVERIFY(!host.addItemToBoard("Clipboard", missingSource.getName(), missingTargetId));
+        QCOMPARE(host.status(), QStringLiteral("无法将条目加入此看板"));
+        QCOMPARE(host.statusTone(), QuickPanelHost::StatusTone::Error);
+        QCOMPARE(missingTarget->model()->rowCount(), 0);
+        QCOMPARE(QDir(missingTarget->service()->saveDir()).entryList({"*.mpaste"}, QDir::Files), QStringList{});
+        QCOMPARE(history.model()->rowForName(missingSource.getName()), sourceRow);
+        QCOMPARE(history.model()->itemAt(sourceRow).fingerprint(), missingSource.fingerprint());
+        QCOMPARE(history.model()->itemAt(sourceRow).sourceFilePath(), missingPath);
+        QVERIFY(!history.model()->itemAt(sourceRow).isMimeDataLoaded());
+        QVERIFY(!QFileInfo::exists(missingPath));
         const QVariantList missingSnapshot{identity("Clipboard", missingSource.getName()),
             identity("Clipboard", availableSource.getName())};
         QCOMPARE(host.addItemsToBoard(missingSnapshot, missingTargetId), 1);
