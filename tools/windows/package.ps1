@@ -1,5 +1,5 @@
 # input: The bootstrap toolchain manifest and this source checkout with Qt Quick available.
-# output: A new repository-local Release portable ZIP and package-result.json with packaged binary hashes.
+# output: A new repository-local Release portable ZIP and package-result.json with binary and licensing material hashes.
 # pos: Windows portable packaging through build.ps1 configuration and the CMake package target.
 # update: When changing this script, update tools/windows/README.md.
 #requires -Version 7.0
@@ -10,6 +10,71 @@ param(
     [string]$BuildDirectory = ('build/p15a-release-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
 )
 $ErrorActionPreference = 'Stop'
+
+function Assert-UnlinkedPath {
+    param([string]$Path)
+    $ancestors = [Collections.Generic.List[string]]::new()
+    $volumeRoot = [IO.Path]::GetPathRoot($Path)
+    for ($current = $Path; $current; $current = [IO.Path]::GetDirectoryName($current)) {
+        $ancestors.Add($current)
+        if ($current.Length -le $volumeRoot.Length) { break }
+    }
+    for ($index = $ancestors.Count - 1; $index -ge 0; $index--) {
+        $current = $ancestors[$index]
+        try { $entry = Get-Item -LiteralPath $current -Force -ErrorAction Stop }
+        catch [System.Management.Automation.ItemNotFoundException] { return }
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Linked licensing path is not allowed: $current"
+        }
+        if ($index -gt 0 -and -not $entry.PSIsContainer) {
+            throw "Licensing path ancestor is not a directory: $current"
+        }
+    }
+}
+
+function Resolve-LicensingPath {
+    param([string]$Root, [string]$RelativePath)
+    if ([string]::IsNullOrEmpty($RelativePath) -or $RelativePath -match '[\\:\t\r\n]') {
+        throw "Invalid licensing relative path: $RelativePath"
+    }
+    foreach ($segment in $RelativePath.Split('/')) {
+        if (-not $segment -or $segment -in @('.', '..') -or $segment.EndsWith('.') -or
+            $segment.EndsWith(' ') -or $segment.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+            throw "Invalid licensing path segment: $RelativePath"
+        }
+    }
+    $resolved = [IO.Path]::GetFullPath((Join-Path $Root $RelativePath))
+    if (-not $resolved.StartsWith($Root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Licensing path escapes its declared root: $RelativePath"
+    }
+    Assert-UnlinkedPath $resolved
+    return $resolved
+}
+
+function Get-UnlinkedFileInventory {
+    param([string]$Directory)
+    Assert-UnlinkedPath $Directory
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
+        throw "Licensing inventory root is not a directory: $Directory"
+    }
+    $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push($Directory)
+    while ($pending.Count -gt 0) {
+        foreach ($entry in Get-ChildItem -LiteralPath $pending.Pop() -Force) {
+            if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Linked licensing inventory entry is not allowed: $($entry.FullName)"
+            }
+            if ($entry.PSIsContainer) { $pending.Push($entry.FullName); continue }
+            $relativePath = [IO.Path]::GetRelativePath($Directory, $entry.FullName).Replace('\', '/')
+            if (-not $files.TryAdd($relativePath, $entry.FullName)) {
+                throw "Duplicate licensing inventory path: $relativePath"
+            }
+        }
+    }
+    return ,$files
+}
+
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 if ([string]::IsNullOrWhiteSpace($BuildDirectory)) { throw 'BuildDirectory must name a new directory inside the repository.' }
 $buildRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($BuildDirectory, $repoRoot))
@@ -48,6 +113,11 @@ $report = [ordered]@{
     binarySha256 = $null
     bridgeSha256 = $null
     zipSha256 = $null
+    licensingMaterialsStatus = $null
+    licensingMaterialCount = $null
+    licensingPayloadCount = $null
+    licensingMissingMaterials = @()
+    licensingMaterialsManifestSha256 = $null
     desktopAcceptance = 'not_run'
     error = $null
 }
@@ -85,11 +155,13 @@ try {
     & $manifest.cmake --build $buildRoot --target package --parallel $Parallel
     if ($LASTEXITCODE -ne 0) { throw 'CMake package build failed.' }
 
+    $packageFiles = Get-UnlinkedFileInventory $packageRoot
     foreach ($relativePath in @('MPaste.exe', 'MPasteMcpBridge.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
         'Qt6Widgets.dll', 'Qt6Network.dll', 'Qt6Qml.dll', 'Qt6Quick.dll', 'Qt6QuickControls2.dll',
         'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll',
         'platforms\qwindows.dll', 'platforms\qoffscreen.dll', 'translations\MPaste_zh_CN.qm',
-        'qt.conf', 'LICENSE', 'README.md', 'README.txt')) {
+        'qt.conf', 'LICENSE', 'README.md', 'README.txt', 'THIRD_PARTY_NOTICES.md',
+        'licenses/STATUS.md', 'licenses/materials.tsv', 'licenses/payload-sha256.tsv')) {
         if (-not (Test-Path -LiteralPath (Join-Path $packageRoot $relativePath) -PathType Leaf)) {
             throw "Missing packaged file: $relativePath"
         }
@@ -99,6 +171,161 @@ try {
             throw "Missing packaged directory: $relativePath"
         }
     }
+
+    $qtRoot = [string]$manifest.qtRoot
+    $mingwBin = [string]$manifest.mingwBin
+    foreach ($root in @($qtRoot, $mingwBin)) {
+        if (-not [IO.Path]::IsPathFullyQualified($root)) { throw 'Licensing source roots must be absolute.' }
+        Assert-UnlinkedPath $root
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "Missing licensing source root: $root" }
+    }
+    $qtRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($qtRoot))
+    $mingwRoot = [IO.Path]::GetDirectoryName([IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($mingwBin)))
+    $expectedSources = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $expectedMissing = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($sourceRelativePath in @('sbom/qtbase-6.11.2.spdx.json', 'sbom/qtdeclarative-6.11.2.spdx.json', 'sbom/qtsvg-6.11.2.spdx.json')) {
+        $sourcePath = Resolve-LicensingPath $qtRoot $sourceRelativePath
+        if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
+            $expectedSources.Add("qt/$sourceRelativePath", $sourcePath)
+        } elseif (Test-Path -LiteralPath $sourcePath) {
+            throw "Expected Qt material is not a file: $sourceRelativePath"
+        } else { [void]$expectedMissing.Add("qt/$sourceRelativePath") }
+    }
+    foreach ($sourceDirectory in @('licenses/gcc', 'licenses/winpthreads', 'licenses/mingw-w64')) {
+        $sourcePath = Resolve-LicensingPath $mingwRoot $sourceDirectory
+        if (Test-Path -LiteralPath $sourcePath -PathType Container) {
+            $sourceFiles = Get-UnlinkedFileInventory $sourcePath
+            foreach ($entry in $sourceFiles.GetEnumerator()) {
+                $expectedSources.Add("mingw/$sourceDirectory/$($entry.Key)", $entry.Value)
+            }
+        } elseif (Test-Path -LiteralPath $sourcePath) {
+            throw "Expected MinGW material source is not a directory: $sourceDirectory"
+        } else { [void]$expectedMissing.Add("mingw/$sourceDirectory") }
+    }
+
+    $materialsPath = Resolve-LicensingPath $packageRoot 'licenses/materials.tsv'
+    $materialsLines = @(Get-Content -LiteralPath $materialsPath -Encoding utf8)
+    if ($materialsLines.Count -eq 0 -or $materialsLines[0] -cne "Kind`tSourceRelativePath`tPackageRelativePath`tSha256") {
+        throw 'Invalid licensing materials TSV header.'
+    }
+    $materialTargets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $materialSources = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($line in $materialsLines | Select-Object -Skip 1) {
+        $fields = $line.Split("`t")
+        if ($fields.Count -ne 4 -or $fields[3] -notmatch '^[a-fA-F0-9]{64}$') { throw 'Malformed licensing materials TSV row.' }
+        $kind, $sourceRelativePath, $targetRelativePath, $sha256 = $fields
+        switch -CaseSensitive ($kind) {
+            'qt' {
+                if ($sourceRelativePath -cnotin @('sbom/qtbase-6.11.2.spdx.json', 'sbom/qtdeclarative-6.11.2.spdx.json', 'sbom/qtsvg-6.11.2.spdx.json')) {
+                    throw "Unexpected Qt material source: $sourceRelativePath"
+                }
+                $sourcePath = Resolve-LicensingPath $qtRoot $sourceRelativePath
+                $expectedTarget = 'licenses/qt/' + $sourceRelativePath.Substring('sbom/'.Length)
+            }
+            'mingw' {
+                if ($sourceRelativePath -cnotmatch '^licenses/(gcc|winpthreads|mingw-w64)/.+$') {
+                    throw "Unexpected MinGW material source: $sourceRelativePath"
+                }
+                $sourcePath = Resolve-LicensingPath $mingwRoot $sourceRelativePath
+                $expectedTarget = 'licenses/mingw/' + $sourceRelativePath.Substring('licenses/'.Length)
+            }
+            default { throw "Unexpected licensing material kind: $kind" }
+        }
+        if ($targetRelativePath -cne $expectedTarget) { throw "Unexpected licensing material target: $targetRelativePath" }
+        $targetPath = Resolve-LicensingPath $packageRoot $targetRelativePath
+        $sourceKey = "$kind/$sourceRelativePath"
+        if (-not $materialTargets.Add($targetRelativePath) -or -not $materialSources.Add($sourceKey)) {
+            throw "Duplicate licensing material source or target: $targetRelativePath"
+        }
+        if (-not $expectedSources.ContainsKey($sourceKey) -or -not $packageFiles.ContainsKey($targetRelativePath)) {
+            throw "Missing licensing material source or packaged file: $targetRelativePath"
+        }
+        if ((Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ne $sha256 -or
+            (Get-FileHash -LiteralPath $targetPath -Algorithm SHA256).Hash -ne $sha256) {
+            throw "Licensing material SHA-256 mismatch: $targetRelativePath"
+        }
+    }
+    foreach ($sourceKey in $expectedSources.Keys) {
+        if (-not $materialSources.Contains($sourceKey)) { throw "Available licensing material is not indexed: $sourceKey" }
+    }
+
+    $statusLines = @(Get-Content -LiteralPath (Resolve-LicensingPath $packageRoot 'licenses/STATUS.md') -Encoding utf8)
+    $textBlock = 0
+    $inTextBlock = $false
+    $statusBlock = 0
+    $missingBlocks = [Collections.Generic.HashSet[int]]::new()
+    $missingSources = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $missingMaterials = [Collections.Generic.List[object]]::new()
+    foreach ($line in $statusLines) {
+        if ($line -ceq '```text') { $textBlock++; $inTextBlock = $true; continue }
+        if ($line -ceq '```') { $inTextBlock = $false; continue }
+        if ($line.StartsWith('MaterialsStatus', [StringComparison]::Ordinal)) {
+            if (-not $inTextBlock -or $statusBlock -ne 0 -or $line -cne 'MaterialsStatus=partial') {
+                throw 'Invalid or repeated licensing MaterialsStatus line.'
+            }
+            $statusBlock = $textBlock
+        }
+        if ($line.StartsWith('MissingMaterial', [StringComparison]::Ordinal)) {
+            $fields = $line.Split("`t")
+            if (-not $inTextBlock -or $fields.Count -ne 3 -or $fields[0] -cne 'MissingMaterial') {
+                throw 'Malformed licensing MissingMaterial line.'
+            }
+            $kind, $sourceRelativePath = $fields[1], $fields[2]
+            if ($kind -cnotin @('qt', 'mingw')) { throw "Invalid missing licensing material kind: $kind" }
+            $sourceRoot = if ($kind -ceq 'qt') { $qtRoot } else { $mingwRoot }
+            $null = Resolve-LicensingPath $sourceRoot $sourceRelativePath
+            $sourceKey = "$kind/$sourceRelativePath"
+            if (-not $expectedMissing.Contains($sourceKey) -or -not $missingSources.Add($sourceKey)) {
+                throw "Unexpected or repeated missing licensing material: $sourceKey"
+            }
+            [void]$missingBlocks.Add($textBlock)
+            $missingMaterials.Add([ordered]@{ kind = $kind; sourceRelativePath = $sourceRelativePath })
+        }
+    }
+    if ($inTextBlock -or $statusBlock -eq 0 -or $missingSources.Count -ne $expectedMissing.Count -or
+        @($missingBlocks | Where-Object { $_ -ne $statusBlock }).Count -ne 0) {
+        throw 'Licensing status block or missing-material coverage is incomplete.'
+    }
+
+    $payloadLines = @(Get-Content -LiteralPath (Resolve-LicensingPath $packageRoot 'licenses/payload-sha256.tsv') -Encoding utf8)
+    if ($payloadLines.Count -eq 0 -or $payloadLines[0] -cne "PackageRelativePath`tSha256") {
+        throw 'Invalid licensing payload TSV header.'
+    }
+    $payloadTargets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($line in $payloadLines | Select-Object -Skip 1) {
+        $fields = $line.Split("`t")
+        if ($fields.Count -ne 2 -or $fields[1] -notmatch '^[a-fA-F0-9]{64}$') { throw 'Malformed licensing payload TSV row.' }
+        $relativePath, $sha256 = $fields
+        $payloadPath = Resolve-LicensingPath $packageRoot $relativePath
+        if ($relativePath.StartsWith('licenses/', [StringComparison]::OrdinalIgnoreCase) -or
+            $relativePath -ieq 'THIRD_PARTY_NOTICES.md' -or -not $payloadTargets.Add($relativePath)) {
+            throw "Excluded or repeated licensing payload path: $relativePath"
+        }
+        if (-not $packageFiles.ContainsKey($relativePath) -or (Get-FileHash -LiteralPath $payloadPath -Algorithm SHA256).Hash -ne $sha256) {
+            throw "Licensing payload file missing or SHA-256 mismatch: $relativePath"
+        }
+    }
+    foreach ($relativePath in $packageFiles.Keys) {
+        if ($relativePath.StartsWith('licenses/', [StringComparison]::OrdinalIgnoreCase)) {
+            if ($relativePath -in @('licenses/STATUS.md', 'licenses/materials.tsv', 'licenses/payload-sha256.tsv') -or
+                $materialTargets.Contains($relativePath)) { continue }
+            throw "Unindexed licensing material remains in package: $relativePath"
+        }
+        if ($relativePath -ieq 'THIRD_PARTY_NOTICES.md') { continue }
+        if (-not $payloadTargets.Contains($relativePath)) { throw "Unindexed package payload file: $relativePath" }
+    }
+    $sourceNotices = Resolve-LicensingPath $repoRoot 'THIRD_PARTY_NOTICES.md'
+    $packageNotices = Resolve-LicensingPath $packageRoot 'THIRD_PARTY_NOTICES.md'
+    if ((Get-FileHash -LiteralPath $sourceNotices -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath $packageNotices -Algorithm SHA256).Hash) {
+        throw 'Packaged THIRD_PARTY_NOTICES.md differs from the source file.'
+    }
+    $report.licensingMaterialsStatus = 'partial'
+    $report.licensingMaterialCount = $materialTargets.Count
+    $report.licensingPayloadCount = $payloadTargets.Count
+    $report.licensingMissingMaterials = @($missingMaterials.ToArray())
+    $report.licensingMaterialsManifestSha256 = (Get-FileHash -LiteralPath $materialsPath -Algorithm SHA256).Hash
+
     $archives = @(Get-ChildItem -LiteralPath $buildRoot -Filter 'MPaste-*-win64.zip' -File)
     if ($archives.Count -ne 1) { throw 'Expected exactly one Windows portable ZIP in the new build directory.' }
     $report.zipPath = $archives[0].FullName

@@ -223,7 +223,14 @@ the source revision, dirty state and packaged binary/ZIP SHA-256 values in
 `package-result.json`. Extract the complete ZIP, then run
 `MPaste.exe --ui=quick --show` for Quick or `MPaste.exe --show` for the default
 Widgets host. The package includes the MCP bridge, relative Qt paths, runtime
-dependencies, application translations, GPL license and upstream credits.
+dependencies, application translations, GPL license and upstream credits. Every
+Windows CMake `package` invocation also collects available original Qt 6.11.2
+SBOM and MinGW 13.1.0 license materials before creating the ZIP. The package
+includes source/package SHA-256 material indexes and an actual payload index.
+Collection status remains `partial`, with unavailable sources and open Qt
+license text, embedded notices, resource provenance and corresponding source
+obligations recorded in `licenses/STATUS.md`. Original SBOM checksum differences
+remain unresolved. See [third-party notices](THIRD_PARTY_NOTICES.md).
 See [Windows development tools](tools/windows/README.md).
 
 ```sh

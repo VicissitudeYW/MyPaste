@@ -32,9 +32,10 @@
 - [ ] P14｜性能与动效。P14a Widgets 轻量历史搜索筛选避免复制条目 MIME 与反复分配长文本小写副本；固定机器综合性能矩阵和动效统一仍待后续切片。
 - [x] P14a｜Widgets 搜索过滤通过看板模型的行查询匹配轻量条目，避开 `ItemRole` 的 MIME 深复制；轻量长文本查询改用大小写不敏感匹配。100/1,000/10,000 条合成条目的测量见 `docs/verification/p14a-widget-search-filter-performance.md`。
 - [x] P14b｜OCR 等待状态遵循共享动效偏好，关闭动效时显示静态识别图标，保留等待状态与无障碍名称。构建、定向离屏契约和星驰审查通过，见 `docs/verification/p14b-ocr-reduced-motion.md`。
-- [ ] P15｜安装更新与桌面验收。
+- [ ] P15｜便携包、当前用户安装/回退、Windows CI 入口及可核对许可材料已完成；日常安装切换、完整许可材料与原生桌面验收仍待完成。
 - [x] P15b｜当前用户安装管理。已解压包逐文件复制核对、并列版本/入口回退、持久化事务和按双清单归属卸载。合成契约 32/0/0，星驰分组审查及独立复核通过；日常版本切换与原生桌面验收留在 P15，见 `docs/verification/p15b-per-user-install.md`。L1 初始提交指针 `e9d0b1d`（最终提交含本指针回填）。
 - [x] P15c｜Windows 发布工作流统一 Quick 依赖和本地打包入口，核对类型化结果与四项构建缓存，只上传本轮精确 ZIP，发布限定 tag push。28 项结构检查、两段 PowerShell 解析及星驰分组审查与独立复核通过；真实 Actions 执行仍待确认，见 `docs/verification/p15c-windows-release-ci.md`。L1 初始提交指针 `b307d6e`（最终提交含本指针回填）。
+- [x] P15d｜每次 Windows 打包前收集 Qt/MinGW 原始材料、第三方说明及材料/实际载荷摘要，正式入口核对双端哈希、完整索引与缺项。合成 5/5、实际核验段 4/4、全新 Release 包 185 文件摘要及星驰分组审查与独立复核通过；17 份本地材料、164 项载荷，完整许可/资源/源码义务仍为 partial，见 `docs/verification/p15d-windows-license-materials.md`。L1 初始提交指针 `f14a3a0`（最终提交含本指针回填）。
 - [x] P15a｜当前源码的独立 Windows Release 便携包。新目录打包入口、Quick/MCP bridge、项目 GPL/署名、相对 Qt 路径、ZIP/程序哈希及包内独立离屏启动通过，星驰分组审查与独立复核通过。安装升级、完整第三方许可材料与桌面验收留在 P15，见 `docs/verification/p15a-windows-portable-package.md`。L1 初始提交指针 `865f488`（最终提交含本指针回填）。
 - [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
 - [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
@@ -54,6 +55,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P15d 许可材料**：材料目录含 17 份原件、两份相对路径摘要索引与 partial 状态，空本地缺项不能表示完整许可闭环。缺源保留旧副本，由打包核验拒绝未索引残留；新包及 185 文件 ZIP 摘要证据见正式报告，原始 SBOM 摘要差异、完整许可/资源出处/对应源码义务继续开放。
 
 - **P15c 发布工作流**：新构建目录须交给 package 创建，诊断 JSON 留在日志，artifact 只包含 ZIP。发布作业同时核对事件和 ref 类型；静态验证与审查通过，远程运行边界见正式报告。
 

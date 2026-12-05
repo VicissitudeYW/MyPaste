@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: Qt 6 应用、MCP bridge、可选Quick宿主与隔离回归，以及含许可证/相对Qt路径的Windows便携包。
+# output: Qt 6 应用、MCP bridge、可选Quick宿主与隔离回归，以及含许可材料索引/实际载荷摘要/相对Qt路径的Windows便携包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -315,6 +315,8 @@ if(WIN32)
 
     get_target_property(_qmake_executable Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(_qt_bin_dir "${_qmake_executable}" DIRECTORY)
+    get_filename_component(_mpaste_package_qt_root "${_qt_bin_dir}/.." ABSOLUTE)
+    get_filename_component(_mpaste_package_mingw_root "${MPASTE_MINGW_BIN_DIR}/.." ABSOLUTE)
     find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${_qt_bin_dir}")
 
     set(MPASTE_MINGW_RUNTIME_DLLS "")
@@ -435,10 +437,17 @@ See LICENSE for the GPL and README.md for existing credits and documentation.
             endif()
 
             add_custom_target(package
+                    COMMAND ${CMAKE_COMMAND}
+                        "-DMPASTE_PACKAGE_DIR=${PACKAGE_DIR}"
+                        "-DMPASTE_QT_ROOT=${_mpaste_package_qt_root}"
+                        "-DMPASTE_MINGW_ROOT=${_mpaste_package_mingw_root}"
+                        "-DMPASTE_SOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/windows/collect-licenses.cmake"
                     COMMAND ${CMAKE_COMMAND} -E tar "cfv" "${CMAKE_BINARY_DIR}/${PROJECT_NAME}-${VERSION}-win64.zip" --format=zip "${PROJECT_NAME}"
                     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/package
-                    COMMENT "Creating zip package..."
+                    COMMENT "Collecting third-party materials and creating zip package..."
                     DEPENDS ${PROJECT_NAME}
+                    VERBATIM
             )
         else()
             message(WARNING "windeployqt was not found; Windows deploy packaging is disabled. Set MPASTE_QT_ROOT or disable MPASTE_ENABLE_WINDOWS_DEPLOY.")
