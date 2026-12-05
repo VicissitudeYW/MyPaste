@@ -1,5 +1,7 @@
 # Quick底部面板
 
+2026-12-06 移除 Main 的 P18 单条快照共享菜单。P05g 未完成的编辑快捷键单独保存在隔离工作树，状态见项目记忆。
+
 Main.qml是独立ApplicationWindow，资源qrc:/p02/qml/Main.qml；无边框透明Tool顶层、圆角半透明底层和GPU软阴影，Basic Controls、横向卡片、板块选择、搜索及失败/空状态。没有用桌面截图伪造模糊，真实原生材质仍留P02d验收；software渲染不加载阴影。
 
 PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面板/卡片半径、留白、字阶、行距及深浅色；同目录资源一起打包。根ApplicationWindow.font使用宿主从Qt字体库选择的uiFontFamily，显式属性传播给所有Controls；字号12/14/16/18逻辑像素，400/500/600字重。未安装苹方时明确回退，不打包本机字体文件，也不改Widgets全局字体。8 DIP透明阴影留边在宿主矩形内，16 DIP宿主边距不是Paste官方测量值。
@@ -86,8 +88,6 @@ Quick 卡片菜单的“保存到文件”仅向支持文本、HTML 或图片保
 单条纯文本卡片右键的“本地润色”打开 `PanelWritingResultDialog`。弹层固定来源 board/item ID，仅显示匹配的 `host.writingResult`，以 `TextEdit.PlainText` 提供可选择的只读正文。界面提示“仅在本机处理所选文本”，展示等待、错误和输出长度上限，并提供设置、重试、取消及确认复制。复制反馈保留在弹层中，等待标识遵循共享动效偏好，关闭动效时显示静态图标。弹层纳入 `popupOpen`，面板隐藏或切板时关闭，关闭清理请求并恢复有效的原焦点。
 
 P17b 的 `findRelatedItemsMenuItem` 为单条纯文本提供“查找相关条目”。`PanelRelatedItemsDialog` 的 `openForItem` 只固定来源，`startRelatedItemsButton` 才发出本机查找请求。滚动正文显示来源看板最近 8 条合格文本、最多 3 条结果的范围，独立默认关闭开关的设置指导，以及未知/排除来源和旧记录敏感标记的覆盖限制。相关结果复用 `host.writingResult`，仅接受 related 模式及来源身份匹配的状态，所有标题、摘要、看板名和错误均用 PlainText。等待标识与 PanelScrollView 遵循共享动效偏好，等待、取消、错误重试、候选/跳过数量和空结果都有对应状态。`showRelatedItem:<id>` 先交宿主核对，再按实际返回行定位并关闭清理，未载入或失效时保留弹层反馈。Main 在前一个推理弹层关闭并清理后再打开另一个，切板、隐藏和显式关闭取消请求，跳转过程允许宿主先核对再切到来源看板。
-
-单选文本、富文本和图片卡片菜单提供快照共享入口，按来源 board/item ID 调用 `host.openFolderSharing()`。共享窗口沿独立 modeless Widgets 对话框处理显式发布与导入，菜单动作本身只打开窗口。
 
 ## P13d1 历史保留设置
 

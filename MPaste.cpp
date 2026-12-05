@@ -1,5 +1,5 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: Widgets/Quick宿主、隔离应用/MCP/润色/快照共享契约、单实例及平台初始化。
+// output: Widgets/Quick宿主、隔离应用/MCP/润色契约、单实例及平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
 // update: 修改本文件时，同步更新文件头注释与根目录 README.md。
 #include <QApplication>
@@ -37,7 +37,6 @@
 #include "tests/quick/ApplicationContracts.h"
 #include "tests/mcp/LocalMcpContracts.h"
 #include "tests/writing/LocalWritingContracts.h"
-#include "tests/sharing/FolderShareContracts.h"
 #endif
 #include "utils/SingleApplication.h"
 #include "utils/WindowCaptureExclusion.h"
@@ -237,8 +236,6 @@ int main(int argc, char* argv[]) {
     if(uiHost.isEmpty()) { std::cerr << hostError.toStdString() << std::endl; return 2; }
     const bool applicationContracts=startupArguments.contains(QStringLiteral("--application-contracts"));
     const bool writingContracts=startupArguments.contains(QStringLiteral("--writing-contracts"));
-    const bool sharingContracts=startupArguments.contains(QStringLiteral("--sharing-contracts"));
-    const bool sharingContractPeer=startupArguments.contains(QStringLiteral("--sharing-contract-peer"));
     const bool mcpContracts=startupArguments.contains(QStringLiteral("--mcp-contracts"));
     const bool mcpContractHost=startupArguments.contains(QStringLiteral("--mcp-contract-host"));
     const bool quickSmoke=startupArguments.contains(QStringLiteral("--quick-host-smoke"));
@@ -262,19 +259,6 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 #endif
-    if (sharingContracts || sharingContractPeer) {
-#ifndef MPASTE_BUILD_TESTS
-        std::cerr << "Sharing contracts require a test build" << std::endl; return 2;
-#else
-        if (!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled()
-            || RuntimeProfile::isInteractive() || applicationContracts || quickSmoke
-            || nativeClipboardSmoke || nativeClipboardReadback || writingContracts
-            || mcpContracts || mcpContractHost || (sharingContracts && sharingContractPeer)
-            || startupArguments.contains("--fixture-smoke") || startupArguments.contains("--prepare-manual-profile")) {
-            std::cerr << "Sharing contracts require only an isolated profile" << std::endl; return 2;
-        }
-#endif
-    }
     if (writingContracts) {
 #ifndef MPASTE_BUILD_TESTS
         std::cerr << "Writing contracts require a test build" << std::endl; return 2;
@@ -388,8 +372,6 @@ int main(int argc, char* argv[]) {
 #endif
     configureApplicationFont(app);
 #ifdef MPASTE_BUILD_TESTS
-    if(sharingContracts) return runFolderShareContracts();
-    if(sharingContractPeer) return runFolderShareContractPeer();
     if(writingContracts) return runLocalWritingContracts();
     if(mcpContracts) return runLocalMcpContracts();
     if(mcpContractHost) return runLocalMcpContractHost(app);

@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared checked deletion results, edits and exact-baseline sharing updates preserving local icons.
+// output: Shared checked deletion results, guarded edits and byte-exact MIME revisions for undo.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -7,7 +7,6 @@
 #include "utils/MPasteSettings.h"
 #include "data/LocalSaver.h"
 #include "utils/ThumbnailBuilder.h"
-#include "utils/FolderShareBundle.h"
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QDebug>
@@ -79,7 +78,13 @@ QByteArray itemMimeRevision(ClipboardItem &item) {
     if (!mime || mime->formats().isEmpty()) return {};
     QMap<QString, QByteArray> formats;
     for (const QString &name : mime->formats()) formats.insert(name, mime->data(name));
-    return FolderShareBundle::mimeRevision(formats);
+    QByteArray encoded;
+    QDataStream stream(&encoded, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << formats.keys();
+    for (const QByteArray &bytes : formats) stream << bytes;
+    if (stream.status() != QDataStream::Ok) return {};
+    return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
 }
 
 bool matchesEditableSource(ClipboardItem &visible, const ClipboardItem &original,
@@ -343,138 +348,6 @@ QString ClipboardBoardSession::createTextItem(const QString &text, const QString
     emit itemEdited(saved.getName());
     return saved.getName();
 }
-bool ClipboardBoardSession::importSharedSnapshot(const ClipboardItem &source, QString *errorMessage) {
-    if (errorMessage) errorMessage->clear();
-    const auto fail = [errorMessage](const QString &reason) {
-        if (errorMessage) *errorMessage = reason;
-        return false;
-    };
-    if (!service_->isIndexReady()) return fail(tr("History is still loading. Retry shortly."));
-    if (!FolderShareBundle::isUuid(source.getName()) || source.isPinned() || !source.getTime().isValid())
-        return fail(tr("The shared local item identity is invalid."));
-    const QString path = service_->filePathForItem(source);
-    if (!FolderShareBundle::safePath(service_->saveDir(), true, errorMessage)
-        || !FolderShareBundle::safePath(path, true, errorMessage)
-        || !FolderShareBundle::containsPath(MPasteSettings::getInst()->getSaveDir(), path)) return false;
-    if (service_->isItemSavePending(source.getName()))
-        return fail(tr("The imported item is still being saved. Retry shortly."));
-    QMap<QString, QByteArray> expected;
-    const QMimeData *mime = source.getMimeData();
-    if (!mime) return fail(tr("The shared item has no MIME data."));
-    for (const QString &format : mime->formats()) expected.insert(format, mime->data(format));
-    const auto matchesSaved = [&](const ClipboardItem &saved) {
-        if (saved.getName() != source.getName() || saved.getTime() != source.getTime()
-            || saved.getTitle() != source.getTitle() || saved.getAlias() != source.getAlias()
-            || saved.getSourceApp() != source.getSourceApp() || saved.isPinned()
-            || saved.getContentType() != source.getContentType()) return false;
-        QMap<QString, QByteArray> actual;
-        return FolderShareBundle::readSourceMime(path, saved.mimeDataFileOffset(), &actual, errorMessage)
-            && actual == expected;
-    };
-    const bool existed = QFileInfo::exists(path);
-    if (existed) {
-        // A pending intent may already have saved this exact UUID before a crash.
-        // Any changed metadata or MIME is a conflict and must remain untouched.
-        const ClipboardItem existing = service_->loadItemLight(path);
-        if (!matchesSaved(existing))
-            return fail(tr("The predetermined local item already exists with different content. It was kept."));
-    } else {
-        if (model_->rowForName(source.getName()) >= 0)
-            return fail(tr("The predetermined local item ID is already in use. Retry after resolving the conflict."));
-        if (!service_->saveItemChecked(source, false, errorMessage)) return false;
-    }
-    ClipboardItem saved = service_->loadItemLight(path, true);
-    if (!matchesSaved(saved))
-        return fail(tr("The imported item could not be verified after saving. Retry the import."));
-    if (model_->rowForName(saved.getName()) < 0) {
-        int row = 0;
-        while (row < model_->rowCount() && model_->itemAt(row).isPinned()) ++row;
-        model_->insertItem(row, saved, getCategory() == MPasteSettings::STAR_CATEGORY_NAME
-            || favorites_.contains(saved.fingerprint()));
-        emit itemCountChanged(model_->rowCount());
-    }
-    emit localPersistenceChanged();
-    emit itemEdited(saved.getName());
-    return true;
-}
-bool ClipboardBoardSession::sharedItemMime(const QString &itemId,
-        QMap<QString, QByteArray> *mime, QString *errorMessage) const {
-    const auto fail = [errorMessage] {
-        if (errorMessage) *errorMessage = tr("The linked item changed, was deleted or is still saving. Keep local content and retry after resolving the conflict.");
-        return false;
-    };
-    if (!mime) return fail();
-    ClipboardBoardService::IndexedSourceSnapshot source;
-    if (service_->snapshotIndexedItem(itemId, &source) != ClipboardBoardService::ExternalAccessStatus::Ok)
-        return fail();
-    if (!FolderShareBundle::containsPath(MPasteSettings::getInst()->getSaveDir(), source.meta.filePath)
-        || !FolderShareBundle::readSourceMime(source.meta.filePath, source.meta.mimeDataOffset, mime, errorMessage))
-        return false;
-    if (!service_->isIndexedSourceCurrent(source)) return fail();
-    const ClipboardItem *visible = model_->itemPtrAt(model_->rowForName(itemId));
-    if (visible && visible->getName() == itemId) {
-        if (visible->fingerprint() != source.meta.fingerprint) return fail();
-        if (visible->isMimeDataLoaded()) {
-            ClipboardItem copy = *visible;
-            ClipboardItem raw;
-            for (auto it = mime->cbegin(); it != mime->cend(); ++it) raw.setMimeFormat(it.key(), it.value());
-            // Existing display-loaded CF_HTML may contain the constructor's exact cleaned view.
-            if (!matchesEditableSource(copy, raw, FolderShareBundle::mimeRevision(*mime))) return fail();
-        }
-    }
-    return true;
-}
-
-bool ClipboardBoardSession::applySharedUpdate(const QString &itemId,
-        const QByteArray &expectedRevision, const QMap<QString, QByteArray> &mime,
-        QString *errorMessage) {
-    if (errorMessage) errorMessage->clear();
-    QMap<QString, QByteArray> before;
-    if (itemEditSaveInProgress_ || !sharedItemMime(itemId, &before, errorMessage)) return false;
-    const QByteArray oldRevision = FolderShareBundle::mimeRevision(before);
-    if (expectedRevision.size() != 32 || oldRevision != expectedRevision) {
-        if (errorMessage) *errorMessage = tr("The linked item has local content changes. Import this version as a separate copy to keep both.");
-        return false;
-    }
-    if (before == mime) return true;
-    const QString path = service_->filePathForName(itemId);
-    LocalSaver saver;
-    ClipboardItem item = saver.loadFromFile(path);
-    if (item.getName() != itemId) return false;
-    // Preserve every local metadata field while replacing only the full MIME content.
-    if (!LocalSaver::loadMimeSection(path, item.mimeDataFileOffset(), item, false, true)) return false;
-    ClipboardItem edited;
-    edited.setIcon(item.getIcon());
-    for (auto it = mime.cbegin(); it != mime.cend(); ++it) edited.setMimeFormat(it.key(), it.value());
-    edited.setName(item.getName());
-    edited.setTime(item.getTime());
-    edited.setAlias(item.getAlias());
-    edited.setPinned(item.isPinned());
-    edited.setSourceApp(item.getSourceApp());
-    edited.setTitle(item.getTitle());
-    edited.setUrl(item.getUrl());
-    edited.setFavicon(item.getFavicon());
-    item = ThumbnailBuilder::prepareItemForDisplayAndSave(edited);
-    QMap<QString, QByteArray> finalCheck;
-    if (!sharedItemMime(itemId, &finalCheck, errorMessage) || finalCheck != before) return false;
-    QScopedValueRollback<bool> saving(itemEditSaveInProgress_, true);
-    if (!service_->saveItemChecked(item, true, errorMessage)) return false;
-    ClipboardItem saved = service_->loadItemLight(path, true);
-    QMap<QString, QByteArray> actual;
-    if (saved.getName() != itemId || !FolderShareBundle::readSourceMime(
-            path, saved.mimeDataFileOffset(), &actual, errorMessage) || actual != mime) {
-        if (errorMessage) *errorMessage = tr("The linked update was saved but readback failed. Retry this version to recover its recorded intent.");
-        return false;
-    }
-    const int row = model_->rowForName(itemId);
-    if (row >= 0) model_->updateItem(row, saved, true);
-    model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
-        || favorites_.contains(saved.fingerprint()));
-    emit localPersistenceChanged();
-    emit itemEdited(itemId);
-    return true;
-}
-
 bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &alias,
                                       QString *errorMessage) {
     if (errorMessage) errorMessage->clear();

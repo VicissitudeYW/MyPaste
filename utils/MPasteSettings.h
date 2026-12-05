@@ -1,5 +1,5 @@
 // input: Qt settings values and the selected startup profile.
-// output: Checked calendar retention, isolated writing consent, privacy and folder sharing settings.
+// output: Checked calendar retention, isolated writing consent, privacy and local history settings.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -130,10 +130,6 @@ public:
     void setLocalWritingEnginePath(const QString &path);
     const QString &getLocalWritingModelPath() const;
     void setLocalWritingModelPath(const QString &path);
-    const QString &getFolderShareFolder() const;
-    void setFolderShareFolder(const QString &path);
-    const QString &getFolderSharePublisherId() const;
-    void setFolderSharePublisherId(const QString &id);
 
     bool isTerminalTitle(const QString &title);
 
@@ -191,8 +187,6 @@ private:
     bool localRelatedItemsEnabled = false;
     QString localWritingEnginePath;
     QString localWritingModelPath;
-    QString folderShareFolder;
-    QString folderSharePublisherId;
     QStringList ignoredApps;
 
     int currFocusWinId;

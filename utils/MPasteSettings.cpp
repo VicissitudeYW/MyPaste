@@ -1,5 +1,5 @@
 // input: RuntimeProfile and either the original native settings or an isolated INI.
-// output: Profile-local consent, checked calendar retention saves and privacy changes.
+// output: Profile-local consent, checked calendar retention saves, privacy and local history changes.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -285,8 +285,6 @@ void MPasteSettings::loadSettings() {
     this->localRelatedItemsEnabled = settings.value("localWriting/relatedEnabled", false).toBool();
     this->localWritingEnginePath = settings.value("localWriting/enginePath").toString();
     this->localWritingModelPath = settings.value("localWriting/modelPath").toString();
-    this->folderShareFolder = settings.value("folderSharing/folder").toString();
-    this->folderSharePublisherId = settings.value("folderSharing/publisherId").toString();
 }
 
 void MPasteSettings::saveSettings() {
@@ -318,25 +316,8 @@ void MPasteSettings::saveSettings() {
     settings.setValue("localWriting/relatedEnabled", this->localRelatedItemsEnabled);
     settings.setValue("localWriting/enginePath", this->localWritingEnginePath);
     settings.setValue("localWriting/modelPath", this->localWritingModelPath);
-    settings.setValue("folderSharing/folder", this->folderShareFolder);
-    settings.setValue("folderSharing/publisherId", this->folderSharePublisherId);
 }
 
-const QString &MPasteSettings::getFolderShareFolder() const {
-    return folderShareFolder;
-}
-
-void MPasteSettings::setFolderShareFolder(const QString &path) {
-    folderShareFolder = path;
-}
-
-const QString &MPasteSettings::getFolderSharePublisherId() const {
-    return folderSharePublisherId;
-}
-
-void MPasteSettings::setFolderSharePublisherId(const QString &id) {
-    folderSharePublisherId = id;
-}
 
 bool MPasteSettings::isLocalWritingEnabled() const {
     return localWritingEnabled;

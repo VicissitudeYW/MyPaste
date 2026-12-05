@@ -1,7 +1,9 @@
-<!-- input: Application features, build options and explicit folder-sharing workflows.
-     output: Project introduction including manually paired Windows publisher authentication.
+<!-- input: Local clipboard features, build options and the current Paste scope.
+     output: Project introduction and the Windows desktop feature roadmap.
      update: Keep feature descriptions aligned with their owning directory documentation. -->
 # MPaste
+
+当前 Paste 功能对应、已完成边界及“先样式、再功能”的顺序见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。
 
 P02 adds an optional independent Qt Quick host (MPASTE_ENABLE_QUICK_UI=ON, --ui=quick) backed by the same C++ sessions/application as the default Widgets UI. Build with -WithTests -WithQuick in build/p02-qml-build; --ui=widgets selects the fallback. Real Quick desktop acceptance and Paste visual parity remain pending. See [P02 verification](docs/verification/p02-qml-adapter.md) and tools/windows/p02.ps1 -PrepareOnly for synthetic comparison.
 
@@ -77,7 +79,7 @@ Other Linux setups can build from source (below).
 - Current on-disk format is `.mpaste v7` (adds the source application's name); older v4–v6 files are still readable, but older MPaste builds cannot read v7.
 - Configurable history retention, item scale, theme, card style, sound, and paste shortcut mode.
 - Configurable global hotkey and optional auto-paste on selection.
-- Optional sync folder (Syncthing, a cloud drive) watched for changes from other machines.
+- Configurable local history folder with file-change monitoring.
 - Optional local MCP access, disabled by default. Grant each client specific tools and boards in Widgets Settings → Privacy → Manage local MCP access, or the Quick tray menu → 本地 MCP 设置. The separate stdio bridge supports protocol `2026-07-28` and tools for history search, bounded plain-text reads and alias changes. Copy the generated command/args configuration into a compatible client. [Local MCP setup](mcp/README.md)
 
 ## Local writing
@@ -302,9 +304,6 @@ Card hover tools blur the underlying card content locally because they share its
 
 On GNOME Wayland, each panel opening uses the pointer's monitor work-area width, including when switching between differently sized monitors. Qt leaves the width resizable so the compositor can apply the correct bounds before painting.
 
-Folder sharing uses a separately selected exchange folder. Publish one saved text, rich-text or image item, then refresh and import it into an existing board on another independent profile. Imported copies retain original MIME and receive local identities. The shared dialog lets both hosts select a saved source board and item. The Widgets settings entry can create the first linked root from that selection. P18b adds explicit linked roots, import-and-link, publication of a successor and application to the existing local item. Each profile keeps its stable item ID and latest local metadata. Updates verify the exact original MIME baseline and accept a direct successor in the same lineage. Local edits, deleted targets, changed version bytes and forks produce a conflict, with independent snapshot import available to retain both contents.
-
-Folder access follows filesystem permissions. P18c adds explicit Windows profile identities with CNG ECDSA P-256 signatures and manual confirmation of the complete public-key fingerprint through a separately trusted channel. The shared dialog provides identity creation, pairing, local trust revocation and an unchecked option to sign new snapshots or linked roots. Authenticated relations require signed successors from explicitly trusted profiles. Exact signed manifest bytes are retained across pending publication recovery. The private key stays in current-user protected local storage. Other platforms continue to support unsigned sharing. Every update requires an explicit action. Receiver-local revocation blocks future acceptance on that profile. Recipient reading permissions and publisher-controlled reading revocation remain open, and imported copies stay under the receiving profile's control. Test builds expose isolated `--sharing-contracts` and `--sharing-contract-peer` entry points with genuine two-profile signatures, trust boundaries and transaction recovery contracts. See [sharing contracts](tests/sharing/README.md) and [P18a verification](docs/verification/p18a-folder-sharing.md).
 
 ### P13d1 history retention settings
 

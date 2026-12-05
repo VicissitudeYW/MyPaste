@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置、系统恢复时保留的历史期限草稿及本地 MCP/润色/文件夹共享入口。
+// output: 设置、系统恢复时保留的历史期限草稿及本地存储、MCP/润色入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
@@ -896,12 +896,12 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         syncSep->setFrameShape(QFrame::HLine);
         grid->addWidget(syncSep, 13, 0, 1, 2);
 
-        syncLabel_ = new QLabel(uiText("Sync folder", QStringLiteral("同步目录")), this);
+        syncLabel_ = new QLabel(uiText("History folder", QStringLiteral("历史保存目录")), this);
         syncLabel_->setMinimumHeight(44);
         syncPathEdit_ = new QLineEdit(this);
         syncPathEdit_->setReadOnly(true);
         syncPathEdit_->setMinimumHeight(32);
-        syncPathEdit_->setPlaceholderText(uiText("Select a folder to sync", QStringLiteral("选择同步目录")));
+        syncPathEdit_->setPlaceholderText(uiText("Select a history folder", QStringLiteral("选择历史保存目录")));
         syncPathEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
         grid->addWidget(syncLabel_, 14, 0);
@@ -934,7 +934,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             const QString currentDir = syncPathEdit_ ? syncPathEdit_->text() : QString();
             const QString selected = QFileDialog::getExistingDirectory(
                 this,
-                uiText("Select sync folder", QStringLiteral("选择同步目录")),
+                uiText("Select history folder", QStringLiteral("选择历史保存目录")),
                 currentDir.isEmpty() ? QDir::homePath() : currentDir);
             if (!selected.isEmpty() && syncPathEdit_) {
                 syncPathEdit_->setText(QDir::cleanPath(selected));
@@ -1041,7 +1041,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
 
         makeNavBtn(QStringLiteral("settings"), uiText("General", QStringLiteral("通用")), 0);
         makeNavBtn(QStringLiteral("rename"), uiText("Shortcuts", QStringLiteral("快捷键")), 1);
-        makeNavBtn(QStringLiteral("save_black"), uiText("Sync", QStringLiteral("同步")), 2);
+        makeNavBtn(QStringLiteral("save_black"), uiText("Storage", QStringLiteral("存储")), 2);
         makeNavBtn(QStringLiteral("shield"), uiText("Privacy", QStringLiteral("隐私")), 3);
         makeNavBtn(QStringLiteral("text_plain"), uiText("Text recognition", QStringLiteral("文字识别")), 4);
         sideLayout->addStretch();
@@ -1125,10 +1125,10 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         sLayout->addStretch();
         stack->addWidget(shortcutsPage);
 
-        // ── Sync page ──
+        // ── Storage page ──
         auto *syncPage = new QWidget(stack);
         auto *syncPageLayout = createPageLayout(syncPage);
-        syncPageLayout->addWidget(makeSectionLabel(uiText("Sync", QStringLiteral("同步")), syncPage));
+        syncPageLayout->addWidget(makeSectionLabel(uiText("Storage", QStringLiteral("存储")), syncPage));
         {
             auto *g = makeSettingsGrid();
             g->addWidget(syncLabel_, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
@@ -1136,15 +1136,11 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             g->addWidget(syncButtonsRow, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
             syncPageLayout->addWidget(makeCard(g));
         }
-        auto *syncHelp = new QLabel(uiText("Point this at a folder a sync tool keeps (Syncthing, a cloud drive) to share history between machines.",
-                                           QStringLiteral("把它指向同步工具管理的文件夹（Syncthing、网盘等），即可在多台电脑间共享历史。")), syncPage);
+        auto *syncHelp = new QLabel(uiText("Choose where clipboard history is stored on this computer.",
+                                           QStringLiteral("选择本机剪贴板历史的保存位置。")), syncPage);
         syncHelp->setObjectName(QStringLiteral("auroraHint"));
         syncHelp->setWordWrap(true);
         syncPageLayout->addWidget(syncHelp);
-        auto *sharingButton = new QPushButton(tr("Manage shared snapshots"), syncPage);
-        sharingButton->setObjectName(QStringLiteral("openFolderSharing"));
-        connect(sharingButton, &QPushButton::clicked, this, &MPasteSettingsWidget::folderSharingRequested);
-        syncPageLayout->addWidget(sharingButton);
         syncPageLayout->addStretch();
         stack->addWidget(syncPage);
 

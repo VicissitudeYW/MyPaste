@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with stable range selection, scoped keys and result previews.
+// output: Bottom-panel cards with stable range selection, scoped keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -768,20 +768,6 @@ ApplicationWindow {
                 Qt.callLater(function() {
                     if (root.visible && previousFocus) previousFocus.forceActiveFocus()
                 })
-            }
-        }
-        MenuItem {
-            objectName: "shareItemSnapshotMenuItem"
-            text: qsTr("Share snapshot")
-            visible: itemContextMenu.itemIds.length === 1
-                && (itemContextMenu.contentType === 1 || itemContextMenu.contentType === 3
-                    || itemContextMenu.contentType === 4)
-            height: visible ? implicitHeight : 0
-            enabled: itemContextMenu.itemId.length > 0
-            onTriggered: {
-                const boardId = itemContextMenu.sourceBoardId
-                const itemId = itemContextMenu.itemId
-                Qt.callLater(function() { panel.openFolderSharing(boardId, itemId) })
             }
         }
         MenuItem {

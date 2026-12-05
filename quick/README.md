@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+2026-12-06 移除 P18 条目快照菜单与托盘共享入口，保留本地编辑、MCP 和润色命令。
+
 仅MPASTE_ENABLE_QUICK_UI=ON编译；Widgets默认。Quick直接建立sessions/application/QQmlApplicationEngine，不构造隐藏MPasteWidget。
 
 - ClipboardQuickModel：只读QAbstractListModel，转发插入/删除/移动/重置与显示通知；没有可通向原始model的sourceModel属性。提供稳定ID、512字符预览/标题/别名、类型、来源、时间、状态、颜色和图片URL，不返回ClipboardItem、MIME或QPixmap。P02c增加displayDetail（最多256字符的文件名或HTTP(S)域名）与fileCount，来源是已有轻元数据；不暴露链接账号/路径/查询、不触发MIME加载。颜色可从已有规范化文本还原。
@@ -99,7 +101,6 @@ Quick 托盘的“本地 MCP 设置”打开共享 `LocalMcpSettingsDialog`，�
 
 P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGeneration_` 与状态通知，`localRelatedItemsEnabled` 只读属性由配置通知刷新。单条纯文本菜单打开 `PanelRelatedItemsDialog` 时仅准备来源，开始按钮才发出请求。结果仅显示 related 模式及来源身份匹配的本地标题、摘要和 ID，`showRelatedItem(itemId)` 先核对服务的结果白名单、展示代次及来源/目标快照，再调用 `showSearchResultInBoard`。尚未载入的条目保留结果和重试反馈，成功后 QML 按实际行定位、选择并清理请求。润色与相关弹层按关闭完成后再打开的顺序共用一个推理生命周期，关闭、隐藏、切板及宿主销毁继续清理。候选限来源看板最近 8 条合格文本、最多返回 3 条，未知/排除来源及仍可检验的敏感标记由服务过滤，旧记录来源或标记缺失会降低覆盖范围。
 
-Quick 单条受支持卡片菜单和托盘可打开共享的 `FolderShareDialog`。卡片入口传递准确的来源 board/item ID，窗口中的发布按钮明确执行快照导出，托盘入口用于目录配置、刷新及导入。宿主复用 application 的同一个 `FolderShareService`。
 
 ## P13d1 历史保留设置
 

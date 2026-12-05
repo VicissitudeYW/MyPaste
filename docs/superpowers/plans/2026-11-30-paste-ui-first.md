@@ -1,5 +1,7 @@
 # Paste UI 优先与苹方排版 Implementation Plan
 
+2026-12-06 更新。P02a–d 已有实现，本文中“尚未开始”等表述属于原计划时点。当前继续按样式优先推进，详细状态与中文功能名见[当前切片清单](2026-12-06-paste-remaining-slices.md)。P18 已取消。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 先将 Quick 剪贴板主面板的外观尽量对齐 Paste，并采用本机苹方族，再继续新增功能。

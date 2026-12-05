@@ -1,11 +1,13 @@
 <!--
 input: 各宿主共享的看板、应用服务和本地持久化状态。
-output: 共享编排、checked 删除与取消收藏、历史过期清理、本地相关查找及签名与接收者配对事务说明。
+output: 共享编排、checked 删除与取消收藏、历史过期清理、本地相关查找与普通编辑摘要说明。
 pos: application 目录职责与接口维护入口。
 update: 修改共享应用接口时同步本目录 README。
 -->
 
 # 共享应用层
+
+2026-12-06 移除 P18 快照共享服务及专用导入/关联更新接口。普通编辑与撤销的完整 MIME 版本摘要由 `ClipboardBoardSession::itemMimeRevision` 本地计算，继续使用按格式名排序、Qt 6.0 长度前缀编码与 SHA-256。
 
 P12d 将 `ClipboardBoardSession::removeItemByContent` 和 presentation 的 remove 回调改为返回 bool 并传递错误，standalone 与 Widgets 都消费实际删除结果。Application 接受取消收藏请求的条目值副本，先删除 Favorites 的实际同内容副本，成功后清除来源、历史和 Favorites 会话的星标集合，失败或保存/读取暂缓时保留原状态供正常命令重试。
 
@@ -22,7 +24,7 @@ P12c 的 `ClipboardBoardSession::trimExpiredItemsChecked` 将服务的实际删�
 - `ClipboardBoardImageEdit.cpp` 提供 `requestItemImageTransform` 和每看板 `imageTransformBusy`。四种旋转/翻转操作通过原图像素后台处理，完成后分别核对请求时的模型 MIME 版本和磁盘 raw MIME 版本，采用磁盘最新元信息原位原子保存。目标条目有待保存任务时可稍后重试，其他条目的待保存不影响请求。工作线程只接收字节和 detached QImage，session 销毁后丢弃回调并独立释放线程。
 - 图片变换输出同一份静态 PNG 的三种标准表示，并替换卡片缩略图。动图输入采用现有原图预览解码的静态帧，原全部 MIME 保存在共享单步撤销中。像素无变化及失败保留原文件和此前有效撤销。成功保存沿用 `itemEdited` 更新卡片、搜索、原图预览及导出，结束通过 `itemImageTransformFinished` 返回来源条目与结果。
 - `ClipboardBoardColorEdit.cpp` 提供 `itemColorEditDetails` 与 `updateItemColor`，接受原生颜色及通过现有六位 HEX 分类的纯文本颜色。详情返回 RGB、Alpha、来源类别及完整原始 MIME 的 SHA-256，提交校验 32 字节版本和模型来源，沿用同板去重、最新磁盘元信息、原子保存及完整 MIME 单步撤销。原生色实际修改后输出一致的颜色与大写 HEX 文本，含透明度时使用 Qt `#AARRGGBB`。纯文本色输出六位 `#RRGGBB` 且 Alpha 固定为 255。按编辑器可见的 8 位 RGBA 比较，无变化保留原文件字节与已有撤销。
-- ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
+- ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、本地目录监听服务，提供稳定board/item ID命令。
 
 `requestClipboard` 按本次请求分别派发 `onPublished`、`onCancelled` 和末尾可选的 `onFailed`。失败先调用 `onFailed`，再核对应用的 `QPointer` 并发出既有 `publicationFailed`，使回调销毁应用时安全结束。Windows 下接受独占 monitor 的构造函数还可在 `parent` 之后接收独占 `ClipboardPasteController::PublicationBackend`，隔离契约借此观察正常宿主命令生成的载荷。参数为空时创建现有默认发布后端。
 
@@ -65,21 +67,3 @@ related 使用专用 worker reader 检查完整有界 MIME 目录及当前仍保
 相关查找复用自有 llama.cpp 进程、私有 key/listener 和响应边界，单请求 60000 ms 覆盖来源、候选读取及 template/tokenize/inference，模型启动另限 45000 ms，启动后恢复剩余请求预算。真实模板测量最多 2560 tokens，超限整项减少候选并重新测量，来源本身超限会报错。无合格候选直接成功返回空结果并跳过引擎。
 
 `MPASTE_BUILD_TESTS` 下的 related 响应回调再次要求隔离 `RuntimeProfile::isTest()`，跳过真实引擎、模板与 token 测量，保留真实磁盘读取、隐私判断、来源/候选快照和 JSON 结果映射。该合成边界无法验证真实语义排序质量或模型资源性能。
-
-`ClipboardApplication` 持有 `FolderShareService`，从所选条目的保存快照发布到独立交换目录，并将完整包显式导入已有看板。`requestPublish` 和 `requestImport` 提供独立快照发布与导入。导入账本先写入固定本地 UUID，保存及精确 MIME 回读后再更新模型，重复导入沿同一记录恢复。来源身份、取消代次和来源变化沿应用及看板服务核验。
-
-`requestPublishLinkedRoot(boardId,itemId)` 建立来源关联，`requestImportAndLink(shareId,targetBoardId)` 为接收端预分配稳定的本地 UUID。两端随后通过 `requestPublishUpdate(boardId,itemId)` 发布以当前基线为父版本的更新，`requestApplyUpdate(shareId,boardId,itemId)` 只接受同 origin、同 lineage 的直接后继。`relations()` 返回本地关联及清单、载荷、完整 MIME 基线，刷新同时读取包元信息和账本。已完成版本先核对包的不可变身份，再保留后来发生的本地编辑或删除。
-
-`ClipboardBoardSession::sharedItemMime` 通过当前索引快照读取有界原始 MIME，并核对已加载模型与原文或现有显示构造器的精确 CF_HTML 清理表示。`applySharedUpdate` 检查完整 MIME 基线，通过完整 `LocalSaver::loadFromFile` 读取最新磁盘元信息后替换所有内容格式，保留条目 UUID、别名、置顶、复制时间、来源应用、标题、URL、图标和 favicon。保存使用 checked 现有条目路径，精确回读后更新模型及通知。完整 MIME 相同的远端版本只推进关联基线。
-
-`folder-sharing/imports.json` 在下一次账本写入时原子迁移为 v2，保留原快照 pending/complete entries，并加入 links 和 operations。账本上限为 4 MiB，entries、links、operations 总记录上限为 10000。所有写入复用读取时的 schema、唯一性和总数校验，独立快照导入同样检查三数组总量。每次关联发布先纯序列化，再持久化固定版本、目标 UUID、包摘要、原始 manifest 和 old/new MIME 意图，随后才创建交换目录与载荷，同一 `QLockFile` 覆盖 worker、GUI 内容提交和账本完成。新应用在写 pending 前先核对旧基线，恢复中的目标只允许精确旧内容或预期新内容，第三种内容会报冲突。发布恢复复用原版本 UUID，覆盖版本目录尚未创建、载荷已暂存和清单已提交三个窗口。
-
-目录读取、摘要和常规包校验在后台执行。本地最多 16 MiB 的保存、精确回读、图片解码，以及发布最终清单的提交与读回仍有 GUI 同步段。提交前取消作废晚回调并等待 worker 结束，进入内容提交后继续完成账本或提示重试同一操作。共享目录权限决定文件可读写范围，每次更新由用户显式触发。
-
-P18c 增加 `createIdentity`、`localIdentity`、`pairPublisher`、`trustedPublishers` 和 `revokePublisher`。配对须提供公开身份及经独立可信渠道确认的完整 SHA-256 指纹，同一发布 UUID 的不同公钥被拒绝。专用 `requestPublishAuthenticated` 与 `requestPublishLinkedRootAuthenticated` 显式发布认证版本，更新沿持久化关联的原认证模式执行。签名包在 worker 解码时验证，在正常导入、关联、应用、已完成重放与 GUI 最终提交前重新读取本地持久化信任。认证关联拒绝未签名后继，当前接受的实际签名者 UUID 和公钥随每次基线保存。
-
-签名清单的完整字节先写入 pending 意图，发布重试与重启恢复继续使用原版本和签名。认证独立快照复用该事务路径，完成后只记录操作。撤销先原子保存，再推进请求代次并取消尚未提交的工作。内容已进入持久化收尾时等待账本完成后再变更信任。撤销作用于本接收 profile 未来接受该发布者的内容，既有副本和其他接收端的目录读取能力仍由各自权限管理。
-
-P18d1 为 `FolderShareService` 增加显式创建本机接收身份、读取公开接收卡、配对、列出和移除接收者的接口，以及 `recipientIdentityChanged`。公开 map 仅携带 profile UUID、公钥、算法、key ID、完整指纹和公开卡片，列表追加本地备注。创建操作在后端先检查接收记录，再经正常路径创建缺失的签名身份，成功后保存 profile UUID。读失败通过 error map 或输出参数传递，变更失败走已有状态反馈，忙碌时拒绝新的身份变更。
-
-配对与移除修改独立接收者目录，成功后递增 service 请求代次并刷新共享窗口。创建接收密钥也刷新签名身份页。移除反馈说明目录项已删除，内容加密交付和内容撤权由后续共享更新实现。两个宿主继续使用同一 application service 和共享对话框。

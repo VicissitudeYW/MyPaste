@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable selection metadata, guarded edits and shared retention settings.
+// output: Resizable Quick surface with stable selection metadata, guarded local edits and shared retention settings.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -167,8 +167,6 @@ public:
     Q_INVOKABLE void clearWritingResult();
     Q_INVOKABLE void openLocalWritingSettings();
     Q_INVOKABLE void openHistoryRetentionSettings();
-    Q_INVOKABLE void openFolderSharing(const QString &boardId = QString(),
-                                      const QString &itemId = QString());
     Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
     bool exportBoardItemToFile(const QString &boardId, const QString &itemId, const QString &filePath);
     void togglePanel();

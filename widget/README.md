@@ -1,7 +1,7 @@
 <!--
 
 input: 依赖 widget 目录的实际结构、界面职责与近期实现变化。
-output: 提供 widget 目录说明，记录 checked 删除选择恢复、共享历史保留及系统恢复后的草稿和确认、本地服务与签名及接收者配对窗口职责。
+output: 提供 widget 目录说明，记录 checked 删除选择恢复、共享历史保留及系统恢复后的草稿和确认、本地服务与本地存储设置职责。
 pos: 界面层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -9,6 +9,8 @@ update: 修改本目录文件时，同步更新本 README。
 P12d 的 ActionService 先按现有模型匹配、再按已有指纹索引解析并复制实际稳定名称，批量只提交 checked 磁盘删除成功项，并输出实际成功名称及数量。同步计数通知后重新查找名称定位当前行，纯模型调用继续受支持。Widgets 单项与批量共用结果消费入口，命令期间合并本控件分页刷新，只清理成功项缓存和 OCR pending，并恢复存活项的选择、预览状态及缩略图重试集合。单项成功以删除目标所在页和原位置选择下一项，原选中项与删除目标不同时也遵循此规则；零成功保留原选择。菜单、hover 和批量取消收藏等待 Application 的协调删除结果，失败保留星标和可重试按钮。
 
 # widget
+
+2026-12-06 移除 P18 共享窗口与设置入口。“存储”页保留本机历史目录的选择与保存。
 
 P12c 的 Widgets 自动过期清理先保存已选条目的稳定名称，优先保存当前焦点项，再调用共享 session 的 checked 结果，仅清理实际删除项的缩略图状态与卡片缓存。计数通知可能同步刷新分页，包装层在结果返回后通过服务的 `filteredItemIndex` 重新定位第一个仍匹配的选中名称，以当前类型、关键词及异步命中集合的筛选坐标加载其页面，再恢复该页中的原选中项。定位仅遍历现有轻索引。只有失败或暂缓时保留当前选择，诊断由 session 记录数量。连续视图和分页视图共用此入口，普通删除及取消收藏的失败一致性见上述 P12d 实施说明。
 
@@ -54,7 +56,7 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 - `LinkPreviewPane.*`：空格预览里链接的一页，左右分栏：左边是卡片上的网页预览图（按宽度完整显示、顶部对齐；没有图时是站点图标或首字母加域名，铺在来源应用颜色的底上），右边是站点、标题、网址（协议、域名、路径、参数分不同亮度，%XX 解码成可读文字，跟踪参数划掉）、参数表（跟踪参数变淡并标“跟踪”，有就显示“复制干净链接”），底下“复制网址 / 复制为 Markdown / 复制标题”。复制和 Markdown 粘贴走 `ClipboardItemPreviewDialog::copyTextRequested / pasteTextRequested`，以纯文本写剪贴板，不产生新卡片。窗口高度按右栏内容算，图片区手动摆放，不撑高窗口。
 - 链接预览的 Markdown 输出转调 `UrlTidy::markdown`，与 Quick 链接动作使用同一标题转义和地址括号编码规则。空标题输出完整编码地址。
 - `ZoomableImageView.*`：适合窗口显示图片、滚轮或触控板捏合以指针为中心缩放、拖动平移、双击复原，只画可见部分；空格预览与详情共用。长图可按宽度适合（从顶部读起）。
-- `MPasteSettingsWidget.*`：设置窗口。侧栏依次为通用、快捷键、同步、隐私、文字识别、关于；按钮编号即页面顺序，`applyTheme` 的图标列表与之对应。Windows 隐私页还可选择将 MPaste 窗口从受支持的屏幕捕获路径排除。
+- `MPasteSettingsWidget.*`：设置窗口。侧栏依次为通用、快捷键、存储、隐私、文字识别、关于；按钮编号即页面顺序，`applyTheme` 的图标列表与之对应。Windows 隐私页还可选择将 MPaste 窗口从受支持的屏幕捕获路径排除。
 - `MPasteWidget.*`：主窗口与主要交互入口。
 - `PasteStackWidget.*` 提供临时队列视图，可排序、逐项或全部粘贴、撤销及清空。可通过卡片右键手动加入条目，也可选择「开始收集」收起队列和主面板，然后在其他应用内复制。通过主面板或托盘菜单重新打开 Paste Stack 后，可选择「停止收集」并保留队列。显式关闭队列会停止收集并清空。
   队列列表支持把条目拖到其他应用。目标接受复制后移除条目，可用撤销恢复。
@@ -205,10 +207,10 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 - ClipboardItemRenameDialog provides the themed rename prompt used by card context menus.
 - ClipboardItemRenameDialog now activates the window and focuses the input on show.
 
-- Settings now expose the sync folder path for external sync tools.
+- Settings expose the local history storage folder.
 - Settings now expose current-category preview cache maintenance actions for repairing broken previews, rebuilding preview cache, and clearing persisted previews.
 
-- The main window now watches the save folder for external sync changes and reloads history with a debounce.
+- The main window watches the local history folder for file changes and reloads history with a debounce.
 
 - Cards can be pinned to the top via the hover bar or context menu.
 
@@ -264,14 +266,6 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 
 P17b 增加独立默认关闭的 `localRelatedItemsEnabled` 复选框，润色与相关条目查找共用本地 llama.cpp/GGUF 路径。说明区区分所选文本润色与处理来源看板合格近期候选摘要的相关查找，明确跳过未知和排除来源。Apply 调用同时包含两个开关的 configure 重载，刷新和保存反馈分别展示两个功能的启用状态。
 
-`FolderShareDialog` 是 Quick 与 Widgets 共用的 modeless 共享窗口。目录设置、刷新、来源发布、目标看板选择和导入均为显式操作。窗口内可显式选择本地来源看板及已保存的文本、富文本或图片。Widgets 设置入口可从此选择未关联条目并创建首个根版本，Quick 条目入口继续预选其来源。索引未就绪时等待来源加载，未选条目时禁用发布。窗口提供发布并关联所选条目、导入并关联、发布更新和应用所选版本四个入口，通过本地关联选择框显示 origin、lineage 和当前基线。包列表显示 v2 的版本链与父版本，应用按钮根据所选包与当前关联的直接后继关系启用。
-
-来源、版本与状态均按纯文本显示，冲突提示可通过导入独立副本保留两份内容。窗口说明交换目录的读取范围和本地撤销信任的作用。等待期间保护编辑与动作，关闭窗口取消提交前的工作，内容已提交时由服务完成账本收尾。Widgets 设置页通过 `folderSharingRequested` 打开应用持有的同一共享服务。
-
-P18c 在同一共享窗口增加“身份与信任”页签，提供显式创建 profile 身份、可选择的完整指纹、只读公开身份文本、公开身份输入、完整指纹确认、本地备注和配对列表。公开身份输入使用单行 `QLineEdit`，通过 `MaxIdentityBytes` 将控件文本限制为 2048 个字符，服务继续核对严格 compact JSON 和 2048 UTF-8 字节上限。撤销按钮调用当前接收 profile 的持久化信任管理，等待中的结果也会作废。指纹通过独立可信渠道核对，界面仅提供用户手动选择文本。内容页的新快照和根版本签名选项默认关闭，后继模式由现有关系确定。列表显示实际签名 profile、完整指纹及本地信任状态，未配对或已撤销的签名包禁用导入及应用。两个宿主复用这些控件和同一 service。
-
 ## P13d1 历史保留设置
 
 `HistoryRetentionSettingsWidget` 是 Widgets 与 Quick 共用内容，提供 1..9999 的日/周/日历月/日历年以及永久，独立草稿、明确保存、缩短确认、原地错误重试和保存成功反馈。确认归属设置窗口，取消保留草稿，确认期间运行策略变化须重新比较并按需再次确认。Widgets 设置页嵌入此内容，关闭再开初始化草稿。窗口系统最小化与恢复产生的 spontaneous hide/show 保留当前草稿和已有确认，普通关闭继续取消确认。父页的通用保存及程序性刷新均不提交保留草稿，也不触发历史重载。
-
-P18d1 在共享 `FolderShareDialog` 增加“接收者配对”页签。用户显式创建接收密钥后，可选择并复制只读公开接收卡和完整指纹，通过公开卡输入、64 字符完整指纹确认与 256 字符本地备注完成配对。卡片 `QLineEdit` 的文本上限为 2048 字符，后端继续核对 2048 UTF-8 字节与规范 JSON。接收者列表显示本地备注及完整指纹，移除按钮针对当前目录项。所有文本按纯文本显示，忙碌与错误使用既有 service 反馈。页面说明当前配对能力以及后续内容加密交付，Widgets 与 Quick 共用这些控件。

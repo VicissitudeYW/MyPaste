@@ -1,11 +1,10 @@
 // input: Boards, runtime profile, services and optional isolated publication backends.
-// output: Capture, checked unfavorite coordination, publication, OCR and local service lifecycles.
+// output: Capture, checked unfavorite coordination, publication, OCR and local-only service lifecycles.
 // pos: Host-independent application orchestration shared by both UI hosts.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
 #include "LocalMcpService.h"
 #include "LocalWritingService.h"
-#include "FolderShareService.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -138,11 +137,9 @@ ClipboardApplication::ClipboardApplication(
     setupSyncWatcher();
     localMcpService_ = new LocalMcpService(this, this);
     localWritingService_ = new LocalWritingService(this, this);
-    folderShareService_ = new FolderShareService(this, this);
 }
 
 ClipboardApplication::~ClipboardApplication() {
-    delete folderShareService_;
     delete localWritingService_;
     delete localMcpService_;
     delete pasteController_; // Its pending publication cleanup still needs the monitor.

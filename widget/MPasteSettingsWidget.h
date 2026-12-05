@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 设置页接口及共享历史保留内容及本地 MCP、本地润色与文件夹快照管理入口请求。
+// output: 设置页接口及共享历史保留内容及本地存储、MCP 与本地润色入口请求。
 // pos: widget 层中的 MPasteSettingsWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef MPASTESETTINGSWIDGET_H
@@ -27,7 +27,7 @@ public:
     explicit MPasteSettingsWidget(QWidget *parent = nullptr);
     ~MPasteSettingsWidget();
     void applyTheme(bool dark);
-    // 0 General, 1 Shortcuts, 2 Sync, 3 Privacy, 4 Text recognition, 5 About.
+    // 0 General, 1 Shortcuts, 2 Storage, 3 Privacy, 4 Text recognition, 5 About.
     void showPage(int page);
 
 signals:
@@ -36,7 +36,6 @@ signals:
     void onboardingRequested();
     void localMcpRequested();
     void localWritingRequested();
-    void folderSharingRequested();
     void themeChanged();
     void saveDirChanged();
     void itemScaleChanged(int itemScale);

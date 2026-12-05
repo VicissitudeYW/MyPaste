@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, ordered selection metadata, local inference, shared retention and confirmed publication.
+// output: Independent QML window, ordered selection metadata, local inference, shared retention and local clipboard publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -40,7 +40,6 @@
 #include "widget/LocalMcpSettingsDialog.h"
 #include "widget/LocalWritingSettingsDialog.h"
 #include "widget/HistoryRetentionSettingsWidget.h"
-#include "widget/FolderShareDialog.h"
 #include "app/LocalWritingService.h"
 
 namespace {
@@ -993,21 +992,6 @@ void QuickPanelHost::openHistoryRetentionSettings() {
     dialog->show();
     activateHistoryRetentionSettings();
 }
-void QuickPanelHost::openFolderSharing(const QString &boardId, const QString &itemId) {
-    if (!application_) return;
-    QMap<QString, QString> titles;
-    for (const QVariant &value : navigationBoards()) {
-        const QVariantMap board = value.toMap();
-        titles.insert(board.value(QStringLiteral("boardId")).toString(),
-                      board.value(QStringLiteral("title")).toString());
-    }
-    for (const QVariant &value : archivedBoards()) {
-        const QVariantMap board = value.toMap();
-        titles.insert(board.value(QStringLiteral("boardId")).toString(),
-                      board.value(QStringLiteral("title")).toString());
-    }
-    FolderShareDialog::showFor(application_->folderShareService(), titles, boardId, itemId);
-}
 bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
     engine_=std::make_unique<QQmlApplicationEngine>();
@@ -1070,9 +1054,6 @@ bool QuickPanelHost::initialize(QString *error) {
         auto *writingSettingsAction = menu->addAction(tr("本地写作设置"),
             this, &QuickPanelHost::openLocalWritingSettings);
         writingSettingsAction->setObjectName(QStringLiteral("localWritingSettingsAction"));
-        auto *sharingAction = menu->addAction(tr("Folder sharing"), this,
-            [this] { openFolderSharing(); });
-        sharingAction->setObjectName(QStringLiteral("folderSharingAction"));
         menu->addAction(tr("退出"),qApp,&QCoreApplication::quit);
         tray->setContextMenu(menu); tray->show();
         connect(tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason) { if(reason==QSystemTrayIcon::Trigger) togglePanel(); });
