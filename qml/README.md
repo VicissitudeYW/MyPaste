@@ -110,3 +110,7 @@ P17b 的 `findRelatedItemsMenuItem` 为单条纯文本提供“查找相关条�
 ## P13d1 历史保留设置
 
 保留策略使用 Quick 托盘打开的共享 QWidget 内容与专用 QDialog。`showPanel()` 与 `togglePanel()` 在设置会话期间只激活当前设置或确认窗口，旧隐藏周期在打开设置前完成，策略保存成功后面板继续关闭。QML 的 showCycle、隐藏动画与既有发布入口继续由 host 管理。
+
+## P04j 归档看板名称
+
+归档看板列表的 `archivedBoardTitle:<boardId>` 使用 `Text.PlainText` 显示原始名称，包含标签和实体的名称按原文呈现，长名称继续使用右侧省略。

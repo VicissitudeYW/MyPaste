@@ -119,3 +119,7 @@ P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGenera
 ## P13d1 历史保留设置
 
 托盘“历史保留设置”由 `QuickPanelHost::openHistoryRetentionSettings()` 打开专用单实例 QDialog，复用 `HistoryRetentionSettingsWidget`。打开前完成面板隐藏并取消 publication，以 showCycle 使旧回调失效。设置和缩短确认期间，show/toggle/热键共用激活门禁且在目标捕获前返回。Windows 排除自身进程粘贴目标，保留既有目标身份及焦点恢复校验。关闭设置保持面板关闭，host 在释放 QML engine 前销毁设置及所属确认窗口。离屏契约可核对对象及可见性，原生前台激活效果仍需桌面验收。
+
+## P04j 归档看板名称
+
+`archivedBoards` 提供的原始标题在 Main.qml 归档列表中按纯文本显示。Label 使用稳定看板 ID 定位，保留标题中的标签、实体原文和右侧省略布局。

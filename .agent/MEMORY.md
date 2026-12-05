@@ -9,7 +9,8 @@
 - C01 已完成精确清理命令交付，见 `docs/verification/c01-frontend-cleanup.md`。P14e 三档持久化检索与载荷驻留基线已完成，Quick Debug exit0，三档六进程及关联契约均通过，七个所属 PID 已退出，两组星驰 Verifier 和独立 Skeptic 均 PASS、确认缺陷 0 项。10000 条三类搜索 p95 为 1551.75/1547.18/1720.91 ms，搜索 Private Bytes 采样峰值 903.82 MiB，边界见正式报告。
 - P14f 正常首卡可读与完全隐藏后重显基线已完成。Quick Debug exit0，100/1000/10000 首显单样本为 122.59/170.06/1218.78 ms，十次重显 p95 为 31.30/31.23/44.82 ms，关联契约 4 PASS / 0 FAIL / 1 SKIP，七所属 PID 全部退出。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认缺陷 0 项，边界见正式报告。P03/P04 整体样式及真实桌面验收继续开放。P15 本地许可审计未找到新增原件候选，见 `build/p04h/p15-following-scope-audit.md`。
 - P14g 已完成文件间的过期磁盘搜索取消。Quick Debug exit0，两个新组最终 9 PASS / 0 FAIL，3917 ms，三项旧搜索回归初轮通过，两个所属 PID 均已退出。两组星驰 Verifier 与干净 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p14g-obsolete-search-cancellation.md`。
-- P04i 已完成颜色卡键盘焦点内圈对比色。Quick Debug exit0，单契约连同初始化和清理共 3 PASS / 0 FAIL，10434 ms，PID 24320 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p04i-swatch-keyboard-focus.md`。下一片收敛归档看板名称的字面显示。
+- P04i 已完成颜色卡键盘焦点内圈对比色。Quick Debug exit0，单契约连同初始化和清理共 3 PASS / 0 FAIL，10434 ms，PID 24320 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p04i-swatch-keyboard-focus.md`。
+- P04j 已完成归档看板名称的字面显示。Quick Debug exit0，单契约连同初始化和清理共 3 PASS / 0 FAIL，266 ms，PID 42268 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p04j-archived-board-literal-title.md`。下一核心片修复单条加入看板的实际保存结果与目标身份冲突，范围审计见 `build/p04i/next-core-scope.md`。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
 
@@ -29,6 +30,7 @@
   - [x] P04g｜主面板成功/中性状态使用对应提示色。2026-12-06 完成宿主状态语义和现有 error/muted 配色，浅深主题及真实右键菜单契约和独立审查通过，动态与静态覆盖边界见正式报告。
   - [x] P04h｜卡片相对时间随面板展示刷新。2026-12-06 完成单个展示期分钟时钟和首显/重显刷新，两组定向契约、合成帧及独立审查通过，调度与原生边界见正式报告。
   - [x] P04i｜颜色卡键盘焦点内圈复用已有黑白对比色。2026-12-06 完成浅深主题图片与七色的焦点进入/离开及内圈左边中段实际帧检查，单契约及独立审查通过，截图局部与原生边界见正式报告。
+  - [x] P04j｜归档看板列表按纯文本显示名称。2026-12-06 完成合法标记名称的原文、PlainText 与同字体省略布局检查，归档/恢复原数据断言及独立审查通过，单主题与原生边界见正式报告。
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
   - [x] P14e｜固定机器持久化检索与载荷驻留基线。2026-12-06 完成 100/1000/10000 条合成混合历史、三类正常异步查询的原始耗时与 p50/p95、隐藏 CPU/内存采样和 MIME 驻留统计，真实矩阵及独立审查通过，测量边界见 `docs/verification/p14e-persisted-search-baseline.md`。
   - [x] P14f｜正常首卡可读与重显基线。2026-12-06 完成正常载入/显示顺序、身份/正文/几何/实际文字像素终点与三档各十次完全隐藏后重显，真实矩阵及独立审查通过，暖缓存、单首显样本和软件离屏边界见 `docs/verification/p14f-panel-readable-baseline.md`。
@@ -68,6 +70,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P04j 归档看板名称纯文本 -> commit `f413717`（收尾 amend 前），`docs/verification/p04j-archived-board-literal-title.md`。实际归档列表在恢复前核对 PlainText 和参考布局，归档与恢复均读回元数据原文。
 - 2026-12-06 P04i 颜色卡焦点内圈 -> commit `0a5b7dc`（收尾 amend 前），`docs/verification/p04i-swatch-keyboard-focus.md`。颜色卡复用已有合成底色的黑白 foreground，普通卡保持 ink，焦点条件由 current 和列表 activeFocus 共同决定。
 - 2026-12-06 P14g 过期磁盘搜索取消 -> commit `9428bb7`（收尾 amend 前），`docs/verification/p14g-obsolete-search-cancellation.md`。保留 LocalSaver 三参数读取和原 token 完成，取消粒度为文件之间；空查询无其他条件恢复当前板。GNU MinGW 契约单源使用 bigobj 解决 section 上限。
 - 2026-12-06 P14f 首卡可读与重显基线 -> commit `0a0a7f8`（收尾 amend 前），`docs/verification/p14f-panel-readable-baseline.md`。正常 load/show 顺序，以身份、正文、几何和真实文字像素共同判定终点，最终隐藏空闲后才编码截图；计时含观察成本。

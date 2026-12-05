@@ -1350,8 +1350,10 @@ ApplicationWindow {
                         border.color: tokens.cardBorder
                     }
                     Label {
+                        objectName: "archivedBoardTitle:" + modelData.boardId
                         Layout.fillWidth: true
                         text: modelData.title
+                        textFormat: Text.PlainText
                         color: tokens.ink
                         elide: Text.ElideRight
                     }

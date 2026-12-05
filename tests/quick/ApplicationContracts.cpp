@@ -4443,8 +4443,9 @@ private slots:
         QVERIFY(temporary.isValid());
         const QString path=QDir(temporary.path()).filePath("pinboards.json");
         const QString boardId=QStringLiteral("11111111-2222-4333-8444-555555555555");
+        const QString boardTitle=QStringLiteral("<b>工作</b> &amp;");
         const QJsonObject board{{QStringLiteral("id"),boardId},
-            {QStringLiteral("title"),QStringLiteral("待归档")},
+            {QStringLiteral("title"),boardTitle},
             {QStringLiteral("color"),QStringLiteral("#518FC8")}};
         const QJsonObject versionOne{{QStringLiteral("version"),1},
             {QStringLiteral("boards"),QJsonArray{board}}};
@@ -4496,6 +4497,7 @@ private slots:
         metadata.close();
         QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),3);
         auto serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
+        QCOMPARE(serializedBoard.value(QStringLiteral("title")).toString(),boardTitle);
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),true);
 
         auto *plusButton=host.window()->findChild<QQuickItem*>("createBoardButton");
@@ -4510,6 +4512,26 @@ private slots:
         QTRY_VERIFY(archivedDialog->property("opened").toBool());
         auto *archivedList=visualItem(host.window()->contentItem(),"archivedBoardsList"); QVERIFY(archivedList);
         QTRY_COMPARE(archivedList->property("count").toInt(),1);
+        QQuickItem *archivedTitle=nullptr;
+        QTRY_VERIFY((archivedTitle=visualItem(host.window()->contentItem(),"archivedBoardTitle:"+boardId))
+            && archivedTitle->isVisible() && archivedTitle->width()>0);
+        QCOMPARE(archivedTitle->property("text").toString(),boardTitle);
+        QQmlComponent literalComponent(qmlEngine(host.window()));
+        literalComponent.setData("import QtQuick\nText { textFormat: Text.PlainText }",QUrl());
+        QScopedPointer<QObject> literal(literalComponent.create()); QVERIFY(literal);
+        literal->setProperty("text",boardTitle);
+        QCOMPARE(archivedTitle->property("textFormat").toInt(),literal->property("textFormat").toInt());
+        const auto literalWidth=[&] {
+            literal->setProperty("font",archivedTitle->property("font"));
+            literal->setProperty("width",archivedTitle->width());
+            literal->setProperty("elide",archivedTitle->property("elide"));
+            literal->setProperty("wrapMode",archivedTitle->property("wrapMode"));
+            return literal->property("contentWidth").toReal();
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(qAbs(archivedTitle->property("contentWidth").toReal()-literalWidth())<2,
+            qPrintable(QString("actual=%1 literal=%2 itemWidth=%3 font=%4")
+                .arg(archivedTitle->property("contentWidth").toReal()).arg(literalWidth()).arg(archivedTitle->width())
+                .arg(archivedTitle->property("font").value<QFont>().toString())),1000);
         QQuickItem *restoreAction=nullptr;
         QTRY_VERIFY((restoreAction=visualItem(host.window()->contentItem(),"restoreBoard:"+boardId))
             && restoreAction->isVisible());
@@ -4525,6 +4547,7 @@ private slots:
         QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),3);
         serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
         QCOMPARE(serializedBoard.value(QStringLiteral("id")).toString(),boardId);
+        QCOMPARE(serializedBoard.value(QStringLiteral("title")).toString(),boardTitle);
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
 
         const QVariantList navigationBeforeFailure=host.navigationBoards();
@@ -4560,6 +4583,7 @@ private slots:
         metadata.close();
         serializedBoard=serialized.value(QStringLiteral("boards")).toArray().first().toObject();
         QCOMPARE(serialized.value(QStringLiteral("version")).toInt(),3);
+        QCOMPARE(serializedBoard.value(QStringLiteral("title")).toString(),boardTitle);
         QCOMPARE(serializedBoard.value(QStringLiteral("archived")).toBool(),false);
         host.hidePanel();
     }
