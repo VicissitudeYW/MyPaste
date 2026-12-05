@@ -102,6 +102,9 @@ Dialog {
         revealActiveMatch()
     }
     onRecognizedTextChanged: clearSearchMatches()
+    onCopyFeedbackChanged: {
+        if (copyFeedback.length > 0) searchFeedback = ""
+    }
     onSourceBoardIdChanged: {
         clearSearchMatches()
         imagePage = false

@@ -83,6 +83,8 @@ PanelOcrResultDialog 从图片卡片右键的“识别图片文字”打开，�
 OCR 等待标识复用共享 `tokens.motionEnabled`。`ocrPendingIndicator` 使用 22×22 DIP 槽，动效开启时显示并运行 `ocrPendingBusyIndicator`，关闭时显示 `ocrPendingStaticIcon` 的静态 image 图标。两种标识均保留“正在识别”的可访问名称，等待正文占位与可访问描述沿用 `statusText`，Ready 或关闭后结束等待显示。
 
 OCR 查找采用忽略大小写的字面量匹配，首次“下一处”生成全部 UTF-16 `{start,length}` 命中并选中首项，再次调用循环到下一项。`searchMatches` 为可观察数组，`activeMatch` 为从 0 开始的活动索引，无活动项时为 -1；正文选择、滚动和图上高亮使用同一命中。查询、正文、来源变化与关闭会清空旧命中，输入法组合期间暂停查找并清除活动选择。弹层纳入 popupOpen，面板隐藏时关闭，关闭后恢复原焦点。
+
+OCR 的新复制反馈会清空此前的无匹配提示，让复制中、失败、取消及成功状态显示在既有页脚。之后再次查找仍可显示新的无匹配提示。
 Quick 卡片菜单的“保存到文件”仅向支持文本、HTML 或图片保存的条目显示，按来源 board/item ID 发起宿主命令。文件选择器关闭后，将焦点还给仍可见面板中的原卡片。
 
 富文本正文复用 PanelItemEditor 的 RichText 模式。openText 依据 itemEditorData 的 canEditRichText 选择 HTML 草稿，保存时将 getFormattedText(0, length) 和打开时的 editRevision 交给宿主。打开后未修改即保存会直接关闭，取消与关闭仅清理本地草稿。初始格式文本在赋值后规范化保存，提交时比较当前格式文本，因此无需依赖用户输入信号标记修改。Ctrl+Enter 与 Esc 沿用 IME 预编辑保护。后端拒绝含资源或不支持 MIME 的条目时，编辑器显示原因并禁用保存。

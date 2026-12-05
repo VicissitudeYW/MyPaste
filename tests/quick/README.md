@@ -94,6 +94,8 @@ P10b 的 `quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests` 检查�
 
 P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 ID、不同看板和内容的合成图片侧车，验证缓存来源、QML 纯文本与查找、复制失败保留结果、短窗和关闭清理。quickOcrSidecarRefreshesActiveSearchAndRejectsStaleFingerprint 验证正在查询时侧车更新、过期指纹拒绝和旧侧车兼容。仅运行离屏缓存路径，系统 OCR 引擎和系统剪贴板均未访问。
 
+P04d 扩展前一项契约，在无匹配查找后检查实际 `ocrResultFeedback` 显示复制失败，Windows 还检查复制中与取消状态覆盖旧提示。随后重新查找及 300×200 短窗反馈几何保持可用，并保存正常与短窗两张合成截图。
+
 P11d 的 `quickOcrGeometryMapsUtf16AndValidatesSidecars` 用固定 JSON 核对中文、emoji、重复词、换行的 UTF-16 区间，90° 旋转与实际宽高比例、像素摘要 golden，以及 v3 往返、损坏几何和 v2 兼容。已有缓存界面契约扩展为核对图片和词框、全部与活动搜索命中、晚回调失效、摘要失配保留正文，以及 300×200 默认文字页可达。结果见 [P11d 验证](../../docs/verification/p11d-ocr-word-highlights.md)。
 
 P14b 扩展同一 `quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible`，从当前同代次缓存 presentation 注入 Pending，切换窗口 `motionEnabled` 为 false/true，核对转圈 running、静态 image 图标可见性、22×22 DIP 槽和等待文本。在两种等待标识各自可见时通过 `QAccessible` 检查名称，并经同一接口检查正文描述，再恢复 Ready 并检查关闭清理。该合成状态断言的执行结果由本切片验证记录提供。

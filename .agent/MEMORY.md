@@ -4,8 +4,8 @@
 
 ## 当前工作区与交接
 
-- 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P04c 来源图标失效回退。Quick 构建 exit0，浅深主题空 URL、有效、失效及恢复四阶段与相邻回归通过，含初始化和清理共 4 PASS / 0 FAIL，316 ms，PID 22044 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、确认缺陷 0 项，报告见 `docs/verification/p04c-source-icon-fallback.md`。
-- 本片交付为主工作区源码，P03/P04 整体样式与真实桌面验收继续开放。Loading 仅由同一非 Ready 条件覆盖，未动态注入异步加载。接续 P04d OCR 复制反馈、P04e 设置键盘焦点、P04f 自定义空看板提示。
+- 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P04d OCR 复制反馈。Quick 构建 exit0，无匹配提示之后的实际失败、复制中、取消及重新查找与 300×200 短窗通过，含初始化和清理共 3 PASS / 0 FAIL，551 ms，PID 56612 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、确认缺陷 0 项，报告见 `docs/verification/p04d-ocr-copy-feedback.md`。
+- 本片交付为主工作区源码，P03/P04 整体样式与真实桌面验收继续开放。本轮为深色合成离屏，成功复制与浅色主题未动态执行。接续 P04e 设置键盘焦点、P04f 自定义空看板提示。
 - P05g 仅有 F2 重命名、Ctrl+E 正文编辑、Ctrl+Z 单步撤销的部分源码，尚缺契约与 README 同步，未构建、运行、独立审查或提交。接续见本树 `build/p05g-paused-handoff.md` 及主目录 `build/p05g-brief.md`，先复核重命名的正文读取和菜单延后执行后的焦点恢复。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
@@ -20,7 +20,7 @@
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
   - [x] P04b｜图片卡片完整展示已有缩略图，避免动态预览比例造成二次裁切。2026-12-06 完成等比完整展示，浅深主题普通图/长图的高矮卡片边缘及相邻回归通过，独立审查通过，边界见正式报告。
   - [x] P04c｜来源图标加载失败时显示既有通用图标。2026-12-06 完成 Ready 状态互斥展示，浅深主题四阶段实际帧与相邻契约及独立审查通过，Loading 动态注入边界见正式报告。
-  - [ ] P04d｜OCR 查找无匹配后，复制结果反馈仍应可见。现有旧查找提示优先于复制状态，范围与证据见 `build/p04-dialog-style-audit.md`。
+  - [x] P04d｜OCR 查找无匹配后，复制结果反馈仍应可见。2026-12-06 完成新复制反馈清理旧查找提示，实际失败/复制中/取消、再次查找和短窗契约及独立审查通过，验证边界见正式报告。
   - [ ] P04e｜Widgets 完整设置侧栏与外观分段按钮的键盘焦点反馈。恢复 Tab/Space 可达与浅深主题焦点轮廓，范围见同一审计报告。
   - [ ] P04f｜自定义空看板提示改为当前可用的右键加入看板入口，替换“内容归类功能将在后续支持”的过期提示。范围见 `build/p04-following-style-audit.md`。
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
@@ -59,6 +59,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P04d OCR 复制反馈 -> commit `ef8ff66`（收尾 amend 前），`docs/verification/p04d-ocr-copy-feedback.md`。新复制消息清理旧查找提示，后续查找仍能显示新提示，验证实际页脚文本。
 - 2026-12-06 P04c 来源图标失效回退 -> commit `a31d618`（收尾 amend 前），`docs/verification/p04c-source-icon-fallback.md`。来源图标与通用图标由实际 Ready 状态互斥展示，主预览失效提示保持独立。
 - 2026-12-06 P04b 图片缩略图完整展示 -> commit `c283525`（收尾 amend 前），`docs/verification/p04b-picture-thumbnail-fit.md`。图片 provider 提供已塑形缩略图，卡片使用 Fit。像素夹具在显示前定尺寸，逐帧按当前 painted 几何滚动采样。
 - 2026-12-06 P03d 工具栏禁用反馈 -> commit `d1fcaa5`（收尾 amend 前），`docs/verification/p03d-toolbar-disabled-feedback.md`。只衰减内容以保留导航胶囊，像素恢复验证使用实际帧，窄窗只点击可见入口。
