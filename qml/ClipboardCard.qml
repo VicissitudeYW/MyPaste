@@ -151,9 +151,10 @@ Rectangle {
                 size: 14
             }
             Image {
+                id: sourceAppIcon
                 objectName: "cardSourceAppIcon"
                 source: entry.iconUrl
-                visible: source.toString().length > 0
+                visible: status === Image.Ready
                 sourceSize: Qt.size(22,22)
                 Layout.preferredWidth: 22
                 Layout.preferredHeight: 22
@@ -162,7 +163,7 @@ Rectangle {
             }
             PanelIcon {
                 objectName: "cardSourceFallbackIcon"
-                visible: entry.iconUrl.length === 0
+                visible: sourceAppIcon.status !== Image.Ready
                 name: "clipboard"
                 size: 18
                 color: card.secondary

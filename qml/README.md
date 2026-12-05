@@ -1,5 +1,7 @@
 # Quick底部面板
 
+P04c 按来源 Image 的实际 `Ready` 状态显示应用图标。空地址、加载中或加载失败时显示既有通用剪贴板图标，成功后恢复应用图标。沿用右上角布局与 22/18 DIP 尺寸，验证见 [P04c](../docs/verification/p04c-source-icon-fallback.md)。
+
 P04b 让 `ClipboardCard` 完整 fit 已塑形的图片缩略图，常规图与带透明留边长图均按原比例显示。较矮的内容视口继续通过既有纵向滚动查看，合成边缘像素检查见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
 
 2026-12-06 移除 Main 的 P18 单条快照共享菜单。P05g 未完成的编辑快捷键单独保存在隔离工作树，状态见项目记忆。

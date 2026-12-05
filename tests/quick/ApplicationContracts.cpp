@@ -3460,22 +3460,67 @@ private slots:
         const auto names=model.roleNames();
         for(auto it=names.begin();it!=names.end();++it) entry[QString::fromUtf8(it.value())]=model.data(model.index(0),it.key());
         entry["imageUrl"]="image://clipboard/expired-token";
-        QQmlEngine engine; engine.addImageProvider("clipboard",new ClipboardImageProvider(std::make_shared<ClipboardImageCache>()));
+        auto cache=std::make_shared<ClipboardImageCache>();
+        QImage icon(22,22,QImage::Format_ARGB32); const QColor iconColor("#357ab8"); icon.fill(iconColor);
+        const QString iconUrl="image://clipboard/"+cache->publish("source-icon",icon);
+        QQmlEngine engine; engine.addImageProvider("clipboard",new ClipboardImageProvider(cache));
         QQmlComponent tokensComponent(&engine,QUrl("qrc:/p02/qml/PanelTokens.qml"));
         QScopedPointer<QObject> tokens(tokensComponent.create()); QVERIFY2(tokens,qPrintable(tokensComponent.errorString()));
         tokens->setProperty("uiFontFamily",QApplication::font().family());
         QQmlComponent component(&engine,QUrl("qrc:/p02/qml/ClipboardCard.qml"));
-        QTest::ignoreMessage(QtWarningMsg,QRegularExpression(".*Failed to get image from provider: image://clipboard/expired-token.*"));
-        QScopedPointer<QObject> object(component.createWithInitialProperties({{"entry",entry},{"tokens",QVariant::fromValue(tokens.data())},
-            {"sourceBoardId",QStringLiteral("Clipboard")}}));
-        QVERIFY2(object,qPrintable(component.errorString()));
-        auto *card=qobject_cast<QQuickItem*>(object.data()); QVERIFY(card);
-        QQuickWindow window; window.resize(238,240); card->setParentItem(window.contentItem()); card->setSize(QSizeF(238,240)); window.show();
-        auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),3);
-        auto *message=visualItem(card,"previewMessage"); QVERIFY(message);
-        QTRY_VERIFY(message->isVisible()); QCOMPARE(message->property("text").toString(),QStringLiteral("预览暂不可用"));
-        auto *well=visualItem(card,"previewWell"); QVERIFY(well); QVERIFY(well->isVisible());
-        window.hide(); card->setParentItem(nullptr);
+        for(const bool dark:{false,true}) {
+            tokens->setProperty("dark",dark);
+            entry["iconUrl"]=QString();
+            QTest::ignoreMessage(QtWarningMsg,QRegularExpression(".*Failed to get image from provider: image://clipboard/expired-token.*"));
+            QScopedPointer<QObject> object(component.createWithInitialProperties({{"entry",entry},{"tokens",QVariant::fromValue(tokens.data())},
+                {"sourceBoardId",QStringLiteral("Clipboard")}}));
+            QVERIFY2(object,qPrintable(component.errorString()));
+            auto *card=qobject_cast<QQuickItem*>(object.data()); QVERIFY(card);
+            QQuickWindow window; window.resize(238,240); card->setParentItem(window.contentItem()); card->setSize(QSizeF(238,240)); window.show();
+            auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),3);
+            auto *message=visualItem(card,"previewMessage"); QVERIFY(message);
+            QTRY_VERIFY(message->isVisible()); QCOMPARE(message->property("text").toString(),QStringLiteral("预览暂不可用"));
+            auto *well=visualItem(card,"previewWell"); QVERIFY(well); QVERIFY(well->isVisible());
+            auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
+            auto *fallback=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallback);
+            auto *type=visualItem(card,"cardType"); QVERIFY(type);
+            const QStringList urls={QString(),iconUrl,"image://clipboard/expired-source-icon",iconUrl};
+            const QList<int> statuses={0,1,3,1};
+            for(int phase=0;phase<urls.size();++phase) {
+                if(phase==2) QTest::ignoreMessage(QtWarningMsg,QRegularExpression(
+                    ".*Failed to get image from provider: image://clipboard/expired-source-icon.*"));
+                entry["iconUrl"]=urls.at(phase); card->setProperty("entry",entry);
+                QTRY_COMPARE(sourceIcon->property("status").toInt(),statuses.at(phase));
+                const bool ready=statuses.at(phase)==1;
+                QTRY_COMPARE(sourceIcon->isVisible(),ready); QTRY_COMPARE(fallback->isVisible(),!ready);
+                auto *visibleIcon=ready ? sourceIcon : fallback;
+                const auto hasIconPixels=[&] {
+                    const auto frame=window.grabWindow();
+                    if(frame.isNull()) return false;
+                    const auto logical=visibleSceneRect(visibleIcon);
+                    if(logical.isEmpty()) return false;
+                    const qreal sx=qreal(frame.width())/window.width(),sy=qreal(frame.height())/window.height();
+                    const auto rect=QRectF(logical.x()*sx,logical.y()*sy,logical.width()*sx,logical.height()*sy)
+                        .toAlignedRect().intersected(frame.rect());
+                    const QColor ink=ready ? iconColor : fallback->property("color").value<QColor>();
+                    int pixels=0;
+                    for(int y=rect.top();y<=rect.bottom();++y) for(int x=rect.left();x<=rect.right();++x) {
+                        const auto pixel=frame.pixelColor(x,y);
+                        if(qAbs(pixel.red()-ink.red())<20 && qAbs(pixel.green()-ink.green())<20 && qAbs(pixel.blue()-ink.blue())<20) ++pixels;
+                    }
+                    return pixels>8;
+                };
+                QTRY_VERIFY(hasIconPixels());
+                QCOMPARE(visibleIcon->width(),ready ? 22.0 : 18.0);
+                QCOMPARE(visibleIcon->height(),ready ? 22.0 : 18.0);
+                QVERIFY(visibleSceneRect(visibleIcon).center().x()>visibleSceneRect(type).center().x());
+                QVERIFY(QRectF(QPointF(),window.size()).contains(visibleSceneRect(visibleIcon)));
+                const auto path=QDir(RuntimeProfile::rootDir()).filePath(QString("artifacts/p04c-%1-phase%2.png")
+                    .arg(dark ? "dark" : "light").arg(phase));
+                QVERIFY(window.grabWindow().save(path));
+            }
+            window.hide(); card->setParentItem(nullptr);
+        }
     }
     void frontEndVisualMatrixUsesOnlySyntheticContent() {
         auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();

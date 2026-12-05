@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04c 扩展 `missingProviderImageShowsUnavailableInsteadOfBlank`，保留主预览失效断言，并在浅深主题依次设置空来源 URL、合成有效图标、非空失效 URL 和有效恢复。通过真实 provider 核对实际状态、互斥可见性、22/18 DIP 尺寸、右上位置及实际帧墨色，执行结果见 [P04c](../../docs/verification/p04c-source-icon-fallback.md)。
+
 P04b 新增 `photoCardsKeepThumbnailEdgesAtDifferentHeights`，使用普通彩色四边缩略图和经过生产 `cardPictureThumbnail` 生成的透明留边长图，经真实 provider 与 QML 卡片，在浅深主题、238×240 和 238×104 局部窗口检查 painted 尺寸及实际帧边缘像素。短视口把采样位置滚入可见区，并核对头部时间固定可见。相邻宿主回归沿用图片说明与短卡片正文契约，执行结果见 [P04b](../../docs/verification/p04b-picture-thumbnail-fit.md)。
 
 P03d 扩展 `toolbarCapturesLightDarkAndInteractionStates`，先填已提交搜索文字再发送合成预编辑，覆盖浅深主题及 1440×360、300×200。检查清除、看板导航、新建文本的 enabled/内容透明度、被禁点击零命令、搜索与几何稳定，结束组词后恢复。导航正文的实际像素从完整墨色变淡后才保存禁用截图，结果见 [P03d](../../docs/verification/p03d-toolbar-disabled-feedback.md)。
