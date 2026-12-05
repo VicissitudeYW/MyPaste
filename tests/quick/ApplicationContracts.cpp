@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Behavioral contracts, including bounded original-image previews and large-history search, using isolated data.
+// output: Behavioral contracts for guarded edits, derived link publication, original-image previews and history search using isolated data.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -4362,6 +4362,167 @@ private slots:
         QCOMPARE(history.resolve(whitespaceId).getMimeData()->data(plainFormat), modelChangedBytes);
         QCOMPARE(readFile(guardedPath), guardedFileBytes);
         QCOMPARE(saver.loadFromFile(guardedPath).getMimeData()->data(plainFormat), guardedBody.toUtf8());
+    }
+    void quickLinkMenuPublishesDerivedTextAndKeepsSource() {
+#ifdef Q_OS_WIN
+        class Monitor final : public ClipboardMonitor {
+        public:
+            void primeCurrentClipboard() override {}
+            void disconnectMonitor() override {}
+            void connectMonitor() override {}
+            void setSelfPasteGuardFromMimeData(const QMimeData *) override {}
+        };
+        class Publisher final : public ClipboardPasteController::PublicationBackend {
+        public:
+            bool allowed = true;
+            bool confirm = false;
+            quint32 sequence = 1;
+            std::unique_ptr<QMimeData> payload;
+            bool enabled() const override { return allowed; }
+            WId foreground() const override { return WId(111); }
+            WindowsPasteSession::Target identify(WId window) const override {
+                return {quintptr(window), 71U, 8U};
+            }
+            quint32 clipboardSequence() const override { return sequence; }
+            bool escapePressed() const override { return false; }
+            bool publish(QMimeData *data) override {
+                payload.reset(data);
+                if (!confirm) {
+                    payload.reset();
+                    return false;
+                }
+                ++sequence;
+                return true;
+            }
+        };
+        const auto readFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P10g-history-") + token);
+        ClipboardBoardSession favorites(QStringLiteral("P10g-favorites-") + token);
+        const QString itemId = QStringLiteral("same-link-id");
+        const QString businessValue(66000, QLatin1Char('x'));
+        const QString address = QStringLiteral("https://example.test/a(b)?utm_source=p10g&share_token=")
+            + businessValue + QStringLiteral("&q=%28x%29#片段");
+        const QString encodedTail = QStringLiteral("?utm_source=p10g&share_token=") + businessValue
+            + QStringLiteral("&q=%28x%29#%E7%89%87%E6%AE%B5");
+        const QString clean = QStringLiteral("https://example.test/a(b)?share_token=") + businessValue
+            + QStringLiteral("&q=%28x%29#%E7%89%87%E6%AE%B5");
+        const QString markdown = QStringLiteral("[A\\[B\\]\\\\C](https://example.test/a%28b%29")
+            + encodedTail + QLatin1Char(')');
+        LocalSaver saver;
+        QStringList paths;
+        QList<QByteArray> originalFiles;
+        const QList<ClipboardBoardSession *> boards{&history, &favorites};
+        for (int index = 0; index < boards.size(); ++index) {
+            QMimeData mime;
+            mime.setUrls({QUrl(index == 0 ? QStringLiteral("https://other.example.test/original") : address)});
+            mime.setData(QStringLiteral("application/x-p10g-original"), QByteArrayLiteral("preserved"));
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName(itemId);
+            item.setTitle(index == 0 ? QStringLiteral("Other title") : QStringLiteral("A[B]\\C"));
+            QCOMPARE(item.getContentType(), Link);
+            const QString path = boards.at(index)->service()->filePathForName(itemId);
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QVERIFY(saver.saveToFile(item, path));
+            QVERIFY(boards.at(index)->appendLoaded(saver.loadFromFileLight(path)));
+            paths.append(path);
+            originalFiles.append(readFile(path));
+        }
+        auto backend = std::make_unique<Publisher>();
+        auto *publisher = backend.get();
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history,
+            &favorites, std::make_unique<Monitor>(), nullptr, std::move(backend));
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *settings = MPasteSettings::getInst();
+        const bool wasAutoPaste = settings->isAutoPaste();
+        const auto restoreSettings = qScopeGuard([&] { settings->setAutoPaste(wasAutoPaste); });
+        settings->setAutoPaste(false);
+        host.setGlobalSearchEnabled(true);
+        host.setSearch(QStringLiteral("example.test"));
+        host.showPanel();
+        QTRY_COMPARE(host.displayModel()->rowCount(), 2);
+        int sourceRow = -1;
+        for (int row = 0; row < host.displayModel()->rowCount(); ++row)
+            if (host.resultBoardId(row) == QStringLiteral("favorites")) sourceRow = row;
+        QVERIFY(sourceRow >= 0);
+        auto *cards = visualItem(host.window()->contentItem(), QStringLiteral("clipList"));
+        QVERIFY(cards && cards->setProperty("currentIndex", sourceRow));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = cards->property("currentItem").value<QQuickItem *>()));
+        clickQuickItem(host.window(), card, Qt::RightButton);
+        auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("sourceBoardId").toString(), QStringLiteral("favorites"));
+        const QStringList actions{QStringLiteral("copyCleanLinkMenuItem"),
+            QStringLiteral("copyLinkMarkdownMenuItem"), QStringLiteral("copyLinkTitleMenuItem"),
+            QStringLiteral("pasteLinkMarkdownMenuItem")};
+        const QStringList expected{clean, markdown, QStringLiteral("A[B]\\C"), markdown};
+        for (int index = 0; index < actions.size(); ++index) {
+            if (!host.window()->isVisible()) host.showPanel();
+            QVERIFY(menu->setProperty("sourceBoardId", QStringLiteral("favorites")));
+            QVERIFY(menu->setProperty("itemId", itemId));
+            QVERIFY(menu->setProperty("contentType", int(Link)));
+            QVERIFY(QMetaObject::invokeMethod(menu, "refreshLinkActions", Qt::DirectConnection));
+            if (!menu->property("opened").toBool())
+                QVERIFY(QMetaObject::invokeMethod(menu, "open", Qt::DirectConnection));
+            QTRY_VERIFY(menu->property("opened").toBool());
+            auto *action = host.window()->findChild<QQuickItem *>(actions.at(index));
+            QVERIFY(action && action->isVisible() && action->isEnabled());
+            publisher->confirm = false;
+            QVERIFY(QMetaObject::invokeMethod(action, "triggered", Qt::DirectConnection));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close", Qt::DirectConnection));
+            QTRY_VERIFY(host.property("linkActionPending").toBool());
+            QVERIFY(host.window()->isVisible());
+            publisher->confirm = true;
+            QTRY_VERIFY(!host.property("linkActionPending").toBool());
+            QVERIFY(!host.window()->isVisible());
+            QVERIFY(publisher->payload);
+            QCOMPARE(publisher->payload->text(), expected.at(index));
+            QVERIFY(!publisher->payload->hasUrls() && !publisher->payload->hasHtml());
+            QVERIFY(!publisher->payload->hasFormat(QStringLiteral("application/x-p10g-original")));
+        }
+        host.showPanel();
+        QSignalSpy failed(&application, &ClipboardApplication::publicationFailed);
+        publisher->allowed = false;
+        QVERIFY(host.performItemLinkAction(QStringLiteral("favorites"), itemId, QStringLiteral("copyTitle")));
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(host.window()->isVisible());
+        QVERIFY(!host.property("linkActionPending").toBool());
+        QVERIFY(!host.status().isEmpty());
+        publisher->allowed = true;
+        publisher->confirm = false;
+        QVERIFY(host.performItemLinkAction(QStringLiteral("favorites"), itemId, QStringLiteral("copyTitle")));
+        QVERIFY(host.property("linkActionPending").toBool());
+        host.setSearch(QStringLiteral("Other"));
+        QVERIFY(!host.property("linkActionPending").toBool());
+        QVERIFY(host.performItemLinkAction(QStringLiteral("favorites"), itemId, QStringLiteral("copyTitle")));
+        QCoreApplication::processEvents();
+        QVERIFY(host.property("linkActionPending").toBool());
+        publisher->confirm = true;
+        QTRY_VERIFY(!host.property("linkActionPending").toBool());
+        QVERIFY(!host.window()->isVisible());
+        QCOMPARE(publisher->payload->text(), QStringLiteral("A[B]\\C"));
+        for (int index = 0; index < paths.size(); ++index) {
+            const auto original = saver.loadFromRawData(originalFiles.at(index));
+            const auto current = saver.loadFromFile(paths.at(index));
+            QCOMPARE(current.getName(), original.getName());
+            QCOMPARE(current.getTitle(), original.getTitle());
+            QCOMPARE(current.fingerprint(), original.fingerprint());
+            QCOMPARE(current.getMimeData()->formats(), original.getMimeData()->formats());
+            for (const auto &format : original.getMimeData()->formats())
+                QCOMPARE(current.getMimeData()->data(format), original.getMimeData()->data(format));
+        }
+#else
+        QSKIP("Uses the Windows controller's in-memory publication boundary.");
+#endif
     }
     void quickColorEditorKeepsSourceAlphaAndExactMimeUndo() {
         const auto readFile = [](const QString &path) {

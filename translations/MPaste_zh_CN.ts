@@ -595,6 +595,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>复制干净链接</source>
+        <translation>复制干净链接</translation>
+    </message>
+    <message>
+        <source>复制为 Markdown</source>
+        <translation>复制为 Markdown</translation>
+    </message>
+    <message>
+        <source>复制标题</source>
+        <translation>复制标题</translation>
+    </message>
+    <message>
+        <source>粘贴为 Markdown</source>
+        <translation>粘贴为 Markdown</translation>
+    </message>
+    <message>
         <source>撤销颜色编辑</source>
         <translation>撤销颜色编辑</translation>
     </message>
@@ -670,6 +686,46 @@
 </context>
 <context>
     <name>QuickPanelHost</name>
+    <message>
+        <source>条目已不可用，请重新选择</source>
+        <translation>条目已不可用，请重新选择</translation>
+    </message>
+    <message>
+        <source>无法读取链接内容</source>
+        <translation>无法读取链接内容</translation>
+    </message>
+    <message>
+        <source>该条目包含多个链接</source>
+        <translation>该条目包含多个链接</translation>
+    </message>
+    <message>
+        <source>该条目没有有效的 HTTP(S) 链接</source>
+        <translation>该条目没有有效的 HTTP(S) 链接</translation>
+    </message>
+    <message>
+        <source>看板已不可用</source>
+        <translation>看板已不可用</translation>
+    </message>
+    <message>
+        <source>不支持的链接操作</source>
+        <translation>不支持的链接操作</translation>
+    </message>
+    <message>
+        <source>该链接没有标题</source>
+        <translation>该链接没有标题</translation>
+    </message>
+    <message>
+        <source>未找到可粘贴的目标窗口，请重新唤起面板</source>
+        <translation>未找到可粘贴的目标窗口，请重新唤起面板</translation>
+    </message>
+    <message>
+        <source>链接操作已取消，请重试</source>
+        <translation>链接操作已取消，请重试</translation>
+    </message>
+    <message>
+        <source>剪贴板暂时不可用，请重试</source>
+        <translation>剪贴板暂时不可用，请重试</translation>
+    </message>
     <message>
         <source>请输入六位 HEX 色值</source>
         <translation>请输入六位 HEX 色值</translation>

@@ -78,3 +78,5 @@ Quick 图片菜单通过共享 application 的 requestItemOcr(boardId,itemId) �
 itemEditorData 的 canEditRichText、html 与 editRevision 为受支持的 HTML 条目提供富文本编辑草稿和原始 MIME 版本。editItemRichText(boardId, itemId, html, expectedRevision) 按来源身份及版本提交，HTML 和纯文本由共享会话的同一个 QTextDocument 生成。QML 对未修改的规范化格式文本直接关闭，实际修改的保存失败时保留草稿，编辑成功后沿用单步正文撤销恢复完整原始 MIME。
 
 `QuickColorEdit` 的 `itemColorEditorData` 读取来源看板的颜色、原生 MIME 标记和完整 MIME 版本。`editItemColor` 校验六位 HEX、整数 Alpha 和 64 位十六进制版本后交给共享会话保存。文本颜色固定 Alpha 255，原生颜色保留独立 Alpha，保存与导出采用大写 HEX，半透明文本使用 `#AARRGGBB`。无变化提交仍交会话核对版本，成功后保留原始文件和已有撤销。颜色沿用同一单步 MIME 撤销，宿主显示颜色编辑反馈。
+
+`QuickLinkActions` 的 `itemLinkActionDetails` 从活动来源看板完整加载条目 MIME，核对单个 HTTP(S) 地址并提供四项动作能力。URL 列表优先，完整正文次之，二者均为空时兼容旧 URL 元数据。派生输出支持长地址，干净链接和 Markdown 使用共享 `UrlTidy`，标题取 `getTitle().simplified()`。`performItemLinkAction` 通过 application 发布纯文本，确认成功后隐藏面板，Markdown 粘贴沿已捕获目标发送并按来源身份重排。`linkActionPending` 禁止重复请求，隐藏、切板、搜索及其他发布入口先递增代次并清 pending，终态回调仅处理其对应代次，失败保留可重试状态。

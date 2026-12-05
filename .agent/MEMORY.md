@@ -19,7 +19,7 @@
 - [x] P10d｜Quick 富文本编辑。复用编辑弹层保持 Qt 支持的 HTML 格式，同文档生成纯文本；精确 MIME 版本防止旧草稿覆盖，原始 CF_HTML 头尾及 MIME 可撤销恢复。构建、两项离屏契约和星驰审查通过，边界见 `docs/verification/p10d-rich-text-editing.md`。
 - [x] P10e｜Quick 原图旋转与翻转。后台执行双向 90° 旋转和水平/垂直翻转，分别核对模型及磁盘版本后保存一致 PNG，保留稳定 ID、最新元信息并复用原 MIME 撤销。构建、三项离屏契约和星驰审查通过，静态输出及内存边界见 `docs/verification/p10e-image-transform.md`。
 - [x] P10f｜Quick 颜色值编辑。六位 HEX、原生 Alpha、固定来源与完整 MIME 版本、最新元信息和单步撤销已贯通，旧 color-only 记录支持轻量色值。构建、三项离屏契约和星驰审查通过，边界见 `docs/verification/p10f-color-editing.md`。
-- [ ] P10g｜Quick 链接派生复制与粘贴。复用现有链接清理与发布路径，提供干净链接、Markdown、标题复制和 Markdown 粘贴。
+- [x] P10g｜Quick 链接派生复制与粘贴。四项菜单读取完整 MIME，复用链接清理、Markdown 格式化与确认发布，失败可重试且旧回调受代次保护。构建、单一离屏菜单契约和星驰审查通过，边界见 `docs/verification/p10g-link-actions.md`。
 - [ ] P11｜OCR 与内容识别。P11a 独立颜色识别已完成。
 - [x] P11b｜Quick 图片文字识别与即时搜索。共享 OCR 绑定来源/指纹/代次，结果弹层支持查找和确认复制；侧车按保存事件持久化并刷新当前搜索。构建及两项定向离屏契约通过，真实引擎与图片词框仍待后续验收，见 `docs/verification/p11b-quick-ocr-search.md`。
 - [x] P11c｜Quick 内容保存。共享文本、HTML 和原图文件导出，统一默认文件名与后缀，文件选择器确认最终目标，失败保留已有文件。构建、定向离屏契约及星驰审查通过，原生选择器与焦点恢复仍待桌面验收，见 `docs/verification/p11c-quick-content-save.md`。
@@ -46,6 +46,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P10g 链接动作**：发布前捕获自动粘贴与目标，确认后才隐藏，旧取消回调须检查独立代次。Markdown 粘贴沿既有路径更新时间并重排，来源完整性按稳定 ID、标题、指纹与原始 MIME 字节核对。
 
 - **P10f 颜色编辑**：原生色保存与导出须使用同一 QColor，含 Alpha 的文本使用 `#AARRGGBB`。轻量颜色 hint 只定向读取小载荷并保留去重索引，避免绘制角色触发全部 MIME；未改草稿按可见 8 位 RGBA 比较并保留原字节。
 

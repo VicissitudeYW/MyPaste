@@ -1,6 +1,6 @@
 // input: Depends on QUrl and QUrlQuery.
-// output: Tells which query parameters of a web address only track a share, and gives the address without them.
-// pos: Utils-layer helper for the link preview's parameter list and "copy clean link".
+// output: Identifies tracking parameters and formats clean addresses and Markdown links.
+// pos: Shared link formatting for Widgets previews and Quick link actions.
 // update: If I change, update this header block and my folder README.md.
 #ifndef MPASTE_URLTIDY_H
 #define MPASTE_URLTIDY_H
@@ -31,6 +31,10 @@ QUrl withoutTracking(const QUrl &url);
 // The address as people read it: percent-encoded text decoded (中文 rather
 // than %E4%B8%AD%E6%96%87), punycode hosts shown in their own script.
 QString readable(const QUrl &url);
+
+// A Markdown link with an escaped title and encoded target parentheses.
+// Without a title, return the fully encoded address.
+QString markdown(const QUrl &url, const QString &title);
 
 } // namespace UrlTidy
 

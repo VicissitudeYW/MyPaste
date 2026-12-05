@@ -1,6 +1,6 @@
 // input: Depends on UrlTidy.h and QUrl.
-// output: Implements the tracking-parameter list, the clean address and the readable form of an address.
-// pos: Utils-layer implementation behind the link preview.
+// output: Implements tracking parameters, clean/readable addresses and escaped Markdown links.
+// pos: Shared link formatting behind Widgets previews and Quick link actions.
 // update: If I change, update this header block and my folder README.md.
 #include "UrlTidy.h"
 
@@ -113,6 +113,20 @@ QUrl withoutTracking(const QUrl &url) {
 
 QString readable(const QUrl &url) {
     return url.toDisplayString(QUrl::PrettyDecoded);
+}
+
+QString markdown(const QUrl &url, const QString &title) {
+    QString address = url.toString(QUrl::FullyEncoded);
+    if (title.isEmpty()) {
+        return address;
+    }
+    address.replace(QLatin1Char('('), QStringLiteral("%28"));
+    address.replace(QLatin1Char(')'), QStringLiteral("%29"));
+    QString escapedTitle = title;
+    escapedTitle.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    escapedTitle.replace(QLatin1Char('['), QStringLiteral("\\["));
+    escapedTitle.replace(QLatin1Char(']'), QStringLiteral("\\]"));
+    return QStringLiteral("[%1](%2)").arg(escapedTitle, address);
 }
 
 } // namespace UrlTidy

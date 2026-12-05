@@ -1,6 +1,6 @@
-// input: Boards, clipboard controllers, runtime profile and background services.
-// output: App orchestration with capture pause gates, publication and identity-bound OCR.
-// pos: Host-independent application orchestration; publication semantics retained.
+// input: Boards, runtime profile, services and optional isolated publication backends.
+// output: Capture gates, request-scoped publication callbacks and identity-bound OCR.
+// pos: Host-independent application orchestration shared by both UI hosts.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
 
@@ -98,7 +98,11 @@ ClipboardApplication::ClipboardApplication(
     ClipboardBoardSession *clipboardWidget,
     ClipboardBoardSession *staredWidget,
     std::unique_ptr<ClipboardMonitor> monitor,
-    QObject *parent)
+    QObject *parent
+#ifdef Q_OS_WIN
+    , std::unique_ptr<ClipboardPasteController::PublicationBackend> publication
+#endif
+    )
     : QObject(parent)
 
     , boardWidgetMap_(boardWidgetMap)
@@ -107,7 +111,11 @@ ClipboardApplication::ClipboardApplication(
     , monitor_(monitor.release())
 {
     pasteStack_ = new PasteStackSession(this);
+#ifdef Q_OS_WIN
+    initClipboard(std::move(publication));
+#else
     initClipboard();
+#endif
     initSound();
 
     for (auto *board : boardWidgetMap_.values()) {
@@ -150,9 +158,21 @@ ClipboardBoardSession *ClipboardApplication::createBoardSession(const QString &b
 // Init helpers
 // ---------------------------------------------------------------------------
 
-void ClipboardApplication::initClipboard() {
+void ClipboardApplication::initClipboard(
+#ifdef Q_OS_WIN
+    std::unique_ptr<ClipboardPasteController::PublicationBackend> publication
+#endif
+    ) {
     if (!monitor_) monitor_ = new ClipboardMonitor();
+#ifdef Q_OS_WIN
+    if (publication) {
+        pasteController_ = new ClipboardPasteController(monitor_, std::move(publication), this);
+    } else {
+        pasteController_ = new ClipboardPasteController(monitor_, this);
+    }
+#else
     pasteController_ = new ClipboardPasteController(monitor_, this);
+#endif
     startupCaptureCancelled_ = monitor_->isCapturePaused();
     connect(monitor_, &ClipboardMonitor::capturePausedChanged, this, [this](bool paused) {
         if (paused) {
@@ -473,17 +493,20 @@ bool ClipboardApplication::setClipboard(const ClipboardItem &item, bool plainTex
 }
 
 void ClipboardApplication::requestClipboard(const ClipboardItem &item, bool plainText, WId target,
-        QObject *context, std::function<void()> onPublished, std::function<void()> onCancelled) {
+        QObject *context, std::function<void()> onPublished, std::function<void()> onCancelled,
+        std::function<void()> onFailed) {
     cancelPublication();
     const QPointer<ClipboardApplication> owner(this);
     pasteController_->requestClipboard(item, plainText, target, context,
-        [owner, onPublished=std::move(onPublished), onCancelled=std::move(onCancelled)](
+        [owner, onPublished=std::move(onPublished), onCancelled=std::move(onCancelled),
+         onFailed=std::move(onFailed)](
                 quint64, ClipboardPasteController::PublicationResult result) {
             if (!owner) return;
             if (result == ClipboardPasteController::PublicationResult::Published) {
                 if (onPublished) onPublished();
             } else if (result == ClipboardPasteController::PublicationResult::Failed) {
-                emit owner->publicationFailed();
+                if (onFailed) onFailed();
+                if (owner) emit owner->publicationFailed();
             } else if (result == ClipboardPasteController::PublicationResult::Cancelled) {
                 if (onCancelled) onCancelled();
             }

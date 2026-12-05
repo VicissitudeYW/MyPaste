@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel surface, compact toolbar, type-specific cards and expanded image/text preview.
+// output: Bottom-panel surface, type-specific cards, source-bound link actions and expanded preview.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -372,6 +372,7 @@ ApplicationWindow {
         property bool globalResult: false
         property Item returnFocusItem: null
         property bool imageTransformBusy: false
+        property var linkCapabilities: ({})
         readonly property bool canTransformImage: contentType === 3 && itemId.length > 0
             && !imageTransformBusy
         function refreshEditUndo() {
@@ -381,6 +382,22 @@ ApplicationWindow {
         function refreshImageTransformState() {
             imageTransformBusy = panel.boardItemImageTransformBusy(sourceBoardId)
             refreshEditUndo()
+        }
+        function refreshLinkActions() {
+            linkCapabilities = contentType === 2 && itemId.length > 0 && panel.itemLinkActionDetails
+                ? panel.itemLinkActionDetails(sourceBoardId, itemId) : ({})
+        }
+        function performLinkAction(action) {
+            const boardId = sourceBoardId
+            const targetItemId = itemId
+            const requestedAction = action
+            const previousFocus = returnFocusItem
+            Qt.callLater(function() {
+                panel.performItemLinkAction(boardId, targetItemId, requestedAction)
+                if (root.visible && root.presentationVisible && previousFocus
+                    && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+            })
         }
         function transformImage(operation) {
             const boardId = sourceBoardId
@@ -392,14 +409,21 @@ ApplicationWindow {
                 if (root.visible && previousFocus) previousFocus.forceActiveFocus()
             })
         }
-        onAboutToShow: refreshImageTransformState()
+        onAboutToShow: {
+            refreshImageTransformState()
+            refreshLinkActions()
+        }
         Connections {
             target: panel
+            ignoreUnknownSignals: true
             function onItemEditUndoChanged() {
                 if (itemContextMenu.visible) itemContextMenu.refreshEditUndo()
             }
             function onItemImageTransformStateChanged() {
                 if (itemContextMenu.visible) itemContextMenu.refreshImageTransformState()
+            }
+            function onLinkActionPendingChanged() {
+                if (itemContextMenu.visible) itemContextMenu.refreshLinkActions()
             }
         }
         MenuItem {
@@ -442,6 +466,38 @@ ApplicationWindow {
                 const previousFocus = itemContextMenu.returnFocusItem
                 Qt.callLater(function() { colorEditorDialog.openColor(boardId, itemId, previousFocus) })
             }
+        }
+        MenuItem {
+            objectName: "copyCleanLinkMenuItem"
+            text: qsTr("复制干净链接")
+            visible: itemContextMenu.contentType === 2
+            height: visible ? implicitHeight : 0
+            enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyClean
+            onTriggered: itemContextMenu.performLinkAction("copyClean")
+        }
+        MenuItem {
+            objectName: "copyLinkMarkdownMenuItem"
+            text: qsTr("复制为 Markdown")
+            visible: itemContextMenu.contentType === 2
+            height: visible ? implicitHeight : 0
+            enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyMarkdown
+            onTriggered: itemContextMenu.performLinkAction("copyMarkdown")
+        }
+        MenuItem {
+            objectName: "copyLinkTitleMenuItem"
+            text: qsTr("复制标题")
+            visible: itemContextMenu.contentType === 2
+            height: visible ? implicitHeight : 0
+            enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyTitle
+            onTriggered: itemContextMenu.performLinkAction("copyTitle")
+        }
+        MenuItem {
+            objectName: "pasteLinkMarkdownMenuItem"
+            text: qsTr("粘贴为 Markdown")
+            visible: itemContextMenu.contentType === 2
+            height: visible ? implicitHeight : 0
+            enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canPasteMarkdown
+            onTriggered: itemContextMenu.performLinkAction("pasteMarkdown")
         }
         MenuItem {
             objectName: "rotateImageClockwiseMenuItem"

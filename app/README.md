@@ -12,6 +12,8 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 - `ClipboardBoardColorEdit.cpp` 提供 `itemColorEditDetails` 与 `updateItemColor`，接受原生颜色及通过现有六位 HEX 分类的纯文本颜色。详情返回 RGB、Alpha、来源类别及完整原始 MIME 的 SHA-256，提交校验 32 字节版本和模型来源，沿用同板去重、最新磁盘元信息、原子保存及完整 MIME 单步撤销。原生色实际修改后输出一致的颜色与大写 HEX 文本，含透明度时使用 Qt `#AARRGGBB`。纯文本色输出六位 `#RRGGBB` 且 Alpha 固定为 255。按编辑器可见的 8 位 RGBA 比较，无变化保留原文件字节与已有撤销。
 - ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
 
+`requestClipboard` 按本次请求分别派发 `onPublished`、`onCancelled` 和末尾可选的 `onFailed`。失败先调用 `onFailed`，再核对应用的 `QPointer` 并发出既有 `publicationFailed`，使回调销毁应用时安全结束。Windows 下接受独占 monitor 的构造函数还可在 `parent` 之后接收独占 `ClipboardPasteController::PublicationBackend`，隔离契约借此观察正常宿主命令生成的载荷。参数为空时创建现有默认发布后端。
+
 每个 `ClipboardBoardSession` 为最近一次成功内容编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容指纹及完整 MIME SHA-256，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或正文、样式、MIME 集合变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。
 
 `requestItemOcr(boardId, itemId)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，同一条目的自动识别尚在进行时返回忙碌错误。成功缓存命中也发送携带身份的完成信号。

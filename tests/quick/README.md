@@ -85,3 +85,5 @@ P10d 的 `quickRichTextEditorPreservesMimeAndRejectsStaleRevision` 通过真实 
 P10e 的 `quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo` 初始化真实 Main.qml 并调用四个图片菜单项，使用 5×3 非方形、逐像素独立颜色与 alpha 的原图及 2×1 缩略图，按源坐标手算旋转与翻转结果。契约读取磁盘原始 MIME，核对输出三份相同 PNG、原图尺寸与像素、剪贴板导出，以及处理期间修改的别名和置顶状态。每次撤销均逐字节比较原始 PNG、JPEG 和私有 MIME。单个 1×1 对称辅助条目验证无损 no-op 保留既有撤销，处理期间外部修改磁盘原图时验证拒绝覆盖并清理 busy 状态。样本使用隔离 profile，契约调用共享导出构建器生成 MIME。
 
 P10f 的 `quickColorEditorKeepsSourceAlphaAndExactMimeUndo` 使用两个看板中的同名 ID，通过真实 Main.qml 颜色菜单编辑纯文本和原生半透明颜色。契约覆盖初值、色块、取消、无变化、非法 HEX 与 Alpha、IME 提交门禁，以及切换当前看板后仍按打开来源保存。磁盘读取核对新 MIME、Alpha、最新别名和置顶状态，共享导出核对原生 QColor 与大写半透明文本。再次无变化保存保留已有撤销，撤销逐字节恢复全部原始 MIME，颜色轻量重载仍保持 MIME 未物化。外部仅修改 Alpha 时拒绝旧版本并保留草稿。样本使用隔离 profile，执行结果由本切片验证报告记录。
+
+P10g 的 `quickLinkMenuPublishesDerivedTextAndKeepsSource` 使用真实 Main.qml 的四个链接菜单与 Windows 内存发布边界。两个看板包含同名 ID，全局结果通过真实右键绑定收藏来源。66000 字业务参数超过卡片和展开正文的显示上限，发布读回核对完整干净链接、标题、转义 Markdown 与关闭时机。失败保留面板，取消后立即重试时旧回调不能清除新 pending，最终核对两份来源的 ID、标题、内容指纹与每种 MIME 字节。Markdown 粘贴沿既有路径更新时间并重排来源。测试使用关闭自动粘贴的隔离设置，外部目标接收留待桌面验收。

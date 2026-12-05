@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with guarded text/image/color edits, ordered multipaste and confirmed publication.
+// output: Independent QML window with guarded edits, link actions, ordered multipaste and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -436,6 +436,7 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     if(!customBoards_.isEmpty()) emit navigationBoardsChanged();
 }
 QuickPanelHost::~QuickPanelHost() {
+    invalidateLinkAction();
     if(application_) application_->cancelPublication();
     clearExpandedPreview();
     const auto previewThreads = findChildren<QThread *>(
@@ -959,6 +960,7 @@ bool QuickPanelHost::initialize(QString *error) {
 }
 void QuickPanelHost::selectBoard(const QString &id) {
     if(!models_.contains(id) || id==selectedBoard_) return;
+    invalidateLinkAction();
     if(application_) application_->cancelPublication();
     setStatus({});
     selectedBoard_=id;
@@ -969,6 +971,7 @@ void QuickPanelHost::selectBoard(const QString &id) {
 void QuickPanelHost::setSearch(const QString &text) {
     setStatus({});
     if(filterText_==text) return;
+    invalidateLinkAction();
     if(application_) application_->cancelPublication();
     filterText_=text;
     filter_->setKeyword(text);
@@ -980,6 +983,7 @@ bool QuickPanelHost::globalSearchEnabled() const {
 void QuickPanelHost::setGlobalSearchEnabled(bool enabled) {
     if (enabled == globalSearchEnabled()) return;
     setStatus({});
+    invalidateLinkAction();
     if (application_) application_->cancelPublication();
     filter_->setGlobalSearchEnabled(enabled);
     emit globalSearchEnabledChanged();
@@ -1020,6 +1024,7 @@ void QuickPanelHost::setSearchFilters(int type, const QString &sourceApp, int pe
     const auto appName = sourceApp.trimmed();
     if (type == searchType() && appName == searchSourceApp() && period == searchPeriod()) return;
     setStatus({});
+    invalidateLinkAction();
     if (application_) application_->cancelPublication();
     filter_->setFilters(static_cast<ContentType>(type), appName, static_cast<SearchPeriod>(period));
     emit searchFiltersChanged();
@@ -1113,7 +1118,10 @@ void QuickPanelHost::hidePanel() {
     hideAnimationPending_=animateDismissal;
     setPresentationVisible(false);
     if(application_) {
-        if(!publicationHide_) application_->cancelPublication();
+        if(!publicationHide_) {
+            invalidateLinkAction();
+            application_->cancelPublication();
+        }
         application_->setHostVisible(false);
     }
     if(animateDismissal) {
@@ -1159,7 +1167,10 @@ bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
         hideAnimationPending_=false;
         setPresentationVisible(false);
         if(application_) {
-            if(!publicationHide_) application_->cancelPublication();
+            if(!publicationHide_) {
+                invalidateLinkAction();
+                application_->cancelPublication();
+            }
             application_->setHostVisible(false);
         }
     }
@@ -1172,6 +1183,7 @@ bool QuickPanelHost::pasteItem(const QString &id,bool plainText) {
 bool QuickPanelHost::pasteBoardItem(const QString &board, const QString &id, bool plainText) {
     if(!application_ || !window_ || !window_->isVisible()) return false;
     setStatus({});
+    invalidateLinkAction();
     application_->cancelPublication();
     const bool autoPaste=MPasteSettings::getInst()->isAutoPaste();
     const WId target=autoPaste ? target_ : WId(0);
@@ -1223,6 +1235,7 @@ bool QuickPanelHost::pasteSearchResults(const QVariantList &entries) {
 bool QuickPanelHost::pasteCombinedItems(const QList<ClipboardItem> &items) {
     if(!application_ || !window_ || !window_->isVisible()) return false;
     setStatus({});
+    invalidateLinkAction();
     application_->cancelPublication();
     const bool autoPaste=MPasteSettings::getInst()->isAutoPaste();
     const WId target=autoPaste ? target_ : WId(0);
@@ -1377,6 +1390,7 @@ bool QuickPanelHost::startStackPaste(QStringList entryIds) {
         return false;
     }
     setStatus({});
+    invalidateLinkAction();
     return application_->startPasteStack(std::move(entryIds), autoPaste ? target_ : WId(0), this,
         [this] {
             const QScopedValueRollback<bool> publishing(publicationHide_, true);
@@ -1416,6 +1430,7 @@ bool QuickPanelHost::copyOcrResult() {
     const QString text = ocrResult_.value(QStringLiteral("text")).toString();
     if (!application_ || text.isEmpty() || ocrResult_.value(QStringLiteral("pending")).toBool()
         || ocrResult_.value(QStringLiteral("copyPending")).toBool()) return false;
+    invalidateLinkAction();
     setStatus({});
     ocrResult_.insert(QStringLiteral("copyPending"), true);
     ocrResult_.insert(QStringLiteral("copied"), false);

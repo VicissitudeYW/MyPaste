@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands, guarded text/image/color edits and ordered multipaste.
+// output: Resizable Quick surface with stable-ID commands, guarded edits, link actions and ordered multipaste.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -24,6 +24,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(int pasteStackCount READ pasteStackCount NOTIFY pasteStackChanged)
     Q_PROPERTY(QVariantMap expandedPreview READ expandedPreview NOTIFY expandedPreviewChanged)
     Q_PROPERTY(QVariantMap ocrResult READ ocrResult NOTIFY ocrResultChanged)
+    Q_PROPERTY(bool linkActionPending READ linkActionPending NOTIFY linkActionPendingChanged)
     Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
     Q_PROPERTY(bool pasteStackCollecting READ isPasteStackCollecting NOTIFY pasteStackCollectingChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
@@ -59,6 +60,7 @@ public:
     QAbstractItemModel *pasteStackModel() const;
     QVariantMap expandedPreview() const;
     QVariantMap ocrResult() const { return ocrResult_; }
+    bool linkActionPending() const { return linkActionPending_; }
     int pasteStackCount() const;
     bool pasteStackCanUndo() const;
     bool isPasteStackCollecting() const;
@@ -106,6 +108,8 @@ public:
     Q_INVOKABLE bool addItemToBoard(const QString &sourceBoardId,const QString &itemId,const QString &targetBoardId);
     Q_INVOKABLE QVariantMap itemEditorData(const QString &boardId, const QString &itemId);
     Q_INVOKABLE QVariantMap itemColorEditorData(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE QVariantMap itemLinkActionDetails(const QString &boardId, const QString &itemId) const;
+    Q_INVOKABLE bool performItemLinkAction(const QString &boardId, const QString &itemId, const QString &action);
     Q_INVOKABLE QString createTextItem(const QString &boardId, const QString &text);
     Q_INVOKABLE bool renameItem(const QString &boardId, const QString &itemId, const QString &title);
     Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId, const QString &text);
@@ -166,6 +170,7 @@ signals:
     void pasteStackCollectingChanged();
     void expandedPreviewChanged();
     void ocrResultChanged();
+    void linkActionPendingChanged();
     void itemEditUndoChanged();
     void itemImageTransformStateChanged();
 protected:
@@ -173,6 +178,7 @@ protected:
 private:
     static constexpr int kMotionDurationMs=140;
     void setStatus(const QString &);
+    void invalidateLinkAction();
     bool boardMoveIndices(const QString &boardId,int direction,int *boardIndex,int *neighborIndex) const;
     void applyStoredBoardItemOrder(const QString &boardId);
     void setPresentationVisible(bool);
@@ -218,6 +224,8 @@ private:
     bool expandedImageLoading_ = false;
     QVariantMap ocrResult_;
     quint64 ocrResultGeneration_ = 0;
+    quint64 linkActionGeneration_ = 0;
+    bool linkActionPending_ = false;
     int preferredPanelHeight_ = 360;
     QString uiFontFamily_;
     QPointer<QScreen> geometryScreen_;

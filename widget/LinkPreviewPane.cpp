@@ -1,5 +1,5 @@
 // input: Depends on LinkPreviewPane.h, UrlTidy and Qt Widgets.
-// output: Implements the link preview page: picture, site, title, address with its parameters, and copy actions.
+// output: Implements link details and copy actions using shared URL/Markdown formatting.
 // pos: Widget-layer implementation of the preview dialog's link page.
 // update: If I change, update this header block and my folder README.md.
 #include "LinkPreviewPane.h"
@@ -304,15 +304,7 @@ void LinkPreviewPane::clear() {
 }
 
 QString LinkPreviewPane::markdown() const {
-    const QString address = url_.toString(QUrl::FullyEncoded);
-    if (title_.isEmpty()) {
-        return address;
-    }
-    QString text = title_;
-    text.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    text.replace(QLatin1Char('['), QStringLiteral("\\["));
-    text.replace(QLatin1Char(']'), QStringLiteral("\\]"));
-    return QStringLiteral("[%1](%2)").arg(text, address);
+    return UrlTidy::markdown(url_, title_);
 }
 
 QString LinkPreviewPane::cleanAddress() const {

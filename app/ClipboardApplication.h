@@ -1,5 +1,5 @@
-// input: Shared board sessions and stable board/item identities.
-// output: Host-independent capture, publication, Paste Stack and identity-bound OCR orchestration.
+// input: Shared board sessions, stable identities and optional isolated publication backends.
+// output: Capture, request-scoped publication callbacks, Paste Stack and identity-bound OCR.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -48,7 +48,11 @@ public:
         QObject *parent = nullptr);
     ClipboardApplication(const QMap<QString, ClipboardBoardSession*> &boards,
         ClipboardBoardSession *history, ClipboardBoardSession *favorites,
-        std::unique_ptr<ClipboardMonitor> monitor, QObject *parent = nullptr);
+        std::unique_ptr<ClipboardMonitor> monitor, QObject *parent = nullptr
+#ifdef Q_OS_WIN
+        , std::unique_ptr<ClipboardPasteController::PublicationBackend> publication = {}
+#endif
+        );
     ~ClipboardApplication() override;
 
     ClipboardBoardSession *board(const QString &id) const { return boardWidgetMap_.value(id,nullptr); }
@@ -76,7 +80,8 @@ public:
     bool setClipboard(const ClipboardItem &item, bool plainText = false);
     void requestClipboard(const ClipboardItem &item, bool plainText, WId target,
                           QObject *context, std::function<void()> onPublished,
-                          std::function<void()> onCancelled = {});
+                          std::function<void()> onCancelled = {},
+                          std::function<void()> onFailed = {});
     void cancelPublication();
     void pasteToTarget(WId targetWindow);
     void primeCurrentClipboard();
@@ -118,7 +123,11 @@ private slots:
     void clipboardUpdated(const ClipboardItem &item, int wId);
 
 private:
-    void initClipboard();
+    void initClipboard(
+#ifdef Q_OS_WIN
+        std::unique_ptr<ClipboardPasteController::PublicationBackend> publication = {}
+#endif
+        );
     void initSound();
     void ensureOcrService();
     bool handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item);

@@ -44,6 +44,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 - `ThemeManager.h` / `ThemeManager.cpp`：统一管理应用主题切换、调色板更新与 QSS token 替换。
 - `IconResolver.h` / `IconResolver.cpp`：解析亮色 / 暗色图标资源并提供主题化图标。
 - `UrlTidy.h` / `UrlTidy.cpp`：网址的参数列表与“干净链接”：标出只记录分享来源的参数（`utm_*`、`spm`、`vd_source`、`spm_id_from`、`share_source` 等、`fbclid`/`gclid` 等；`si` 只在 YouTube/Spotify、`s`/`t` 只在 X、`scene`/`srcid` 只在微信文章），去掉它们时其余参数保持原顺序和编码。`share_token`、`xsec_token` 这类有的网站要用的参数不算跟踪。
+- `UrlTidy::markdown(url, title)` 供两个宿主共享，按反斜线、左/右方括号顺序转义标题，再将完整编码地址中剩余的括号转为 `%28`、`%29`。已有百分号编码保留，标题为空时返回完整编码地址。
 - `OpenGraphFetcher.h` / `OpenGraphFetcher.cpp`：抓取网页 Open Graph 元数据，供链接卡片预览使用。
 - `PlatformRelated.h` / `PlatformRelated.cpp`：平台相关辅助能力，例如粘贴注入、窗口行为和系统交互。
 - `ClipboardExportService.h` / `ClipboardExportService.cpp`：剪贴板导出服务，提供 `buildMimeData()` 从条目构建导出载荷；`buildCombinedMimeData()` 接收展示顺序的多条快照，合并全部文本片段或本地文件URL。文件按首次出现顺序去重，混合类型与缺失载荷整体拒绝。
