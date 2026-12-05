@@ -232,6 +232,10 @@
         <source>Local writing settings</source>
         <translation>本地写作设置</translation>
     </message>
+    <message>
+        <source>Manage shared snapshots</source>
+        <translation>管理共享快照</translation>
+    </message>
 </context>
 <context>
     <name>MPasteWidget</name>
@@ -695,6 +699,10 @@
         <source>本地润色</source>
         <translation>本地润色</translation>
     </message>
+    <message>
+        <source>Share snapshot</source>
+        <translation>共享快照</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanelHost</name>
@@ -786,6 +794,10 @@
     <message>
         <source>本地写作设置</source>
         <translation>本地写作设置</translation>
+    </message>
+    <message>
+        <source>Folder sharing</source>
+        <translation>文件夹共享</translation>
     </message>
 </context>
 <context>
@@ -950,6 +962,34 @@
     <message>
         <source>Unable to read the original item.</source>
         <translation>无法读取原始正文。</translation>
+    </message>
+    <message>
+        <source>History is still loading. Retry shortly.</source>
+        <translation>历史仍在加载，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The shared local item identity is invalid.</source>
+        <translation>共享条目的本地标识无效。</translation>
+    </message>
+    <message>
+        <source>The imported item is still being saved. Retry shortly.</source>
+        <translation>导入条目仍在保存，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The shared item has no MIME data.</source>
+        <translation>共享条目没有 MIME 数据。</translation>
+    </message>
+    <message>
+        <source>The predetermined local item already exists with different content. It was kept.</source>
+        <translation>预分配的本地条目已存在且内容不同，已保留现有条目。</translation>
+    </message>
+    <message>
+        <source>The predetermined local item ID is already in use. Retry after resolving the conflict.</source>
+        <translation>预分配的本地条目 ID 已被使用，请解决冲突后重试。</translation>
+    </message>
+    <message>
+        <source>The imported item could not be verified after saving. Retry the import.</source>
+        <translation>保存后无法核验导入条目，请重试导入。</translation>
     </message>
 </context>
 <context>
@@ -1424,6 +1464,433 @@
     <message>
         <source>The result could not be copied. Retry the copy.</source>
         <translation>无法复制结果，请重试。</translation>
+    </message>
+</context>
+<context>
+    <name>FolderShareDialog</name>
+    <message>
+        <source>Folder sharing</source>
+        <translation>文件夹共享</translation>
+    </message>
+    <message>
+        <source>Anyone with access to the exchange folder can read shared content. The source profile UUID records provenance only. Imported snapshots become independent local copies.</source>
+        <translation>可访问交换文件夹的人都能读取共享内容。来源配置 UUID 仅记录出处。导入的快照会成为独立的本地副本。</translation>
+    </message>
+    <message>
+        <source>Choose an exchange folder, or leave empty to disable sharing</source>
+        <translation>选择交换文件夹，留空可关闭共享</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Choose exchange folder</source>
+        <translation>选择交换文件夹</translation>
+    </message>
+    <message>
+        <source>Apply folder</source>
+        <translation>应用文件夹</translation>
+    </message>
+    <message>
+        <source>Exchange folder</source>
+        <translation>交换文件夹</translation>
+    </message>
+    <message>
+        <source>Publish selected snapshot</source>
+        <translation>发布所选快照</translation>
+    </message>
+    <message>
+        <source>Available snapshots</source>
+        <translation>可用快照</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Import into board</source>
+        <translation>导入到看板</translation>
+    </message>
+    <message>
+        <source>Import local copy</source>
+        <translation>导入本地副本</translation>
+    </message>
+    <message>
+        <source>Open an item&apos;s Share snapshot action to select content for publication.</source>
+        <translation>从条目的“共享快照”菜单选择要发布的内容。</translation>
+    </message>
+    <message>
+        <source>Selected item from %1</source>
+        <translation>已选择“%1”中的条目</translation>
+    </message>
+    <message>
+        <source>Shared snapshot</source>
+        <translation>共享快照</translation>
+    </message>
+    <message>
+        <source>Unknown date</source>
+        <translation>未知日期</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>文本</translation>
+    </message>
+    <message>
+        <source>Rich text</source>
+        <translation>富文本</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>图片</translation>
+    </message>
+    <message>
+        <source>Snapshot</source>
+        <translation>快照</translation>
+    </message>
+    <message>
+        <source>%1
+Source profile %2 · %3 · %4 · %5</source>
+        <translation>%1
+来源配置 %2 · %3 · %4 · %5</translation>
+    </message>
+    <message>
+        <source>Service unavailable</source>
+        <translation>服务不可用</translation>
+    </message>
+    <message>
+        <source>Publishing snapshot…</source>
+        <translation>正在发布快照…</translation>
+    </message>
+    <message>
+        <source>Importing local copy…</source>
+        <translation>正在导入本地副本…</translation>
+    </message>
+    <message>
+        <source>Refreshing snapshots…</source>
+        <translation>正在刷新快照…</translation>
+    </message>
+    <message>
+        <source>Apply the exchange folder before sharing.</source>
+        <translation>请先应用交换文件夹，再执行共享操作。</translation>
+    </message>
+    <message>
+        <source>Refresh to find snapshots in the exchange folder.</source>
+        <translation>刷新以查找交换文件夹中的快照。</translation>
+    </message>
+    <message>
+        <source>Folder sharing is disabled.</source>
+        <translation>文件夹共享已关闭。</translation>
+    </message>
+</context>
+<context>
+    <name>FolderShareBundle</name>
+    <message>
+        <source>A sharing path is missing or unsafe.</source>
+        <translation>共享路径不存在或不安全。</translation>
+    </message>
+    <message>
+        <source>A shared file exceeds its size limit or cannot be read.</source>
+        <translation>共享文件超过大小限制或无法读取。</translation>
+    </message>
+    <message>
+        <source>Folder sharing was cancelled.</source>
+        <translation>文件夹共享操作已取消。</translation>
+    </message>
+    <message>
+        <source>A shared file could not be read completely.</source>
+        <translation>无法完整读取共享文件。</translation>
+    </message>
+    <message>
+        <source>A shared file changed while it was being read.</source>
+        <translation>共享文件在读取过程中发生了变化。</translation>
+    </message>
+    <message>
+        <source>A snapshot already exists or its path is unsafe.</source>
+        <translation>快照已存在或其路径不安全。</translation>
+    </message>
+    <message>
+        <source>The shared snapshot could not be saved.</source>
+        <translation>无法保存共享快照。</translation>
+    </message>
+    <message>
+        <source>The shared snapshot could not be committed.</source>
+        <translation>无法提交共享快照。</translation>
+    </message>
+    <message>
+        <source>Choose an absolute folder path without links or redirected parents.</source>
+        <translation>请选择绝对文件夹路径，路径及其上级目录不能包含链接或重定向。</translation>
+    </message>
+    <message>
+        <source>Sharing paths cannot contain symbolic links, junctions or reparse points.</source>
+        <translation>共享路径不能包含符号链接、目录联接或重解析点。</translation>
+    </message>
+    <message>
+        <source>A sharing parent path is not a directory.</source>
+        <translation>共享路径的上级路径不是文件夹。</translation>
+    </message>
+    <message>
+        <source>A sharing path does not resolve to its expected location.</source>
+        <translation>共享路径未指向预期位置。</translation>
+    </message>
+    <message>
+        <source>Choose an existing writable exchange folder.</source>
+        <translation>请选择现有且可写入的交换文件夹。</translation>
+    </message>
+    <message>
+        <source>The exchange folder must be separate from local history and the import ledger.</source>
+        <translation>交换文件夹必须与本地历史和导入账本分开存放。</translation>
+    </message>
+    <message>
+        <source>Only saved text, rich text and supported images can be shared.</source>
+        <translation>仅可共享已保存的文本、富文本和受支持的图片。</translation>
+    </message>
+    <message>
+        <source>The snapshot exceeds the 16 MiB or MIME format limits.</source>
+        <translation>快照超过 16 MiB 大小限制或 MIME 格式限制。</translation>
+    </message>
+    <message>
+        <source>Local file references cannot be shared as snapshots.</source>
+        <translation>本地文件引用无法作为快照共享。</translation>
+    </message>
+    <message>
+        <source>The shared text encoding cannot be decoded safely.</source>
+        <translation>无法安全解码共享文本的编码。</translation>
+    </message>
+    <message>
+        <source>Shared images must use a supported raster format and contain at most 16 million pixels.</source>
+        <translation>共享图片须使用受支持的位图格式，且不超过 1600 万像素。</translation>
+    </message>
+    <message>
+        <source>The shared image cannot be decoded safely.</source>
+        <translation>无法安全解码共享图片。</translation>
+    </message>
+    <message>
+        <source>The snapshot does not contain usable content of its declared type.</source>
+        <translation>快照中没有与声明类型相符的可用内容。</translation>
+    </message>
+    <message>
+        <source>The original saved MIME data could not be read.</source>
+        <translation>无法读取原始已保存 MIME 数据。</translation>
+    </message>
+    <message>
+        <source>The original saved MIME data is malformed.</source>
+        <translation>原始已保存 MIME 数据格式错误。</translation>
+    </message>
+    <message>
+        <source>The snapshot metadata exceeds the 64 KiB limit.</source>
+        <translation>快照元信息超过 64 KiB 限制。</translation>
+    </message>
+    <message>
+        <source>A new snapshot directory could not be created.</source>
+        <translation>无法创建新的快照文件夹。</translation>
+    </message>
+    <message>
+        <source>The staged snapshot path is unsafe.</source>
+        <translation>暂存快照的路径不安全。</translation>
+    </message>
+    <message>
+        <source>The snapshot identifier is invalid.</source>
+        <translation>快照标识无效。</translation>
+    </message>
+    <message>
+        <source>The snapshot manifest is invalid.</source>
+        <translation>快照清单无效。</translation>
+    </message>
+    <message>
+        <source>The snapshot manifest schema is not supported.</source>
+        <translation>不支持此快照清单格式。</translation>
+    </message>
+    <message>
+        <source>The snapshot manifest contains invalid values.</source>
+        <translation>快照清单包含无效值。</translation>
+    </message>
+    <message>
+        <source>The snapshot source time is invalid.</source>
+        <translation>快照来源时间无效。</translation>
+    </message>
+    <message>
+        <source>A snapshot MIME descriptor is invalid.</source>
+        <translation>快照 MIME 描述无效。</translation>
+    </message>
+    <message>
+        <source>The snapshot payload length is inconsistent.</source>
+        <translation>快照载荷长度不一致。</translation>
+    </message>
+    <message>
+        <source>The snapshot payload digest does not match its manifest.</source>
+        <translation>快照载荷摘要与清单不一致。</translation>
+    </message>
+    <message>
+        <source>The snapshot directory is invalid.</source>
+        <translation>快照文件夹无效。</translation>
+    </message>
+    <message>
+        <source>The exchange folder is no longer a directory.</source>
+        <translation>交换路径已不再是文件夹。</translation>
+    </message>
+</context>
+<context>
+    <name>FolderShareService</name>
+    <message>
+        <source>A folder-sharing operation is already running.</source>
+        <translation>已有文件夹共享操作正在运行。</translation>
+    </message>
+    <message>
+        <source>The clipboard application is no longer available.</source>
+        <translation>剪贴板应用已不可用。</translation>
+    </message>
+    <message>
+        <source>Choose and apply an exchange folder first.</source>
+        <translation>请先选择并应用交换文件夹。</translation>
+    </message>
+    <message>
+        <source>Wait for the current folder-sharing operation to finish.</source>
+        <translation>请等待当前文件夹共享操作完成。</translation>
+    </message>
+    <message>
+        <source>Folder sharing is disabled.</source>
+        <translation>文件夹共享已关闭。</translation>
+    </message>
+    <message>
+        <source>Exchange folder saved.</source>
+        <translation>交换文件夹已保存。</translation>
+    </message>
+    <message>
+        <source>Select an existing board and a saved item to share.</source>
+        <translation>请选择现有看板和已保存的条目进行共享。</translation>
+    </message>
+    <message>
+        <source>History is still loading. Retry shortly.</source>
+        <translation>历史仍在加载，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The selected item is still being saved. Retry shortly.</source>
+        <translation>所选条目仍在保存，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The selected saved item is no longer available.</source>
+        <translation>所选已保存条目已不可用。</translation>
+    </message>
+    <message>
+        <source>Select saved text, rich text or an image to share.</source>
+        <translation>请选择已保存的文本、富文本或图片进行共享。</translation>
+    </message>
+    <message>
+        <source>The selected item changed. Select it again to share.</source>
+        <translation>所选条目已变化，请重新选择后共享。</translation>
+    </message>
+    <message>
+        <source>Shared image</source>
+        <translation>共享图片</translation>
+    </message>
+    <message>
+        <source>Shared rich text</source>
+        <translation>共享富文本</translation>
+    </message>
+    <message>
+        <source>Shared text</source>
+        <translation>共享文本</translation>
+    </message>
+    <message>
+        <source>The saved source path is outside local history.</source>
+        <translation>已保存来源的路径位于本地历史目录之外。</translation>
+    </message>
+    <message>
+        <source>Snapshot published. Other profiles can import an independent copy.</source>
+        <translation>快照已发布，其他配置可导入独立副本。</translation>
+    </message>
+    <message>
+        <source>Found %1 snapshots. Skipped %2 invalid or incomplete packages.</source>
+        <translation>找到 %1 个快照，已跳过 %2 个无效或不完整的包。</translation>
+    </message>
+    <message>
+        <source>The scan limit was reached.</source>
+        <translation>已达到扫描数量上限。</translation>
+    </message>
+    <message>
+        <source>Select a valid shared snapshot to import.</source>
+        <translation>请选择有效的共享快照进行导入。</translation>
+    </message>
+    <message>
+        <source>Choose an existing target board.</source>
+        <translation>请选择现有目标看板。</translation>
+    </message>
+    <message>
+        <source>The target board changed or is still loading. Retry the import.</source>
+        <translation>目标看板已变化或仍在加载，请重试导入。</translation>
+    </message>
+    <message>
+        <source>This snapshot was already imported. Edited or deleted copies are kept as they are.</source>
+        <translation>此快照已导入。已编辑或删除的副本保持当前状态。</translation>
+    </message>
+    <message>
+        <source>The snapshot content does not match its declared type.</source>
+        <translation>快照内容与声明类型不符。</translation>
+    </message>
+    <message>
+        <source>Folder sharing was cancelled.</source>
+        <translation>文件夹共享操作已取消。</translation>
+    </message>
+    <message>
+        <source>Snapshot imported as an independent local copy.</source>
+        <translation>快照已导入为独立的本地副本。</translation>
+    </message>
+    <message>
+        <source>The local import ledger cannot be read safely.</source>
+        <translation>无法安全读取本地导入账本。</translation>
+    </message>
+    <message>
+        <source>The local import ledger changed while being read.</source>
+        <translation>本地导入账本在读取过程中发生了变化。</translation>
+    </message>
+    <message>
+        <source>The local import ledger is invalid. Its existing contents were kept.</source>
+        <translation>本地导入账本无效，已保留现有内容。</translation>
+    </message>
+    <message>
+        <source>The local import ledger has reached its size limit.</source>
+        <translation>本地导入账本已达到大小限制。</translation>
+    </message>
+    <message>
+        <source>The local import ledger contains conflicting entries.</source>
+        <translation>本地导入账本包含冲突记录。</translation>
+    </message>
+    <message>
+        <source>The local import ledger could not be saved. Retry the import.</source>
+        <translation>无法保存本地导入账本，请重试导入。</translation>
+    </message>
+    <message>
+        <source>The local import ledger could not be committed. Retry the import.</source>
+        <translation>无法提交本地导入账本，请重试导入。</translation>
+    </message>
+    <message>
+        <source>The shared image exceeds the allowed dimensions.</source>
+        <translation>共享图片超过允许的尺寸。</translation>
+    </message>
+    <message>
+        <source>The shared image could not be decoded completely.</source>
+        <translation>无法完整解码共享图片。</translation>
+    </message>
+    <message>
+        <source>The target board is outside local history.</source>
+        <translation>目标看板位于本地历史目录之外。</translation>
+    </message>
+    <message>
+        <source>The local import ledger directory could not be created safely.</source>
+        <translation>无法安全创建本地导入账本目录。</translation>
+    </message>
+    <message>
+        <source>Another folder-sharing operation is using this profile. Retry shortly.</source>
+        <translation>另一个文件夹共享操作正在使用此配置，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>This snapshot changed after an earlier import attempt. Its local copy was kept.</source>
+        <translation>此快照在上次尝试导入后已变化，已保留本地副本。</translation>
+    </message>
+    <message>
+        <source>The exchange folder cannot be written to.</source>
+        <translation>无法写入交换文件夹。</translation>
     </message>
 </context>
 </TS>

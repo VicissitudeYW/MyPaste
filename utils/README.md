@@ -1,6 +1,6 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录的中文说明与文件清单，记录本地写作配置的持久化职责。
+output: 提供 utils 目录的中文说明与文件清单，记录本地写作配置和有界共享包职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -124,3 +124,5 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 - P11d 的 Windows 后端保留最佳语言完整结果并输出单个 JSON。跨平台 `parseWindowsResult` 将行词按原始 UTF-16 顺序定位，复现 trim 与 CJK 空格删除，通过边界映射关联最终正文。矩形先绕实际 bitmap 中心旋转 TextAngle，再分别按宽高比例还原输入像素四边形。坏几何保留可读正文，Linux 与百度后端继续提供正文。
 - `imageDigest` 对尺寸头与 RGBA8888 有效行像素计算 SHA-256，排除 padding。新写侧车为 v3，可携带 `geometry` 的输入尺寸、摘要和词框。读取兼容旧正文侧车，未知坐标系或坏头部清空几何，单个坏词仅移除对应词框。完整来源指纹与重建图片摘要的展示绑定由 application 再核验。
 - `OcrModelDownloader`：Linux 设置里“识别模型”选“精确”时，把 PP-OCRv6 small（检测 9.9 MB + 识别 21.2 MB，modelscope.cn）下载到 `~/.local/share/MPaste/ocr-models/`：逐个文件写到 `.part`，边下边算 SHA-256，校验通过才改名；取消或失败不留半截文件，已下完的文件下次跳过。`OcrService::modelFiles()` 记录文件名、地址、哈希与大小，`isModelDownloaded()` 按大小判断是否齐全；没下齐时识别仍用内置的 tiny。
+
+`FolderShareBundle` 定义独立于 `.mpaste` 的有界快照包。固定 manifest 与载荷文件按 UUID 目录发布，读取时检查 schema、字段、路径、大小及 SHA-256，拒绝不完整包和链接路径。`MPasteSettings` 单独保存交换目录及本 profile 的来源 UUID，原历史保存目录继续由原服务管理。

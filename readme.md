@@ -276,3 +276,5 @@ On GNOME 51 Wayland, the main panel, menus and dialogs use `ext-background-effec
 Card hover tools blur the underlying card content locally because they share its Qt surface. The desktop backend applies blur only behind independent windows; it never blurs foreground text or controls.
 
 On GNOME Wayland, each panel opening uses the pointer's monitor work-area width, including when switching between differently sized monitors. Qt leaves the width resizable so the compositor can apply the correct bounds before painting.
+
+P18a adds explicit snapshot sharing through a separately selected exchange folder. Publish one saved text, rich-text or image item, then refresh and import it into an existing board on another independent profile. Imported copies retain original MIME and receive local identities. Folder access follows filesystem permissions. Bidirectional updates and application permissions remain future P18 slices. Test builds expose isolated `--sharing-contracts` and `--sharing-contract-peer` entry points. See [P18a verification](docs/verification/p18a-folder-sharing.md).

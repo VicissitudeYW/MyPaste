@@ -1,5 +1,5 @@
 // input: Shared board sessions, stable identities and optional isolated publication backends.
-// output: Capture, publication, Paste Stack, OCR, local MCP and selected-text local writing.
+// output: Capture, publication, Paste Stack, OCR, local MCP/writing and folder snapshot sharing.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -30,6 +30,7 @@ class ClipboardBoardSession;
 class ClipboardCardDelegate;
 class LocalMcpService;
 class LocalWritingService;
+class FolderShareService;
 
 /// Application-level orchestration extracted from MPasteWidget.
 ///
@@ -72,6 +73,7 @@ public:
     QStringList boardIds() const { return boardWidgetMap_.keys(); }
     LocalMcpService *localMcpService() const { return localMcpService_; }
     LocalWritingService *localWritingService() const { return localWritingService_; }
+    FolderShareService *folderShareService() const { return folderShareService_; }
     ClipboardBoardSession *createBoardSession(const QString &boardId);
     ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
     PasteStackSession *pasteStack() const { return pasteStack_; }
@@ -224,6 +226,7 @@ private:
     SyncWatcher *syncWatcher_ = nullptr;
     LocalMcpService *localMcpService_ = nullptr;
     LocalWritingService *localWritingService_ = nullptr;
+    FolderShareService *folderShareService_ = nullptr;
 
     bool copiedWhenHide_ = false;
 };

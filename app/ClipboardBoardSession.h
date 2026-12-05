@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, guarded text/image/color edits and exact-MIME one-step undo.
+// output: Shared board ownership, guarded edits, exact-MIME undo and checked snapshot imports.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -29,6 +29,7 @@ public:
     QString getCategory() const { return service_->category(); }
     Q_INVOKABLE QString combinedPlainTextForItems(const QStringList &itemIds) const;
     QString createTextItem(const QString &text, const QString &alias, QString *errorMessage = nullptr);
+    bool importSharedSnapshot(const ClipboardItem &item, QString *errorMessage = nullptr);
     bool renameItem(const QString &itemId, const QString &alias, QString *errorMessage = nullptr);
     bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
     bool updateItemRichText(const QString &itemId, const QString &editedHtml,

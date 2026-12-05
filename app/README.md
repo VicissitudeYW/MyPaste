@@ -46,3 +46,5 @@ application首次loadFromSaveDir在历史索引/装载完成后单次prime，重
 `ClipboardApplication` 持有默认关闭的 `LocalWritingService`，退出时先停止其自建的 llama-server 进程。服务从指定看板读取一条已保存纯文本，通过板服务的异步正文读取限制输入为 24 KiB，并在推理请求、结果和确认复制时核对来源快照。来源核验沿用索引、内容指纹和磁盘 stat 快照，外部写入若保留相同 stat 信息仍受既有有界核验限制。
 
 `LocalWritingService` 校验用户选择的本地可执行文件和最大 3.5 GiB 的 GGUF 模型，以私有密钥通过本机回环地址访问自建引擎。实际提示上限为 2560 token，输出上限为 512 token，读取正文、应用模板、分词和生成共用 60 秒预算，模型启动另有独立的 45 秒预算。取消、清理和配置变更使旧回调失效并停止自建引擎。结果通过 `stateChanged` 提供纯文本、截断提示和复制状态，`copyResult` 复用共享发布确认路径，复制成功后保留结果供核对。
+
+`ClipboardApplication` 持有 `FolderShareService`，从所选条目的保存快照发布到独立交换目录，并将完整包显式导入已有看板。导入账本先写入固定本地 UUID，保存及精确 MIME 回读后再更新模型，重复导入沿同一记录恢复。来源身份、取消代次和来源变化沿应用及看板服务核验。目录读取、摘要和包校验在后台执行，最终有界保存复用 session/service 的 checked 路径。

@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置、快捷键及本地 MCP/润色管理入口；隔离 profile 阻断系统复制命令。
+// output: 设置、快捷键及本地 MCP/润色/文件夹共享入口；隔离 profile 阻断系统复制命令。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
@@ -1158,6 +1158,10 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         syncHelp->setObjectName(QStringLiteral("auroraHint"));
         syncHelp->setWordWrap(true);
         syncPageLayout->addWidget(syncHelp);
+        auto *sharingButton = new QPushButton(tr("Manage shared snapshots"), syncPage);
+        sharingButton->setObjectName(QStringLiteral("openFolderSharing"));
+        connect(sharingButton, &QPushButton::clicked, this, &MPasteSettingsWidget::folderSharingRequested);
+        syncPageLayout->addWidget(sharingButton);
         syncPageLayout->addStretch();
         stack->addWidget(syncPage);
 

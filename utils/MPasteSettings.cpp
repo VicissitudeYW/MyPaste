@@ -1,5 +1,5 @@
 // input: RuntimeProfile and either the original native settings or an isolated INI.
-// output: Persisted settings and default-off local writing paths within the selected profile.
+// output: Profile-local writing settings and explicitly configured folder-sharing provenance.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -165,6 +165,8 @@ void MPasteSettings::loadSettings() {
     this->localWritingEnabled = settings.value("localWriting/enabled", false).toBool();
     this->localWritingEnginePath = settings.value("localWriting/enginePath").toString();
     this->localWritingModelPath = settings.value("localWriting/modelPath").toString();
+    this->folderShareFolder = settings.value("folderSharing/folder").toString();
+    this->folderSharePublisherId = settings.value("folderSharing/publisherId").toString();
 }
 
 void MPasteSettings::saveSettings() {
@@ -197,6 +199,24 @@ void MPasteSettings::saveSettings() {
     settings.setValue("localWriting/enabled", this->localWritingEnabled);
     settings.setValue("localWriting/enginePath", this->localWritingEnginePath);
     settings.setValue("localWriting/modelPath", this->localWritingModelPath);
+    settings.setValue("folderSharing/folder", this->folderShareFolder);
+    settings.setValue("folderSharing/publisherId", this->folderSharePublisherId);
+}
+
+const QString &MPasteSettings::getFolderShareFolder() const {
+    return folderShareFolder;
+}
+
+void MPasteSettings::setFolderShareFolder(const QString &path) {
+    folderShareFolder = path;
+}
+
+const QString &MPasteSettings::getFolderSharePublisherId() const {
+    return folderSharePublisherId;
+}
+
+void MPasteSettings::setFolderSharePublisherId(const QString &id) {
+    folderSharePublisherId = id;
 }
 
 bool MPasteSettings::isLocalWritingEnabled() const {

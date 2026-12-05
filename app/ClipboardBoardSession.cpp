@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared edits, indexed unpaged rename, safe rich text and exact-MIME one-step undo.
+// output: Shared edits, exact-MIME undo and persistence/readback-first snapshot imports.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -7,6 +7,7 @@
 #include "utils/MPasteSettings.h"
 #include "data/LocalSaver.h"
 #include "utils/ThumbnailBuilder.h"
+#include "utils/FolderShareBundle.h"
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QFileInfo>
@@ -347,6 +348,60 @@ QString ClipboardBoardSession::createTextItem(const QString &text, const QString
     emit itemCountChanged(model_->rowCount());
     emit itemEdited(saved.getName());
     return saved.getName();
+}
+bool ClipboardBoardSession::importSharedSnapshot(const ClipboardItem &source, QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    const auto fail = [errorMessage](const QString &reason) {
+        if (errorMessage) *errorMessage = reason;
+        return false;
+    };
+    if (!service_->isIndexReady()) return fail(tr("History is still loading. Retry shortly."));
+    if (!FolderShareBundle::isUuid(source.getName()) || source.isPinned() || !source.getTime().isValid())
+        return fail(tr("The shared local item identity is invalid."));
+    const QString path = service_->filePathForItem(source);
+    if (!FolderShareBundle::safePath(service_->saveDir(), true, errorMessage)
+        || !FolderShareBundle::safePath(path, true, errorMessage)
+        || !FolderShareBundle::containsPath(MPasteSettings::getInst()->getSaveDir(), path)) return false;
+    if (service_->isItemSavePending(source.getName()))
+        return fail(tr("The imported item is still being saved. Retry shortly."));
+    QMap<QString, QByteArray> expected;
+    const QMimeData *mime = source.getMimeData();
+    if (!mime) return fail(tr("The shared item has no MIME data."));
+    for (const QString &format : mime->formats()) expected.insert(format, mime->data(format));
+    const auto matchesSaved = [&](const ClipboardItem &saved) {
+        if (saved.getName() != source.getName() || saved.getTime() != source.getTime()
+            || saved.getTitle() != source.getTitle() || saved.getAlias() != source.getAlias()
+            || saved.getSourceApp() != source.getSourceApp() || saved.isPinned()
+            || saved.getContentType() != source.getContentType()) return false;
+        QMap<QString, QByteArray> actual;
+        return FolderShareBundle::readSourceMime(path, saved.mimeDataFileOffset(), &actual, errorMessage)
+            && actual == expected;
+    };
+    const bool existed = QFileInfo::exists(path);
+    if (existed) {
+        // A pending intent may already have saved this exact UUID before a crash.
+        // Any changed metadata or MIME is a conflict and must remain untouched.
+        const ClipboardItem existing = service_->loadItemLight(path);
+        if (!matchesSaved(existing))
+            return fail(tr("The predetermined local item already exists with different content. It was kept."));
+    } else {
+        if (model_->rowForName(source.getName()) >= 0)
+            return fail(tr("The predetermined local item ID is already in use. Retry after resolving the conflict."));
+        if (!service_->saveItemChecked(source, false, errorMessage)) return false;
+    }
+    ClipboardItem saved = service_->loadItemLight(path, true);
+    if (!matchesSaved(saved))
+        return fail(tr("The imported item could not be verified after saving. Retry the import."));
+    if (model_->rowForName(saved.getName()) < 0) {
+        int row = 0;
+        while (row < model_->rowCount() && model_->itemAt(row).isPinned()) ++row;
+        model_->insertItem(row, saved, getCategory() == MPasteSettings::STAR_CATEGORY_NAME
+            || favorites_.contains(saved.fingerprint()));
+        emit itemCountChanged(model_->rowCount());
+    }
+    emit localPersistenceChanged();
+    emit itemEdited(saved.getName());
+    return true;
 }
 bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &alias,
                                       QString *errorMessage) {

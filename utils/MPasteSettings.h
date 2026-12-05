@@ -1,5 +1,5 @@
 // input: Qt settings values and the selected startup profile.
-// output: Settings API with isolated storage and default-off local writing preferences.
+// output: Isolated settings for local writing and explicit folder snapshot sharing.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -116,6 +116,10 @@ public:
     void setLocalWritingEnginePath(const QString &path);
     const QString &getLocalWritingModelPath() const;
     void setLocalWritingModelPath(const QString &path);
+    const QString &getFolderShareFolder() const;
+    void setFolderShareFolder(const QString &path);
+    const QString &getFolderSharePublisherId() const;
+    void setFolderSharePublisherId(const QString &id);
 
     bool isTerminalTitle(const QString &title);
 
@@ -168,6 +172,8 @@ private:
     bool localWritingEnabled = false;
     QString localWritingEnginePath;
     QString localWritingModelPath;
+    QString folderShareFolder;
+    QString folderSharePublisherId;
     QStringList ignoredApps;
 
     int currFocusWinId;

@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands, guarded edits and source-bound OCR/writing presentation.
+// output: Resizable Quick surface with stable-ID commands, guarded edits and shared snapshot management.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -159,6 +159,8 @@ public:
     Q_INVOKABLE bool copyWritingResult();
     Q_INVOKABLE void clearWritingResult();
     Q_INVOKABLE void openLocalWritingSettings();
+    Q_INVOKABLE void openFolderSharing(const QString &boardId = QString(),
+                                      const QString &itemId = QString());
     Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
     bool exportBoardItemToFile(const QString &boardId, const QString &itemId, const QString &filePath);
     void togglePanel();
