@@ -45,7 +45,11 @@ P09 Quick 工具栏显示临时 Paste Stack 数量，卡片右键可将当前单
 
 Quick 队列的连续收集状态来自 `ClipboardApplication`，开始收集会收起面板。停止后可继续整理队列或粘贴已收集的条目。
 
-Quick 展开预览按稳定 ID 读取看板模型的显示数据。正文最多展示 65,536 个 UTF-16 单元，图片复用现有缩略图准备和版本化图片缓存。
+Quick 展开预览按稳定 ID 读取看板模型的显示数据，通过 `boardId` 与 `itemId` 标识当前条目，正文最多展示 65,536 个 UTF-16 单元。`imageUrl` 保留卡片缩略图地址，Image 条目还通过命名为 `quickExpandedImageLoader` 的后台线程读取原始图片载荷，完成后提供 `originalImageUrl`、`imageWidth` 与 `imageHeight`，加载和失败分别通过 `imageLoading` 与 `imageError` 反映。已加载的 MIME 若只有原生 `QImage`/`QPixmap`，则在 GUI 线程校验 64 MiB 上限并分离出独立 `QImage` 像素快照，后台不访问 MIME 或 `QPixmap`。编码载荷始终在后台解码。
+
+原图使用独立的 64 MiB `ClipboardImageCache` 和 `image://expanded/<token>` provider。编码载荷沿用 `LocalSaver::loadMimePayloads` 的 160 MiB 定向读取上限，解码前按尺寸、像素深度及行对齐预检 64 MiB 上限，未知尺寸拒绝解码，解码后再次核对实际内存。未知输出像素格式按 128 位深度预估。Qt 的全局图片分配设置沿用进程既有配置。读取或解码失败时保留缩略图，错误信息不会暴露文件路径。
+
+关闭预览、切换看板、移除条目、重置模型和宿主销毁都会使原图请求失效并释放独立缓存，旧 URL 随即不可用。条目内容指纹或类型变化会废弃旧结果并重新读取，缩略图和元信息通知只更新显示。宿主析构等待后台线程结束，晚到结果通过请求代次丢弃。图片 provider 可以从 QML engine 获取，以原图 URL 的 token 查询原始尺寸与缓存释放状态。
 
 当前看板搜索优先匹配已加载条目的全文和元信息，磁盘文本 MIME 使用共享异步扫描。输入停顿 120 ms 后开始扫描，同一时刻只运行一次。切换查询或看板时使旧结果失效。结果以稳定条目 ID 匹配延迟加载的卡片。
 

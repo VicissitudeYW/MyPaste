@@ -15,6 +15,7 @@
 #include <QScreen>
 #include <QEvent>
 #include <QTimer>
+#include <QThread>
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <algorithm>
@@ -346,6 +347,7 @@ private:
 
 QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent,QString metadataPath)
     :QObject(parent),application_(application),images_(std::make_shared<ClipboardImageCache>()),
+      expandedImages_(std::make_shared<ClipboardImageCache>(64 * 1024 * 1024)),
       metadataStore_(resolvedMetadataPath(metadataPath)),filter_(new QuickBoardSearchFilter(this)) {
     uiFontFamily_=QuickPanelPresentation::chooseQuickUiFontFamily(
         QFontDatabase::families(),QFontInfo(QGuiApplication::font()).family());
@@ -408,6 +410,14 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
 }
 QuickPanelHost::~QuickPanelHost() {
     if(application_) application_->cancelPublication();
+    clearExpandedPreview();
+    const auto previewThreads = findChildren<QThread *>(
+        QStringLiteral("quickExpandedImageLoader"), Qt::FindDirectChildrenOnly);
+    for (QThread *thread : previewThreads) {
+        disconnect(thread, nullptr, this, nullptr);
+        thread->requestInterruption();
+        thread->wait();
+    }
     engine_.reset();
 }
 QSortFilterProxyModel *QuickPanelHost::displayModel() const { return filter_; }
@@ -820,6 +830,7 @@ bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
     engine_=std::make_unique<QQmlApplicationEngine>();
     engine_->addImageProvider("clipboard",new ClipboardImageProvider(images_));
+    engine_->addImageProvider("expanded",new ClipboardImageProvider(expandedImages_));
     engine_->rootContext()->setContextProperty("panel",this);
     engine_->load(QUrl("qrc:/p02/qml/Main.qml"));
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());

@@ -1,0 +1,209 @@
+// input: Preview-scoped image URLs, original dimensions and asynchronous host state.
+// output: Pointer-centered image zoom, bounded panning and fit/original-size actions.
+// pos: Quick expanded-preview image surface, independent of clipboard payload access.
+// update: Keep qml/README.md in sync.
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+Item {
+    id: preview
+    objectName: "expandedPreviewImageViewer"
+    required property var tokens
+    property bool previewActive: false
+    property bool compact: false
+    property string itemKey: ""
+    property string thumbnailUrl: ""
+    property string originalImageUrl: ""
+    property bool imageLoading: false
+    property string imageError: ""
+    property int imageWidth: 0
+    property int imageHeight: 0
+    property bool fitToWindow: true
+    property real zoomFactor: 1
+    property real panX: 0
+    property real panY: 0
+    readonly property string imageSource: previewActive ? (originalImageUrl || thumbnailUrl) : ""
+    // PreserveAspectFit updates implicit size while evaluating display geometry.
+    // Read the loaded pixel size so fitScale never feeds back through that geometry.
+    readonly property real naturalWidth: imageWidth > 0 ? imageWidth : previewImage.sourceSize.width
+    readonly property real naturalHeight: imageHeight > 0 ? imageHeight : previewImage.sourceSize.height
+    readonly property real fitScale: naturalWidth > 0 && naturalHeight > 0
+        ? Math.max(0.000001, Math.min(1, imageViewport.width / naturalWidth, imageViewport.height / naturalHeight)) : 1
+    readonly property real imageScale: fitToWindow ? fitScale : zoomFactor
+    readonly property bool imageReady: previewImage.status === Image.Ready
+    readonly property bool canPan: previewImage.width > imageViewport.width + 0.5
+        || previewImage.height > imageViewport.height + 0.5
+    readonly property bool loading: imageLoading || previewImage.status === Image.Loading
+    readonly property string errorText: imageError || (previewImage.status === Image.Error
+        ? qsTr("图片预览不可用") : "")
+    clip: true
+
+    function resetView() {
+        fitToWindow = true
+        zoomFactor = 1
+        panX = 0
+        panY = 0
+    }
+    function clampPan() {
+        const maximumX = Math.max(0, (naturalWidth * imageScale - imageViewport.width) / 2)
+        const maximumY = Math.max(0, (naturalHeight * imageScale - imageViewport.height) / 2)
+        panX = Math.max(-maximumX, Math.min(maximumX, panX))
+        panY = Math.max(-maximumY, Math.min(maximumY, panY))
+    }
+    function showOriginalSize() {
+        if (!imageReady) return
+        fitToWindow = false
+        zoomFactor = 1
+        panX = 0
+        panY = 0
+    }
+    function zoomAt(factor, pointerX, pointerY) {
+        if (!imageReady || factor <= 0) return
+        const previousScale = imageScale
+        const nextScale = Math.max(Math.min(fitScale, 0.05), Math.min(8, previousScale * factor))
+        const ratio = nextScale / previousScale
+        const offsetX = pointerX - imageViewport.width / 2
+        const offsetY = pointerY - imageViewport.height / 2
+        const nextPanX = offsetX - (offsetX - panX) * ratio
+        const nextPanY = offsetY - (offsetY - panY) * ratio
+        fitToWindow = false
+        zoomFactor = nextScale
+        panX = nextPanX
+        panY = nextPanY
+        clampPan()
+    }
+
+    onPreviewActiveChanged: resetView()
+    onItemKeyChanged: resetView()
+    onImageSourceChanged: resetView()
+    onNaturalWidthChanged: clampPan()
+    onNaturalHeightChanged: clampPan()
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: preview.compact ? 3 : 6
+        Rectangle {
+            id: imageViewport
+            objectName: "expandedPreviewImageViewport"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            color: preview.tokens.previewWell
+            radius: 8
+            clip: true
+            onWidthChanged: preview.clampPan()
+            onHeightChanged: preview.clampPan()
+
+            Image {
+                id: previewImage
+                objectName: "expandedPreviewImage"
+                x: (imageViewport.width - width) / 2 + preview.panX
+                y: (imageViewport.height - height) / 2 + preview.panY
+                width: preview.naturalWidth * preview.imageScale
+                height: preview.naturalHeight * preview.imageScale
+                source: preview.imageSource
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: false
+                Accessible.name: qsTr("图片预览")
+            }
+            MouseArea {
+                id: imagePointer
+                objectName: "expandedPreviewImagePointer"
+                anchors.fill: parent
+                enabled: preview.previewActive && preview.imageReady
+                acceptedButtons: Qt.LeftButton
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: preview.canPan ? (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor) : Qt.ArrowCursor
+                property real pressX: 0
+                property real pressY: 0
+                property real initialPanX: 0
+                property real initialPanY: 0
+                onPressed: function(mouse) {
+                    pressX = mouse.x
+                    pressY = mouse.y
+                    initialPanX = preview.panX
+                    initialPanY = preview.panY
+                }
+                onPositionChanged: function(mouse) {
+                    if (!(pressedButtons & Qt.LeftButton)) return
+                    preview.panX = initialPanX + mouse.x - pressX
+                    preview.panY = initialPanY + mouse.y - pressY
+                    preview.clampPan()
+                }
+                onWheel: function(wheel) {
+                    const steps = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y / 40 : wheel.angleDelta.y / 120
+                    if (steps === 0) {
+                        wheel.accepted = false
+                        return
+                    }
+                    preview.zoomAt(Math.pow(1.2, steps), wheel.x, wheel.y)
+                    wheel.accepted = true
+                }
+            }
+            Label {
+                objectName: "expandedPreviewImageStatus"
+                anchors.centerIn: parent
+                width: Math.max(0, Math.min(implicitWidth, parent.width - 12))
+                visible: preview.previewActive && (preview.loading || preview.errorText.length > 0
+                    || preview.imageSource.length === 0)
+                text: preview.loading ? qsTr("正在载入原图")
+                    : preview.errorText || qsTr("图片预览不可用")
+                textFormat: Text.PlainText
+                color: preview.errorText.length > 0 && !preview.loading ? preview.tokens.error : preview.tokens.muted
+                font.pixelSize: preview.tokens.smallSize
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                padding: 6
+                background: Rectangle { color: preview.tokens.card; radius: 5; opacity: 0.94 }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 26
+            spacing: preview.compact ? 4 : 6
+            Button {
+                objectName: "expandedPreviewFitButton"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 36
+                Layout.maximumWidth: 112
+                Layout.preferredHeight: 26
+                text: preview.width < 210 ? qsTr("适应") : qsTr("适应窗口")
+                enabled: preview.imageReady
+                leftPadding: 6
+                rightPadding: 6
+                Accessible.name: qsTr("图片适应窗口")
+                onClicked: preview.resetView()
+            }
+            Button {
+                objectName: "expandedPreviewOriginalSizeButton"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 36
+                Layout.maximumWidth: 80
+                Layout.preferredHeight: 26
+                text: "100%"
+                enabled: preview.imageReady
+                leftPadding: 6
+                rightPadding: 6
+                Accessible.name: qsTr("图片原始尺寸")
+                onClicked: preview.showOriginalSize()
+            }
+            Label {
+                objectName: "expandedPreviewZoomLabel"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 32
+                text: Math.round(preview.imageScale * 100) + "%"
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignRight
+                color: preview.tokens.muted
+                font.pixelSize: preview.tokens.smallSize
+                elide: Text.ElideRight
+                Accessible.name: qsTr("缩放比例 %1").arg(text)
+            }
+        }
+    }
+}

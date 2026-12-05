@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel surface, compact toolbar and type-specific clipboard cards.
+// output: Bottom-panel surface, compact toolbar, type-specific cards and expanded image/text preview.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -447,7 +447,8 @@ ApplicationWindow {
         readonly property string typeName: kind === 2 ? qsTr("链接") : kind === 3 ? qsTr("图片")
             : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
             : kind === 4 ? qsTr("富文本") : qsTr("文本")
-        readonly property bool hasImage: expandedPreviewImage.source.toString().length > 0
+        readonly property bool hasImage: !!details.imageUrl || !!details.originalImageUrl
+            || !!details.imageLoading || !!details.imageError || kind === 3
         readonly property bool hasBody: expandedPreviewBody.text.length > 0
 
         function openForItem(boardId, itemId, previousFocus) {
@@ -471,6 +472,7 @@ ApplicationWindow {
                 toolbar.forceSearchFocus()
         }
         onClosed: {
+            expandedPreviewImageViewer.resetView()
             panel.clearExpandedPreview()
             Qt.callLater(restoreFocus)
         }
@@ -509,6 +511,7 @@ ApplicationWindow {
             Label {
                 objectName: "expandedPreviewMetadata"
                 Layout.fillWidth: true
+                visible: !expandedPreviewDialog.hasImage || !root.shortPanel
                 text: {
                     const details = expandedPreviewDialog.details
                     const time = details.copiedAt ? Qt.formatDateTime(details.copiedAt, "yyyy-MM-dd HH:mm") : ""
@@ -520,39 +523,31 @@ ApplicationWindow {
                 color: tokens.muted
                 font.pixelSize: tokens.smallSize
             }
-            Rectangle {
+            PanelImagePreview {
+                id: expandedPreviewImageViewer
                 Layout.fillWidth: true
-                Layout.fillHeight: !expandedPreviewDialog.hasBody
-                Layout.preferredHeight: expandedPreviewDialog.availableHeight * 0.42
+                Layout.fillHeight: true
+                Layout.preferredHeight: expandedPreviewDialog.availableHeight
+                    * (expandedPreviewDialog.hasBody ? 0.62 : 1)
                 Layout.minimumHeight: 0
                 visible: expandedPreviewDialog.hasImage
-                clip: true
-                color: tokens.previewWell
-                radius: 8
-                Image {
-                    id: expandedPreviewImage
-                    objectName: "expandedPreviewImage"
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    source: expandedPreviewDialog.details.imageUrl || ""
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    Accessible.name: qsTr("图片预览")
-                }
-                Label {
-                    anchors.centerIn: parent
-                    width: Math.max(0, parent.width - 12)
-                    visible: expandedPreviewImage.status === Image.Loading
-                        || expandedPreviewImage.status === Image.Error
-                    text: expandedPreviewImage.status === Image.Loading ? qsTr("正在载入图片") : qsTr("图片预览不可用")
-                    color: tokens.muted
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                }
+                tokens: root.presentationTokens
+                previewActive: expandedPreviewDialog.visible && visible
+                compact: root.shortPanel
+                itemKey: (expandedPreviewDialog.details.boardId || "") + "/"
+                    + (expandedPreviewDialog.details.itemId || "")
+                thumbnailUrl: expandedPreviewDialog.details.imageUrl || ""
+                originalImageUrl: expandedPreviewDialog.details.originalImageUrl || ""
+                imageLoading: !!expandedPreviewDialog.details.imageLoading
+                imageError: expandedPreviewDialog.details.imageError || ""
+                imageWidth: expandedPreviewDialog.details.imageWidth || 0
+                imageHeight: expandedPreviewDialog.details.imageHeight || 0
             }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.preferredHeight: expandedPreviewDialog.availableHeight
+                    * (expandedPreviewDialog.hasImage ? 0.28 : 1)
                 Layout.minimumHeight: 0
                 visible: !expandedPreviewDialog.hasImage || expandedPreviewDialog.hasBody
                 clip: true

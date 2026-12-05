@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Behavioral contracts, including history migration and large-history search/pagination, using isolated data.
+// output: Behavioral contracts, including bounded original-image previews and large-history search, using isolated data.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <cmath>
 #include <QPainter>
+#include <QBuffer>
+#include <QThread>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include "tests/windows/NativeClipboardSmoke.h"
@@ -3641,6 +3643,131 @@ private slots:
         QTRY_VERIFY(!popup->property("visible").toBool());
         QTRY_VERIFY(cards->hasActiveFocus());
         QVERIFY(host.expandedPreview().isEmpty());
+        host.hidePanel();
+    }
+    void quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests() {
+        for (const bool persisted : {false, true}) {
+            ClipboardBoardSession history("P10b-image-" + QUuid::createUuid().toString(QUuid::Id128));
+            QImage pixels(1200, 900, QImage::Format_RGB32);
+            pixels.fill(QColor("#2468ac"));
+            QByteArray png;
+            QBuffer encoded(&png);
+            QVERIFY(encoded.open(QIODevice::WriteOnly));
+            QVERIFY(pixels.save(&encoded, "PNG"));
+            encoded.close();
+            QMimeData mime;
+            mime.setData("image/png", png);
+            auto image = ClipboardItem::createLightweight(QPixmap(), &mime);
+            image.setName("original-image");
+            image.setThumbnail(QPixmap::fromImage(pixels.scaled(96, 72)));
+            QCOMPARE(image.getContentType(), Image);
+            if (persisted) {
+                const auto path = history.service()->filePathForName(image.getName());
+                QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+                LocalSaver saver;
+                QVERIFY(saver.saveToFile(image, path));
+                image = saver.loadFromFileLight(path, true);
+            } else {
+                QVERIFY(!QFile::exists(history.service()->filePathForName(image.getName())));
+                QVERIFY(!image.isMimeDataLoaded());
+            }
+            QVERIFY(history.appendLoaded(image));
+            ClipboardApplication application({{"history", &history}}, &history, nullptr);
+            QuickPanelHost host(&application);
+            QString error;
+            QVERIFY2(host.initialize(&error), qPrintable(error));
+            auto *engine = QQmlEngine::contextForObject(host.window())->engine();
+            auto *provider = dynamic_cast<ClipboardImageProvider *>(engine->imageProvider("expanded"));
+            QVERIFY(provider);
+            QVERIFY(host.openExpandedPreview(image.getName()));
+            QTRY_VERIFY_WITH_TIMEOUT(!host.expandedPreview().value("imageLoading").toBool(), 5000);
+            const auto details = host.expandedPreview();
+            QVERIFY2(details.value("imageError").toString().isEmpty(),
+                     qPrintable(details.value("imageError").toString()));
+            QCOMPARE(details.value("imageWidth").toInt(), pixels.width());
+            QCOMPARE(details.value("imageHeight").toInt(), pixels.height());
+            const QUrl url(details.value("originalImageUrl").toString());
+            QCOMPARE(url.scheme(), QStringLiteral("image"));
+            QCOMPARE(url.host(), QStringLiteral("expanded"));
+            const auto token = url.path().mid(1);
+            QCOMPARE(provider->requestImage(token, nullptr, {}).size(), pixels.size());
+            QCOMPARE(provider->requestImage(token, nullptr, {}).pixelColor(0, 0), pixels.pixelColor(0, 0));
+            QVERIFY(provider->cachedBytes() > 0);
+            host.clearExpandedPreview();
+            QCOMPARE(provider->cachedBytes(), qint64(0));
+            QVERIFY(provider->requestImage(token, nullptr, {}).isNull());
+
+            // Close synchronously before the worker's queued result can be delivered.
+            QVERIFY(host.openExpandedPreview(image.getName()));
+            const auto workers = host.findChildren<QThread *>("quickExpandedImageLoader");
+            QVERIFY(!workers.isEmpty());
+            host.clearExpandedPreview();
+            for (auto *worker : workers) QVERIFY(worker->wait(5000));
+            QCoreApplication::processEvents();
+            QVERIFY(host.expandedPreview().isEmpty());
+            QCOMPARE(provider->cachedBytes(), qint64(0));
+        }
+    }
+    void quickOriginalImagePreviewZoomsAndPans() {
+        ClipboardBoardSession history("P10b-zoom-" + QUuid::createUuid().toString(QUuid::Id128));
+        QImage pixels(1400, 800, QImage::Format_RGB32);
+        pixels.fill(QColor("#36926b"));
+        QByteArray png;
+        QBuffer encoded(&png);
+        QVERIFY(encoded.open(QIODevice::WriteOnly));
+        QVERIFY(pixels.save(&encoded, "PNG"));
+        QMimeData mime;
+        mime.setData("image/png", png);
+        ClipboardItem item(QPixmap(), &mime);
+        item.setName("zoom-image");
+        item.setThumbnail(QPixmap::fromImage(pixels.scaled(140, 80)));
+        QVERIFY(history.appendLoaded(item));
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.showPanel();
+        auto *window = host.window();
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        QVERIFY(cards);
+        QTRY_COMPARE(cards->property("count").toInt(), 1);
+        cards->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Space);
+        auto *popup = window->findChild<QObject *>("expandedPreviewDialog");
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("visible").toBool());
+        auto *viewer = visualItem(window->contentItem(), "expandedPreviewImageViewer");
+        auto *image = visualItem(window->contentItem(), "expandedPreviewImage");
+        auto *pointer = visualItem(window->contentItem(), "expandedPreviewImagePointer");
+        auto *original = visualItem(window->contentItem(), "expandedPreviewOriginalSizeButton");
+        auto *fit = visualItem(window->contentItem(), "expandedPreviewFitButton");
+        QVERIFY(viewer && image && pointer && original && fit);
+        QTRY_VERIFY(!host.expandedPreview().value("originalImageUrl").toString().isEmpty());
+        QTRY_COMPARE(image->property("status").toInt(), 1); // Image.Ready
+        QVERIFY(viewer->property("imageScale").toReal() < 1);
+        clickQuickItem(window, original);
+        QTRY_COMPARE(viewer->property("imageScale").toReal(), qreal(1));
+        QCOMPARE(image->width(), qreal(pixels.width()));
+        QCOMPARE(image->height(), qreal(pixels.height()));
+        const QPoint start = visibleSceneRect(pointer).center().toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(window, start + QPoint(25, 15), 20);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start + QPoint(25, 15));
+        QTRY_VERIFY(viewer->property("panX").toReal() > 0);
+        QTRY_VERIFY(viewer->property("panY").toReal() > 0);
+        wheelQuickItem(window, pointer, QPoint(0, 120));
+        QTRY_VERIFY(viewer->property("imageScale").toReal() > 1);
+        clickQuickItem(window, fit);
+        QTRY_VERIFY(viewer->property("fitToWindow").toBool());
+        QCOMPARE(viewer->property("panX").toReal(), qreal(0));
+        QCOMPARE(viewer->property("panY").toReal(), qreal(0));
+        window->resize(300, 200);
+        QTRY_VERIFY(visibleSceneRect(pointer).height() > 10);
+        QTRY_VERIFY(visibleSceneRect(original).height() > 10);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QVERIFY(host.expandedPreview().isEmpty());
+        QCOMPARE(image->property("source").toUrl(), QUrl());
         host.hidePanel();
     }
     void quickSearchFindsFullMemoryAndPersistedMime() {

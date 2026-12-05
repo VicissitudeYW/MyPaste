@@ -15,6 +15,7 @@
 class QQmlApplicationEngine;
 class QMimeData;
 class QScreen;
+class QThread;
 class QuickBoardSearchFilter;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
@@ -157,6 +158,8 @@ private:
     void setPresentationVisible(bool);
     void hideWindowImmediately();
     bool conflictsWithBuiltinTitle(const QString &title) const;
+    void refreshExpandedPreviewImage();
+    void invalidateExpandedPreviewImage();
     void registerBoardModel(const QString &boardId);
     ClipboardBoardSession *activeBoard(const QString &boardId) const;
     void bindScreen(QScreen *);
@@ -169,6 +172,7 @@ private:
     Qt::DropAction executeNativeCopyDrag(QObject *source, std::unique_ptr<QMimeData> mime);
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
+    std::shared_ptr<ClipboardImageCache> expandedImages_;
     QMap<QString,ClipboardQuickModel*> models_;
     QMap<QString,bool> loadingBoards_;
     QStringList baseBoardIds_;
@@ -179,9 +183,19 @@ private:
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
+    QString expandedPreviewBoardId_;
     QString expandedPreviewId_;
     QPointer<ClipboardQuickModel> expandedPreviewModel_;
+    QPointer<ClipboardBoardSession> expandedPreviewBoard_;
     QList<QMetaObject::Connection> expandedPreviewConnections_;
+    QPointer<QThread> expandedImageThread_;
+    quint64 expandedImageGeneration_ = 0;
+    QByteArray expandedImageFingerprint_;
+    int expandedImageContentType_ = -1;
+    QString expandedImageUrl_;
+    QString expandedImageError_;
+    QSize expandedImageSize_;
+    bool expandedImageLoading_ = false;
     int preferredPanelHeight_ = 360;
     QString uiFontFamily_;
     QPointer<QScreen> geometryScreen_;

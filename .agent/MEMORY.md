@@ -14,7 +14,9 @@
 - [ ] P08｜直接与多选粘贴。P08a/b 已完成，文本按展示顺序合并，本地文件生成去重文件列表；真实目标接收验收留在 P08。
 - [ ] P09｜Paste Stack。P09a–c 已完成，原生接收端顺序读回与桌面拖放验收仍待完成。
 - [ ] P10｜详情编辑与变换。P10a 已完成 Quick 文本新建、别名及安全正文编辑。
+- [x] P10b｜Quick 原图大预览与缩放。后台读取原始图片，关闭及条目变更使晚到结果失效；独立 64 MiB 解码缓存，支持缩放、拖动和适应窗口。三项离屏契约通过，证据与内存边界见 `docs/verification/p10b-original-image-preview.md`。
 - [ ] P11｜OCR 与内容识别。P11a 独立颜色识别已完成。
+- [ ] P11b｜Quick 图片文字识别与即时搜索。复用共享 OCR，绑定请求来源，修复 Windows 临时文件并发冲突，并在识别完成后刷新当前搜索。
 - [x] P12a｜旧 `.mpaste` v4–v6 读取并迁移回写 v7。契约覆盖历史字段默认值、正文/自定义 MIME 读回与 v7 重写，结果见 `docs/verification/p12a-legacy-format-roundtrip.md`。
 - [x] P12b｜历史索引尚未完成时，将启动期间到达的复制内容按序暂存，并在索引完成后全部处理；暂停时清空队列。RED/GREEN 结果见 `docs/verification/p12b-startup-capture-queue.md`。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
@@ -38,6 +40,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P10b 原图预览**：轻量采集条目可能 `isMimeDataLoaded=false` 却已有图片字节，先用不触发懒加载的快速载荷访问，再回退磁盘。QML 缩放回读 `Image.implicitWidth/Height` 会与 PreserveAspectFit 形成循环，原始尺寸回退使用只读 `sourceSize`。
 
 - **近期切片（2026-12-04）**：提交 `cc2a86c` 完成 P06e、P08b、P10a、P13a；`54ea3c7` 修复 P04a 短卡片正文视口；`8e7d587` 将短卡回归改为检查头部时间固定且正文可滚入视口；`1a52cc4` 通过 GNOME 协议 v2 和隔离代次契约拒绝恢复后的晚到快照；`77615ce` 修复 Paste Stack 挤压紧凑工具栏标题。提交 `65b7403` 完成 P12a 旧 `.mpaste` v4–v6 读回与 v7 回写契约；`47599f2` 完成 P12b 启动索引期间多条复制的有序暂存。P12 验收映射见 `docs/verification/p12-history-capture-integrity.md`。P13c 的 Windows 显示亲和性能力已完成隔离契约，真实录屏/共享程序仍待 P13 桌面联验。P14a 的筛选微基准见 `docs/verification/p14a-widget-search-filter-performance.md`。Quick 完整 CTest 为 4/4；桌面验收仍按各切片说明保留。
 - **P02 桌面交接**：EmEditor 焦点跳到菜单栏的问题与目标粘贴故障无关；用户要求优先继续功能并减少测试，不再复测此焦点问题。`Ctrl+Win+V` 在本机被系统占用，当前设置为 `Ctrl+Win+Shift+V`；实体按键、目标粘贴与重启仍待用户验收。原生剪贴板短锁实验曾出现空读回或超过预算的阻塞，重启前先诊断发布与接收差异，不继续盲调。
