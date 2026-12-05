@@ -27,6 +27,8 @@ update: 修改本目录文件时，同步更新本 README。
 - `LocalSaver::mimeSectionContainsKeyword` 以固定大小的块扫描可搜索 MIME，避免跳过超过 2 MiB 的单段正文；HTML 流扫描会在移除标记后连接相邻文本，以支持跨内联标签的短语检索。
 - 外部严格 keyword scanner 将 MIME charset 传入块扫描，支持显式 UTF-16LE/BE 和 UTF-16 BOM，按字节序处理 HTML 标记与正文匹配。UTF-16 块和尾部重叠保留偶数字节，支持跨块短语与代理对；声明为 UTF-16 却缺少 BOM、BOM 与显式字节序冲突或遇到不完整末尾代码单元时报告读失败。旧三参数 scanner 沿用现有编码探测与匹配行为。
 - `LocalSaver::readPlainTextBounded` 为本地 MCP 读取存储的 plain MIME，支持 UTF-8 与显式 charset/BOM 的 UTF-16，按完整 Unicode 字符返回至多 65536 UTF-8 字节并报告截断及源载荷大小。去重表保存文件范围，其他载荷通过 seek 跳过。外部 reader 严格使用快照 offset，解析上限为 4096 个 MIME 格式、每格式名 8192 序列化字节，工作线程不创建 QMimeData/QPixmap。keyword scanner 的可选读成功输出与取消标记供独立 MCP 请求使用，旧调用继续可用。
+- `LocalSaver::readRelatedPlainTextBounded` 是独立的推荐读取入口，返回正文前扫描完整 MIME 目录，最多 4096 项、每格式名 8192 序列化字节、累计目录头 1 MiB，核对所有载荷文件范围和去重引用。KDE secret hint、Windows 两项排除格式及原始/Qt wrapper 的历史 DWORD 标记参与检查，标记值最多读取 64 字节，未知或异常值保守拒绝，历史 DWORD 仅明确的 little-endian `1` 放行。读取支持取消和前后文件 stat 核对，正文按完整 Unicode 字符截断，来源最多 2048、候选最多 512 UTF-8 字节。普通正文 reader 保留原行为。
+- 推荐只能核验文件当前保留的敏感标记。旧记录可能已丢失标记，v4–v6 来源应用为空而被跳过，不能据此识别全部敏感正文；磁盘格式继续使用 v7，兼容读取 v4–v6。
 - `OpenGraphItem.h` / `OpenGraphItem.cpp`：链接元数据模型，用于保存标题、描述、预览图等信息。
 
 ## 维护约定

@@ -175,6 +175,10 @@
         <translatorcomment>已 top-panel 显示为准</translatorcomment>
         <translation type="unfinished">终端</translation>
     </message>
+    <message>
+        <source>Local model settings could not be saved. Check profile permissions and retry.</source>
+        <translation>无法保存本地模型设置，请检查配置目录权限后重试。</translation>
+    </message>
 </context>
 <context>
     <name>MPasteSettingsWidget</name>
@@ -703,6 +707,10 @@
         <source>Share snapshot</source>
         <translation>共享快照</translation>
     </message>
+    <message>
+        <source>查找相关条目</source>
+        <translation>查找相关条目</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanelHost</name>
@@ -798,6 +806,14 @@
     <message>
         <source>Folder sharing</source>
         <translation>文件夹共享</translation>
+    </message>
+    <message>
+        <source>相关条目或来源已变化，请重新查找</source>
+        <translation>相关条目或来源已变化，请重新查找</translation>
+    </message>
+    <message>
+        <source>相关条目仍在载入或已不可用，请稍后重试</source>
+        <translation>相关条目仍在载入或已不可用，请稍后重试</translation>
     </message>
 </context>
 <context>
@@ -1350,6 +1366,22 @@
         <source>GGUF models (*.gguf);;All files (*)</source>
         <translation>GGUF 模型 (*.gguf);;所有文件 (*)</translation>
     </message>
+    <message>
+        <source>Enable local related-item lookup</source>
+        <translation>启用本地相关条目查找</translation>
+    </message>
+    <message>
+        <source>Local writing processes the selected text on this computer. Related-item lookup also processes eligible recent excerpts from the current board. Unknown or excluded sources are skipped. Choose a local llama.cpp server executable and a GGUF model to enable either feature.</source>
+        <translation>本地润色在本机处理所选文本。相关条目查找还会处理当前看板内合格的近期文本摘要，跳过来源未知或已排除的内容。请选择本地 llama.cpp 服务程序和 GGUF 模型，以启用所需功能。</translation>
+    </message>
+    <message>
+        <source>Related-item lookup is enabled</source>
+        <translation>相关条目查找已启用</translation>
+    </message>
+    <message>
+        <source>Related-item lookup is disabled</source>
+        <translation>相关条目查找已关闭</translation>
+    </message>
 </context>
 <context>
     <name>LocalWritingService</name>
@@ -1476,6 +1508,46 @@
     <message>
         <source>The result could not be copied. Retry the copy.</source>
         <translation>无法复制结果，请重试。</translation>
+    </message>
+    <message>
+        <source>This item has a sensitive or ambiguous clipboard marker and cannot be used for related lookup.</source>
+        <translation>此条目含有敏感或含义不明确的剪贴板标记，无法用于相关条目查找。</translation>
+    </message>
+    <message>
+        <source>Privacy settings changed. Start the related lookup again.</source>
+        <translation>隐私设置已变化，请重新开始相关条目查找。</translation>
+    </message>
+    <message>
+        <source>Finding related items…</source>
+        <translation>正在查找相关条目…</translation>
+    </message>
+    <message>
+        <source>Select a saved plain-text item to find related items.</source>
+        <translation>请选择一条已保存的纯文本以查找相关条目。</translation>
+    </message>
+    <message>
+        <source>The selected text exceeds the 2 KiB related-lookup limit.</source>
+        <translation>所选文本超过相关条目查找的 2 KiB 输入上限。</translation>
+    </message>
+    <message>
+        <source>Reading eligible recent items…</source>
+        <translation>正在读取合格的近期条目…</translation>
+    </message>
+    <message>
+        <source>The local model returned invalid related-item numbers. Retry the lookup.</source>
+        <translation>本地模型返回的相关条目编号无效，请重试查找。</translation>
+    </message>
+    <message>
+        <source>The local model returned incomplete related-item numbers. Retry the lookup.</source>
+        <translation>本地模型返回的相关条目编号不完整，请重试查找。</translation>
+    </message>
+    <message>
+        <source>Enable related items in local model settings to start this lookup.</source>
+        <translation>请在本地模型设置中启用相关条目查找后再开始。</translation>
+    </message>
+    <message>
+        <source>The selected item&apos;s source application is unknown or excluded. Choose another item.</source>
+        <translation>所选条目的来源应用未知或已被排除，请选择其他条目。</translation>
     </message>
 </context>
 <context>
@@ -2073,6 +2145,85 @@ Only its direct successor can update this item. Local content changes produce a 
     <message>
         <source>This version is not the direct successor of the linked baseline. Keep both versions or import a separate copy.</source>
         <translation>此版本不是关联基线的直接后继。请保留两个版本，或导入独立副本。</translation>
+    </message>
+</context>
+<context>
+    <name>PanelRelatedItemsDialog</name>
+    <message>
+        <source>正在本地查找相关条目…</source>
+        <translation>正在本地查找相关条目…</translation>
+    </message>
+    <message>
+        <source>来源或设置已变化，请重新查找</source>
+        <translation>来源或设置已变化，请重新查找</translation>
+    </message>
+    <message>
+        <source>条目仍在载入或已变化，请稍后重试</source>
+        <translation>条目仍在载入或已变化，请稍后重试</translation>
+    </message>
+    <message>
+        <source>查找相关条目</source>
+        <translation>查找相关条目</translation>
+    </message>
+    <message>
+        <source>正在本地查找</source>
+        <translation>正在本地查找</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>范围为「%1」最近 8 条合格文本，最多返回 3 条相关结果。</source>
+        <translation>范围为「%1」最近 8 条合格文本，最多返回 3 条相关结果。</translation>
+    </message>
+    <message>
+        <source>开始后在本机处理所选文本及候选摘要。未知来源、排除应用和可识别的敏感条目会被跳过。</source>
+        <translation>开始后在本机处理所选文本及候选摘要。未知来源、排除应用和可识别的敏感条目会被跳过。</translation>
+    </message>
+    <message>
+        <source>旧记录可能缺少来源或已丢失敏感标记，参与范围有限，也无法识别所有敏感内容。</source>
+        <translation>旧记录可能缺少来源或已丢失敏感标记，参与范围有限，也无法识别所有敏感内容。</translation>
+    </message>
+    <message>
+        <source>相关条目查找默认关闭。请在设置中单独启用，并选择本地引擎和模型。</source>
+        <translation>相关条目查找默认关闭。请在设置中单独启用，并选择本地引擎和模型。</translation>
+    </message>
+    <message>
+        <source>候选 %1 条 · 跳过 %2 条</source>
+        <translation>候选 %1 条 · 跳过 %2 条</translation>
+    </message>
+    <message>
+        <source>在本次候选范围内没有找到相关条目。</source>
+        <translation>在本次候选范围内没有找到相关条目。</translation>
+    </message>
+    <message>
+        <source>文本条目</source>
+        <translation>文本条目</translation>
+    </message>
+    <message>
+        <source>前往条目</source>
+        <translation>前往条目</translation>
+    </message>
+    <message>
+        <source>设置</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>查找中…</source>
+        <translation>查找中…</translation>
+    </message>
+    <message>
+        <source>重试</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>开始查找</source>
+        <translation>开始查找</translation>
     </message>
 </context>
 </TS>

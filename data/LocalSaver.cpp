@@ -1,5 +1,5 @@
 // input: Depends on LocalSaver.h, Qt serialization primitives, and clipboard item metadata/MIME payloads.
-// output: Implements `.mpaste` persistence, exact MIME, bounded plain reads and charset-aware external search.
+// output: Persistence, exact MIME, complete-directory related privacy reads and external search.
 // pos: Data-layer persistence implementation responsible for durable item storage and current-format reload.
 // update: If I change, update this header block and my folder README.md.
 // note: Preserve alias/pin metadata, avoid empty MIME payloads when rehydrating, and use shared card preview metrics.
@@ -1024,6 +1024,125 @@ LocalSaver::PlainTextReadResult LocalSaver::readPlainTextBounded(
     failure.status = unsupportedPlain ? PlainTextReadStatus::UnsupportedEncoding
                                      : PlainTextReadStatus::NoPlainText;
     return failure;
+}
+
+LocalSaver::PlainTextReadResult LocalSaver::readRelatedPlainTextBounded(
+    const QString &filePath, quint64 mimeOffset, qint64 maxUtf8Bytes,
+    const std::atomic_bool *cancelled) {
+    PlainTextReadResult failure;
+    const auto stopped = [&] { return cancelled && cancelled->load(); };
+    if (stopped()) {
+        failure.status = PlainTextReadStatus::Cancelled;
+        return failure;
+    }
+    if (filePath.isEmpty() || maxUtf8Bytes < 1 || maxUtf8Bytes > 2048) return failure;
+    const QFileInfo before(filePath);
+    QFile file(filePath);
+    if (!before.isFile() || !file.open(QIODevice::ReadOnly)
+        || !seekToMimeSection(file, mimeOffset, nullptr, false)) return failure;
+    QDataStream in(&file);
+    quint32 count = 0;
+    in >> count;
+    constexpr quint32 MaxFormats = 4096;
+    constexpr qint64 MaxDirectoryBytes = 1024 * 1024;
+    if (in.status() != QDataStream::Ok || count > MaxFormats
+        || static_cast<qint64>(count) > (file.size() - file.pos()) / 12) return failure;
+    struct BlobLocation { quint64 offset = 0; quint32 size = 0; };
+    struct PlainLocation { BlobLocation blob; StoredPlainEncoding encoding; };
+    QList<BlobLocation> blobs;
+    QList<PlainLocation> plainLocations;
+    QSet<QString> formats;
+    qint64 directoryBytes = 0;
+    bool unsupportedPlain = false;
+    for (quint32 index = 0; index < count; ++index) {
+        if (stopped()) {
+            failure.status = PlainTextReadStatus::Cancelled;
+            return failure;
+        }
+        QString format;
+        quint32 dataIndex = 0, dataSize = 0;
+        const qint64 start = file.pos();
+        if (!readBoundedMimeHeader(in, file, format, dataIndex, dataSize)) return failure;
+        directoryBytes += file.pos() - start;
+        const QString normalized = format.trimmed().toLower();
+        if (directoryBytes > MaxDirectoryBytes || formats.contains(normalized)
+            || dataIndex > static_cast<quint32>(blobs.size())) return failure;
+        formats.insert(normalized);
+        const bool hasPayload = dataSize != 0 && dataSize != 0xffffffff;
+        if (hasPayload && (dataIndex < static_cast<quint32>(blobs.size())
+            || static_cast<qint64>(dataSize) > file.size() - file.pos())) return failure;
+        if (dataIndex == static_cast<quint32>(blobs.size()))
+            blobs.append({static_cast<quint64>(file.pos()), hasPayload ? dataSize : 0});
+        const BlobLocation blob = blobs.at(static_cast<int>(dataIndex));
+        if (hasPayload && !skipBytes(&file, dataSize)) return failure;
+        const qint64 nextEntry = file.pos();
+
+        QString marker = format.section(QLatin1Char(';'), 0, 0).trimmed();
+        if (marker.compare(QStringLiteral("application/x-qt-windows-mime"), Qt::CaseInsensitive) == 0) {
+            marker.clear();
+            const QStringList parameters = format.split(QLatin1Char(';'));
+            for (int parameter = 1; parameter < parameters.size(); ++parameter) {
+                const QString part = parameters.at(parameter).trimmed();
+                const int equals = part.indexOf(QLatin1Char('='));
+                if (equals < 0 || part.left(equals).trimmed().compare(
+                        QStringLiteral("value"), Qt::CaseInsensitive) != 0) continue;
+                if (!marker.isEmpty()) return failure;
+                marker = part.mid(equals + 1).trimmed();
+                if (marker.startsWith(QLatin1Char('"')) && marker.endsWith(QLatin1Char('"')))
+                    marker = marker.mid(1, marker.size() - 2);
+            }
+            if (marker.isEmpty()) return failure;
+        }
+        const bool exclude = marker.compare(QStringLiteral("ExcludeClipboardContentFromMonitorProcessing"),
+                                             Qt::CaseInsensitive) == 0
+            || marker.compare(QStringLiteral("Clipboard Viewer Ignore"), Qt::CaseInsensitive) == 0;
+        const bool history = marker.compare(QStringLiteral("CanIncludeInClipboardHistory"),
+                                             Qt::CaseInsensitive) == 0;
+        const bool kde = marker.compare(QStringLiteral("x-kde-passwordManagerHint"),
+                                         Qt::CaseInsensitive) == 0;
+        if (exclude) {
+            failure.status = PlainTextReadStatus::SensitiveContent;
+            return failure;
+        }
+        if (history || kde) {
+            // Only a known affirmative DWORD is unambiguous. KDE defines the
+            // secret value, so unknown/empty hints are conservatively excluded.
+            if (blob.size > 64 || (history && blob.size != 4)
+                || !file.seek(static_cast<qint64>(blob.offset))) {
+                failure.status = PlainTextReadStatus::SensitiveContent;
+                return failure;
+            }
+            const QByteArray value = file.read(blob.size);
+            if (value.size() != blob.size || !file.seek(nextEntry)) return failure;
+            const bool canInclude = history && value == QByteArray::fromHex("01000000");
+            if (!canInclude || (kde && value.trimmed() == QByteArrayLiteral("secret"))) {
+                failure.status = PlainTextReadStatus::SensitiveContent;
+                return failure;
+            }
+        }
+        if (normalized.section(QLatin1Char(';'), 0, 0).trimmed() != QStringLiteral("text/plain"))
+            continue;
+        const StoredPlainEncoding encoding = storedPlainEncoding(format);
+        if (encoding == StoredPlainEncoding::Unsupported) unsupportedPlain = true;
+        else plainLocations.append({blob, encoding});
+    }
+    // No text escapes until every MIME name, payload location and marker passed.
+    if (in.status() != QDataStream::Ok || stopped()) {
+        if (stopped()) failure.status = PlainTextReadStatus::Cancelled;
+        return failure;
+    }
+    if (plainLocations.isEmpty()) {
+        failure.status = unsupportedPlain ? PlainTextReadStatus::UnsupportedEncoding
+                                         : PlainTextReadStatus::NoPlainText;
+        return failure;
+    }
+    const PlainLocation &plain = plainLocations.first();
+    PlainTextReadResult result = decodeBoundedPlain(file, plain.blob.offset, plain.blob.size,
+                                                   plain.encoding, maxUtf8Bytes, cancelled);
+    const QFileInfo after(filePath);
+    if (!after.isFile() || before.size() != after.size()
+        || before.lastModified() != after.lastModified()) return failure;
+    return result;
 }
 
 bool LocalSaver::mimeSectionContainsKeyword(const QString &filePath, quint64 offset,

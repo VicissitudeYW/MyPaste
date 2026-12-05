@@ -1,5 +1,5 @@
 // input: Synthetic persisted text, optional real local runtime and in-memory publication.
-// output: Configuration, Quick entry, real inference, cancellation and guarded copy evidence.
+// output: Writing contracts plus bounded related privacy/mapping/cancellation and Quick navigation.
 // pos: Isolated writing contracts, invoked before desktop host startup.
 // update: Keep tests/writing/README.md and docs/verification/p17a-local-writing.md in sync.
 #include "LocalWritingContracts.h"
@@ -12,6 +12,8 @@
 #include "utils/RuntimeProfile.h"
 #include "widget/LocalWritingSettingsDialog.h"
 #include <QCheckBox>
+#include <QCoreApplication>
+#include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -19,11 +21,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelHost.h"
+#include <QQuickItem>
 #include <QQuickWindow>
 #endif
 
@@ -72,6 +77,40 @@ QByteArray fileBytes(const QString &path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
+
+bool replaceSyntheticMime(const QString &path,
+                          const QList<QPair<QString, QByteArray>> &formats) {
+    LocalSaver saver;
+    const ClipboardItem item = saver.loadFromFileLight(path);
+    if (item.getName().isEmpty()) return false;
+    QFile file(path);
+    const qint64 offset = static_cast<qint64>(item.mimeDataFileOffset());
+    if (!file.open(QIODevice::ReadWrite) || !file.resize(offset) || !file.seek(offset)) return false;
+    QDataStream out(&file);
+    out << quint32(formats.size());
+    QHash<QByteArray, quint32> blobs;
+    for (const auto &format : formats) {
+        const auto previous = blobs.constFind(format.second);
+        if (previous != blobs.cend()) out << format.first << previous.value() << QByteArray();
+        else {
+            const quint32 index = blobs.size();
+            blobs.insert(format.second, index);
+            out << format.first << index << format.second;
+        }
+    }
+    return out.status() == QDataStream::Ok && file.flush();
+}
+
+#ifdef MPASTE_ENABLE_QUICK_UI
+QQuickItem *visualItem(QQuickItem *parent, const QString &name) {
+    if (!parent) return nullptr;
+    if (parent->objectName() == name) return parent;
+    for (auto *child : parent->childItems()) {
+        if (auto *found = visualItem(child, name)) return found;
+    }
+    return nullptr;
+}
+#endif
 }
 
 class LocalWritingContracts final : public QObject {
@@ -114,6 +153,365 @@ private slots:
         QVERIFY(!host.writingResult().value("error").toString().isEmpty());
         host.clearWritingResult();
         QVERIFY(host.writingResult().value("text").toString().isEmpty());
+#endif
+    }
+
+    void relatedItemsPrivacyMappingAndCancellation() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        auto *settings = MPasteSettings::getInst();
+        const QStringList oldIgnored = settings->getIgnoredApps();
+        const bool oldSkip = settings->isSkipSensitive();
+        ClipboardBoardSession history(QStringLiteral("related-contract-history"));
+        ClipboardBoardSession other(QStringLiteral("related-contract-other"));
+        history.setRetainAfterHistoryExpiry(true);
+        other.setRetainAfterHistoryExpiry(true);
+        const QDateTime base = QDateTime::currentDateTime();
+        const auto save = [&](const QString &id, const QString &text, int recency,
+                              const QString &app = QStringLiteral("SyntheticEditor")) {
+            ClipboardItem item = plainItem(id, text);
+            item.setSourceApp(app);
+            item.setTime(base.addSecs(recency));
+            history.service()->saveItemQuiet(item);
+            return history.service()->filePathForName(id);
+        };
+        const QString sourceId = QStringLiteral("related-source");
+        const QString sourceText = QStringLiteral("Please find the meeting rescheduling instructions.");
+        save(sourceId, sourceText, 100);
+        save(QStringLiteral("related-unknown"), QStringLiteral("unknown source candidate"), 99, {});
+        save(QStringLiteral("related-ignored"), QStringLiteral("ignored source candidate"), 98,
+             QStringLiteral("BlockedEditor"));
+        save(QStringLiteral("related-equal-source"), sourceText, 97);
+        const auto sensitive = [&](const QString &id, int recency,
+                                   const QList<QPair<QString, QByteArray>> &markers) {
+            const QString body = QStringLiteral("synthetic sensitive %1").arg(id);
+            const QString path = save(id, body, recency);
+            QList<QPair<QString, QByteArray>> directory{{QStringLiteral("text/plain"), body.toUtf8()}};
+            directory.append(markers);
+            return replaceSyntheticMime(path, directory);
+        };
+        QVERIFY(sensitive(QStringLiteral("related-kde"), 96,
+            {{QStringLiteral("application/x-synthetic-value"), QByteArrayLiteral("secret")},
+             {QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret")}}));
+        QVERIFY(sensitive(QStringLiteral("related-history"), 95,
+            {{QStringLiteral("application/x-synthetic-dword"), QByteArray(4, '\0')},
+             {QStringLiteral("application/x-qt-windows-mime;value=\"CanIncludeInClipboardHistory\""), QByteArray(4, '\0')}}));
+        QVERIFY(sensitive(QStringLiteral("related-exclude"), 94,
+            {{QStringLiteral("ExcludeClipboardContentFromMonitorProcessing"), QByteArray()}}));
+        QVERIFY(sensitive(QStringLiteral("related-viewer"), 93,
+            {{QStringLiteral("application/x-qt-windows-mime;value=\"Clipboard Viewer Ignore\""), QByteArray()}}));
+        for (int index = 0; index < 10; ++index) {
+            const QString body = QStringLiteral("Candidate %1 can reschedule appointments. ").arg(index)
+                + QString(600, QChar(0x4f1a));
+            save(QStringLiteral("related-good-%1").arg(index), body, 80 - index * 2);
+            if (index == 0) save(QStringLiteral("related-good-duplicate"), body, 79);
+        }
+        ClipboardItem elsewhere = plainItem(QStringLiteral("other-board-only"), QStringLiteral("cross-board candidate"));
+        elsewhere.setSourceApp(QStringLiteral("SyntheticEditor"));
+        other.service()->saveItemQuiet(elsewhere);
+        history.loadFromSaveDirDeferred();
+        other.loadFromSaveDirDeferred();
+        QTRY_VERIFY(history.service()->isIndexReady() && other.service()->isIndexReady());
+        QTRY_VERIFY(history.model()->rowForName(sourceId) >= 0);
+        ClipboardBoardService::IndexedSourceSnapshot sourceSnapshot;
+        QCOMPARE(history.service()->snapshotIndexedItem(sourceId, &sourceSnapshot),
+                 ClipboardBoardService::ExternalAccessStatus::Ok);
+        QCOMPARE(sourceSnapshot.meta.sourceApp, QStringLiteral("SyntheticEditor"));
+        ClipboardApplication application({{"history", &history}, {"other", &other}}, &history,
+            &other, std::make_unique<QuietMonitor>());
+        application.setCapturePaused(true);
+        auto *service = application.localWritingService();
+        const auto restore = qScopeGuard([&] {
+            service->setRelatedInferenceBoundaryForTest({});
+            service->configure(false, false, {}, {});
+            settings->setIgnoredApps(oldIgnored);
+            settings->setSkipSensitive(oldSkip);
+        });
+        QString error;
+        QVERIFY(service->configure(false, false, {}, {}, &error));
+        QVERIFY(!service->isRelatedEnabled());
+        QVERIFY(!service->requestRelatedItems("history", sourceId, 1));
+        QCOMPARE(service->state().value("mode").toString(), QStringLiteral("related"));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        settings->setIgnoredApps({QStringLiteral("BlockedEditor")});
+        QTemporaryDir modelDirectory;
+        QFile model(modelDirectory.filePath(QStringLiteral("synthetic.gguf")));
+        QVERIFY(model.open(QIODevice::WriteOnly));
+        QCOMPARE(model.write("GGUFsynthetic"), qint64(13));
+        model.close();
+        const QString engine = QCoreApplication::applicationFilePath();
+        QVERIFY(service->configure(false, true, engine, model.fileName(), &error));
+        QVERIFY(service->isRelatedEnabled() && !service->isEnabled());
+        // The compatible P17a overload retains the independent related consent.
+        QVERIFY(service->configure(false, engine, model.fileName(), &error));
+        QVERIFY(service->isRelatedEnabled());
+        QVERIFY(!service->configure(true, true, "missing-engine", "missing.gguf", &error));
+        QVERIFY(service->isRelatedEnabled() && !service->isEnabled());
+        LocalWritingSettingsDialog settingsDialog(service);
+        auto *relatedCheckbox = settingsDialog.findChild<QCheckBox *>("localRelatedItemsEnabled");
+        QVERIFY(relatedCheckbox && relatedCheckbox->isChecked());
+
+        QJsonObject observedRequest;
+        int dispatches = 0;
+        bool hold = false;
+        QString response = QStringLiteral("[2,1]");
+        std::function<void(const QString &)> late;
+        QVERIFY(service->setRelatedInferenceBoundaryForTest(
+            [&](const QJsonObject &request, std::function<void(const QString &)> finish) {
+                ++dispatches;
+                observedRequest = request;
+                if (hold) late = std::move(finish);
+                else finish(response);
+            }));
+#ifdef MPASTE_ENABLE_QUICK_UI
+        QTemporaryDir metadata;
+        QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard("history");
+        host.showPanel();
+        auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
+        auto *action = host.window()->findChild<QObject *>("findRelatedItemsMenuItem");
+        auto *popup = host.window()->findChild<QObject *>("relatedItemsDialog");
+        auto *start = host.window()->findChild<QObject *>("startRelatedItemsButton");
+        QVERIFY(menu && action && popup && start);
+        QVERIFY(menu->setProperty("sourceBoardId", QStringLiteral("history")));
+        QVERIFY(menu->setProperty("itemId", sourceId));
+        const QVariantMap target{{"boardId", QStringLiteral("history")}, {"itemId", sourceId}};
+        QVERIFY(menu->setProperty("itemIds", QVariantList{target}));
+        QVERIFY(menu->setProperty("contentType", int(Text)));
+        QVERIFY(QMetaObject::invokeMethod(menu, "open", Qt::DirectConnection));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(action->property("visible").toBool());
+        QVERIFY(menu->setProperty("contentType", int(Image)));
+        QVERIFY(!action->property("visible").toBool());
+        QVERIFY(menu->setProperty("contentType", int(Text)));
+        QVERIFY(menu->setProperty("itemIds", QVariantList{target, target}));
+        QVERIFY(!action->property("visible").toBool());
+        QVERIFY(menu->setProperty("itemIds", QVariantList{target}));
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered", Qt::DirectConnection));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close", Qt::DirectConnection));
+        QTRY_VERIFY(popup->property("visible").toBool());
+        QCOMPARE(dispatches, 0);
+        QVERIFY(!service->state().value("pending").toBool());
+        QVERIFY(service->configure(false, false, engine, model.fileName(), &error));
+        QTRY_VERIFY(!start->property("enabled").toBool());
+        auto *disabledNotice = host.window()->findChild<QObject *>("relatedItemsDisabledNotice");
+        QVERIFY(disabledNotice && disabledNotice->property("visible").toBool());
+        QVERIFY(service->configure(false, true, engine, model.fileName(), &error));
+        QTRY_VERIFY(start->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(start, "clicked", Qt::DirectConnection));
+        QTRY_COMPARE(dispatches, 1);
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+#else
+        QVERIFY(service->requestRelatedItems("history", sourceId, 2));
+        QTRY_COMPARE(dispatches, 1);
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+#endif
+        QVERIFY2(service->state().value("error").toString().isEmpty(),
+                 qPrintable(service->state().value("error").toString()));
+        QCOMPARE(service->state().value("candidateCount").toInt(), 8);
+        QVERIFY(service->state().value("skippedCount").toInt() >= 8);
+        const auto user = observedRequest.value("messages").toArray().last().toObject().value("content").toString();
+        const QJsonObject payload = QJsonDocument::fromJson(user.toUtf8()).object();
+        QCOMPARE(payload.value("selected_text").toString(), sourceText);
+        const QJsonArray offered = payload.value("candidates").toArray();
+        QCOMPARE(offered.size(), 8);
+        QSet<QString> excerpts;
+        for (const auto &value : offered) {
+            const QString excerpt = value.toObject().value("text").toString();
+            QVERIFY(excerpt.toUtf8().size() <= 512);
+            QVERIFY(excerpt.startsWith(QStringLiteral("Candidate ")));
+            QVERIFY(!excerpts.contains(excerpt));
+            excerpts.insert(excerpt);
+        }
+        const QVariantList results = service->state().value("relatedItems").toList();
+        QCOMPARE(results.size(), 2);
+        QCOMPARE(results.at(0).toMap().value("excerpt").toString(), offered.at(1).toObject().value("text").toString());
+        QCOMPARE(results.at(1).toMap().value("excerpt").toString(), offered.at(0).toObject().value("text").toString());
+        const QString resultId = results.first().toMap().value("itemId").toString();
+        const quint64 view = service->state().value("viewGeneration").toULongLong();
+        QVERIFY(service->relatedTargetCurrent(resultId, view));
+        QVERIFY(!service->relatedTargetCurrent(resultId, view + 1));
+        QVERIFY(!service->relatedTargetCurrent(sourceId, view));
+        QVERIFY(!service->relatedTargetCurrent(QStringLiteral("other-board-only"), view));
+        QVERIFY(!service->copyResult(this));
+#ifdef MPASTE_ENABLE_QUICK_UI
+        QTRY_VERIFY(visualItem(host.window()->contentItem(), "showRelatedItem:" + resultId));
+        auto *go = visualItem(host.window()->contentItem(), "showRelatedItem:" + resultId);
+        QVERIFY(QMetaObject::invokeMethod(go, "clicked", Qt::DirectConnection));
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+#endif
+        // Strict output mapping rejects prose, foreign IDs, duplicates and fractions.
+        for (const QString &invalid : {QStringLiteral("[99]"), QStringLiteral("[1,1]"),
+                QStringLiteral("[1.5]"), QStringLiteral("[true]"), QStringLiteral("[1,2,3,4]"),
+                QStringLiteral("```json\n[1]\n```"), QStringLiteral("[1] extra")}) {
+            response = invalid;
+            QVERIFY(service->requestRelatedItems("history", sourceId, 10));
+            QTRY_VERIFY(!service->state().value("pending").toBool());
+            QVERIFY(!service->state().value("error").toString().isEmpty());
+            QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        }
+        response = QStringLiteral("[]");
+        QVERIFY(service->requestRelatedItems("history", sourceId, 11));
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+        QVERIFY(service->state().value("error").toString().isEmpty());
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+
+        // Cancel a real source-read request before delivery, then reject a held late response.
+        const int beforeCancelledRead = dispatches;
+        QVERIFY(service->requestRelatedItems("history", sourceId, 12));
+        service->clear();
+        QTest::qWait(20);
+        QCOMPARE(dispatches, beforeCancelledRead);
+        hold = true;
+        QVERIFY(service->requestRelatedItems("history", sourceId, 13));
+        QTRY_VERIFY(bool(late));
+        const auto cancelledReply = std::move(late);
+        late = {};
+        service->clear();
+        cancelledReply(QStringLiteral("[1]"));
+        QTest::qWait(20);
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        QVERIFY(!service->state().value("pending").toBool());
+
+        QVERIFY(service->requestRelatedItems("history", sourceId, 14));
+        QTRY_VERIFY(bool(late));
+        const auto privacyReply = std::move(late);
+        late = {};
+        settings->setIgnoredApps({QStringLiteral("BlockedEditor"), QStringLiteral("SyntheticEditor")});
+        QVERIFY(!service->state().value("pending").toBool());
+        privacyReply(QStringLiteral("[1]"));
+        QTest::qWait(20);
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        settings->setIgnoredApps({QStringLiteral("BlockedEditor")});
+        QVERIFY(service->requestRelatedItems("history", sourceId, 15));
+        QTRY_VERIFY(bool(late));
+        const auto sourceReply = std::move(late);
+        late = {};
+        QVERIFY(history.renameItem(sourceId, QStringLiteral("changed source alias"), &error));
+        QVERIFY(!service->state().value("pending").toBool());
+        sourceReply(QStringLiteral("[1]"));
+        QTest::qWait(20);
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        hold = false;
+        response = QStringLiteral("[1]");
+        QVERIFY(service->requestRelatedItems("history", sourceId, 16));
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+        const auto fresh = service->state().value("relatedItems").toList();
+        QVERIFY(!fresh.isEmpty());
+        const QString changedTarget = fresh.first().toMap().value("itemId").toString();
+        QVERIFY(service->relatedTargetCurrent(changedTarget, 16));
+        QVERIFY(history.renameItem(changedTarget, QStringLiteral("changed target alias"), &error));
+        QVERIFY(!service->relatedTargetCurrent(changedTarget, 16));
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        QVERIFY(service->requestRelatedItems("history", sourceId, 17));
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+        QVERIFY(service->configure(false, false, engine, model.fileName(), &error));
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        QVERIFY(!service->relatedTargetCurrent(changedTarget, 17));
+        QVERIFY(service->configure(false, true, engine, model.fileName(), &error));
+        QVERIFY(!service->requestRelatedItems("history", QStringLiteral("related-unknown"), 18));
+        QVERIFY(!service->requestRelatedItems("history", QStringLiteral("related-ignored"), 19));
+        QVERIFY(service->requestRelatedItems("history", QStringLiteral("related-kde"), 20));
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+
+        const int beforeEmpty = dispatches;
+        QVERIFY(service->requestRelatedItems("other", QStringLiteral("other-board-only"), 21));
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+        QCOMPARE(dispatches, beforeEmpty);
+        QCOMPARE(service->state().value("candidateCount").toInt(), 0);
+        QVERIFY(service->state().value("error").toString().isEmpty());
+        const QString largeId = QStringLiteral("related-over-source-budget");
+        save(largeId, QString(2049, QLatin1Char('x')), 200);
+        QVERIFY(service->requestRelatedItems("history", largeId, 22));
+        QTRY_VERIFY(!service->state().value("pending").toBool());
+        QVERIFY(service->state().value("error").toString().contains(QStringLiteral("2 KiB")));
+
+        hold = true;
+        QVERIFY(service->requestRelatedItems("history", sourceId, 23));
+        QTRY_VERIFY(bool(late));
+        const auto settingsReply = std::move(late);
+        late = {};
+        QVERIFY(service->configure(false, false, engine, model.fileName(), &error));
+        settingsReply(QStringLiteral("[1]"));
+        QTest::qWait(20);
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        QVERIFY(service->configure(false, true, engine, model.fileName(), &error));
+        QVERIFY(service->requestRelatedItems("history", sourceId, 24));
+        QTRY_VERIFY(bool(late));
+        const auto sensitivityReply = std::move(late);
+        late = {};
+        settings->setSkipSensitive(!oldSkip);
+        QVERIFY(!service->state().value("pending").toBool());
+        sensitivityReply(QStringLiteral("[1]"));
+        QTest::qWait(20);
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        settings->setSkipSensitive(oldSkip);
+        QVERIFY(service->requestRelatedItems("history", sourceId, 25));
+        QTRY_VERIFY(bool(late));
+        const auto targetReply = std::move(late);
+        late = {};
+        // sourceApp-only changes participate in indexed snapshot equality.
+        LocalSaver saver;
+        ClipboardBoardService::IndexedSourceSnapshot targetSnapshot;
+        QCOMPARE(history.service()->snapshotIndexedItem(changedTarget, &targetSnapshot),
+                 ClipboardBoardService::ExternalAccessStatus::Ok);
+        ClipboardItem changed = saver.loadFromFile(targetSnapshot.meta.filePath);
+        changed.setSourceApp(QStringLiteral("BlockedEditor"));
+        history.service()->saveItem(changed);
+        QVERIFY(!history.service()->isIndexedSourceCurrent(targetSnapshot));
+        QVERIFY(!service->state().value("pending").toBool());
+        targetReply(QStringLiteral("[1]"));
+        QTest::qWait(20);
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        ClipboardItem pendingSource = saver.loadFromFile(history.service()->filePathForName(sourceId));
+        history.service()->scheduleDeferredSave(pendingSource);
+        QVERIFY(!service->requestRelatedItems("history", sourceId, 26));
+        QVERIFY(!service->state().value("pending").toBool());
+
+        // The ordinary reader retains its behavior, while the related reader
+        // examines later directory entries and conservative marker values.
+        QTemporaryDir rawDirectory;
+        const QString rawPath = rawDirectory.filePath(QStringLiteral("synthetic.mpaste"));
+        ClipboardItem raw = plainItem(QStringLiteral("synthetic"), QStringLiteral("safe saved snippet"));
+        raw.setSourceApp(QStringLiteral("SyntheticEditor"));
+        QVERIFY(saver.saveToFile(raw, rawPath));
+        const quint64 rawOffset = saver.loadFromFileLight(rawPath).mimeDataFileOffset();
+        const QString wrappedHistory = QStringLiteral("application/x-qt-windows-mime;value=\"CanIncludeInClipboardHistory\"");
+        QVERIFY(replaceSyntheticMime(rawPath, {{QStringLiteral("text/plain"), QByteArrayLiteral("safe saved snippet")},
+            {wrappedHistory, QByteArray::fromHex("01000000")}}));
+        QCOMPARE(LocalSaver::readRelatedPlainTextBounded(rawPath, rawOffset, 512).status,
+                 LocalSaver::PlainTextReadStatus::Ok);
+        for (const QByteArray &marker : {QByteArray::fromHex("00000000"), QByteArray::fromHex("02000000"),
+                                        QByteArray("ambiguous"), QByteArray(65, 'x')}) {
+            QVERIFY(replaceSyntheticMime(rawPath, {{QStringLiteral("text/plain"), QByteArrayLiteral("safe saved snippet")},
+                {QStringLiteral("application/x-synthetic-marker"), marker}, {wrappedHistory, marker}}));
+            QCOMPARE(LocalSaver::readPlainTextBounded(rawPath, rawOffset, 512).status,
+                     LocalSaver::PlainTextReadStatus::Ok);
+            const auto rejected = LocalSaver::readRelatedPlainTextBounded(rawPath, rawOffset, 512);
+            QCOMPARE(rejected.status, LocalSaver::PlainTextReadStatus::SensitiveContent);
+            QVERIFY(rejected.text.isEmpty());
+        }
+        QFile malformed(rawPath);
+        QVERIFY(malformed.open(QIODevice::ReadWrite));
+        QVERIFY(malformed.resize(rawOffset) && malformed.seek(rawOffset));
+        QDataStream malformedOut(&malformed);
+        malformedOut << quint32(2) << QStringLiteral("text/plain") << quint32(0)
+            << QByteArrayLiteral("safe saved snippet") << QStringLiteral("application/x-bad-reference")
+            << quint32(50) << QByteArray();
+        QVERIFY(malformed.flush());
+        malformed.close();
+        const auto malformedResult = LocalSaver::readRelatedPlainTextBounded(rawPath, rawOffset, 512);
+        QCOMPARE(malformedResult.status, LocalSaver::PlainTextReadStatus::ReadFailed);
+        QVERIFY(malformedResult.text.isEmpty());
+        std::atomic_bool cancelled{true};
+        QCOMPARE(LocalSaver::readRelatedPlainTextBounded(rawPath, rawOffset, 512, &cancelled).status,
+                 LocalSaver::PlainTextReadStatus::Cancelled);
+#ifdef MPASTE_ENABLE_QUICK_UI
+        host.hidePanel();
 #endif
     }
 
@@ -278,10 +676,12 @@ int runLocalWritingContracts() {
     const QString directory = QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts"));
     QDir().mkpath(directory);
     QByteArray output = (directory + QStringLiteral("/writing-contracts.txt,txt")).toLocal8Bit();
-    char program[] = "writing-contracts";
-    char option[] = "-o";
-    char *arguments[] = {program, option, output.data()};
-    return QTest::qExec(&tests, 3, arguments);
+    QList<QByteArray> arguments{QByteArrayLiteral("writing-contracts"), QByteArrayLiteral("-o"), output};
+    for (const QByteArray &function : qgetenv("MPASTE_WRITING_CONTRACTS_FILTER").split(','))
+        if (!function.trimmed().isEmpty()) arguments.append(function.trimmed());
+    QVector<char *> argv;
+    for (QByteArray &argument : arguments) argv.append(argument.data());
+    return QTest::qExec(&tests, argv.size(), argv.data());
 }
 
 #include "LocalWritingContracts.moc"

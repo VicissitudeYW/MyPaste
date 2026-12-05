@@ -1,5 +1,5 @@
 // input: RuntimeProfile and either the original native settings or an isolated INI.
-// output: Profile-local writing settings and explicitly configured folder-sharing provenance.
+// output: Profile-local inference consent, checked configuration saves and privacy changes.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -163,6 +163,7 @@ void MPasteSettings::loadSettings() {
     this->fetchLinkPreviews = settings.value("privacy/fetchLinkPreviews", this->fetchLinkPreviews).toBool();
     this->excludeFromCapture = settings.value("privacy/excludeFromCapture", this->excludeFromCapture).toBool();
     this->localWritingEnabled = settings.value("localWriting/enabled", false).toBool();
+    this->localRelatedItemsEnabled = settings.value("localWriting/relatedEnabled", false).toBool();
     this->localWritingEnginePath = settings.value("localWriting/enginePath").toString();
     this->localWritingModelPath = settings.value("localWriting/modelPath").toString();
     this->folderShareFolder = settings.value("folderSharing/folder").toString();
@@ -197,6 +198,7 @@ void MPasteSettings::saveSettings() {
     settings.setValue("privacy/fetchLinkPreviews", this->fetchLinkPreviews);
     settings.setValue("privacy/excludeFromCapture", this->excludeFromCapture);
     settings.setValue("localWriting/enabled", this->localWritingEnabled);
+    settings.setValue("localWriting/relatedEnabled", this->localRelatedItemsEnabled);
     settings.setValue("localWriting/enginePath", this->localWritingEnginePath);
     settings.setValue("localWriting/modelPath", this->localWritingModelPath);
     settings.setValue("folderSharing/folder", this->folderShareFolder);
@@ -224,7 +226,58 @@ bool MPasteSettings::isLocalWritingEnabled() const {
 }
 
 void MPasteSettings::setLocalWritingEnabled(bool enabled) {
+    if (localWritingEnabled == enabled) return;
     localWritingEnabled = enabled;
+    emit localWritingConfigurationChanged();
+}
+
+bool MPasteSettings::isLocalRelatedItemsEnabled() const {
+    return localRelatedItemsEnabled;
+}
+
+void MPasteSettings::setLocalRelatedItemsEnabled(bool enabled) {
+    if (localRelatedItemsEnabled == enabled) return;
+    localRelatedItemsEnabled = enabled;
+    emit localWritingConfigurationChanged();
+}
+
+bool MPasteSettings::configureLocalWriting(bool writingEnabled, bool relatedEnabled,
+                                          const QString &enginePath, const QString &modelPath,
+                                          QString *error) {
+    if (error) error->clear();
+    const auto backend = openSettings(profileSettingsFile);
+    QSettings &settings = *backend;
+    const QStringList keys{QStringLiteral("localWriting/enabled"),
+        QStringLiteral("localWriting/relatedEnabled"), QStringLiteral("localWriting/enginePath"),
+        QStringLiteral("localWriting/modelPath")};
+    const QVariantList values{writingEnabled, relatedEnabled, enginePath, modelPath};
+    QVariantList oldValues;
+    QList<bool> existed;
+    for (const QString &key : keys) {
+        existed.append(settings.contains(key));
+        oldValues.append(settings.value(key));
+    }
+    for (int index = 0; index < keys.size(); ++index)
+        settings.setValue(keys.at(index), values.at(index));
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        for (int index = 0; index < keys.size(); ++index) {
+            if (existed.at(index)) settings.setValue(keys.at(index), oldValues.at(index));
+            else settings.remove(keys.at(index));
+        }
+        settings.sync();
+        if (error) *error = tr("Local model settings could not be saved. Check profile permissions and retry.");
+        return false;
+    }
+    const bool changed = localWritingEnabled != writingEnabled
+        || localRelatedItemsEnabled != relatedEnabled || localWritingEnginePath != enginePath
+        || localWritingModelPath != modelPath;
+    localWritingEnabled = writingEnabled;
+    localRelatedItemsEnabled = relatedEnabled;
+    localWritingEnginePath = enginePath;
+    localWritingModelPath = modelPath;
+    if (changed) emit localWritingConfigurationChanged();
+    return true;
 }
 
 const QString &MPasteSettings::getLocalWritingEnginePath() const {
@@ -232,7 +285,9 @@ const QString &MPasteSettings::getLocalWritingEnginePath() const {
 }
 
 void MPasteSettings::setLocalWritingEnginePath(const QString &path) {
+    if (localWritingEnginePath == path) return;
     localWritingEnginePath = path;
+    emit localWritingConfigurationChanged();
 }
 
 const QString &MPasteSettings::getLocalWritingModelPath() const {
@@ -240,7 +295,9 @@ const QString &MPasteSettings::getLocalWritingModelPath() const {
 }
 
 void MPasteSettings::setLocalWritingModelPath(const QString &path) {
+    if (localWritingModelPath == path) return;
     localWritingModelPath = path;
+    emit localWritingConfigurationChanged();
 }
 
 bool MPasteSettings::isFetchLinkPreviews() const {
@@ -268,7 +325,9 @@ bool MPasteSettings::isSkipSensitive() const {
 }
 
 void MPasteSettings::setSkipSensitive(bool enabled) {
+    if (skipSensitive == enabled) return;
     skipSensitive = enabled;
+    emit privacySettingsChanged();
 }
 
 const QStringList &MPasteSettings::getIgnoredApps() const {
@@ -283,7 +342,9 @@ void MPasteSettings::setIgnoredApps(const QStringList &apps) {
             cleaned << name;
         }
     }
+    if (ignoredApps == cleaned) return;
     ignoredApps = cleaned;
+    emit privacySettingsChanged();
 }
 
 bool MPasteSettings::isIgnoredApp(const QString &appName) const {

@@ -1,5 +1,5 @@
 // input: Qt settings values and the selected startup profile.
-// output: Isolated settings for local writing and explicit folder snapshot sharing.
+// output: Isolated writing/related consent, privacy notifications and folder sharing settings.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -112,6 +112,11 @@ public:
     void setExcludeFromCapture(bool enabled);
     bool isLocalWritingEnabled() const;
     void setLocalWritingEnabled(bool enabled);
+    bool isLocalRelatedItemsEnabled() const;
+    void setLocalRelatedItemsEnabled(bool enabled);
+    bool configureLocalWriting(bool writingEnabled, bool relatedEnabled,
+                               const QString &enginePath, const QString &modelPath,
+                               QString *error = nullptr);
     const QString &getLocalWritingEnginePath() const;
     void setLocalWritingEnginePath(const QString &path);
     const QString &getLocalWritingModelPath() const;
@@ -133,6 +138,8 @@ signals:
     void themeModeChanged(MPasteSettings::ThemeMode mode);
     void cardStyleChanged(MPasteSettings::CardStyle style);
     void excludeFromCaptureChanged(bool enabled);
+    void privacySettingsChanged();
+    void localWritingConfigurationChanged();
 
 private:
     MPasteSettings();
@@ -170,6 +177,7 @@ private:
     bool fetchLinkPreviews = false;
     bool excludeFromCapture = false;
     bool localWritingEnabled = false;
+    bool localRelatedItemsEnabled = false;
     QString localWritingEnginePath;
     QString localWritingModelPath;
     QString folderShareFolder;

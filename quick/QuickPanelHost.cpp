@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, local service settings, snapshot sharing and confirmed publication.
+// output: Independent QML window, local inference settings/results, sharing and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -411,6 +411,8 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     connect(this, &QuickPanelHost::boardChanged, this, &QuickPanelHost::clearWritingResult);
     connect(application->localWritingService(), &LocalWritingService::stateChanged,
             this, &QuickPanelHost::writingResultChanged);
+    connect(application->localWritingService(), &LocalWritingService::configurationChanged,
+            this, &QuickPanelHost::localWritingConfigurationChanged);
     connect(application->pasteStack(),&PasteStackSession::countChanged,this,[this] {
         emit pasteStackChanged();
     });
@@ -901,15 +903,44 @@ QVariantMap QuickPanelHost::writingResult() const {
     return state.value(QStringLiteral("viewGeneration")).toULongLong() == writingResultGeneration_
         ? state : QVariantMap();
 }
+bool QuickPanelHost::localRelatedItemsEnabled() const {
+    const auto *service = application_ ? application_->localWritingService() : nullptr;
+    return service && service->isRelatedEnabled();
+}
 bool QuickPanelHost::requestItemRewrite(const QString &boardId, const QString &itemId) {
     auto *service = application_ ? application_->localWritingService() : nullptr;
     if (!service) return false;
     ++writingResultGeneration_;
     return service->requestRewrite(boardId, itemId, writingResultGeneration_);
 }
+bool QuickPanelHost::requestRelatedItems(const QString &boardId, const QString &itemId) {
+    auto *service = application_ ? application_->localWritingService() : nullptr;
+    if (!service) return false;
+    ++writingResultGeneration_;
+    return service->requestRelatedItems(boardId, itemId, writingResultGeneration_);
+}
+int QuickPanelHost::showRelatedItem(const QString &itemId) {
+    auto *service = application_ ? application_->localWritingService() : nullptr;
+    const QVariantMap result = writingResult();
+    if (!service || result.value(QStringLiteral("mode")).toString() != QStringLiteral("related")
+        || !service->relatedTargetCurrent(itemId, writingResultGeneration_)) {
+        setStatus(tr("相关条目或来源已变化，请重新查找"));
+        return -1;
+    }
+    const QString boardId = result.value(QStringLiteral("boardId")).toString();
+    const int row = showSearchResultInBoard(boardId, itemId);
+    if (row < 0)
+        setStatus(tr("相关条目仍在载入或已不可用，请稍后重试"));
+    return row;
+}
+void QuickPanelHost::clearRelatedItems() {
+    clearWritingResult();
+}
 bool QuickPanelHost::copyWritingResult() {
     auto *service = application_ ? application_->localWritingService() : nullptr;
-    if (!service || writingResult().isEmpty()) return false;
+    const QVariantMap result = writingResult();
+    if (!service || result.isEmpty()
+        || result.value(QStringLiteral("mode")).toString() == QStringLiteral("related")) return false;
     invalidateLinkAction();
     return service->copyResult(this);
 }

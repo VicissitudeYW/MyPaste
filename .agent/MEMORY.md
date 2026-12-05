@@ -42,7 +42,8 @@
 - [x] P15a｜当前源码的独立 Windows Release 便携包。新目录打包入口、Quick/MCP bridge、项目 GPL/署名、相对 Qt 路径、ZIP/程序哈希及包内独立离屏启动通过，星驰分组审查与独立复核通过。安装升级、完整第三方许可材料与桌面验收留在 P15，见 `docs/verification/p15a-windows-portable-package.md`。L1 初始提交指针 `865f488`（最终提交含本指针回填）。
 - [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
 - [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
-- [ ] P17｜本地智能等效能力。
+- [ ] P17｜本地智能等效能力。P17a/b 已完成，屏幕上下文与真实相关排序质量仍待后续验收。
+- [x] P17b｜Quick 选中纯文本主动查找来源看板相关条目。独立默认关闭，完整有界 MIME/来源预检、至多 8 条候选与 3 条本地 ID 结果、取消及导航复核已贯通。Debug 构建、单项离屏契约 3/0/0、三组星驰审查与独立复核通过；真实模型及屏幕上下文边界见 `docs/verification/p17b-local-related-items.md`。L1 初始提交指针 `1cfbe6c`（最终提交含本指针回填）。
 - [x] P17a｜Quick 选中纯文本的本地润色。默认关闭，自建 llama.cpp 与 GGUF、来源绑定、结果预览及确认复制；构建、真实双语模型契约 4/0/0 和星驰独立复审通过。资源与剩余验收边界见 `docs/verification/p17a-local-writing.md`。L1 初始提交指针 `03c9704`（最终提交含本指针回填）。
 - [ ] P18｜同步与共享等效能力。
 - [x] P18b｜显式关联共享与双向直接后继更新。v2 版本链、完整原始 MIME 基线、稳定本地 UUID、最新完整元信息、冲突/重放和 pending 恢复已贯通；Widgets 支持来源选择。Debug 构建、两组离屏契约 4/0/0、星驰分组审查与独立修复复核通过，可信身份和接收人撤销留在 P18，见 `docs/verification/p18b-linked-folder-updates.md`。L1 初始提交指针 `2a6790c`（最终提交含本指针回填）。
@@ -59,6 +60,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P17b 相关条目**：v7 sourceApp 必须贯穿轻索引和完整快照，旧格式来源缺失保守跳过。推荐读取先核对完整有界 MIME 目录及 dedup 敏感值，结果仅映射本地编号；Repeater 按视觉树查找，真实模型模板/token/语义质量与设置失败边界见正式报告。
 
 - **P18b 关联更新**：light reader 会缩小图标，保留完整元信息须从最新完整读取取值。账本写读共用总量/schema，关联发布先落 pending 再建目录及载荷；Widgets checked 保存会同步物化分页来源，夹具不能重复 append。importLink/publishUpdate 独立 pending 窗口、真实磁盘失败与桌面边界见正式报告。
 

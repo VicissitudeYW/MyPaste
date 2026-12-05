@@ -1,5 +1,5 @@
 // input: Application-owned local writing service and user-selected local file paths.
-// output: Modeless enablement and local engine/model configuration shared by both hosts.
+// output: Independent writing/related consent and shared local engine/model configuration.
 // pos: Widget presentation of local writing preferences.
 // update: Keep widget/README.md and translations/README.md in sync.
 #pragma once
@@ -25,6 +25,7 @@ private:
 
     QPointer<LocalWritingService> service_;
     QCheckBox *enabled_;
+    QCheckBox *relatedEnabled_;
     QLineEdit *enginePath_;
     QLineEdit *modelPath_;
     QLabel *status_;

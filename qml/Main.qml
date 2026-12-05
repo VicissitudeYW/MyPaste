@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel surface, type-specific cards, source-bound sharing actions and result previews.
+// output: Bottom-panel cards, explicit local related lookup, sharing actions and result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -31,8 +31,10 @@ ApplicationWindow {
     readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
         || expandedPreviewDialog.visible || itemEditorDialog.visible || colorEditorDialog.visible
-        || ocrResultDialog.visible || writingResultDialog.visible || filters.popupOpen
+        || ocrResultDialog.visible || writingResultDialog.visible || relatedItemsDialog.visible
+        || filters.popupOpen
     property var selectedItemIds: []
+    property var pendingLocalInferenceDialog: null
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
     readonly property bool showingGlobalResults: !!panel.globalSearchEnabled && hasSearchCriteria
@@ -53,6 +55,24 @@ ApplicationWindow {
             cards.positionViewAtIndex(row, ListView.Contain)
             cards.forceActiveFocus()
         })
+    }
+    function openLocalInferenceDialog(related, boardId, itemId, previousFocus) {
+        pendingLocalInferenceDialog = {
+            related: related, boardId: boardId, itemId: itemId, previousFocus: previousFocus
+        }
+        if (writingResultDialog.visible) writingResultDialog.close()
+        else if (relatedItemsDialog.visible) relatedItemsDialog.close()
+        else openPendingLocalInferenceDialog()
+    }
+    function openPendingLocalInferenceDialog() {
+        if (!pendingLocalInferenceDialog || writingResultDialog.visible || relatedItemsDialog.visible) return
+        const request = pendingLocalInferenceDialog
+        pendingLocalInferenceDialog = null
+        if (!root.visible || !root.presentationVisible) return
+        if (request.related)
+            relatedItemsDialog.openForItem(request.boardId, request.itemId, request.previousFocus)
+        else
+            writingResultDialog.openForItem(request.boardId, request.itemId, request.previousFocus)
     }
     function selectionIndex(boardId, itemId) {
         return selectedItemIds.findIndex(function(entry) {
@@ -105,9 +125,11 @@ ApplicationWindow {
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
     onVisibleChanged: {
+        if (!visible) pendingLocalInferenceDialog = null
         if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
         if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
         if (!visible && writingResultDialog.visible) writingResultDialog.close()
+        if (!visible && relatedItemsDialog.visible) relatedItemsDialog.close()
         if (!visible && colorEditorDialog.visible) colorEditorDialog.close()
     }
     Shortcut {
@@ -188,6 +210,32 @@ ApplicationWindow {
                     toolbar.forceSearchFocus()
             })
         }
+    }
+    PanelRelatedItemsDialog {
+        id: relatedItemsDialog
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        panelWidth: root.width
+        panelHeight: root.height
+        onItemLocated: function(row) { root.revealLocatedItem(row) }
+        onRestoreFocusRequested: function(previousFocus) {
+            Qt.callLater(function() {
+                if (!root.visible || !root.presentationVisible || root.popupOpen) return
+                if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+                else
+                    toolbar.forceSearchFocus()
+            })
+        }
+    }
+    Connections {
+        target: writingResultDialog
+        function onClosed() { Qt.callLater(root.openPendingLocalInferenceDialog) }
+    }
+    Connections {
+        target: relatedItemsDialog
+        function onClosed() { Qt.callLater(root.openPendingLocalInferenceDialog) }
     }
     Dialog {
         id: createBoardDialog
@@ -482,7 +530,24 @@ ApplicationWindow {
                 const boardId = itemContextMenu.sourceBoardId
                 const itemId = itemContextMenu.itemId
                 const previousFocus = itemContextMenu.returnFocusItem
-                Qt.callLater(function() { writingResultDialog.openForItem(boardId, itemId, previousFocus) })
+                Qt.callLater(function() {
+                    root.openLocalInferenceDialog(false, boardId, itemId, previousFocus)
+                })
+            }
+        }
+        MenuItem {
+            objectName: "findRelatedItemsMenuItem"
+            text: qsTr("查找相关条目")
+            visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() {
+                    root.openLocalInferenceDialog(true, boardId, itemId, previousFocus)
+                })
             }
         }
         MenuItem {
@@ -1178,7 +1243,10 @@ ApplicationWindow {
         target: panel
         ignoreUnknownSignals: true
         function onBoardChanged() {
+            root.pendingLocalInferenceDialog = null
             if (writingResultDialog.visible) writingResultDialog.close()
+            if (relatedItemsDialog.visible && !relatedItemsDialog.navigationInProgress)
+                relatedItemsDialog.close()
             root.clearSelectedItems()
             filters.refreshSourceOptions()
         }
@@ -1198,7 +1266,9 @@ ApplicationWindow {
         }
         function onPresentationVisibilityChanged() {
             if (!panel.presentationVisible) {
+                root.pendingLocalInferenceDialog = null
                 if (writingResultDialog.visible) writingResultDialog.close()
+                if (relatedItemsDialog.visible) relatedItemsDialog.close()
                 root.clearSelectedItems()
             }
         }

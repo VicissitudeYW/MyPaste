@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, MPasteSettings, and Qt IO/threading utilities.
-// output: Implements board index/loading, exact external source snapshots and deferred load internals.
+// output: Board index/loading, source-app-aware external snapshots and deferred load internals.
 // pos: utils layer board service implementation (core).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -57,6 +57,7 @@ ClipboardBoardService::IndexedItemMeta buildIndexedItemMeta(const QString &fileP
     meta.title = item.getTitle();
     meta.url = item.getUrl();
     meta.alias = item.getAlias();
+    meta.sourceApp = item.getSourceApp();
     meta.normalizedUrls = item.getNormalizedUrls();
     meta.fingerprint = item.fingerprint();
     meta.time = item.getTime();
@@ -1018,6 +1019,7 @@ bool ClipboardBoardService::isIndexedSourceCurrent(const IndexedSourceSnapshot &
     return left.filePath == right.filePath && left.name == right.name
         && left.fingerprint == right.fingerprint && left.mimeDataOffset == right.mimeDataOffset
         && left.title == right.title && left.alias == right.alias && left.url == right.url
+        && left.sourceApp == right.sourceApp
         && left.time == right.time && left.pinned == right.pinned
         && left.contentType == right.contentType && left.previewKind == right.previewKind
         && left.hasThumbnailHint == right.hasThumbnailHint

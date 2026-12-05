@@ -1,5 +1,5 @@
 // input: LocalWritingService configuration API and explicit file-picker choices.
-// output: Saved local writing preferences with validation feedback and a privacy notice.
+// output: Saved writing/related preferences with validation feedback and bounded-processing notice.
 // pos: Shared modeless local writing settings dialog, opened only on user action.
 // update: Keep widget/README.md and translations/README.md in sync.
 #include "LocalWritingSettingsDialog.h"
@@ -21,12 +21,15 @@ LocalWritingSettingsDialog::LocalWritingSettingsDialog(LocalWritingService *serv
     : QDialog(parent), service_(service) {
     setObjectName(QStringLiteral("localWritingSettingsDialog"));
     setWindowTitle(tr("Local writing"));
-    resize(640, 290);
+    resize(640, 370);
     auto *layout = new QVBoxLayout(this);
     enabled_ = new QCheckBox(tr("Enable local writing"), this);
     enabled_->setObjectName(QStringLiteral("localWritingEnabled"));
     layout->addWidget(enabled_);
-    auto *notice = new QLabel(tr("Only the selected text is processed on this computer. Choose a local llama.cpp server executable and a GGUF model to enable writing."), this);
+    relatedEnabled_ = new QCheckBox(tr("Enable local related-item lookup"), this);
+    relatedEnabled_->setObjectName(QStringLiteral("localRelatedItemsEnabled"));
+    layout->addWidget(relatedEnabled_);
+    auto *notice = new QLabel(tr("Local writing processes the selected text on this computer. Related-item lookup also processes eligible recent excerpts from the current board. Unknown or excluded sources are skipped. Choose a local llama.cpp server executable and a GGUF model to enable either feature."), this);
     notice->setObjectName(QStringLiteral("localWritingPrivacyNotice"));
     notice->setTextFormat(Qt::PlainText);
     notice->setWordWrap(true);
@@ -101,18 +104,29 @@ void LocalWritingSettingsDialog::showFor(LocalWritingService *service, QWidget *
 
 void LocalWritingSettingsDialog::refreshConfiguration() {
     const QSignalBlocker block(enabled_);
+    const QSignalBlocker relatedBlock(relatedEnabled_);
     enabled_->setChecked(service_ && service_->isEnabled());
     enabled_->setEnabled(bool(service_));
+    relatedEnabled_->setChecked(service_ && service_->isRelatedEnabled());
+    relatedEnabled_->setEnabled(bool(service_));
     enginePath_->setText(service_ ? service_->enginePath() : QString());
     modelPath_->setText(service_ ? service_->modelPath() : QString());
-    status_->setText(!service_ ? tr("Service unavailable")
-        : service_->isEnabled() ? tr("Local writing is enabled") : tr("Local writing is disabled"));
+    if (!service_) {
+        status_->setText(tr("Service unavailable"));
+        return;
+    }
+    const QString writingStatus = service_->isEnabled()
+        ? tr("Local writing is enabled") : tr("Local writing is disabled");
+    const QString relatedStatus = service_->isRelatedEnabled()
+        ? tr("Related-item lookup is enabled") : tr("Related-item lookup is disabled");
+    status_->setText(writingStatus + QLatin1Char('\n') + relatedStatus);
 }
 
 void LocalWritingSettingsDialog::applyConfiguration() {
     if (!service_) return;
     QString error;
-    if (!service_->configure(enabled_->isChecked(), enginePath_->text(), modelPath_->text(), &error)) {
+    if (!service_->configure(enabled_->isChecked(), relatedEnabled_->isChecked(),
+                             enginePath_->text(), modelPath_->text(), &error)) {
         status_->setText(error);
         return;
     }

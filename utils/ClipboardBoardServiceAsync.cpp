@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, ThumbnailBuilder, and Qt threading utilities.
-// output: Implements tracked background tasks, UI search and independent cancellable external reads.
+// output: Tracked background tasks, external text reads and complete-MIME related privacy checks.
 // pos: utils layer board service implementation (async / background tasks).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -613,13 +613,22 @@ quint64 ClipboardBoardService::requestExternalSearch(const QString &keyword, int
 }
 
 quint64 ClipboardBoardService::requestExternalPlainText(const QString &itemId, qint64 maxUtf8Bytes) {
+    return requestPlainText(itemId, maxUtf8Bytes, false);
+}
+
+quint64 ClipboardBoardService::requestRelatedPlainText(const QString &itemId, qint64 maxUtf8Bytes) {
+    return requestPlainText(itemId, maxUtf8Bytes, true);
+}
+
+quint64 ClipboardBoardService::requestPlainText(const QString &itemId, qint64 maxUtf8Bytes,
+                                               bool checkRelatedPrivacy) {
     const quint64 token = ++externalRequestToken_;
     auto cancelled = std::make_shared<std::atomic_bool>(false);
     externalRequests_.insert(token, cancelled);
     ExternalPlainTextResult initial;
     initial.status = maxUtf8Bytes < 1 || maxUtf8Bytes > 65536
         ? ExternalAccessStatus::InvalidArgument : snapshotIndexedItem(itemId, &initial.source);
-    QTimer::singleShot(0, this, [this, token, cancelled, initial, maxUtf8Bytes]() mutable {
+    QTimer::singleShot(0, this, [this, token, cancelled, initial, maxUtf8Bytes, checkRelatedPrivacy]() mutable {
         if (!externalRequests_.contains(token)) return;
         if (initial.status == ExternalAccessStatus::Ok && !isIndexedSourceCurrent(initial.source))
             initial.status = ExternalAccessStatus::SourceChanged;
@@ -630,13 +639,15 @@ quint64 ClipboardBoardService::requestExternalPlainText(const QString &itemId, q
         }
         const IndexedSourceSnapshot source = initial.source;
         QPointer<ClipboardBoardService> guard(this);
-        startTrackedThread([guard, token, source, maxUtf8Bytes, cancelled]() {
+        startTrackedThread([guard, token, source, maxUtf8Bytes, cancelled, checkRelatedPrivacy]() {
             ExternalPlainTextResult result;
             result.source = source;
             if (cancelled->load()) return;
             if (!externalSourceFileMatches(source)) result.status = ExternalAccessStatus::SourceChanged;
             else {
-                const auto plain = LocalSaver::readPlainTextBounded(
+                const auto plain = checkRelatedPrivacy ? LocalSaver::readRelatedPlainTextBounded(
+                    source.meta.filePath, source.meta.mimeDataOffset, maxUtf8Bytes, cancelled.get())
+                    : LocalSaver::readPlainTextBounded(
                     source.meta.filePath, source.meta.mimeDataOffset, maxUtf8Bytes, cancelled.get());
                 switch (plain.status) {
                 case LocalSaver::PlainTextReadStatus::Ok:
@@ -655,6 +666,9 @@ quint64 ClipboardBoardService::requestExternalPlainText(const QString &itemId, q
                     return;
                 case LocalSaver::PlainTextReadStatus::ReadFailed:
                     result.status = ExternalAccessStatus::ReadFailed;
+                    break;
+                case LocalSaver::PlainTextReadStatus::SensitiveContent:
+                    result.status = ExternalAccessStatus::SensitiveContent;
                     break;
                 }
                 if (!externalSourceFileMatches(source)) result.status = ExternalAccessStatus::SourceChanged;

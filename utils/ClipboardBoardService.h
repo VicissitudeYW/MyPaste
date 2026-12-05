@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, MPaste settings, and Qt threading/timer APIs.
-// output: Provides board persistence, deferred loading, source snapshots and cancellable external reads.
+// output: Board persistence, source-app snapshots and cancellable privacy-checked related text reads.
 // pos: utils layer board service.
 // update: If I change, update this header block and my folder README.md.
 // note: Adds async thumbnail fetch for on-demand UI loading with bounded worker concurrency.
@@ -93,6 +93,7 @@ public:
         QString title;
         QString url;
         QString alias;
+        QString sourceApp;
         QString searchableText;
         QList<QUrl> normalizedUrls;
         QByteArray fingerprint;
@@ -106,7 +107,7 @@ public:
 
     enum class ExternalAccessStatus {
         Ok, IndexNotReady, ItemNotFound, ItemSaving, SourceChanged,
-        NoPlainText, UnsupportedEncoding, ReadFailed, Cancelled, InvalidArgument
+        NoPlainText, UnsupportedEncoding, ReadFailed, Cancelled, InvalidArgument, SensitiveContent
     };
     struct IndexedSourceSnapshot {
         IndexedItemMeta meta;
@@ -200,6 +201,7 @@ public:
     bool isIndexedSourceCurrent(const IndexedSourceSnapshot &snapshot) const;
     quint64 requestExternalSearch(const QString &keyword, int limit);
     quint64 requestExternalPlainText(const QString &itemId, qint64 maxUtf8Bytes);
+    quint64 requestRelatedPlainText(const QString &itemId, qint64 maxUtf8Bytes);
     void cancelExternalRequest(quint64 token);
 
 signals:
@@ -220,6 +222,7 @@ private slots:
     void handleDeferredBatchRead(const QList<QPair<QString, QByteArray>> &batchPayloads);
 
 private:
+    quint64 requestPlainText(const QString &itemId, qint64 maxUtf8Bytes, bool checkRelatedPrivacy);
     QThread *startTrackedThread(const std::function<void()> &task);
     void startThumbnailTask(const std::function<void()> &task);
     void trackExclusiveThread(QThread *thread, QThread **slot);

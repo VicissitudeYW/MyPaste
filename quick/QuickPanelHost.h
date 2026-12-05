@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands, guarded edits and shared snapshot management.
+// output: Resizable Quick surface with guarded edits, related-item navigation and shared snapshots.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -25,6 +25,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QVariantMap expandedPreview READ expandedPreview NOTIFY expandedPreviewChanged)
     Q_PROPERTY(QVariantMap ocrResult READ ocrResult NOTIFY ocrResultChanged)
     Q_PROPERTY(QVariantMap writingResult READ writingResult NOTIFY writingResultChanged)
+    Q_PROPERTY(bool localRelatedItemsEnabled READ localRelatedItemsEnabled NOTIFY localWritingConfigurationChanged)
     Q_PROPERTY(bool linkActionPending READ linkActionPending NOTIFY linkActionPendingChanged)
     Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
     Q_PROPERTY(bool pasteStackCollecting READ isPasteStackCollecting NOTIFY pasteStackCollectingChanged)
@@ -62,6 +63,7 @@ public:
     QVariantMap expandedPreview() const;
     QVariantMap ocrResult() const { return ocrResult_; }
     QVariantMap writingResult() const;
+    bool localRelatedItemsEnabled() const;
     bool linkActionPending() const { return linkActionPending_; }
     int pasteStackCount() const;
     bool pasteStackCanUndo() const;
@@ -156,6 +158,9 @@ public:
     Q_INVOKABLE bool copyOcrResult();
     Q_INVOKABLE void clearOcrResult();
     Q_INVOKABLE bool requestItemRewrite(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE bool requestRelatedItems(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE int showRelatedItem(const QString &itemId);
+    Q_INVOKABLE void clearRelatedItems();
     Q_INVOKABLE bool copyWritingResult();
     Q_INVOKABLE void clearWritingResult();
     Q_INVOKABLE void openLocalWritingSettings();
@@ -180,6 +185,7 @@ signals:
     void expandedPreviewChanged();
     void ocrResultChanged();
     void writingResultChanged();
+    void localWritingConfigurationChanged();
     void linkActionPendingChanged();
     void itemEditUndoChanged();
     void itemImageTransformStateChanged();

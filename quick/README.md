@@ -95,4 +95,6 @@ Quick 托盘的“本地 MCP 设置”打开共享 `LocalMcpSettingsDialog`，�
 
 `requestItemRewrite(boardId,itemId)` 将卡片的真实来源身份和独立展示代次交给共享 `LocalWritingService`，`writingResult` 仅暴露代次匹配的状态。`copyWritingResult` 发起确认复制，`clearWritingResult` 在关闭结果、切换看板、隐藏面板与宿主销毁时作废旧结果并取消请求。单条纯文本卡片菜单始终提供“本地润色”，禁用状态的结果页可通过设置按钮打开共享 `LocalWritingSettingsDialog`，Quick 托盘的“本地写作设置”复用该窗口。
 
+P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGeneration_` 与状态通知，`localRelatedItemsEnabled` 只读属性由配置通知刷新。单条纯文本菜单打开 `PanelRelatedItemsDialog` 时仅准备来源，开始按钮才发出请求。结果仅显示 related 模式及来源身份匹配的本地标题、摘要和 ID，`showRelatedItem(itemId)` 先核对服务的结果白名单、展示代次及来源/目标快照，再调用 `showSearchResultInBoard`。尚未载入的条目保留结果和重试反馈，成功后 QML 按实际行定位、选择并清理请求。润色与相关弹层按关闭完成后再打开的顺序共用一个推理生命周期，关闭、隐藏、切板及宿主销毁继续清理。候选限来源看板最近 8 条合格文本、最多返回 3 条，未知/排除来源及仍可检验的敏感标记由服务过滤，旧记录来源或标记缺失会降低覆盖范围。
+
 Quick 单条受支持卡片菜单和托盘可打开共享的 `FolderShareDialog`。卡片入口传递准确的来源 board/item ID，窗口中的发布按钮明确执行快照导出，托盘入口用于目录配置、刷新及导入。宿主复用 application 的同一个 `FolderShareService`。

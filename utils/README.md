@@ -1,6 +1,6 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录的中文说明与文件清单，记录本地写作配置、严格共享包、完整 MIME 与可恢复载荷暂存职责。
+output: 提供 utils 目录的中文说明与文件清单，记录独立本地推理授权、相关查找读取、严格共享包、完整 MIME 与可恢复载荷暂存职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -130,3 +130,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 `serialize` 计算固定清单及摘要，不创建交换目录或载荷。关联服务持久化 pending 意图后调用 `stage`，后者可创建缺失目录和载荷，已有载荷必须逐字节匹配。`restorePrepared` 用账本中的原始清单和精确来源 MIME，复用磁盘读包的严格 decoder 恢复原版本身份。原 `prepare` 继续要求全新目录并完成载荷暂存。
 
 `mimeRevision` 沿既有条目编辑规则，将按名称排序的完整 MIME 格式名列表及每份原始字节通过 `QDataStream::Qt_6_0` 长度前缀编码后计算 SHA-256。共享关联的内容基线同时覆盖格式名、空白、CF_HTML 头尾与自定义载荷。包的载荷上限继续为 16 MiB，清单上限为 64 KiB，最多 64 个 MIME 格式，文本编码、本地文件引用与图片尺寸沿用有界校验。`MPasteSettings` 保存交换目录及本 profile 的发布 UUID，关联的本地 board/item 身份由 application 账本维护。
+
+P17b 由 `MPasteSettings` 独立保存 `localWriting/relatedEnabled`，默认关闭。`configureLocalWriting` 同时 sync 写作开关、相关查找开关、引擎与模型路径，保存失败返回错误并保持旧内存值，对已写设置执行尽力回退。`privacySettingsChanged` 和 `localWritingConfigurationChanged` 在 setter 变化时立即通知，调用方据此取消待处理推理。原 `LocalWritingService::configure` API 保留当前相关查找授权。
+
+`ClipboardBoardService::IndexedItemMeta` 携带已有 v7 `sourceApp`，所有索引均通过同一 builder 生成，完整来源快照判等包含来源应用。v4–v6 缺省为空，磁盘格式未变。`requestRelatedPlainText` 复用现有受跟踪 worker、取消 token 及 `externalPlainTextFinished`，调用相关查找专用完整 MIME 隐私 reader，普通文本接口保留原行为。主线程拥有索引与模型，worker 持有值快照及取消标志。

@@ -1,6 +1,6 @@
 <!--
 input: 依赖所属目录的真实结构、职责与文件变化。
-output: 对外提供目录级架构说明与文件清单，记录本地写作、共享来源选择和关联版本界面与服务译文职责。
+output: 对外提供目录级架构说明与文件清单，记录本地写作、相关条目查找、共享来源选择和关联版本界面与服务译文职责。
 pos: 目录级维护文档与变更约束入口。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
@@ -43,3 +43,5 @@ P17a 补充 Main、QuickPanelHost、MPasteSettingsWidget、LocalWritingSettingsD
 P18a 补充快照共享窗口、Quick 卡片与托盘、Widgets 设置入口，以及包校验、来源保护和幂等导入的简体中文文案。外部包标签按纯文本显示。
 
 P18b 在 FolderShareBundle、ClipboardBoardSession、FolderShareService 和 FolderShareDialog 四个上下文增补 44 条关联版本及本地来源选择的中文译文，覆盖目录信任、显式关联和更新、基线冲突、同 ID 篡改、pending 恢复及提交后收尾。仅插入本片新增字符串，保留现有条目、位置及完成状态。
+
+P17b 在 Main、QuickPanelHost、LocalWritingSettingsDialog、PanelRelatedItemsDialog、LocalWritingService 和 MPasteSettings 六个上下文增补 37 条相关条目查找译文，覆盖菜单、独立授权、候选范围、来源保护、等待/取消、结果/空态、导航和配置保存反馈。仅插入本片新增或变更的源字符串，中文 QML 源文案使用相同中文译文，保留原有条目和位置。

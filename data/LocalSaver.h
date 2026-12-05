@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, file-system paths, and LocalSaver persistence rules.
-// output: Exposes `.mpaste` persistence, exact MIME reload and cancellable bounded plain-text reads.
+// output: Persistence, exact MIME reload and bounded plain-text/related privacy reads.
 // pos: Data-layer persistence interface for clipboard item files.
 // update: If I change, update this header block and my folder README.md.
 //
@@ -19,7 +19,7 @@ class LocalSaver {
 
 public:
     enum class PlainTextReadStatus {
-        Ok, NoPlainText, UnsupportedEncoding, ReadFailed, Cancelled
+        Ok, NoPlainText, UnsupportedEncoding, ReadFailed, Cancelled, SensitiveContent
     };
     struct PlainTextReadResult {
         PlainTextReadStatus status = PlainTextReadStatus::ReadFailed;
@@ -49,6 +49,9 @@ public:
                                  QString *htmlOut,
                                  QByteArray *imageOut);
     static PlainTextReadResult readPlainTextBounded(
+        const QString &filePath, quint64 mimeOffset, qint64 maxUtf8Bytes,
+        const std::atomic_bool *cancelled = nullptr);
+    static PlainTextReadResult readRelatedPlainTextBounded(
         const QString &filePath, quint64 mimeOffset, qint64 maxUtf8Bytes,
         const std::atomic_bool *cancelled = nullptr);
     static bool mimeSectionContainsKeyword(const QString &filePath, quint64 offset,

@@ -81,6 +81,8 @@ Other Linux setups can build from source (below).
 
 Local writing is disabled by default. Prepare a local llama.cpp `llama-server` executable and a GGUF model up to 3.5 GiB, then select both paths and enable local writing in Widgets Settings → Privacy → Local writing settings, or the Quick tray menu → 本地写作设置. In Quick, select one saved plain-text item and choose 本地润色 from its context menu. Review the result, then choose 复制结果 to copy it. The result window shows processing and copy feedback and provides retry, cancel and settings actions.
 
+Related-item lookup has its own default-off switch in the same settings window and uses the selected local engine and model. In Quick, choose 查找相关条目 on one saved plain-text card, review the source-board scope, then choose 开始查找. The local model processes the selected text, limited to 2 KiB, and excerpts of at most 512 UTF-8 bytes from up to 8 recent eligible text items in that board. It returns up to 3 local items with a 前往条目 action. Unknown source applications, excluded applications, unsaved items, equal fingerprints and retained sensitive clipboard markers are filtered. Older records may lack source information or sensitive markers, reducing coverage and limiting sensitive-content detection. The focused synthetic contract validates the local mapping and privacy flow. Real-model semantic ranking and prompt performance still require validation.
+
 Test builds support `MPaste --test-profile <absolute-isolated-directory> --writing-contracts`. Set `MPASTE_WRITING_CONTRACT_ENGINE` and `MPASTE_WRITING_CONTRACT_MODEL` to run real-model contracts. [Local writing contracts](tests/writing/README.md)
 
 ## Keyboard Shortcuts
