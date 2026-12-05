@@ -14,6 +14,8 @@
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
 
+- P07h 已完成单条加入看板的实际保存结果、内容预留和身份冲突处理。Quick Debug exit0，两组定向契约含初始化和清理共 4 PASS / 0 FAIL / 0 SKIP，1174 ms，PID 71616 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，边界见 `docs/verification/p07h-checked-board-copies.md`。下一片 P05h 修复空结果恢复当前卡片缺口，随后继续 P07i 批量加入看板。
+
 ## 未完成切片
 
 ### 样式阶段
@@ -42,8 +44,11 @@
 - [ ] P02｜快捷键呼出与焦点。双宿主共享 application/session、原始 MIME、稳定 ID 与入口已实现，Esc、中文搜索及其他应用 Enter 粘贴已有确认。当前快捷键 `Ctrl+Win+Shift+V`，物理按键未确认。EmEditor 焦点跳至菜单栏且关闭后不恢复，用户要求暂不复测。原生等待取消短锁诊断三轮未收敛，保持暂停，见 `docs/verification/p02-qml-adapter.md`。
 - [ ] P05｜键盘选择、预览与拖出。P05a–d/f/g 已完成，系统拖放接收及取消后重拖仍待桌面验收，编辑快捷键边界见 P05g 报告。
 - [x] P05g｜重命名、编辑与撤销快捷键。2026-12-06 完成精确 F2/Ctrl+E/Ctrl+Z、稳定目标、轻量 alias 和菜单派发，两组定向契约及独立审查通过，真实桌面边界见正式报告。
+- [ ] P05h｜空模型恢复为非空后恢复有效当前卡片。空看板首条插入或搜索无结果后恢复时，保留有效 lead 和 current，无有效当前行则选择首条，接续现有选择规则。
 - [ ] P06｜搜索、筛选与跳回历史。P06a–e 已完成搜索、跨看板条件过滤及按内容指纹跳回历史。总项仍开放，其余范围尚未细分，历史加载中可稍后重试。
 - [ ] P07｜彩色看板整理。P07a–g 已完成看板整理与兼容实现，真实桌面拖放验收待完成。
+  - [x] P07h｜单条加入看板按实际后台保存结果提交，失败保留模型并允许重试，目标名称冲突分配新 ID，按内容预留处理中请求并拦截晚到状态。2026-12-06 完成定向契约与独立审查，外部抢写与同进程恢复边界见正式报告。
+  - [ ] P07i｜多选条目批量加入看板，复用 P07h 的实际保存结果、独立副本与去重，沿用当前多选支持类型及跨板身份快照。
 - [ ] P08｜原格式、纯文本与多项粘贴。P08a/b 已完成直接与多选粘贴，合并文本及去重本地文件列表已实现，真实目标接收待验收。
 - [ ] P09｜临时粘贴队列 Paste Stack。P09a–c 已完成 Paste Stack，原生接收端顺序读回及桌面拖放待验收。
 - [ ] P10｜重命名与编辑内容。P10a–g 已完成文本、富文本、图像、颜色、链接操作及撤销。总项仍开放，各片桌面、格式和资源边界按正式报告保留。
@@ -70,6 +75,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P07h checked 看板复制 -> commit `b409b8e`（收尾 amend 前），`docs/verification/p07h-checked-board-copies.md`。后台保存并轻读身份成功后才提交模型；新建看板启动 deferred load，完整索引就绪后接受复制。三个夹具失败点分别修正并保留原断言。
 - 2026-12-06 P04j 归档看板名称纯文本 -> commit `f413717`（收尾 amend 前），`docs/verification/p04j-archived-board-literal-title.md`。实际归档列表在恢复前核对 PlainText 和参考布局，归档与恢复均读回元数据原文。
 - 2026-12-06 P04i 颜色卡焦点内圈 -> commit `0a5b7dc`（收尾 amend 前），`docs/verification/p04i-swatch-keyboard-focus.md`。颜色卡复用已有合成底色的黑白 foreground，普通卡保持 ink，焦点条件由 current 和列表 activeFocus 共同决定。
 - 2026-12-06 P14g 过期磁盘搜索取消 -> commit `9428bb7`（收尾 amend 前），`docs/verification/p14g-obsolete-search-cancellation.md`。保留 LocalSaver 三参数读取和原 token 完成，取消粒度为文件之间；空查询无其他条件恢复当前板。GNU MinGW 契约单源使用 bigobj 解决 section 上限。

@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared checked deletion results, guarded edits and byte-exact MIME revisions for undo.
+// output: Checked asynchronous board copies/deletion, guarded edits and byte-exact MIME revisions for undo.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -10,7 +10,9 @@
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QDebug>
+#include <QDir>
 #include <QFileInfo>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QScopedValueRollback>
 #include <QSet>
@@ -249,7 +251,8 @@ bool ClipboardBoardSession::readOriginalPlainTextForEdit(ClipboardItem &item, QS
 }
 bool ClipboardBoardSession::hasOtherMatchingItemForEdit(const QByteArray &fingerprint,
                                                        const QString &excludedName) const {
-    return hasOtherMatchingContent(model_, service_, fingerprint, excludedName);
+    return pendingItemCopies_.contains(fingerprint)
+        || hasOtherMatchingContent(model_, service_, fingerprint, excludedName);
 }
 
 ClipboardBoardSession::ClipboardBoardSession(const QString &c,QObject *p)
@@ -329,7 +332,7 @@ QString ClipboardBoardSession::createTextItem(const QString &text, const QString
     QMimeData mime;
     mime.setText(text);
     ClipboardItem item(QPixmap(), &mime);
-    if (hasOtherMatchingContent(model_, service_, item.fingerprint())) {
+    if (hasOtherMatchingItemForEdit(item.fingerprint(), {})) {
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return {};
     }
@@ -418,7 +421,7 @@ bool ClipboardBoardSession::updateItemText(const QString &itemId, const QString 
     item.setAlias(original.getAlias());
     item.setPinned(original.isPinned());
     item.setSourceApp(original.getSourceApp());
-    if (hasOtherMatchingContent(model_, service_, item.fingerprint(), itemId)) {
+    if (hasOtherMatchingItemForEdit(item.fingerprint(), itemId)) {
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return false;
     }
@@ -476,7 +479,7 @@ bool ClipboardBoardSession::updateItemRichText(const QString &itemId, const QStr
     item.setAlias(current.getAlias());
     item.setPinned(current.isPinned());
     item.setSourceApp(current.getSourceApp());
-    if (hasOtherMatchingContent(model_, service_, item.fingerprint(), itemId)) {
+    if (hasOtherMatchingItemForEdit(item.fingerprint(), itemId)) {
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return false;
     }
@@ -555,7 +558,7 @@ bool ClipboardBoardSession::undoItemEdit(const QString &itemId, QString *errorMe
     restored.setAlias(current.getAlias());
     restored.setPinned(current.isPinned());
     restored.setSourceApp(current.getSourceApp());
-    if (hasOtherMatchingContent(model_, service_, restored.fingerprint(), itemId)) {
+    if (hasOtherMatchingItemForEdit(restored.fingerprint(), itemId)) {
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return false;
     }
@@ -628,6 +631,70 @@ bool ClipboardBoardSession::addAndSaveItem(const ClipboardItem &source) {
     const bool added=addOneItem(source);
     if(added) service_->processPendingItemAsync(source,source.getName());
     return added;
+}
+bool ClipboardBoardSession::isCopyNameOccupied(const QString &name) const {
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        if (model_->itemAt(row).getName().compare(name, sensitivity) == 0) return true;
+    }
+    for (const auto &meta : service_->indexedItemsMeta()) {
+        if (meta.name.compare(name, sensitivity) == 0) return true;
+    }
+    for (const QString &reserved : pendingItemCopies_) {
+        if (reserved.compare(name, sensitivity) == 0) return true;
+    }
+    const QFileInfo target(service_->filePathForName(name));
+    return target.exists() || target.isSymLink() || service_->isItemSavePending(name);
+}
+ClipboardBoardSession::ItemCopyResult ClipboardBoardSession::copyItemAsync(
+    const ClipboardItem &source, std::function<void(bool, const QString &)> completion,
+    QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    if (!service_->isIndexReady() || source.getName().isEmpty()) {
+        if (errorMessage) *errorMessage = !service_->isIndexReady()
+            ? tr("History is still loading. Please try again.")
+            : tr("The item is no longer available.");
+        return ItemCopyResult::Rejected;
+    }
+    const QByteArray fingerprint = source.fingerprint();
+    if (hasOtherMatchingContent(model_, service_, fingerprint)) return ItemCopyResult::AlreadyPresent;
+    if (pendingItemCopies_.contains(fingerprint)) return ItemCopyResult::Pending;
+
+    ClipboardItem copy = source;
+    const QString name = copy.getName();
+    const QFileInfo target(service_->filePathForName(name));
+    bool safeName = name != QStringLiteral(".") && name != QStringLiteral("..")
+        && !name.contains(QLatin1Char('/')) && !name.contains(QLatin1Char('\\'))
+        && target.absolutePath() == QDir(service_->saveDir()).absolutePath();
+#ifdef Q_OS_WIN
+    static const QRegularExpression invalidName(QStringLiteral("[<>:\"|?*\\x00-\\x1f]"));
+    safeName = safeName && !invalidName.match(name).hasMatch()
+        && !name.endsWith(QLatin1Char('.')) && !name.endsWith(QLatin1Char(' '));
+#endif
+    if (!safeName || isCopyNameOccupied(name)) {
+        do {
+            copy.setName(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        } while (isCopyNameOccupied(copy.getName()));
+    }
+    pendingItemCopies_.insert(fingerprint, copy.getName());
+    QPointer<ClipboardBoardSession> guard(this);
+    service_->processPendingItemCheckedAsync(copy,
+        [guard, fingerprint, completion](bool success, const ClipboardItem &saved) {
+            if (!guard) return;
+            guard->pendingItemCopies_.remove(fingerprint);
+            if (!success) {
+                if (completion) completion(false, tr("Unable to save the item. Please try again."));
+                return;
+            }
+            // A disk sync may already have materialized the saved identity.
+            if (guard->model_->rowForName(saved.getName()) < 0) guard->addOneItem(saved);
+            if (guard && completion) completion(true, {});
+        });
+    return ItemCopyResult::Started;
 }
 bool ClipboardBoardSession::addOneItem(const ClipboardItem &source) {
     if(source.getName().isEmpty()) return false;

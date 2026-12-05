@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, MPaste settings, and Qt threading/timer APIs.
-// output: Board persistence, checked explicit/expiry deletion, stable-name positions, cancellable keyword search and related text reads.
+// output: Board persistence, checked async saves and explicit/expiry deletion, stable-name positions, cancellable keyword search and related text reads.
 // pos: utils layer board service.
 // update: If I change, update this header block and my folder README.md.
 // note: Adds async thumbnail fetch for on-demand UI loading with bounded worker concurrency.
@@ -35,9 +35,8 @@
 //                                read service fields.
 //   - startRawReadBatch:         Reads files from a copied path list; does NOT
 //                                read service fields.
-//   - processPendingItemAsync:   Captures item data by value before dispatch.
-//                                Reads failedFullLoadPaths_ (race-benign hint)
-//                                and calls filePathForItem (reads const category_).
+//   - processPendingItemInternal: Captures item data and resolved save paths by
+//                                 value before dispatch for both save APIs.
 //   - requestThumbnailAsync:     Same pattern as processPendingItemAsync.
 //
 // Fields accessed from worker threads:
@@ -208,6 +207,9 @@ public:
     QStringList trimExpiredItems(const QDateTime &cutoff);
     ExpiryTrimResult trimExpiredItemsChecked(const QDateTime &cutoff);
     void processPendingItemAsync(const ClipboardItem &item, const QString &expectedName);
+    // Completion runs on the owner thread after the save leaves in-flight state.
+    void processPendingItemCheckedAsync(const ClipboardItem &item,
+                                       std::function<void(bool, const ClipboardItem &)> completion);
     void requestThumbnailAsync(const QString &expectedName, const QString &filePath);
     void startAsyncKeywordSearch(const QList<QPair<QString, quint64>> &candidates,
                                  const QString &keyword,
@@ -258,6 +260,9 @@ private:
     void processDeferredLoadedItems();
     void waitForDeferredRead();
     void waitForIndexRefresh();
+    void processPendingItemInternal(const ClipboardItem &item, const QString &expectedName,
+                                    bool checked,
+                                    std::function<void(bool, const ClipboardItem &)> completion);
 
     QString category_;
     std::unique_ptr<LocalSaver> saver_;

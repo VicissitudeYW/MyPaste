@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with typed status tones, stable selection metadata and guarded local edits.
+// output: Resizable Quick surface with guarded async-copy status, stable selection metadata and local edits.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -234,6 +234,7 @@ private:
     QuickBoardSearchFilter *filter_;
     QString selectedBoard_,filterText_,status_;
     StatusTone statusTone_ = StatusTone::Info;
+    quint64 statusGeneration_ = 0;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
     QPointer<QDialog> historyRetentionDialog_;

@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, checked deletion results, guarded edits and local MIME revision checks.
+// output: Shared board ownership, checked asynchronous copies/deletion, guarded edits and local MIME revision checks.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -14,6 +14,7 @@
 class ClipboardBoardSession : public QObject {
     Q_OBJECT
 public:
+    enum class ItemCopyResult { Started, AlreadyPresent, Pending, Rejected };
     struct Presentation {
         std::function<void(const QString &,bool)> captured;
         std::function<bool()> shouldNotifyAdded,onFirstPage;
@@ -53,6 +54,9 @@ public:
     QStringList itemNamesInOrder() const;
     void applyItemOrder(const QStringList &);
     bool addAndSaveItem(const ClipboardItem &);
+    ItemCopyResult copyItemAsync(const ClipboardItem &,
+                                std::function<void(bool, const QString &)> completion,
+                                QString *errorMessage = nullptr);
     QStringList trimExpiredItems();
     ClipboardBoardService::ExpiryTrimResult trimExpiredItemsChecked();
     void loadFromSaveDirDeferred();
@@ -101,6 +105,7 @@ private:
     bool readColorForEdit(ClipboardItem &item, QColor *color, bool *nativeColor,
                           QString *errorMessage) const;
     bool hasOtherMatchingItemForEdit(const QByteArray &fingerprint, const QString &excludedName) const;
+    bool isCopyNameOccupied(const QString &name) const;
     ClipboardItem currentItemForEditUndo() const;
     void invalidateItemEditUndoIfChanged();
     ClipboardBoardModel *model_;
@@ -109,6 +114,7 @@ private:
     bool managed_=false;
     bool retainAfterHistoryExpiry_=false;
     QSet<QByteArray> favorites_;
+    QHash<QByteArray, QString> pendingItemCopies_;
     std::optional<ItemEditUndo> itemEditUndo_;
     bool itemEditSaveInProgress_=false;
     bool imageTransformBusy_=false;

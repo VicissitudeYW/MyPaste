@@ -899,6 +899,14 @@
 <context>
     <name>ClipboardBoardSession</name>
     <message>
+        <source>History is still loading. Please try again.</source>
+        <translation>看板仍在载入，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>Unable to save the item. Please try again.</source>
+        <translation>无法保存条目，请重试。</translation>
+    </message>
+    <message>
         <source>Only native colors or standalone six-digit HEX text can be edited.</source>
         <translation>仅支持编辑原生颜色或独立的六位 HEX 颜色文本。</translation>
     </message>

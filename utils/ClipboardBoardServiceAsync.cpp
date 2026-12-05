@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, ThumbnailBuilder, and Qt threading utilities.
-// output: Tracked background tasks, cancellable keyword search, external text reads and complete-MIME related privacy checks.
+// output: Tracked background tasks, checked async saves, cancellable keyword search, external text reads and complete-MIME related privacy checks.
 // pos: utils layer board service implementation (async / background tasks).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -22,13 +22,13 @@
 #include <QRunnable>
 #include <QUrl>
 #include <algorithm>
+#include <utility>
 
 #include "data/LocalSaver.h"
 #include "utils/MPasteSettings.h"
 #include "utils/ThumbnailBuilder.h"
 #ifdef MPASTE_BUILD_TESTS
 #include <QGuiApplication>
-#include <utility>
 #include "utils/RuntimeProfile.h"
 #endif
 
@@ -36,7 +36,20 @@ namespace {
 
 struct PendingItemProcessingResult {
     QImage thumbnailImage;
+    bool saveSucceeded = false;
 };
+
+bool isUnusedPendingSavePath(const QString &path, const QString &saveDirectory,
+                            const QString &expectedName) {
+    if (path.isEmpty() || expectedName.isEmpty()) return false;
+#ifdef Q_OS_WIN
+    if (expectedName.contains(QLatin1Char(':'))) return false;
+#endif
+    const QFileInfo target(path);
+    return target.absolutePath() == saveDirectory
+        && target.fileName() == expectedName + QStringLiteral(".mpaste")
+        && !target.exists() && !target.isSymLink();
+}
 
 bool externalSourceFileMatches(const ClipboardBoardService::IndexedSourceSnapshot &source) {
     const QFileInfo info(source.meta.filePath);
@@ -89,7 +102,31 @@ void ClipboardBoardService::trackExclusiveThread(QThread *thread, QThread **slot
 // --- Async thumbnail / rich-text processing ---
 
 void ClipboardBoardService::processPendingItemAsync(const ClipboardItem &item, const QString &expectedName) {
-    if (expectedName.isEmpty()) {
+    processPendingItemInternal(item, expectedName, false, {});
+}
+
+void ClipboardBoardService::processPendingItemCheckedAsync(
+    const ClipboardItem &item, std::function<void(bool, const ClipboardItem &)> completion) {
+    processPendingItemInternal(item, item.getName(), true, std::move(completion));
+}
+
+void ClipboardBoardService::processPendingItemInternal(
+    const ClipboardItem &item, const QString &expectedName, bool checked,
+    std::function<void(bool, const ClipboardItem &)> completion) {
+    if (!checked && expectedName.isEmpty()) {
+        return;
+    }
+
+    // Resolve settings and reserve the path before handing any work to the pool.
+    checkSaveDir();
+    const QString saveDirectory = QDir(saveDir()).absolutePath();
+    const QString savePath = filePathForItem(item);
+    QPointer<ClipboardBoardService> guard(this);
+    if (checked && (!isUnusedPendingSavePath(savePath, saveDirectory, expectedName)
+                    || isItemSavePending(expectedName))) {
+        QMetaObject::invokeMethod(this, [guard, completion]() {
+            if (guard && completion) completion(false, ClipboardItem());
+        }, Qt::QueuedConnection);
         return;
     }
 
@@ -116,15 +153,12 @@ void ClipboardBoardService::processPendingItemAsync(const ClipboardItem &item, c
 
     // Resolved here, on the GUI thread: the worker must not read settings, and
     // a delete that lands before the save reports back has to find this entry.
-    checkSaveDir();
-    const QString savePath = filePathForItem(baseItem);
     if (!savePath.isEmpty()) {
         ++inFlightSavePaths_[savePath];
         cancelledSavePaths_.remove(savePath);
     }
 
-    QPointer<ClipboardBoardService> guard(this);
-    startThumbnailTask([guard, expectedName, contentType, previewKind, baseItem, imageBytes, richHtml, imageSize, sourceFilePath, mimeOffset, thumbnailDpr, itemScale, savePath]() mutable {
+    startThumbnailTask([guard, expectedName, contentType, previewKind, baseItem, imageBytes, richHtml, imageSize, sourceFilePath, mimeOffset, thumbnailDpr, itemScale, savePath, saveDirectory, checked, completion]() mutable {
         PendingItemProcessingResult result;
         QByteArray resolvedImageBytes = imageBytes;
         QString resolvedHtml = richHtml;
@@ -176,13 +210,14 @@ void ClipboardBoardService::processPendingItemAsync(const ClipboardItem &item, c
         // Save to disk in the worker thread.  Avoid QPixmap here — it
         // requires the GUI thread and would block the main event loop.
         const QString savedFilePath = savePath;
-        if (guard && !savedFilePath.isEmpty()) {
+        if (guard && !savedFilePath.isEmpty()
+            && (!checked || isUnusedPendingSavePath(savedFilePath, saveDirectory, expectedName))) {
             LocalSaver saver;
-            saver.saveToFile(baseItem, savedFilePath, result.thumbnailImage);
+            result.saveSucceeded = saver.saveToFile(baseItem, savedFilePath, result.thumbnailImage);
         }
 
         if (guard) {
-            QMetaObject::invokeMethod(guard.data(), [guard, expectedName, baseItem, result, thumbnailDpr, savedFilePath]() mutable {
+            QMetaObject::invokeMethod(guard.data(), [guard, expectedName, baseItem, result, thumbnailDpr, savedFilePath, checked, completion]() mutable {
                 if (!guard) {
                     return;
                 }
@@ -192,8 +227,16 @@ void ClipboardBoardService::processPendingItemAsync(const ClipboardItem &item, c
                 // rather than re-index and re-show the item.
                 if (guard->finishInFlightSave(savedFilePath)) {
                     QFile::remove(savedFilePath);
-                    guard->lastInternalWriteMs_ = QDateTime::currentMSecsSinceEpoch();
-                    ++guard->internalWriteGen_;
+                    if (checked) {
+                        if (completion) completion(false, ClipboardItem());
+                    } else {
+                        guard->lastInternalWriteMs_ = QDateTime::currentMSecsSinceEpoch();
+                        ++guard->internalWriteGen_;
+                    }
+                    return;
+                }
+                if (checked && !result.saveSucceeded) {
+                    if (completion) completion(false, ClipboardItem());
                     return;
                 }
 
@@ -227,6 +270,11 @@ void ClipboardBoardService::processPendingItemAsync(const ClipboardItem &item, c
                 if (!savedFilePath.isEmpty()) {
                     LocalSaver indexSaver;
                     ClipboardItem lightItem = indexSaver.loadFromFileLight(savedFilePath);
+                    if (checked && (lightItem.getName() != baseItem.getName()
+                                    || lightItem.fingerprint() != baseItem.fingerprint())) {
+                        if (completion) completion(false, ClipboardItem());
+                        return;
+                    }
                     if (!lightItem.getName().isEmpty()) {
                         const IndexedItemMeta meta = buildIndexedItemMeta(savedFilePath, lightItem);
                         const int existingIndex = guard->indexedFilePaths_.indexOf(savedFilePath);
@@ -261,7 +309,14 @@ void ClipboardBoardService::processPendingItemAsync(const ClipboardItem &item, c
                     ++guard->internalWriteGen_;
                 }
 
-                emit guard->pendingItemReady(expectedName, preparedItem);
+                if (checked) {
+                    if (completion) completion(true, preparedItem);
+                    if (!guard) return;
+                    guard->updateTotalItemCount(guard->indexedItems_.size());
+                    if (guard) emit guard->localPersistenceChanged();
+                } else {
+                    emit guard->pendingItemReady(expectedName, preparedItem);
+                }
             }, Qt::QueuedConnection);
         }
     });

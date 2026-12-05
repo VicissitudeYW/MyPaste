@@ -1,11 +1,13 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录说明，记录 checked 删除与过期清理、可取消关键词扫描、共享日历保留设置、本地服务与本机历史存储职责。
+output: 提供 utils 目录说明，记录 checked 后台保存、删除与过期清理、可取消关键词扫描、共享日历保留设置、本地服务与本机历史存储职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
 
 # utils
+
+P07h 的 `processPendingItemCheckedAsync` 与普通 `processPendingItemAsync(item, expectedName)` 复用缩略图、原始 MIME 保存及大载荷减载流程。checked 在主线程和 worker 保存前检查目标为保存目录直属且尚未存在，依据实际保存结果及轻读名称/指纹确认成功。先释放 in-flight 状态，再在 owner 线程回调；失败保持索引、计数及成功写入代次，成功先更新索引和交付准备好的条目，调用方提交模型后再同步计数与持久化通知。checked 只调用 completion，普通采集仍沿用 `pendingItemReady`。服务销毁时由既有 worker 等待及 queued 回送的 `QPointer` 门禁处理晚到结果。
 
 P14g 的 `startAsyncKeywordSearch` 接受默认空的共享原子取消标记。worker 在文件之间检查取消，每个文件沿既有三参数 `LocalSaver::mimeSectionContainsKeyword` 路径读完，完成及 queued 交付使用原 token，交付前再次检查取消并发送空命中。测试构建提供 `setKeywordSearchFileReadHookForTest`，setter 同时要求隔离测试 profile 与实际 offscreen，worker 捕获 hook 快照并在每个非空候选的读取结束后调用。正式构建不包含该接口或 hook 成员。
 

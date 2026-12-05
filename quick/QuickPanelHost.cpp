@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, cancellable disk search, typed status feedback, ordered selection/alias metadata and shared application commands.
+// output: Independent QML window, cancellable search, guarded async-copy status and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -568,6 +568,7 @@ bool QuickPanelHost::createBoard(const QString &title,const QString &color) {
     session->setRetainAfterHistoryExpiry(true);
     customBoards_=next;
     registerBoardModel(id);
+    session->loadFromSaveDirDeferred();
     emit navigationBoardsChanged();
     selectBoard(id);
     return true;
@@ -880,6 +881,10 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
         setStatus(tr("无法将条目加入此看板"));
         return false;
     }
+    if (!targetSession->service()->isIndexReady()) {
+        setStatus(tr("看板仍在载入，请稍后重试"));
+        return false;
+    }
 
     const QMimeData *mimeData=item.getMimeData();
     if(!mimeData || mimeData->formats().isEmpty()) {
@@ -891,18 +896,32 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
         }
     }
 
-    const QByteArray fingerprint=item.fingerprint();
-    if(targetSession->model()->rowForFingerprint(fingerprint)>=0
-        || targetSession->service()->containsFingerprint(fingerprint)) {
+    const QString targetTitle = targetMetadata->title;
+    setStatus(tr("正在加入「%1」").arg(targetTitle), StatusTone::Info);
+    const quint64 statusGeneration = statusGeneration_;
+    QPointer<QuickPanelHost> guard(this);
+    QPointer<ClipboardBoardSession> targetGuard(targetSession);
+    QString error;
+    const auto result = targetSession->copyItemAsync(item,
+        [guard, targetGuard, targetBoardId, targetTitle, statusGeneration](bool success, const QString &error) {
+            if (!guard || !targetGuard || !guard->application_
+                || guard->application_->board(targetBoardId) != targetGuard.data()
+                || guard->statusGeneration_ != statusGeneration) return;
+            if (success) guard->setStatus(tr("已加入「%1」").arg(targetTitle), StatusTone::Success);
+            else guard->setStatus(error.isEmpty() ? tr("无法将条目加入此看板，请重试") : error);
+        }, &error);
+    if (result == ClipboardBoardSession::ItemCopyResult::AlreadyPresent) {
         setStatus(tr("此看板已包含该条目"), StatusTone::Info);
         return true;
     }
-    if(!targetSession->addAndSaveItem(item)) {
-        setStatus(tr("无法将条目加入此看板"));
+    if (result == ClipboardBoardSession::ItemCopyResult::Pending) {
+        setStatus(tr("此条目正在加入，请稍后重试"), StatusTone::Info);
+        return true;
+    }
+    if (result == ClipboardBoardSession::ItemCopyResult::Rejected) {
+        setStatus(error.isEmpty() ? tr("无法将条目加入此看板，请重试") : error);
         return false;
     }
-
-    setStatus(tr("已加入「%1」").arg(targetMetadata->title), StatusTone::Success);
     return true;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
@@ -915,6 +934,7 @@ bool QuickPanelHost::animationsEnabled() const {
     return true;
 }
 void QuickPanelHost::setStatus(const QString &status, StatusTone tone) {
+    ++statusGeneration_;
     if (status.isEmpty()) tone = StatusTone::Info;
     if (status_ == status && statusTone_ == tone) return;
     status_ = status;

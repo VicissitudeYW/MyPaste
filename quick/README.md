@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P07h 的单条加入看板通过 session 的 checked 复制接口提交。发起时显示中性处理中状态，实际保存成功后显示成功，失败保留旧模型并可重试。完整索引未就绪时提示稍后重试，同内容在途请求复用预留并反馈处理中。每次状态命令推进代次，旧回调同时核对宿主、目标 session 与代次后才更新提示。新创建看板注册模型后启动正常异步载入，使完整索引能够就绪。
+
 P04i 的颜色卡键盘焦点内圈使用已有合成底色对应的黑白前景，普通卡片使用主题文字色。稳定定位名 `cardKeyboardFocusRing` 供既有色块可读性契约核对正常列表焦点及实际帧。
 
 P04h 的相对时间由 Main 的共享 `displayTimeMs` 驱动，各卡片使用模型的 `copiedAt` 计算显示。单个 `cardTimeClock` 在窗口可见且宿主 `presentationVisible` 为真时每分钟更新，每次开始运行立即刷新，隐藏时停止。显示时钟由 QML 展示层持有。
@@ -49,7 +51,7 @@ P07c在 Quick 元数据中读取旧版 v1、写入带 `archived` 的 v2。归档
 
 P07d为自定义活动看板右键菜单增加上移/下移，按元数据数组中相邻活动板块调整位置并保留归档项位置。边界、非法方向/ID与原子保存失败不会改变导航、选择、会话或条目；真实菜单契约和验证状态见[P07d](../docs/verification/p07d-order-pinboards.md)。
 
-P07e从Quick卡片右键菜单把当前条目复制到活动自定义看板的UUID目录，使用原有`ClipboardBoardSession::addAndSaveItem`异步保存`.mpaste`并按内容指纹去重；已归类条目跳过Clipboard历史过期清理。来源、目标与归档边界及验证结果见[P07e](../docs/verification/p07e-add-items-to-pinboards.md)。
+P07e 从 Quick 卡片右键菜单把当前条目复制到活动自定义看板的 UUID 目录，P07h 将提交接入 `ClipboardBoardSession::copyItemAsync`，按实际 `.mpaste` 保存结果更新模型并按内容指纹去重。已归类条目跳过 Clipboard 历史过期清理。来源、目标与归档边界及早期验证见 [P07e](../docs/verification/p07e-add-items-to-pinboards.md)。
 
 P07f允许把卡片拖到PanelToolbar中的活动自定义看板，以复制语义添加条目并保留来源。拖放复用QuickPanelHost.addItemToBoard与现有持久化路径，内建、归档和来源板块不接受投放；验证状态见[P07f](../docs/verification/p07f-drag-cards-to-pinboards.md)。
 

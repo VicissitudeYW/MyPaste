@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for cancellable persisted search, presentation performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for checked board copies, cancellable persisted search, presentation performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -100,6 +100,15 @@ namespace {
 ClipboardItem sample(const QString &name,const QString &text) {
     QMimeData mime; mime.setText(text); mime.setData("application/x-p02", "original-mime");
     ClipboardItem item(QPixmap(),&mime); item.setName(name); return item;
+}
+QMap<QString,QByteArray> exactMimePayloads(ClipboardItem item) {
+    QMap<QString,QByteArray> payloads;
+    if(const auto *mime=item.getMimeData()) {
+        for(const auto &format:mime->formats()) {
+            payloads.insert(format,mime->data(format));
+        }
+    }
+    return payloads;
 }
 bool writeKeywordCancellationItem(ClipboardBoardService *service, const QString &name,
                                   const QString &tail, const QDateTime &time) {
@@ -4757,7 +4766,31 @@ private slots:
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
         const QString metadataPath=QDir(temporary.path()).filePath("pinboards.json");
-        ClipboardBoardSession history("Clipboard"),favorites("Stared");
+        const QString suffix=QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history("P07h-menu-history-"+suffix),favorites("P07h-menu-favorites-"+suffix);
+        auto pinned=sample("p07h-pinned-"+suffix,"clipboard source body");
+        pinned.setAlias(QStringLiteral("保留的剪贴内容"));
+        pinned.setPinned(true);
+        pinned.setTime(QDateTime::currentDateTime().addDays(-3));
+        history.service()->saveItemQuiet(pinned);
+        const QString pinnedSourcePath=history.service()->filePathForName(pinned.getName());
+        QFile sourceFile(pinnedSourcePath); QVERIFY(sourceFile.open(QIODevice::ReadOnly));
+        const QByteArray sourceBytes=sourceFile.readAll(); sourceFile.close();
+        QVERIFY(!sourceBytes.isEmpty());
+        const auto sourceMime=exactMimePayloads(pinned);
+        auto expired=sample("p07h-expired-"+suffix,"older clipboard source body");
+        expired.setTime(QDateTime::currentDateTime().addDays(-3));
+        history.service()->saveItemQuiet(expired);
+        const QString expiredSourcePath=history.service()->filePathForName(expired.getName());
+        auto lightExpired=history.service()->loadItemLight(expiredSourcePath,false);
+        QVERIFY(!lightExpired.isMimeDataLoaded());
+        QSignalSpy historyLoaded(history.service(),&ClipboardBoardService::deferredLoadCompleted);
+        history.loadFromSaveDirDeferred();
+        QTRY_VERIFY(history.service()->isIndexReady());
+        QTRY_COMPARE(historyLoaded.count(),1);
+        QTRY_COMPARE(history.model()->rowCount(),2);
+        QVERIFY(!history.resolve(expired.getName()).isMimeDataLoaded());
+
         ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
         QuickPanelHost host(&application,nullptr,metadataPath);
         QString error;
@@ -4767,19 +4800,8 @@ private slots:
         QVERIFY(host.createBoard(QStringLiteral("稍后整理"),QStringLiteral("#69A77A")));
         const QString archivedBoardId=host.navigationBoards().constLast().toMap().value("boardId").toString();
         QVERIFY(host.archiveBoard(archivedBoardId));
-
-        auto pinned=sample("p07e-pinned-item","clipboard source body");
-        pinned.setAlias(QStringLiteral("保留的剪贴内容"));
-        pinned.setPinned(true);
-        pinned.setTime(QDateTime::currentDateTime().addDays(-3));
-        QVERIFY(history.appendLoaded(pinned));
-        auto expired=sample("p07e-expired-item","older clipboard source body");
-        expired.setTime(QDateTime::currentDateTime().addDays(-3));
-        history.service()->saveItemQuiet(expired);
-        const QString expiredSourcePath=history.service()->filePathForName(expired.getName());
-        auto lightExpired=history.service()->loadItemLight(expiredSourcePath,false);
-        QVERIFY(!lightExpired.isMimeDataLoaded());
-        QVERIFY(history.appendLoaded(lightExpired));
+        auto *targetSession=application.board(targetBoardId); QVERIFY(targetSession);
+        QTRY_VERIFY(targetSession->service()->isIndexReady());
 
         host.selectBoard(QStringLiteral("Clipboard"));
         host.showPanel();
@@ -4800,13 +4822,12 @@ private slots:
         QVERIFY(!host.window()->findChild<QQuickItem*>("addItemToBoardMenuItem:"+archivedBoardId));
         clickQuickItem(host.window(),targetAction);
 
-        auto *targetSession=application.board(targetBoardId); QVERIFY(targetSession);
         QTRY_COMPARE(targetSession->model()->rowCount(),1);
         QTRY_VERIFY(!contextMenu->property("opened").toBool());
         QTRY_VERIFY(!targetSubmenu->property("opened").toBool());
         auto *message=visualItem(host.window()->contentItem(),"panelStatus"); QVERIFY(message);
         auto *tokens=host.window()->property("presentationTokens").value<QObject*>(); QVERIFY(tokens);
-        QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Success);
+        QTRY_COMPARE(host.statusTone(),QuickPanelHost::StatusTone::Success);
         QVERIFY(!host.statusIsError());
         QTRY_VERIFY(host.window()->isVisible() && message->isVisible() && !visibleSceneRect(message).isEmpty());
         QTRY_COMPARE(message->property("text").toString(),host.status());
@@ -4814,23 +4835,24 @@ private slots:
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p04g-board-menu-success.png")));
         QCOMPARE(history.model()->rowCount(),2);
         auto sourceCopy=history.resolve(pinned.getName());
+        sourceCopy.ensureMimeDataLoaded();
         QCOMPARE(sourceCopy.getText(),pinned.getText());
         QCOMPARE(sourceCopy.getAlias(),pinned.getAlias());
         QVERIFY(sourceCopy.isPinned());
         QVERIFY(sourceCopy.getMimeData());
-        QCOMPARE(sourceCopy.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        QCOMPARE(exactMimePayloads(sourceCopy),sourceMime);
         auto assigned=targetSession->resolve(pinned.getName());
         QCOMPARE(assigned.getAlias(),pinned.getAlias());
         QVERIFY(assigned.isPinned());
         QVERIFY(assigned.getMimeData());
-        QCOMPARE(assigned.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        QCOMPARE(exactMimePayloads(assigned),sourceMime);
         const QString pinnedPath=targetSession->service()->filePathForName(pinned.getName());
         QTRY_VERIFY(QFileInfo::exists(pinnedPath));
         auto persisted=targetSession->service()->loadItemLight(pinnedPath,true);
         persisted.ensureMimeDataLoaded();
         QCOMPARE(persisted.getAlias(),pinned.getAlias());
         QVERIFY(persisted.isPinned());
-        QCOMPARE(persisted.getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
+        QCOMPARE(exactMimePayloads(persisted),sourceMime);
 
         const auto invokeAdd=[&](const QString &sourceBoardId,const QString &itemId,const QString &destinationBoardId,
                                  bool *result) {
@@ -4853,6 +4875,7 @@ private slots:
         QVERIFY(invokeAdd(QStringLiteral("Clipboard"),expired.getName(),targetBoardId,&addResult));
         QVERIFY(addResult);
         QTRY_COMPARE(targetSession->model()->rowCount(),2);
+        QTRY_COMPARE(host.statusTone(),QuickPanelHost::StatusTone::Success);
         const QString expiredPath=targetSession->service()->filePathForName(expired.getName());
         QTRY_VERIFY(QFileInfo::exists(expiredPath));
         auto recovered=targetSession->service()->loadItemLight(expiredPath,true);
@@ -4876,10 +4899,236 @@ private slots:
         QVERIFY(!addResult);
         QVERIFY(invokeAdd(QStringLiteral("Clipboard"),QStringLiteral("missing-item"),targetBoardId,&addResult));
         QVERIFY(!addResult);
+
+        QVERIFY(host.createBoard(QStringLiteral("保存失败后重试"),QStringLiteral("#8071BD")));
+        const QString retryBoardId=host.navigationBoards().constLast().toMap().value("boardId").toString();
+        auto *retrySession=application.board(retryBoardId); QVERIFY(retrySession);
+        QTRY_VERIFY(retrySession->service()->isIndexReady());
+        host.selectBoard(QStringLiteral("Clipboard"));
+        const QString retryDirectory=retrySession->service()->saveDir();
+        QVERIFY(QDir(retryDirectory).entryList(QDir::AllEntries|QDir::Hidden|QDir::System|QDir::NoDotAndDotDot).isEmpty());
+        QVERIFY(QDir().rmdir(retryDirectory));
+        const auto restoreRetryDirectory=qScopeGuard([&] {
+            if(QFileInfo(retryDirectory).isFile()) QFile::remove(retryDirectory);
+            QDir().mkpath(retryDirectory);
+        });
+        QFile blocker(retryDirectory);
+        QVERIFY(blocker.open(QIODevice::WriteOnly|QIODevice::NewOnly));
+        QVERIFY(blocker.write("blocked parent")>0); blocker.close();
+        QVERIFY(invokeAdd(QStringLiteral("Clipboard"),pinned.getName(),retryBoardId,&addResult));
+        QVERIFY(addResult);
+        QCOMPARE(retrySession->model()->rowCount(),0);
+        QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Info);
+        QTRY_COMPARE(host.statusTone(),QuickPanelHost::StatusTone::Error);
+        QVERIFY(!host.status().isEmpty());
+        QCOMPARE(retrySession->model()->rowCount(),0);
+        QVERIFY(!QFileInfo::exists(retrySession->service()->filePathForName(pinned.getName())));
+        QCOMPARE(exactMimePayloads(history.resolve(pinned.getName())),sourceMime);
+        QVERIFY(QFile::remove(retryDirectory));
+        QVERIFY(QDir().mkpath(retryDirectory));
+        QVERIFY(invokeAdd(QStringLiteral("Clipboard"),pinned.getName(),retryBoardId,&addResult));
+        QVERIFY(addResult);
+        QCOMPARE(retrySession->model()->rowCount(),0);
+        QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Info);
+        QTRY_COMPARE(retrySession->model()->rowCount(),1);
+        QTRY_COMPARE(host.statusTone(),QuickPanelHost::StatusTone::Success);
+        auto retried=retrySession->service()->loadItemLight(
+            retrySession->service()->filePathForName(pinned.getName()),true);
+        QCOMPARE(exactMimePayloads(retried),sourceMime);
+        QCOMPARE(retried.getName(),pinned.getName());
+        QCOMPARE(retried.getAlias(),pinned.getAlias());
+        QCOMPARE(retried.getTime(),pinned.getTime());
+        QVERIFY(retried.isPinned());
+        sourceCopy=history.resolve(pinned.getName());
+        QCOMPARE(sourceCopy.getName(),pinned.getName());
+        QCOMPARE(sourceCopy.getAlias(),pinned.getAlias());
+        QCOMPARE(sourceCopy.getTime(),pinned.getTime());
+        QVERIFY(sourceCopy.isPinned());
+        QCOMPARE(exactMimePayloads(sourceCopy),sourceMime);
+        QVERIFY(sourceFile.open(QIODevice::ReadOnly));
+        QCOMPARE(sourceFile.readAll(),sourceBytes); sourceFile.close();
         QCOMPARE(targetSession->model()->rowCount(),2);
         QCOMPARE(history.model()->rowCount(),2);
         QCOMPARE(host.selectedBoard(),QStringLiteral("Clipboard"));
         host.hidePanel();
+    }
+    void checkedBoardCopiesPreserveIdentityPayloadAndOwnerBoundaries() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        const QString suffix=QUuid::createUuid().toString(QUuid::Id128);
+        const QDateTime copiedAt=QDateTime::currentDateTimeUtc().addSecs(-60);
+        const auto itemFor=[copiedAt](const QString &name,const QString &body) {
+            QMimeData mime;
+            mime.setText(body);
+            mime.setHtml(QStringLiteral("<p>")+body+QStringLiteral("</p>"));
+            mime.setData("application/x-p07h",QByteArray::fromHex("00017fff00")+body.toUtf8());
+            ClipboardItem item(QPixmap(),&mime);
+            item.setName(name); item.setAlias(body); item.setSourceApp(QStringLiteral("P07h synthetic"));
+            item.setTime(copiedAt);
+            return item;
+        };
+        const QString sharedId=QStringLiteral("p07h-shared-")+suffix;
+        auto first=itemFor(sharedId,QStringLiteral("first source payload")); first.setPinned(true);
+        const auto second=itemFor(sharedId,QStringLiteral("second source payload"));
+        ClipboardBoardSession firstSource("P07h-source-a-"+suffix),secondSource("P07h-source-b-"+suffix);
+        QVERIFY(firstSource.appendLoaded(first)); QVERIFY(secondSource.appendLoaded(second));
+        ClipboardBoardSession target("P07h-copy-target-"+suffix);
+        using CopyResult=ClipboardBoardSession::ItemCopyResult;
+        int unexpectedCompletions=0,completed=0;
+        bool allSuccessful=true,onOwnerThread=true;
+        QStringList completionErrors;
+        const auto unexpected=[&](bool,const QString &) { ++unexpectedCompletions; };
+        const auto completion=[&](bool success,const QString &message) {
+            ++completed;
+            allSuccessful=allSuccessful && success;
+            onOwnerThread=onOwnerThread && QThread::currentThread()==target.thread();
+            if(!message.isEmpty()) completionErrors.append(message);
+        };
+        QString error;
+        QCOMPARE(target.copyItemAsync(first,unexpected,&error),CopyResult::Rejected);
+        QVERIFY(!error.isEmpty());
+        target.loadFromSaveDirDeferred();
+        QTRY_VERIFY(target.service()->isIndexReady());
+        QSignalSpy checkedLegacySignals(target.service(),&ClipboardBoardService::pendingItemReady);
+        QCOMPARE(target.copyItemAsync(firstSource.resolve(sharedId),completion,&error),CopyResult::Started);
+        QCOMPARE(target.copyItemAsync(secondSource.resolve(sharedId),completion,&error),CopyResult::Started);
+        auto sameContent=first; sameContent.setName(QStringLiteral("duplicate-request-")+suffix);
+        QCOMPARE(target.copyItemAsync(sameContent,unexpected,&error),CopyResult::Pending);
+        QCOMPARE(completed,0);
+        QCOMPARE(target.model()->rowCount(),0);
+        QTRY_COMPARE(completed,2);
+        QVERIFY(allSuccessful); QVERIFY(onOwnerThread); QVERIFY(completionErrors.isEmpty());
+        QCOMPARE(unexpectedCompletions,0);
+        QCOMPARE(target.model()->rowCount(),2);
+        QCOMPARE(QDir(target.service()->saveDir()).entryList({"*.mpaste"},QDir::Files).size(),2);
+        const int firstRow=target.model()->rowForFingerprint(first.fingerprint()); QVERIFY(firstRow>=0);
+        const int secondRow=target.model()->rowForFingerprint(second.fingerprint()); QVERIFY(secondRow>=0);
+        QCOMPARE(target.model()->itemAt(firstRow).getName(),sharedId);
+        auto assignedSecond=second;
+        assignedSecond.setName(target.model()->itemAt(secondRow).getName());
+        QVERIFY(!QUuid(assignedSecond.getName()).isNull());
+        QVERIFY(assignedSecond.getName()!=sharedId);
+        QCOMPARE(target.copyItemAsync(sameContent,unexpected,&error),CopyResult::AlreadyPresent);
+        QCOMPARE(target.model()->rowCount(),2);
+        QList<ClipboardItem> expected{first,assignedSecond};
+
+        // A saved/indexed occupant has never been appended to the visible model.
+        const auto occupied=itemFor(QStringLiteral("p07h-indexed-")+suffix,QStringLiteral("indexed occupant"));
+        target.service()->saveItemQuiet(occupied);
+        QVERIFY(QFileInfo::exists(target.service()->filePathForName(occupied.getName())));
+        QVERIFY(target.service()->indexedItemForFingerprint(occupied.fingerprint()));
+        QCOMPARE(target.model()->rowForName(occupied.getName()),-1);
+        auto indexedConflict=itemFor(occupied.getName(),QStringLiteral("independent indexed conflict"));
+        QCOMPARE(target.copyItemAsync(indexedConflict,completion,&error),CopyResult::Started);
+        QCOMPARE(target.model()->rowCount(),2);
+        QTRY_COMPARE(completed,3);
+        const int conflictRow=target.model()->rowForFingerprint(indexedConflict.fingerprint()); QVERIFY(conflictRow>=0);
+        indexedConflict.setName(target.model()->itemAt(conflictRow).getName());
+        QVERIFY(!QUuid(indexedConflict.getName()).isNull());
+        QVERIFY(indexedConflict.getName()!=occupied.getName());
+        expected.append(occupied); expected.append(indexedConflict);
+#ifdef Q_OS_WIN
+        auto mixedCase=itemFor(QStringLiteral("P07h-CaSe-")+suffix,QStringLiteral("mixed case reservation"));
+        auto lowerCase=itemFor(mixedCase.getName().toCaseFolded(),QStringLiteral("case folded collision"));
+        QCOMPARE(target.copyItemAsync(mixedCase,completion,&error),CopyResult::Started);
+        QCOMPARE(target.copyItemAsync(lowerCase,completion,&error),CopyResult::Started);
+        QCOMPARE(completed,3);
+        QCOMPARE(target.model()->rowCount(),3);
+        QTRY_COMPARE(completed,5);
+        const int mixedRow=target.model()->rowForFingerprint(mixedCase.fingerprint()); QVERIFY(mixedRow>=0);
+        const int lowerRow=target.model()->rowForFingerprint(lowerCase.fingerprint()); QVERIFY(lowerRow>=0);
+        QCOMPARE(target.model()->itemAt(mixedRow).getName(),mixedCase.getName());
+        lowerCase.setName(target.model()->itemAt(lowerRow).getName());
+        QVERIFY(!QUuid(lowerCase.getName()).isNull());
+        QVERIFY(lowerCase.getName().compare(mixedCase.getName(),Qt::CaseInsensitive)!=0);
+        expected.append(mixedCase); expected.append(lowerCase);
+#endif
+        QVERIFY(allSuccessful); QVERIFY(onOwnerThread); QVERIFY(completionErrors.isEmpty());
+        QCOMPARE(unexpectedCompletions,0);
+        QCOMPARE(checkedLegacySignals.count(),0);
+        QStringList expectedFiles;
+        for(const auto &item:expected) {
+            expectedFiles.append(item.getName()+QStringLiteral(".mpaste"));
+            auto saved=target.service()->loadItemLight(target.service()->filePathForName(item.getName()),true);
+            QCOMPARE(saved.getName(),item.getName());
+            QCOMPARE(saved.fingerprint(),item.fingerprint());
+            QCOMPARE(saved.getAlias(),item.getAlias());
+            QCOMPARE(saved.isPinned(),item.isPinned());
+            QCOMPARE(saved.getTime(),item.getTime());
+            QCOMPARE(saved.getSourceApp(),item.getSourceApp());
+            QCOMPARE(exactMimePayloads(saved),exactMimePayloads(item));
+        }
+        expectedFiles.sort();
+        QCOMPARE(QDir(target.service()->saveDir()).entryList({"*.mpaste"},QDir::Files,QDir::Name),expectedFiles);
+        target.loadFromSaveDirDeferred();
+        QTRY_VERIFY(target.service()->isIndexReady());
+        QTRY_COMPARE(target.model()->rowCount(),expected.size());
+        ClipboardBoardSession restarted(target.getCategory());
+        restarted.loadFromSaveDirDeferred();
+        QTRY_VERIFY(restarted.service()->isIndexReady());
+        QTRY_COMPARE(restarted.model()->rowCount(),expected.size());
+        for(const auto &item:expected) {
+            QCOMPARE(exactMimePayloads(target.resolve(item.getName())),exactMimePayloads(item));
+            const auto restored=restarted.resolve(item.getName());
+            QCOMPARE(restored.getName(),item.getName());
+            QCOMPARE(restored.fingerprint(),item.fingerprint());
+            QCOMPARE(restored.getAlias(),item.getAlias());
+            QCOMPARE(restored.isPinned(),item.isPinned());
+            QCOMPARE(restored.getTime(),item.getTime());
+            QCOMPARE(restored.getSourceApp(),item.getSourceApp());
+            QCOMPARE(exactMimePayloads(restored),exactMimePayloads(item));
+        }
+        QCOMPARE(exactMimePayloads(firstSource.resolve(sharedId)),exactMimePayloads(first));
+        QCOMPARE(exactMimePayloads(secondSource.resolve(sharedId)),exactMimePayloads(second));
+        QCOMPARE(firstSource.model()->rowCount(),1); QCOMPARE(secondSource.model()->rowCount(),1);
+
+        ClipboardBoardSession capture("P07h-ordinary-capture-"+suffix);
+        QSignalSpy ordinaryReady(capture.service(),&ClipboardBoardService::pendingItemReady);
+        const auto ordinary=itemFor(QStringLiteral("capture-")+suffix,QStringLiteral("ordinary capture payload"));
+        QVERIFY(capture.addAndSaveItem(ordinary));
+        QCOMPARE(capture.model()->rowCount(),1);
+        QCOMPARE(ordinaryReady.count(),0);
+        QTRY_COMPARE(ordinaryReady.count(),1);
+        QCOMPARE(ordinaryReady.first().first().toString(),ordinary.getName());
+        QCOMPARE(exactMimePayloads(capture.resolve(ordinary.getName())),exactMimePayloads(ordinary));
+
+        QTemporaryDir temporary; QVERIFY(temporary.isValid());
+        ClipboardApplication application({{"Clipboard",&firstSource},{"Stared",&secondSource}},&firstSource,&secondSource);
+        auto host=std::make_unique<QuickPanelHost>(&application,nullptr,temporary.filePath("pinboards.json"));
+        QVERIFY(host->createBoard(QStringLiteral("晚到完成保护"),QStringLiteral("#518FC8")));
+        const QString hostBoardId=host->navigationBoards().constLast().toMap().value("boardId").toString();
+        auto *hostTarget=application.board(hostBoardId); QVERIFY(hostTarget);
+        QTRY_VERIFY(hostTarget->service()->isIndexReady());
+        QVERIFY(host->addItemToBoard(QStringLiteral("Clipboard"),sharedId,hostBoardId));
+        QCOMPARE(hostTarget->model()->rowCount(),0);
+        QCOMPARE(host->statusTone(),QuickPanelHost::StatusTone::Info);
+        QVERIFY(!host->addItemToBoard(QStringLiteral("Clipboard"),sharedId,QStringLiteral("missing-board")));
+        const QString newerStatus=host->status();
+        QCOMPARE(host->statusTone(),QuickPanelHost::StatusTone::Error);
+        QTRY_COMPARE(hostTarget->model()->rowCount(),1);
+        QCOMPARE(host->status(),newerStatus);
+        QCOMPARE(host->statusTone(),QuickPanelHost::StatusTone::Error);
+        QVERIFY(host->addItemToBoard(QStringLiteral("Stared"),sharedId,hostBoardId));
+        QCOMPARE(hostTarget->model()->rowCount(),1);
+        QPointer<QuickPanelHost> hostGuard(host.get());
+        host.reset();
+        QVERIFY(hostGuard.isNull());
+        QTRY_COMPARE(hostTarget->model()->rowCount(),2);
+
+        int destroyedOwnerCompletions=0;
+        auto dying=std::make_unique<ClipboardBoardSession>("P07h-destroyed-owner-"+suffix);
+        dying->loadFromSaveDirDeferred();
+        QTRY_VERIFY(dying->service()->isIndexReady());
+        QCOMPARE(dying->copyItemAsync(first,[&](bool,const QString &) { ++destroyedOwnerCompletions; },&error),
+            CopyResult::Started);
+        QCOMPARE(destroyedOwnerCompletions,0);
+        QPointer<ClipboardBoardSession> sessionGuard(dying.get());
+        QPointer<ClipboardBoardService> serviceGuard(dying->service());
+        dying.reset();
+        QVERIFY(sessionGuard.isNull()); QVERIFY(serviceGuard.isNull());
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
+        QCoreApplication::processEvents();
+        QCOMPARE(destroyedOwnerCompletions,0);
     }
     void quickCardCanBeDraggedToActiveCustomBoard() {
         QTemporaryDir temporary;
