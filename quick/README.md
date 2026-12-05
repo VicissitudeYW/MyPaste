@@ -75,6 +75,8 @@ Quick 编辑命令按活动看板和条目 ID 寻址，持久化成功后刷新�
 
 OCR 图片使用 application 提供的实际输入 `QImage` 快照，独立 64 MiB `ClipboardImageCache` 与 `image://ocr/<token>` provider。`ocrResult` 提供 `imageUrl/imageWidth/imageHeight/imageLoading/imageError/words`，词框使用最终正文的 UTF-16 `start/length`、行号和四个 `{x,y}` 点。application 先核对图片尺寸、像素 digest 与内容绑定，宿主序列化前继续核对来源指纹、图片尺寸和词框范围。图片无法展示或几何绑定不全时词框为空，正文及复制反馈保持可用。
 
+同一次 OCR 展示中，宿主记录源 `QImage::cacheKey()` 和已发布 token，图片身份相同且 token 仍在缓存时复用 URL，识别状态更新保留图片视口的缩放和平移。图片内容变化即使尺寸相同也重新发布。空图、展示清理和发布失败会清除对应记录，避免沿用过期图片。身份比较不保存额外图片或在 GUI 线程遍历像素，独立分配的相同内容图片可保守地重新发布。
+
 关闭结果、隐藏面板、切换看板、重新识别、移除条目、模型重置、来源归档和宿主销毁均清除 OCR 图片 token，并使旧展示代次失效。来源指纹或类型变化会清理展示，同指纹的缩略图与元信息通知保留当前结果。OCR 复制沿共享发布确认路径，成功才标记 `copied`，取消与失败由请求级回调按展示代次回填 `copyError`。
 
 OCR 弹层等待标识消费窗口传入的共享动效偏好。Pending 时在同一 22×22 DIP 槽内切换转圈与静态 image 图标，关闭动效即停止 BusyIndicator，等待文本及“正在识别”的可访问名称继续提供状态。Ready 与关闭清理会结束等待标识。

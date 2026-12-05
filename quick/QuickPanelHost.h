@@ -238,6 +238,8 @@ private:
     bool expandedImageLoading_ = false;
     QVariantMap ocrResult_;
     QByteArray ocrResultFingerprint_;
+    qint64 ocrImageCacheKey_ = 0;
+    QString ocrImageToken_;
     QList<QMetaObject::Connection> ocrResultConnections_;
     quint64 ocrResultGeneration_ = 0;
     quint64 writingResultGeneration_ = 0;

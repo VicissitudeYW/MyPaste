@@ -1,5 +1,5 @@
 // input: Source-bound application OCR snapshots, view generations and explicit copy requests.
-// output: Bounded OCR image URLs, validated word maps and request-scoped copy feedback.
+// output: Bounded OCR image URLs retained for unchanged snapshots, word maps and request-scoped copy feedback.
 // pos: Quick OCR presentation and lifecycle; image preparation belongs to the application.
 // update: Keep quick/README.md in sync.
 #include "QuickPanelHost.h"
@@ -116,10 +116,16 @@ void QuickPanelHost::applyOcrPresentation(const ClipboardApplication::OcrPresent
     QString imageError = state.imageError;
     if (state.image.isNull()) {
         ocrImages_->remove(kOcrImageKey);
+        ocrImageCacheKey_ = 0;
+        ocrImageToken_.clear();
     } else {
-        const QString token = ocrImages_->publish(kOcrImageKey, state.image);
-        if (token.isEmpty()) imageError = tr("识别图片预览不可用");
-        else imageUrl = QStringLiteral("image://ocr/") + token;
+        const qint64 sourceImageCacheKey = state.image.cacheKey();
+        if (sourceImageCacheKey != ocrImageCacheKey_ || !ocrImages_->contains(ocrImageToken_)) {
+            ocrImageToken_ = ocrImages_->publish(kOcrImageKey, state.image);
+            ocrImageCacheKey_ = ocrImageToken_.isEmpty() ? 0 : sourceImageCacheKey;
+        }
+        if (ocrImageToken_.isEmpty()) imageError = tr("识别图片预览不可用");
+        else imageUrl = QStringLiteral("image://ocr/") + ocrImageToken_;
     }
     ocrResult_.insert(QStringLiteral("pending"), state.result.status == OcrService::Pending);
     ocrResult_.insert(QStringLiteral("text"), state.result.text);
@@ -178,6 +184,8 @@ void QuickPanelHost::clearOcrResult() {
     for (const auto &connection : ocrResultConnections_) disconnect(connection);
     ocrResultConnections_.clear();
     ocrImages_->remove(kOcrImageKey);
+    ocrImageCacheKey_ = 0;
+    ocrImageToken_.clear();
     ocrResultFingerprint_.clear();
     if (ocrResult_.value(QStringLiteral("copyPending")).toBool() && application_)
         application_->cancelPublication();
