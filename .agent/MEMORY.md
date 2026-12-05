@@ -37,6 +37,7 @@
 - [x] P15b｜当前用户安装管理。已解压包逐文件复制核对、并列版本/入口回退、持久化事务和按双清单归属卸载。合成契约 32/0/0，星驰分组审查及独立复核通过；日常版本切换与原生桌面验收留在 P15，见 `docs/verification/p15b-per-user-install.md`。L1 初始提交指针 `e9d0b1d`（最终提交含本指针回填）。
 - [x] P15c｜Windows 发布工作流统一 Quick 依赖和本地打包入口，核对类型化结果与四项构建缓存，只上传本轮精确 ZIP，发布限定 tag push。28 项结构检查、两段 PowerShell 解析及星驰分组审查与独立复核通过；真实 Actions 执行仍待确认，见 `docs/verification/p15c-windows-release-ci.md`。L1 初始提交指针 `b307d6e`（最终提交含本指针回填）。
 - [x] P15d｜每次 Windows 打包前收集 Qt/MinGW 原始材料、第三方说明及材料/实际载荷摘要，正式入口核对双端哈希、完整索引与缺项。合成 5/5、实际核验段 4/4、全新 Release 包 185 文件摘要及星驰分组审查与独立复核通过；17 份本地材料、164 项载荷，完整许可/资源/源码义务仍为 partial，见 `docs/verification/p15d-windows-license-materials.md`。L1 初始提交指针 `f14a3a0`（最终提交含本指针回填）。
+- [x] P15e｜收集 Qt 本地 zlib/libpng 完整原始头文件，CMake 与 PowerShell 同步核对路径、摘要及缺项。合成 5/5、真实材料 19 份/载荷 164 项、星驰分组审查和独立复核通过；本片未重建 Release 或创建新 ZIP，整体仍为 partial，见 `docs/verification/p15e-bundled-header-materials.md`。L1 初始提交指针 `8135426`（最终提交含本指针回填）。
 - [x] P15a｜当前源码的独立 Windows Release 便携包。新目录打包入口、Quick/MCP bridge、项目 GPL/署名、相对 Qt 路径、ZIP/程序哈希及包内独立离屏启动通过，星驰分组审查与独立复核通过。安装升级、完整第三方许可材料与桌面验收留在 P15，见 `docs/verification/p15a-windows-portable-package.md`。L1 初始提交指针 `865f488`（最终提交含本指针回填）。
 - [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
 - [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
@@ -56,6 +57,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P15e 原始头文件**：Qt include 材料须保留完整相对路径，两端白名单与目标映射一致。真实验证复用 P15d 载荷并保持摘要，本片验证不代表当前源码的新发行包；完整组件/资源/源码义务继续开放。
 
 - **P14c 图片身份**：保存源 QImage cacheKey 与 token，并核对缓存成员后复用，不能比较缓存深拷贝的 key。分别分配的相同像素图片可保守重发，分配失败未注入；滚动手势沿用 P10b，真实 OCR 与桌面边界见正式报告。
 

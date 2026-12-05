@@ -225,7 +225,10 @@ the source revision, dirty state and packaged binary/ZIP SHA-256 values in
 Widgets host. The package includes the MCP bridge, relative Qt paths, runtime
 dependencies, application translations, GPL license and upstream credits. Every
 Windows CMake `package` invocation also collects available original Qt 6.11.2
-SBOM and MinGW 13.1.0 license materials before creating the ZIP. The package
+SBOM, complete `include/QtZlib/zlib.h` and `include/QtPng/png.h` headers, and
+MinGW 13.1.0 license materials before creating the ZIP. The headers retain the
+directly observed zlib 1.3.2 and libpng 1.6.58 versions and original copyright
+and permission text under `licenses/qt/include/`. The package
 includes source/package SHA-256 material indexes and an actual payload index.
 Collection status remains `partial`, with unavailable sources and open Qt
 license text, embedded notices, resource provenance and corresponding source

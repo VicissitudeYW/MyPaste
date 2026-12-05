@@ -14,7 +14,16 @@ The package uses Qt libraries, plugins and QML modules, including the Base, Decl
 
 These records describe upstream module scope, which also includes components and build tools outside this portable package. Existing copyright and SPDX headers in shipped QML files are retained. The JSON includes copyright statements, license expressions and some extracted license text. Qt Base includes PCRE2 exception, ICC, Lcs-Telegraphics, SHA1 public-domain and Qt commercial license references. The other two records also include a Qt commercial license reference. These commercial options do not establish that this fork has commercial authorization.
 
-The local Qt installation does not provide a complete `LICENSES` collection or the expected standalone Qt GPL/LGPL license files. The SBOM expressions include MIT, BSD, Zlib, libpng, IJG, FTL, Unicode, Apache and MPL families whose complete texts and component-specific notices have not all been collected. Bundled components include PCRE2, zlib, libpng, libjpeg-turbo, FreeType, HarfBuzz, QML masm, QuickLayouts yoga and SVG xsvg. Material coverage must account for the components embedded in the shipped modules.
+The collector also copies the following complete original headers from the Qt installation when available, preserving their bytes and their copyright, disclaimer and permission text.
+
+| Package path | Original source path | Directly observed header contents |
+| --- | --- | --- |
+| `licenses/qt/include/QtZlib/zlib.h` | `include/QtZlib/zlib.h` | zlib 1.3.2, copyright 1995–2026 Jean-loup Gailly and Mark Adler, with its permission text and three conditions |
+| `licenses/qt/include/QtPng/png.h` | `include/QtPng/png.h` | libpng 1.6.58, copyright and contributor statements, PNG Reference Library License versions 2 and 1, and their disclaimers and permission terms |
+
+These headers provide the original license text carried by the supplied zlib and libpng headers. The libpng header also identifies other copyright owners and licenses for some contrib and generated files. Complete component material and corresponding source obligations remain open.
+
+The local Qt installation does not provide a complete `LICENSES` collection or the expected standalone Qt GPL/LGPL license files. The SBOM expressions include MIT, BSD, Zlib, libpng, IJG, FTL, Unicode, Apache and MPL families whose complete texts and component-specific notices have not all been collected. Bundled components include PCRE2, zlib, libpng, libjpeg-turbo, FreeType, HarfBuzz, QML masm, QuickLayouts yoga and SVG xsvg. The remaining material coverage must account for the components embedded in the shipped modules.
 
 A prior P15a audit matched packaged Qt files to the corresponding originals in the local toolkit. It also found differences between original SBOM DLL checksum records and the actual Qt DLLs. The cause remains unproven. The original JSON checksums are preserved. The current `licenses/payload-sha256.tsv` records the actual shipped bytes and establishes the current payload inventory. It makes no SBOM checksum equality claim.
 

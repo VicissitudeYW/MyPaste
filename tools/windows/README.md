@@ -18,7 +18,7 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 ./tools/windows/package.ps1
 ```
 
-产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
+产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，完整原始头文件 `include/QtZlib/zlib.h` 和 `include/QtPng/png.h` 分别位于 `licenses/qt/include/QtZlib/zlib.h` 和 `licenses/qt/include/QtPng/png.h`，保留直接观察到的 zlib 1.3.2 与 libpng 1.6.58 版本、版权及许可全文。MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
 
 `licenses/materials.tsv` 逐项记录材料种类、工具链源相对路径、包内相对路径和原始字节 SHA-256。`licenses/payload-sha256.tsv` 记录实际载荷的相对路径和 SHA-256，范围排除 `licenses/` 与根目录 `THIRD_PARTY_NOTICES.md`。`package.ps1` 检查精确表头、安全相对路径、重复项、源与目标摘要、可用源材料完整收集及缺项记录，同时拒绝材料目录内未索引文件、载荷遗漏和输入输出链接。根目录 notices 也须与项目原件摘要相同。缺少已知材料时，`licenses/STATUS.md` 在文本围栏内记录 `MaterialsStatus=partial`，每个缺项使用 TAB 分隔的 `MissingMaterial`、`qt|mingw` 和源相对路径。
 

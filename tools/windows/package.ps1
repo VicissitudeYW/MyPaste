@@ -183,7 +183,9 @@ try {
     $mingwRoot = [IO.Path]::GetDirectoryName([IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($mingwBin)))
     $expectedSources = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
     $expectedMissing = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($sourceRelativePath in @('sbom/qtbase-6.11.2.spdx.json', 'sbom/qtdeclarative-6.11.2.spdx.json', 'sbom/qtsvg-6.11.2.spdx.json')) {
+    $qtMaterialSources = @('sbom/qtbase-6.11.2.spdx.json', 'sbom/qtdeclarative-6.11.2.spdx.json',
+        'sbom/qtsvg-6.11.2.spdx.json', 'include/QtZlib/zlib.h', 'include/QtPng/png.h')
+    foreach ($sourceRelativePath in $qtMaterialSources) {
         $sourcePath = Resolve-LicensingPath $qtRoot $sourceRelativePath
         if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
             $expectedSources.Add("qt/$sourceRelativePath", $sourcePath)
@@ -216,11 +218,13 @@ try {
         $kind, $sourceRelativePath, $targetRelativePath, $sha256 = $fields
         switch -CaseSensitive ($kind) {
             'qt' {
-                if ($sourceRelativePath -cnotin @('sbom/qtbase-6.11.2.spdx.json', 'sbom/qtdeclarative-6.11.2.spdx.json', 'sbom/qtsvg-6.11.2.spdx.json')) {
+                if ($sourceRelativePath -cnotin $qtMaterialSources) {
                     throw "Unexpected Qt material source: $sourceRelativePath"
                 }
                 $sourcePath = Resolve-LicensingPath $qtRoot $sourceRelativePath
-                $expectedTarget = 'licenses/qt/' + $sourceRelativePath.Substring('sbom/'.Length)
+                $expectedTarget = if ($sourceRelativePath.StartsWith('sbom/', [StringComparison]::Ordinal)) {
+                    'licenses/qt/' + $sourceRelativePath.Substring('sbom/'.Length)
+                } else { 'licenses/qt/' + $sourceRelativePath }
             }
             'mingw' {
                 if ($sourceRelativePath -cnotmatch '^licenses/(gcc|winpthreads|mingw-w64)/.+$') {
