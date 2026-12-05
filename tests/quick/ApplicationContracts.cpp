@@ -1772,6 +1772,197 @@ private slots:
         host.hidePanel();
         QTRY_VERIFY(!window->isVisible());
     }
+    void quickScrollFadesFollowMotionPreference() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Basic
+            import "qrc:/p02/qml" as Panel
+            Item {
+                width: 240
+                height: 160
+                readonly property int alwaysOnPolicy: ScrollBar.AlwaysOn
+                readonly property int alwaysOffPolicy: ScrollBar.AlwaysOff
+                readonly property int asNeededPolicy: ScrollBar.AsNeeded
+                Panel.PanelScrollBar {
+                    objectName: "syntheticBar"
+                    width: 10
+                    height: 120
+                    size: 0.25
+                }
+                Panel.PanelScrollIndicator {
+                    objectName: "syntheticIndicator"
+                    x: 30
+                    width: 6
+                    height: 120
+                    size: 0.25
+                }
+            }
+        )", QUrl("qrc:/p02/p14d-scroll-contract.qml"));
+        QScopedPointer<QObject> fixture(component.create());
+        QVERIFY2(fixture, qPrintable(component.errorString()));
+        auto *fixtureItem = qobject_cast<QQuickItem *>(fixture.data());
+        QVERIFY(fixtureItem);
+        QQuickWindow fixtureWindow;
+        fixtureItem->setParentItem(fixtureWindow.contentItem());
+        const auto detachFixture = qScopeGuard([&] { fixtureItem->setParentItem(nullptr); });
+        fixtureWindow.resize(240, 160);
+        fixtureWindow.show();
+
+        auto *bar = fixture->findChild<QQuickItem *>("syntheticBar");
+        auto *indicator = fixture->findChild<QQuickItem *>("syntheticIndicator");
+        QVERIFY(bar && indicator);
+        for (auto *control : {bar, indicator}) {
+            auto *thumb = qobject_cast<QQuickItem *>(control->property("contentItem").value<QObject *>());
+            QVERIFY(thumb);
+            QCOMPARE(control->property("motionEnabled").toBool(), false);
+            QCOMPARE(thumb->opacity(), 0.0);
+            QVERIFY(control->setProperty("active", true));
+            QCOMPARE(thumb->opacity(), 0.75);
+            QVERIFY(control->setProperty("active", false));
+            QCOMPARE(thumb->opacity(), 0.0);
+
+            // Enabled mode holds the Basic opacity through its pause, then fades.
+            QVERIFY(control->setProperty("motionEnabled", true));
+            QVERIFY(control->setProperty("active", true));
+            QVERIFY(control->setProperty("active", false));
+            QCOMPARE(thumb->opacity(), 0.75);
+            QTest::qWait(150);
+            QCOMPARE(thumb->opacity(), 0.75);
+            QTRY_VERIFY_WITH_TIMEOUT(thumb->opacity() > 0 && thumb->opacity() < 0.75, 600);
+            QTRY_COMPARE_WITH_TIMEOUT(thumb->opacity(), 0.0, 400);
+
+            // Turning the preference off cancels both portions of the group.
+            QVERIFY(control->setProperty("active", true));
+            QVERIFY(control->setProperty("active", false));
+            QTest::qWait(75);
+            QCOMPARE(thumb->opacity(), 0.75);
+            QVERIFY(control->setProperty("motionEnabled", false));
+            QCOMPARE(thumb->opacity(), 0.0);
+            QVERIFY(control->setProperty("motionEnabled", true));
+            QTest::qWait(75);
+            QCOMPARE(thumb->opacity(), 0.0);
+            QVERIFY(control->setProperty("active", true));
+            QVERIFY(control->setProperty("active", false));
+            QTRY_VERIFY_WITH_TIMEOUT(thumb->opacity() > 0 && thumb->opacity() < 0.75, 700);
+            QVERIFY(control->setProperty("motionEnabled", false));
+            QCOMPARE(thumb->opacity(), 0.0);
+            QTest::qWait(75);
+            QCOMPARE(thumb->opacity(), 0.0);
+
+            // Reactivation stops a running fade and the next state still works.
+            QVERIFY(control->setProperty("motionEnabled", true));
+            QVERIFY(control->setProperty("active", true));
+            QVERIFY(control->setProperty("active", false));
+            QTRY_VERIFY_WITH_TIMEOUT(thumb->opacity() > 0 && thumb->opacity() < 0.75, 700);
+            QVERIFY(control->setProperty("active", true));
+            QCOMPARE(thumb->opacity(), 0.75);
+            QTest::qWait(250);
+            QCOMPARE(thumb->opacity(), 0.75);
+            QVERIFY(control->setProperty("motionEnabled", false));
+            QCOMPARE(thumb->opacity(), 0.75);
+            QVERIFY(control->setProperty("active", false));
+            QCOMPARE(thumb->opacity(), 0.0);
+        }
+
+        auto *barThumb = qobject_cast<QQuickItem *>(bar->property("contentItem").value<QObject *>());
+        auto *indicatorThumb = qobject_cast<QQuickItem *>(indicator->property("contentItem").value<QObject *>());
+        QVERIFY(barThumb && indicatorThumb);
+        QCOMPARE(barThumb->implicitWidth(), 6.0);
+        QVERIFY(bar->setProperty("interactive", false));
+        QCOMPARE(barThumb->implicitWidth(), 2.0);
+        QVERIFY(bar->setProperty("interactive", true));
+        QCOMPARE(barThumb->implicitWidth(), 6.0);
+        QVERIFY(bar->setProperty("active", true));
+        QVERIFY(bar->setProperty("size", 1.0));
+        QCOMPARE(barThumb->opacity(), 0.0);
+        QVERIFY(bar->setProperty("policy", fixture->property("alwaysOnPolicy")));
+        QCOMPARE(barThumb->opacity(), 0.75);
+        QVERIFY(bar->setProperty("active", false));
+        QVERIFY(bar->setProperty("motionEnabled", true));
+        QTest::qWait(75);
+        QCOMPARE(barThumb->opacity(), 0.75);
+        QVERIFY(bar->setProperty("motionEnabled", false));
+        QCOMPARE(barThumb->opacity(), 0.75);
+        QVERIFY(bar->setProperty("policy", fixture->property("asNeededPolicy")));
+        QCOMPARE(barThumb->opacity(), 0.0);
+        QVERIFY(bar->setProperty("size", 0.25));
+        QVERIFY(bar->setProperty("active", true));
+        QCOMPARE(barThumb->opacity(), 0.75);
+        QVERIFY(indicator->setProperty("size", 1.0));
+        QVERIFY(!indicatorThumb->isVisible());
+        fixtureWindow.hide();
+
+        ClipboardBoardSession history("P14d-scroll-motion");
+        const QString longText = QStringLiteral("synthetic scroll content\n").repeated(120);
+        for (int index = 0; index < 8; ++index)
+            QVERIFY(history.appendLoaded(sample(QStringLiteral("scroll-%1").arg(index), longText)));
+        ClipboardApplication application({{"Clipboard", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.showPanel();
+        auto *window = host.window();
+        QVERIFY(window);
+        QVERIFY(QQmlProperty(window, "motionEnabled").write(false));
+        auto *list = window->findChild<QQuickItem *>("clipList");
+        QVERIFY(list);
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = qobject_cast<QQuickItem *>(list->property("currentItem").value<QObject *>())));
+        auto *viewport = visualItem(card, "cardContentViewport");
+        QVERIFY(viewport);
+        const auto attachedControl = [](QObject *owner, const QString &property) {
+            return QQmlProperty(owner, property, QQmlEngine::contextForObject(owner)).read().value<QObject *>();
+        };
+        QList<QObject *> liveControls{
+            attachedControl(list, "ScrollBar.horizontal"),
+            attachedControl(viewport, "ScrollBar.vertical")};
+        for (const auto *name : {"expandedPreviewScrollView", "itemEditorScrollView", "colorEditorScrollView",
+                                 "ocrResultScrollView", "writingResultScrollView"}) {
+            auto *scrollView = window->findChild<QQuickItem *>(name);
+            QVERIFY2(scrollView, name);
+            auto *vertical = attachedControl(scrollView, "ScrollBar.vertical");
+            auto *horizontal = attachedControl(scrollView, "ScrollBar.horizontal");
+            QVERIFY(vertical && horizontal);
+            QCOMPARE(horizontal->property("policy").toInt(), fixture->property("alwaysOffPolicy").toInt());
+            liveControls.append(vertical);
+            liveControls.append(horizontal);
+        }
+        for (const auto *name : {"searchTypeFilter", "searchSourceFilter", "searchPeriodFilter"}) {
+            auto *box = window->findChild<QQuickItem *>(name);
+            QVERIFY2(box, name);
+            auto *popup = box->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            auto *popupList = popup->property("contentItem").value<QObject *>();
+            QVERIFY(popupList);
+            liveControls.append(attachedControl(popupList, "ScrollIndicator.vertical"));
+        }
+        for (auto *control : liveControls) {
+            QVERIFY(control);
+            QVERIFY(control->property("motionEnabled").isValid());
+            QCOMPARE(control->property("motionEnabled").toBool(), false);
+            QVERIFY(control->setProperty("active", true));
+            QVERIFY(control->setProperty("size", 0.25));
+        }
+        QVERIFY(QQmlProperty(window, "motionEnabled").write(true));
+        for (auto *control : liveControls) {
+            QCOMPARE(control->property("motionEnabled").toBool(), true);
+            auto *thumb = qobject_cast<QQuickItem *>(control->property("contentItem").value<QObject *>());
+            QVERIFY(thumb);
+            QCOMPARE(thumb->opacity(), 0.75);
+            QVERIFY(control->setProperty("active", false));
+        }
+        QTest::qWait(75);
+        QVERIFY(QQmlProperty(window, "motionEnabled").write(false));
+        for (auto *control : liveControls) {
+            QCOMPARE(control->property("motionEnabled").toBool(), false);
+            auto *thumb = qobject_cast<QQuickItem *>(control->property("contentItem").value<QObject *>());
+            QVERIFY(thumb);
+            QCOMPARE(thumb->opacity(), 0.0);
+        }
+        host.hidePanel();
+    }
     void missingProviderImageShowsUnavailableInsteadOfBlank() {
         ClipboardBoardSession board("P02d-missing-image");
         QImage image(20,20,QImage::Format_ARGB32); image.fill(Qt::blue); QMimeData mime; mime.setImageData(image);

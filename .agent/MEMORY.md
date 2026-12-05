@@ -33,6 +33,7 @@
 - [x] P14a｜Widgets 搜索过滤通过看板模型的行查询匹配轻量条目，避开 `ItemRole` 的 MIME 深复制；轻量长文本查询改用大小写不敏感匹配。100/1,000/10,000 条合成条目的测量见 `docs/verification/p14a-widget-search-filter-performance.md`。
 - [x] P14b｜OCR 等待状态遵循共享动效偏好，关闭动效时显示静态识别图标，保留等待状态与无障碍名称。构建、定向离屏契约和星驰审查通过，见 `docs/verification/p14b-ocr-reduced-motion.md`。
 - [x] P14c｜OCR 同源图像复用有效 token，保留识别状态更新中的预览缩放和平移；换图、缓存失效、空图及关闭仍清理旧图。Debug 构建、单项离屏契约 3/0/0、星驰分组审查及独立复核通过，边界见 `docs/verification/p14c-ocr-image-token-reuse.md`。L1 初始提交指针 `ddba22d`（最终提交含本指针回填）。
+- [x] P14d｜Quick 卡片、主列表、五处正文滚动区和三个筛选下拉统一遵循共享动效偏好，关闭时立即结束暂停/淡出。Debug 构建、单项离屏契约 3/0/0、星驰分组审查和独立复核通过；桌面交互与高对比视觉边界见 `docs/verification/p14d-scroll-motion-preference.md`。L1 初始提交指针 `de36414`（最终提交含本指针回填）。
 - [ ] P15｜便携包、当前用户安装/回退、Windows CI 入口及可核对许可材料已完成；日常安装切换、完整许可材料与原生桌面验收仍待完成。
 - [x] P15b｜当前用户安装管理。已解压包逐文件复制核对、并列版本/入口回退、持久化事务和按双清单归属卸载。合成契约 32/0/0，星驰分组审查及独立复核通过；日常版本切换与原生桌面验收留在 P15，见 `docs/verification/p15b-per-user-install.md`。L1 初始提交指针 `e9d0b1d`（最终提交含本指针回填）。
 - [x] P15c｜Windows 发布工作流统一 Quick 依赖和本地打包入口，核对类型化结果与四项构建缓存，只上传本轮精确 ZIP，发布限定 tag push。28 项结构检查、两段 PowerShell 解析及星驰分组审查与独立复核通过；真实 Actions 执行仍待确认，见 `docs/verification/p15c-windows-release-ci.md`。L1 初始提交指针 `b307d6e`（最终提交含本指针回填）。
@@ -57,6 +58,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P14d 滚动动效**：保留 Basic 内容项，初始化时明确清空继承 states/transitions，再由单一动画组控制透明度。Qt 策略枚举须从 fixture 读取，不能硬编码；当前调用方契约已通过，真实输入与高对比视觉仍待桌面验收。
 
 - **P15e 原始头文件**：Qt include 材料须保留完整相对路径，两端白名单与目标映射一致。真实验证复用 P15d 载荷并保持摘要，本片验证不代表当前源码的新发行包；完整组件/资源/源码义务继续开放。
 

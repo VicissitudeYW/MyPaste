@@ -82,6 +82,8 @@ P14b 扩展同一 `quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible`�
 
 P14c 继续扩展该契约，用 800×600 合成图在真实 QML 图片视口中设置非默认缩放和平移并执行边界约束，检查相同图片的 Pending/Ready 更新保留 URL 与视图状态。断言同时覆盖同尺寸像素变更后的 token 替换及像素读回、缓存 token 丢失后的重新发布、空图与显式清理/关闭释放旧 token，以及旧代次图片更新被忽略。执行结果由本切片验证记录提供。
 
+P14d 的 `quickScrollFadesFollowMotionPreference` 使用实际 PanelScrollBar/PanelScrollIndicator 合成对象，读取真实 contentItem.opacity，检查默认关闭、active 显示、关闭时即时隐藏、开启时先暂停再淡出、暂停及淡出中关闭偏好、重新开启后保持终态，以及淡出中重新激活后的持续可见。滚动条额外检查交互/非交互宽度、size ≥ 1、AlwaysOn 及后续策略变化，指示器检查 size ≥ 1 时内容不可见。契约再创建合成历史和真实 Main.qml，检查卡片、主列表、五处 ScrollView 的双向滚动条及三个筛选下拉指示器全部实时接收窗口偏好，并在暂停中关闭时同步到终态。五处 ScrollView 的水平 AlwaysOff 策略也由同一契约检查。执行结果由本切片统一验证记录提供。
+
 P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临时目录验证 UTF-8 文本、原始 HTML 和带小缩略图的磁盘轻量条目导出完整图片，覆盖未知图片后缀失败时既有目标文件字节保留、共享默认名称与后缀策略，以及 Quick 两个看板中同 ID 条目和缺失 ID 的导出定位。该契约通过宿主直接导出接口写入合成文件，文件选择器的覆盖确认留待桌面验收。
 
 P10c 的 `quickTextEditUndoRestoresMimeAndKeepsLaterMetadata` 在隔离历史中编辑并撤销文本，从磁盘核对原始双 text/plain MIME 字节、ID、时间、别名和来源应用，再验证编辑后修改的别名与置顶状态随撤销保留。契约初始化 Main.qml 并调用菜单刷新方法检查撤销项启用状态，同时核对宿主转发信号。Windows 使用可读但禁止删除共享的句柄阻止原子提交，确认失败保留文件与撤销机会，释放句柄后可重试。空白文本和链接原文在指纹相同的编辑后立即可撤销，模型与磁盘恢复原 MIME 格式及精确字节。外部磁盘正文或模型空白发生变化时，撤销失败且对应内容保留。

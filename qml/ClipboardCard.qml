@@ -178,7 +178,10 @@ Rectangle {
             clip: true
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PanelScrollBar {
+                policy: ScrollBar.AsNeeded
+                motionEnabled: card.tokens.motionEnabled
+            }
             ColumnLayout {
                 id: content
                 width: viewport.width

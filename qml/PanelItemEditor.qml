@@ -173,7 +173,9 @@ Dialog {
             font.pixelSize: editor.tokens.smallSize
             wrapMode: Text.Wrap
         }
-        ScrollView {
+        PanelScrollView {
+            objectName: "itemEditorScrollView"
+            motionEnabled: editor.tokens.motionEnabled
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0

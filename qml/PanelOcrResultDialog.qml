@@ -283,8 +283,9 @@ Dialog {
                 searchMatches: dialog.searchMatches
                 activeMatch: dialog.activeMatch
             }
-            ScrollView {
+            PanelScrollView {
                 id: resultScroll
+                motionEnabled: dialog.tokens.motionEnabled
                 objectName: "ocrResultScrollView"
                 Layout.fillWidth: true
                 Layout.fillHeight: true

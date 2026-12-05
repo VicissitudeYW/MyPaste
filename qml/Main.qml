@@ -807,7 +807,9 @@ ApplicationWindow {
                 imageWidth: expandedPreviewDialog.details.imageWidth || 0
                 imageHeight: expandedPreviewDialog.details.imageHeight || 0
             }
-            ScrollView {
+            PanelScrollView {
+                objectName: "expandedPreviewScrollView"
+                motionEnabled: tokens.motionEnabled
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredHeight: expandedPreviewDialog.availableHeight
@@ -1343,6 +1345,7 @@ ApplicationWindow {
         PanelSearchFilters {
             id: filters
             objectName: "searchFilters"
+            motionEnabled: tokens.motionEnabled
             Layout.fillWidth: true
             Layout.maximumWidth: 620
             Layout.alignment: Qt.AlignRight
@@ -1374,7 +1377,10 @@ ApplicationWindow {
             model: panel.itemModel
             currentIndex: count > 0 ? 0 : -1
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.horizontal: PanelScrollBar {
+                policy: ScrollBar.AsNeeded
+                motionEnabled: tokens.motionEnabled
+            }
             function pasteFromKey(event) {
                 if (toolbar.inputMethodComposing || (root.selectedItemIds.length === 0 && count === 0))
                     return

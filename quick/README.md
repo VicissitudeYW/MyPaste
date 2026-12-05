@@ -15,6 +15,8 @@ ClipboardCard按`sourceApp`稳定识别“微信”“WeChat”和“Weixin”�
 
 P02g面板普通显示/隐藏共享同一组透明度与位移状态，收起中再次唤起会反向恢复；收起一开始即停止采集该面板交互与等待中的发布。发布成功仍即时隐藏并恢复目标。卡片选中边框宽度和悬停遮罩使用同一动效偏好。QuickHost在显示和应用重新激活时刷新Windows客户区动画设置，关闭动画时状态即时完成。离屏契约不代表原生桌面关键帧通过，详见[P02g验证](../docs/verification/p02g-motion.md)。
 
+P14d 将现有 motionEnabled 从 Main/PanelTokens 传到卡片、主列表、展开预览、文本/颜色编辑、OCR/润色结果滚动区，以及三个筛选下拉的滚动指示器。共享 PanelScrollBar 与 PanelScrollIndicator 继承 Basic 外观和交互，通过独立动画组保留 450 ms 暂停与 200 ms 淡出，并在偏好关闭时立即停止和重算终态。PanelScrollView 沿用 Basic 滚动条几何及活动联动。定向契约名称和覆盖范围见 tests/quick/README.md，运行结果由本切片统一验证记录提供。
+
 P02f2恢复搜索、导航和收起控件作为一个居中组合，导航名称使用自然宽度；名称无法全部落入窄视口时仍可横向滚动并自动揭示选中项/焦点项。底部状态栏仅在存在实际状态或错误信息时显示，不再提供左下角快捷键说明。截图与隔离回归见[P02f2验证](../docs/verification/p02f2-toolbar-centered-labels.md)。
 
 engine拥有provider；模型/provider共享缓存状态，不持有易悬空的provider指针。请求线程不读盘/懒MIME/QPixmap。淘汰图片可在显示时重新准备，URL不含正文/路径。Windows非部署Quick构建生成build-local qt.conf，部署开启时windeployqt扫描qml，包实测留P15。当前搜索限载入预览，P02a–d承接P03/P04视觉范围而不自动勾选整片。见[工具](../tools/windows/README.md)及[验证](../docs/verification/p02-qml-adapter.md)。

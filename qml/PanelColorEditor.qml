@@ -107,8 +107,10 @@ Dialog {
             font.pixelSize: editor.tokens.titleSize
             font.weight: Font.Medium
         }
-        ScrollView {
+        PanelScrollView {
             id: inputScroll
+            objectName: "colorEditorScrollView"
+            motionEnabled: editor.tokens.motionEnabled
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0

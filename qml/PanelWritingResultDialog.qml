@@ -121,8 +121,9 @@ Dialog {
             font.pixelSize: dialog.tokens.smallSize
             elide: Text.ElideRight
         }
-        ScrollView {
+        PanelScrollView {
             objectName: "writingResultScrollView"
+            motionEnabled: dialog.tokens.motionEnabled
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumWidth: 0

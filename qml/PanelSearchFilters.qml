@@ -8,6 +8,7 @@ import QtQuick.Layouts
 
 RowLayout {
     id: filters
+    property bool motionEnabled: false
     required property int controlHeight
     required property var typeOptions
     required property var sourceOptions
@@ -35,6 +36,9 @@ RowLayout {
         valueRole: "value"
         popup.width: Math.min(box.filterRowWidth, Math.max(box.width, 170))
         popup.x: Math.min(0, box.filterRowWidth - box.x - box.popup.width)
+        popup.contentItem.ScrollIndicator.vertical: PanelScrollIndicator {
+            motionEnabled: filters.motionEnabled
+        }
         contentItem: Text {
             leftPadding: box.leftPadding
             rightPadding: box.rightPadding
