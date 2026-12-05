@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
+<!-- input: Qt translatable UI/service messages and explicit sharing identity errors.
+     output: Simplified Chinese strings including manual profile identity and trust operations.
+     update: Keep translations/README.md in sync and preserve existing message state. -->
 <TS version="2.1" language="zh_CN">
 <context>
     <name>ClipboardAppController</name>
@@ -1752,6 +1755,116 @@ Only its direct successor can update this item. Local content changes produce a 
         <source>Select the matching direct successor and its local linked item.</source>
         <translation>请选择匹配的直接后继版本及其本地关联条目。</translation>
     </message>
+    <message>
+        <source>Shared content</source>
+        <translation>共享内容</translation>
+    </message>
+    <message>
+        <source>Identity and trust</source>
+        <translation>身份与信任</translation>
+    </message>
+    <message>
+        <source>Anyone with exchange-folder access can read shared content. Authenticated publication verifies a manually paired profile&apos;s signature. Every update requires an explicit action. Local trust revocation blocks future acceptance on this receiving profile; existing copies and other profiles&apos; reading access remain available.</source>
+        <translation>可访问交换文件夹的人能够读取共享内容。认证发布核验经人工配对的配置档签名。每次更新均需手动操作。本地撤销信任会在本接收配置档阻止今后接受该发布者的内容，既有副本及其他配置档的读取权限仍然有效。</translation>
+    </message>
+    <message>
+        <source>Publisher identity and local trust</source>
+        <translation>发布者身份与本地信任</translation>
+    </message>
+    <message>
+        <source>Create this profile&apos;s sharing identity</source>
+        <translation>创建本配置档的共享身份</translation>
+    </message>
+    <message>
+        <source>This profile&apos;s public sharing identity</source>
+        <translation>本配置档的共享公开身份</translation>
+    </message>
+    <message>
+        <source>Paste the publisher&apos;s public identity</source>
+        <translation>粘贴发布者的公开身份</translation>
+    </message>
+    <message>
+        <source>Publisher public identity</source>
+        <translation>发布者公开身份</translation>
+    </message>
+    <message>
+        <source>All 64 fingerprint characters confirmed through a separately trusted channel</source>
+        <translation>经独立可信渠道核对的全部 64 位指纹</translation>
+    </message>
+    <message>
+        <source>Confirmed full fingerprint</source>
+        <translation>已核对的完整指纹</translation>
+    </message>
+    <message>
+        <source>Local publisher label</source>
+        <translation>发布者本地备注</translation>
+    </message>
+    <message>
+        <source>Pair confirmed publisher</source>
+        <translation>配对已核对的发布者</translation>
+    </message>
+    <message>
+        <source>Paired publishers on this receiving profile</source>
+        <translation>本接收配置档已配对的发布者</translation>
+    </message>
+    <message>
+        <source>Revoke trust on this profile</source>
+        <translation>在本配置档撤销信任</translation>
+    </message>
+    <message>
+        <source>Sign new snapshots and linked roots with this profile&apos;s identity</source>
+        <translation>使用本配置档身份签署新快照和关联根版本</translation>
+    </message>
+    <message>
+        <source>Authenticated relations keep their signed mode for every update. Pair each incoming publisher explicitly.</source>
+        <translation>认证关联的每次更新均保持签名模式，请显式配对每个传入的发布者。</translation>
+    </message>
+    <message>
+        <source>Create a local identity explicitly to sign new publications.</source>
+        <translation>请显式创建本地身份以签署新发布的内容。</translation>
+    </message>
+    <message>
+        <source>Profile %1
+Full fingerprint %2</source>
+        <translation>配置档 %1
+完整指纹 %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · %3</source>
+        <translation>%1 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Locally revoked</source>
+        <translation>本地已撤销</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <translation>已配对</translation>
+    </message>
+    <message>
+        <source>Signed profile %1
+Fingerprint %2
+%3</source>
+        <translation>签名配置档 %1
+指纹 %2
+%3</translation>
+    </message>
+    <message>
+        <source>Paired publisher</source>
+        <translation>已配对的发布者</translation>
+    </message>
+    <message>
+        <source>Unsigned package</source>
+        <translation>未签名的共享包</translation>
+    </message>
+    <message>
+        <source>Authenticated relation. Last verified signer %1</source>
+        <translation>认证关联，上次核验的签名者为 %1</translation>
+    </message>
+    <message>
+        <source>Unsigned relation</source>
+        <translation>未签名关联</translation>
+    </message>
 </context>
 <context>
     <name>FolderShareBundle</name>
@@ -1902,6 +2015,22 @@ Only its direct successor can update this item. Local content changes produce a 
     <message>
         <source>The linked version identity or parent is invalid.</source>
         <translation>关联版本的标识或父版本无效。</translation>
+    </message>
+    <message>
+        <source>The authenticated sharing statement is invalid.</source>
+        <translation>认证共享声明无效。</translation>
+    </message>
+    <message>
+        <source>The authenticated sharing manifest exceeds its size limit.</source>
+        <translation>认证共享清单超出大小限制。</translation>
+    </message>
+    <message>
+        <source>The authenticated sharing envelope is invalid.</source>
+        <translation>认证共享封装无效。</translation>
+    </message>
+    <message>
+        <source>The authenticated sharing signature or statement is invalid.</source>
+        <translation>认证共享签名或声明无效。</translation>
     </message>
 </context>
 <context>
@@ -2146,6 +2275,38 @@ Only its direct successor can update this item. Local content changes produce a 
         <source>This version is not the direct successor of the linked baseline. Keep both versions or import a separate copy.</source>
         <translation>此版本不是关联基线的直接后继。请保留两个版本，或导入独立副本。</translation>
     </message>
+    <message>
+        <source>Retry the pending publication using its original authentication mode.</source>
+        <translation>请按原认证模式重试待完成的发布。</translation>
+    </message>
+    <message>
+        <source>The pending signed publication belongs to a different local identity. Restore its original profile identity.</source>
+        <translation>待完成的签名发布属于另一个本地身份，请恢复原配置档身份。</translation>
+    </message>
+    <message>
+        <source>The linked authentication mode changed. Keep this relation and import a separate copy.</source>
+        <translation>关联的认证模式已变化，请保留此关联并导入独立副本。</translation>
+    </message>
+    <message>
+        <source>Local sharing identity saved. Confirm its complete fingerprint through a separately trusted channel.</source>
+        <translation>本地共享身份已保存，请通过独立可信渠道核对完整指纹。</translation>
+    </message>
+    <message>
+        <source>Publisher paired on this receiving profile. Refresh the exchange folder to inspect its packages.</source>
+        <translation>发布者已在本接收配置档配对，请刷新交换文件夹以查看其共享包。</translation>
+    </message>
+    <message>
+        <source>Content is committed. Wait for its sharing ledger before changing trust.</source>
+        <translation>内容已提交，请等待共享账本完成后再修改信任。</translation>
+    </message>
+    <message>
+        <source>Trust revoked on this receiving profile. Future acceptance is blocked here. Existing copies and other profiles&apos; access remain available.</source>
+        <translation>本接收配置档已撤销信任，今后将在此阻止接受该发布者的内容。既有副本与其他配置档的访问权限仍然有效。</translation>
+    </message>
+    <message>
+        <source>Authenticated snapshot published. It has no local linked relation.</source>
+        <translation>认证快照已发布，未创建本地关联。</translation>
+    </message>
 </context>
 <context>
     <name>PanelRelatedItemsDialog</name>
@@ -2224,6 +2385,181 @@ Only its direct successor can update this item. Local content changes produce a 
     <message>
         <source>开始查找</source>
         <translation>开始查找</translation>
+    </message>
+</context>
+<context>
+    <name>FolderShareIdentity</name>
+    <message>
+        <source>Publisher identity requires Windows CNG. Use unsigned sharing on this platform.</source>
+        <translation>发布者身份需要 Windows CNG，此平台可使用未签名共享。</translation>
+    </message>
+    <message>
+        <source>Cannot inspect the sharing identity path.</source>
+        <translation>无法检查共享身份路径。</translation>
+    </message>
+    <message>
+        <source>Invalid sharing identity path.</source>
+        <translation>共享身份路径无效。</translation>
+    </message>
+    <message>
+        <source>Cannot identify the sharing identity owner.</source>
+        <translation>无法确定共享身份的所有者。</translation>
+    </message>
+    <message>
+        <source>Cannot prepare sharing identity protection.</source>
+        <translation>无法准备共享身份保护。</translation>
+    </message>
+    <message>
+        <source>Cannot protect the sharing identity path.</source>
+        <translation>无法保护共享身份路径。</translation>
+    </message>
+    <message>
+        <source>Cannot create the sharing identity directory.</source>
+        <translation>无法创建共享身份目录。</translation>
+    </message>
+    <message>
+        <source>Sharing identity protection failed.</source>
+        <translation>共享身份保护失败。</translation>
+    </message>
+    <message>
+        <source>The sharing identity record exceeds the size limit.</source>
+        <translation>共享身份记录超出大小限制。</translation>
+    </message>
+    <message>
+        <source>Windows could not open the sharing signature provider.</source>
+        <translation>Windows 无法打开共享签名提供程序。</translation>
+    </message>
+    <message>
+        <source>The sharing key has an invalid size or algorithm.</source>
+        <translation>共享密钥的大小或算法无效。</translation>
+    </message>
+    <message>
+        <source>Windows rejected the sharing key.</source>
+        <translation>Windows 拒绝了共享密钥。</translation>
+    </message>
+    <message>
+        <source>Windows could not export the sharing key.</source>
+        <translation>Windows 无法导出共享密钥。</translation>
+    </message>
+    <message>
+        <source>The protected sharing identity record is invalid. Restore its original profile backup.</source>
+        <translation>受保护的共享身份记录无效，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The local sharing key pair is inconsistent. Restore its original profile backup.</source>
+        <translation>本地共享密钥对不一致，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The trusted publisher record is invalid. Restore its original profile backup.</source>
+        <translation>可信发布者记录无效，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The local sharing private identity is missing. Restore its original profile backup.</source>
+        <translation>本地共享私有身份缺失，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The protected sharing identity cannot be read safely.</source>
+        <translation>无法安全读取受保护的共享身份。</translation>
+    </message>
+    <message>
+        <source>The local sharing public identity changed. Restore its original profile backup.</source>
+        <translation>本地共享公开身份已变化，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The sharing identity record exceeds its size limit.</source>
+        <translation>共享身份记录超出其大小限制。</translation>
+    </message>
+    <message>
+        <source>The protected sharing identity update could not be committed.</source>
+        <translation>无法提交受保护的共享身份更新。</translation>
+    </message>
+    <message>
+        <source>Another sharing identity update is in progress. Retry shortly.</source>
+        <translation>另一个共享身份更新正在进行，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>The public sharing identity exceeds its size limit or is empty.</source>
+        <translation>共享公开身份为空或超出大小限制。</translation>
+    </message>
+    <message>
+        <source>The public sharing identity is invalid.</source>
+        <translation>共享公开身份无效。</translation>
+    </message>
+    <message>
+        <source>The local publisher UUID is invalid.</source>
+        <translation>本地发布者 UUID 无效。</translation>
+    </message>
+    <message>
+        <source>The local publisher UUID changed. Restore its original profile identity.</source>
+        <translation>本地发布者 UUID 已变化，请恢复原配置档身份。</translation>
+    </message>
+    <message>
+        <source>The local sharing public recovery marker could not be committed. Retry creating the identity.</source>
+        <translation>无法提交本地共享公开恢复标记，请重试创建身份。</translation>
+    </message>
+    <message>
+        <source>The local publisher UUID is already paired to another identity. Restore the original profile settings.</source>
+        <translation>本地发布者 UUID 已与另一个身份配对，请恢复原配置档设置。</translation>
+    </message>
+    <message>
+        <source>Windows could not generate the sharing identity.</source>
+        <translation>Windows 无法生成共享身份。</translation>
+    </message>
+    <message>
+        <source>The private identity was saved, but its public recovery marker could not be committed. Retry creating the identity.</source>
+        <translation>私有身份已保存，但公开恢复标记提交失败，请重试创建身份。</translation>
+    </message>
+    <message>
+        <source>Enter the complete matching fingerprint confirmed through a separately trusted channel.</source>
+        <translation>请输入经独立可信渠道核对且完全匹配的完整指纹。</translation>
+    </message>
+    <message>
+        <source>The local publisher label exceeds 256 characters or contains invalid text.</source>
+        <translation>发布者本地备注超出 256 字符或含无效文本。</translation>
+    </message>
+    <message>
+        <source>This publisher UUID is already pinned to a different key. Its existing identity was kept.</source>
+        <translation>此发布者 UUID 已绑定其他密钥，已保留原身份。</translation>
+    </message>
+    <message>
+        <source>Select a paired publisher to revoke locally.</source>
+        <translation>请选择已配对的发布者以在本地撤销信任。</translation>
+    </message>
+    <message>
+        <source>The signed publisher UUID has a different pinned key.</source>
+        <translation>签名发布者 UUID 与已绑定的公钥不同。</translation>
+    </message>
+    <message>
+        <source>This publisher is revoked on this receiving profile.</source>
+        <translation>本接收配置档已撤销对此发布者的信任。</translation>
+    </message>
+    <message>
+        <source>Pair this publisher using its public identity and complete trusted fingerprint before importing.</source>
+        <translation>导入前请使用发布者公开身份和经可信渠道核对的完整指纹进行配对。</translation>
+    </message>
+    <message>
+        <source>Create this profile&apos;s local sharing identity before authenticated publication.</source>
+        <translation>认证发布前请创建本配置档的本地共享身份。</translation>
+    </message>
+    <message>
+        <source>Complete local sharing identity creation before signing. Retry creating the identity.</source>
+        <translation>签名前请完成本地共享身份创建，请重试创建身份。</translation>
+    </message>
+    <message>
+        <source>The signed sharing statement exceeds its size limit.</source>
+        <translation>待签名的共享声明超出大小限制。</translation>
+    </message>
+    <message>
+        <source>Windows could not sign the sharing statement.</source>
+        <translation>Windows 无法签署共享声明。</translation>
+    </message>
+    <message>
+        <source>The sharing signature or statement has an invalid size.</source>
+        <translation>共享签名或声明的大小无效。</translation>
+    </message>
+    <message>
+        <source>The sharing signature does not match the complete original statement.</source>
+        <translation>共享签名与完整原始声明不匹配。</translation>
     </message>
 </context>
 </TS>

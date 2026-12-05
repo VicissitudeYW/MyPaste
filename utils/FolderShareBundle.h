@@ -1,5 +1,5 @@
 // input: Explicit exchange paths and bounded saved-source MIME sections.
-// output: Portable immutable versions, pure serialization and restart-safe payload staging.
+// output: Strict unsigned statements/authenticated envelopes and restart-safe immutable payload staging.
 // pos: QtCore/QtGui value-only sharing format, safe for a service-owned worker.
 // update: Keep utils/README.md and sharing contract documentation in sync.
 #pragma once
@@ -14,11 +14,15 @@
 
 namespace FolderShareBundle {
 constexpr qint64 MaxPayloadBytes = 16 * 1024 * 1024;
-constexpr qint64 MaxManifestBytes = 64 * 1024;
+constexpr qint64 MaxStatementBytes = 64 * 1024;
+constexpr qint64 MaxManifestBytes = 128 * 1024;
 constexpr int MaxFormats = 64;
 constexpr int MaxMetadataCharacters = 4096;
 
 struct Snapshot {
+    bool authenticated = false;
+    QByteArray signerPublicKey;
+    QString signerFingerprint;
     int version = 1;
     QString originPublisherId;
     QString lineageId;
@@ -62,6 +66,7 @@ bool readSourceMime(const QString &path, quint64 mimeOffset,
                     const std::atomic_bool *cancelled = nullptr);
 bool serialize(const QString &folder, Snapshot snapshot, Prepared *prepared,
                QString *error = nullptr, const std::atomic_bool *cancelled = nullptr);
+bool authenticate(Prepared *prepared, QString *error = nullptr);
 bool restorePrepared(const QString &folder, const QByteArray &manifest,
                      const QMap<QString, QByteArray> &mime, Prepared *prepared,
                      QString *error = nullptr, const std::atomic_bool *cancelled = nullptr);

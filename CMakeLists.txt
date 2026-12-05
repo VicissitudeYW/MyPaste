@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: Qt 6 应用、MCP bridge、可选Quick宿主与隔离回归，以及含许可材料索引/实际载荷摘要/相对Qt路径的Windows便携包。
+# output: Qt 6 应用、CNG 共享身份、MCP bridge、可选 Quick 宿主、隔离回归与 Windows 便携包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -169,6 +169,7 @@ if(WIN32)
             version
             winmm
             crypt32
+            bcrypt
             advapi32
     )
 else()

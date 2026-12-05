@@ -1,5 +1,5 @@
 // input: Application-owned boards, isolated settings and an explicit exchange directory.
-// output: Cancellable snapshots and explicit linked version publication/import/application.
+// output: Explicit signed/unsigned versions, manual profile trust and cancellable linked transactions.
 // pos: Shared non-visual application service for Widgets and Quick hosts.
 // update: Keep app/README.md and folder-sharing verification documentation in sync.
 #pragma once
@@ -22,6 +22,13 @@ public:
     QVariantMap state() const;
     QVariantList available() const;
     QVariantList relations() const;
+    QVariantMap localIdentity() const;
+    QVariantList trustedPublishers() const;
+    bool createIdentity();
+    bool pairPublisher(const QString &publicIdentity, const QString &confirmedFingerprint, const QString &label);
+    bool revokePublisher(const QString &publisherId);
+    bool requestPublishAuthenticated(const QString &boardId, const QString &itemId);
+    bool requestPublishLinkedRootAuthenticated(const QString &boardId, const QString &itemId);
     bool requestPublishLinkedRoot(const QString &boardId, const QString &itemId);
     bool requestImportAndLink(const QString &shareId, const QString &targetBoardId);
     bool requestPublishUpdate(const QString &boardId, const QString &itemId);
@@ -35,10 +42,11 @@ signals:
     void stateChanged();
     void availableChanged();
     void configurationChanged();
+    void identityChanged();
 
 private:
     bool requestLinked(const QString &action, const QString &boardId,
-                       const QString &itemId, const QString &shareId = {});
+                       const QString &itemId, const QString &shareId = {}, bool authenticated = false);
     class Private;
     std::unique_ptr<Private> d;
 };

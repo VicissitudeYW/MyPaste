@@ -1,5 +1,5 @@
 // input: Frozen FolderShareService API, board names and explicit user actions.
-// output: Local saved-source selection, plain-text version feedback and guarded update actions.
+// output: Source/version controls and publisher trust pages with bounded public identity input.
 // pos: Shared modeless folder snapshot dialog, opened only on user action.
 // update: Keep widget/README.md and translations/README.md in sync.
 #include "FolderShareDialog.h"
@@ -8,21 +8,26 @@
 #include "app/ClipboardBoardSession.h"
 #include "app/FolderShareService.h"
 #include "data/ContentType.h"
+#include "utils/FolderShareIdentity.h"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
 #include <QPushButton>
+#include <QPlainTextEdit>
 #include <QSignalBlocker>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 FolderShareDialog::FolderShareDialog(FolderShareService *service,
@@ -33,13 +38,86 @@ FolderShareDialog::FolderShareDialog(FolderShareService *service,
     setWindowTitle(tr("Folder sharing"));
     setModal(false);
     resize(900, 740);
-    auto *layout = new QVBoxLayout(this);
-    auto *notice = new QLabel(tr("Anyone with access to the exchange folder can read or replace shared packages. Profile and lineage UUIDs are logical identities under this directory trust. Every update requires an explicit action. Data already imported by another profile cannot be revoked."), this);
+    auto *outerLayout = new QVBoxLayout(this);
+    auto *tabs = new QTabWidget(this);
+    tabs->setObjectName(QStringLiteral("sharePages"));
+    outerLayout->addWidget(tabs, 1);
+    auto *sharingPage = new QWidget(tabs);
+    tabs->addTab(sharingPage, tr("Shared content"));
+    auto *layout = new QVBoxLayout(sharingPage);
+    auto *identityPage = new QWidget(tabs);
+    tabs->addTab(identityPage, tr("Identity and trust"));
+    auto *identityPageLayout = new QVBoxLayout(identityPage);
+    auto *notice = new QLabel(tr("Anyone with exchange-folder access can read shared content. Authenticated publication verifies a manually paired profile's signature. Every update requires an explicit action. Local trust revocation blocks future acceptance on this receiving profile; existing copies and other profiles' reading access remain available."), this);
     notice->setObjectName(QStringLiteral("shareNotice"));
     notice->setTextFormat(Qt::PlainText);
     notice->setWordWrap(true);
     layout->addWidget(notice);
 
+    auto *identityGroup = new QGroupBox(tr("Publisher identity and local trust"), this);
+    auto *identityLayout = new QVBoxLayout(identityGroup);
+    createIdentity_ = new QPushButton(tr("Create this profile's sharing identity"), identityGroup);
+    createIdentity_->setObjectName(QStringLiteral("createShareIdentityButton"));
+    createIdentity_->setAutoDefault(false);
+    identityLayout->addWidget(createIdentity_);
+    identityFingerprint_ = new QLabel(identityGroup);
+    identityFingerprint_->setObjectName(QStringLiteral("shareIdentityFingerprint"));
+    identityFingerprint_->setTextFormat(Qt::PlainText);
+    identityFingerprint_->setWordWrap(true);
+    identityFingerprint_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+    identityLayout->addWidget(identityFingerprint_);
+    publicIdentity_ = new QPlainTextEdit(identityGroup);
+    publicIdentity_->setObjectName(QStringLiteral("sharePublicIdentity"));
+    publicIdentity_->setReadOnly(true);
+    publicIdentity_->setMaximumHeight(60);
+    publicIdentity_->setAccessibleName(tr("This profile's public sharing identity"));
+    identityLayout->addWidget(publicIdentity_);
+    auto *pairForm = new QFormLayout;
+    pairIdentity_ = new QLineEdit(identityGroup);
+    pairIdentity_->setObjectName(QStringLiteral("pairShareIdentity"));
+    pairIdentity_->setMaxLength(FolderShareIdentity::MaxIdentityBytes);
+    pairIdentity_->setPlaceholderText(tr("Paste the publisher's public identity"));
+    pairForm->addRow(tr("Publisher public identity"), pairIdentity_);
+    pairFingerprint_ = new QLineEdit(identityGroup);
+    pairFingerprint_->setObjectName(QStringLiteral("pairShareFingerprint"));
+    pairFingerprint_->setMaxLength(64);
+    pairFingerprint_->setPlaceholderText(tr("All 64 fingerprint characters confirmed through a separately trusted channel"));
+    pairForm->addRow(tr("Confirmed full fingerprint"), pairFingerprint_);
+    pairLabel_ = new QLineEdit(identityGroup);
+    pairLabel_->setObjectName(QStringLiteral("pairShareLabel"));
+    pairLabel_->setMaxLength(256);
+    pairForm->addRow(tr("Local publisher label"), pairLabel_);
+    identityLayout->addLayout(pairForm);
+    auto *trustRow = new QHBoxLayout;
+    pair_ = new QPushButton(tr("Pair confirmed publisher"), identityGroup);
+    pair_->setObjectName(QStringLiteral("pairSharePublisherButton"));
+    pair_->setAutoDefault(false);
+    trustRow->addWidget(pair_);
+    trustedPublishers_ = new QComboBox(identityGroup);
+    trustedPublishers_->setObjectName(QStringLiteral("trustedSharePublishers"));
+    trustedPublishers_->setAccessibleName(tr("Paired publishers on this receiving profile"));
+    trustRow->addWidget(trustedPublishers_, 1);
+    revoke_ = new QPushButton(tr("Revoke trust on this profile"), identityGroup);
+    revoke_->setObjectName(QStringLiteral("revokeSharePublisherButton"));
+    revoke_->setAutoDefault(false);
+    trustRow->addWidget(revoke_);
+    identityLayout->addLayout(trustRow);
+    identityPageLayout->addWidget(identityGroup);
+    identityPageLayout->addStretch();
+    authenticated_ = new QCheckBox(tr("Sign new snapshots and linked roots with this profile's identity"), this);
+    authenticated_->setObjectName(QStringLiteral("authenticatedSharePublication"));
+    authenticated_->setToolTip(tr("Authenticated relations keep their signed mode for every update. Pair each incoming publisher explicitly."));
+    layout->addWidget(authenticated_);
+    connect(createIdentity_, &QPushButton::clicked, this, [this] {
+        if (service_) service_->createIdentity();
+    });
+    connect(pair_, &QPushButton::clicked, this, [this] {
+        if (service_) service_->pairPublisher(pairIdentity_->text(), pairFingerprint_->text(), pairLabel_->text());
+    });
+    connect(revoke_, &QPushButton::clicked, this, [this] {
+        if (service_) service_->revokePublisher(trustedPublishers_->currentData().toString());
+    });
+    connect(trustedPublishers_, &QComboBox::currentIndexChanged, this, &FolderShareDialog::refreshState);
     auto *form = new QFormLayout;
     auto *folderRow = new QHBoxLayout;
     folder_ = new QLineEdit(this);
@@ -155,11 +233,11 @@ FolderShareDialog::FolderShareDialog(FolderShareService *service,
     status_->setTextFormat(Qt::PlainText);
     status_->setWordWrap(true);
     status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(status_);
+    outerLayout->addWidget(status_);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     buttons->button(QDialogButtonBox::Close)->setObjectName(QStringLiteral("shareCloseButton"));
     buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
-    layout->addWidget(buttons);
+    outerLayout->addWidget(buttons);
 
     connect(buttons, &QDialogButtonBox::rejected, this, &FolderShareDialog::reject);
     connect(browse_, &QPushButton::clicked, this, &FolderShareDialog::browseFolder);
@@ -168,6 +246,8 @@ FolderShareDialog::FolderShareDialog(FolderShareService *service,
     connect(refresh_, &QPushButton::clicked, this, &FolderShareDialog::refreshSnapshots);
     connect(import_, &QPushButton::clicked, this, &FolderShareDialog::importSnapshot);
     connect(publishLinked_, &QPushButton::clicked, this, &FolderShareDialog::publishLinkedRoot);
+    if (service_) connect(service_, &FolderShareService::identityChanged, this, &FolderShareDialog::refreshIdentity);
+    refreshIdentity();
     connect(importLinked_, &QPushButton::clicked, this, &FolderShareDialog::importAndLink);
     connect(publishUpdate_, &QPushButton::clicked, this, &FolderShareDialog::publishUpdate);
     connect(applyUpdate_, &QPushButton::clicked, this, &FolderShareDialog::applyUpdate);
@@ -286,6 +366,30 @@ void FolderShareDialog::refreshConfiguration() {
     refreshState();
 }
 
+void FolderShareDialog::refreshIdentity() {
+    const QVariantMap identity = service_ ? service_->localIdentity() : QVariantMap();
+    publicIdentity_->setPlainText(identity.value(QStringLiteral("publicIdentity")).toString());
+    identityFingerprint_->setText(!identity.value(QStringLiteral("error")).toString().isEmpty()
+        ? identity.value(QStringLiteral("error")).toString()
+        : identity.isEmpty() ? tr("Create a local identity explicitly to sign new publications.")
+        : tr("Profile %1\nFull fingerprint %2").arg(identity.value(QStringLiteral("publisherId")).toString(),
+            identity.value(QStringLiteral("fingerprint")).toString()));
+    const QString selected = trustedPublishers_->currentData().toString();
+    const QSignalBlocker block(trustedPublishers_);
+    trustedPublishers_->clear();
+    if (service_) for (const QVariant &value : service_->trustedPublishers()) {
+        const QVariantMap publisher = value.toMap();
+        const QString id = publisher.value(QStringLiteral("publisherId")).toString();
+        const QString label = publisher.value(QStringLiteral("label")).toString();
+        trustedPublishers_->addItem(tr("%1 · %2 · %3").arg(label.isEmpty() ? id : label,
+            publisher.value(QStringLiteral("fingerprint")).toString(),
+            publisher.value(QStringLiteral("revoked")).toBool() ? tr("Locally revoked") : tr("Paired")), id);
+    }
+    const int index = trustedPublishers_->findData(selected);
+    if (index >= 0) trustedPublishers_->setCurrentIndex(index);
+    refreshState();
+}
+
 void FolderShareDialog::refreshAvailable() {
     const auto *selected = available_->currentItem();
     const QString selectedId = selected ? selected->data(Qt::UserRole).toString() : QString();
@@ -321,6 +425,14 @@ void FolderShareDialog::refreshAvailable() {
                     snapshot.value(QStringLiteral("parentVersionId")).toString().isEmpty()
                         ? tr("Root version") : snapshot.value(QStringLiteral("parentVersionId")).toString()));
             }
+            if (snapshot.value(QStringLiteral("authenticated")).toBool()) {
+                item->setText(item->text() + QLatin1Char('\n') + tr("Signed profile %1\nFingerprint %2\n%3").arg(
+                    snapshot.value(QStringLiteral("publisherId")).toString(),
+                    snapshot.value(QStringLiteral("fingerprint")).toString(),
+                    snapshot.value(QStringLiteral("trusted")).toBool() ? tr("Paired publisher")
+                        : snapshot.value(QStringLiteral("trustError")).toString()));
+                item->setToolTip(snapshot.value(QStringLiteral("publicIdentity")).toString());
+            } else item->setText(item->text() + QLatin1Char('\n') + tr("Unsigned package"));
             if (id == selectedId) available_->setCurrentItem(item);
         }
     }
@@ -352,6 +464,13 @@ void FolderShareDialog::refreshState() {
     const QVariantMap state = service_ ? service_->state() : QVariantMap();
     const bool busy = state.value(QStringLiteral("busy")).toBool();
     const bool enabled = service_ && !busy;
+    createIdentity_->setEnabled(enabled);
+    pair_->setEnabled(enabled);
+    pairIdentity_->setEnabled(enabled);
+    pairFingerprint_->setEnabled(enabled);
+    pairLabel_->setEnabled(enabled);
+    authenticated_->setEnabled(enabled);
+    revoke_->setEnabled(service_ && trustedPublishers_->currentIndex() >= 0);
     const bool folderChanged = service_ && folder_->text().trimmed() != service_->folder();
     const bool configured = service_ && !service_->folder().isEmpty() && !folderChanged;
     folder_->setEnabled(enabled);
@@ -375,6 +494,8 @@ void FolderShareDialog::refreshState() {
                         && targetBoard_->currentIndex() >= 0);
     const QVariantMap selected = available_->currentItem()
         ? available_->currentItem()->data(Qt::UserRole + 1).toMap() : QVariantMap();
+    if (selected.value(QStringLiteral("authenticated")).toBool() && !selected.value(QStringLiteral("trusted")).toBool())
+        import_->setEnabled(false);
     const bool linkedVersion = selected.value(QStringLiteral("version")).toInt() == 2;
     importLinked_->setEnabled(import_->isEnabled() && linkedVersion);
     const QVariantMap relation = linkedItem_->currentData().toMap();
@@ -385,12 +506,19 @@ void FolderShareDialog::refreshState() {
         && selected.value(QStringLiteral("lineageId")) == relation.value(QStringLiteral("lineage"))
         && (selected.value(QStringLiteral("parentVersionId")) == relation.value(QStringLiteral("version"))
             || selected.value(QStringLiteral("id")) == relation.value(QStringLiteral("version")));
-    applyUpdate_->setEnabled(enabled && configured && direct);
+    const bool trustedSelection = !selected.value(QStringLiteral("authenticated")).toBool()
+        || selected.value(QStringLiteral("trusted")).toBool();
+    applyUpdate_->setEnabled(enabled && configured && direct && trustedSelection
+        && relation.value(QStringLiteral("authenticated")).toBool() == selected.value(QStringLiteral("authenticated")).toBool());
     relationNotice_->setText(relation.isEmpty()
         ? tr("Refresh to load local relations. Select an item before publishing a linked root.")
         : tr("Origin %1\nLineage %2\nBaseline %3\nOnly its direct successor can update this item. Local content changes produce a conflict; import a separate copy to keep both.")
             .arg(relation.value(QStringLiteral("origin")).toString(), relation.value(QStringLiteral("lineage")).toString(),
                  relation.value(QStringLiteral("version")).toString()));
+    if (!relation.isEmpty()) relationNotice_->setText(relationNotice_->text() + QLatin1Char('\n')
+        + (relation.value(QStringLiteral("authenticated")).toBool()
+            ? tr("Authenticated relation. Last verified signer %1").arg(relation.value(QStringLiteral("signerPublisherId")).toString())
+            : tr("Unsigned relation")));
     publishLinked_->setToolTip(tr("Create a new linked root from the selected item."));
     importLinked_->setToolTip(tr("Choose a linked version and target board to create a stable local relation."));
     applyUpdate_->setToolTip(direct ? tr("Apply the selected version after verifying the local MIME baseline.")
@@ -431,7 +559,8 @@ void FolderShareDialog::browseFolder() {
 void FolderShareDialog::publishSnapshot() {
     if (!publish_->isEnabled() || !service_) return;
     localError_.clear();
-    service_->requestPublish(sourceBoard_, sourceItem_);
+    if (authenticated_->isChecked()) service_->requestPublishAuthenticated(sourceBoard_, sourceItem_);
+    else service_->requestPublish(sourceBoard_, sourceItem_);
     refreshState();
 }
 
@@ -455,7 +584,8 @@ void FolderShareDialog::importSnapshot() {
 void FolderShareDialog::publishLinkedRoot() {
     if (!service_ || !publishLinked_->isEnabled()) return;
     localError_.clear();
-    service_->requestPublishLinkedRoot(sourceBoard_, sourceItem_);
+    if (authenticated_->isChecked()) service_->requestPublishLinkedRootAuthenticated(sourceBoard_, sourceItem_);
+    else service_->requestPublishLinkedRoot(sourceBoard_, sourceItem_);
 }
 
 void FolderShareDialog::importAndLink() {

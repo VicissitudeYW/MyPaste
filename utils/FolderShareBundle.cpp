@@ -1,8 +1,9 @@
 // input: Local saved-source MIME offsets or bounded portable snapshot manifests.
-// output: Strict v1/v2 validation, pure serialization and idempotent exact-payload staging.
+// output: Strict v1/v2 and signed v3 validation, preserved native errors and idempotent staging.
 // pos: Sharing format boundary. Never deserializes external .mpaste files or creates pixmaps.
 // update: Keep utils/README.md and sharing contract documentation in sync.
 #include "FolderShareBundle.h"
+#include "FolderShareIdentity.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -457,6 +458,9 @@ bool readSourceMime(const QString &path, quint64 mimeOffset,
 bool serialize(const QString &folder, Snapshot snapshot, Prepared *prepared,
                QString *error, const std::atomic_bool *flag)
 {
+    snapshot.authenticated = false;
+    snapshot.signerPublicKey.clear();
+    snapshot.signerFingerprint.clear();
     if (!isUuid(snapshot.id) || !isUuid(snapshot.publisherId)
         || (snapshot.version != 1 && snapshot.version != 2)
         || (snapshot.version == 1 && (!snapshot.originPublisherId.isEmpty()
@@ -491,12 +495,35 @@ bool serialize(const QString &folder, Snapshot snapshot, Prepared *prepared,
         manifest.insert(QStringLiteral("parentVersionId"), snapshot.parentVersionId);
     }
     const QByteArray json = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
-    if (json.size() > MaxManifestBytes)
+    if (json.size() > MaxStatementBytes)
         return fail(error, "The snapshot metadata exceeds the 64 KiB limit.");
     const QString directory = QDir(folder).filePath(snapshot.id);
     if (cancelled(flag)) return fail(error, "Folder sharing was cancelled.");
     snapshot.manifestSha256 = QCryptographicHash::hash(json, QCryptographicHash::Sha256);
     *prepared = Prepared{snapshot, directory, json};
+    return true;
+}
+
+bool authenticate(Prepared *prepared, QString *error)
+{
+    if (!prepared || prepared->snapshot.authenticated || prepared->manifest.size() > MaxStatementBytes)
+        return fail(error, "The authenticated sharing statement is invalid.");
+    QByteArray key;
+    QByteArray signature;
+    if (!FolderShareIdentity::sign(prepared->snapshot.publisherId, prepared->manifest,
+                                   &key, &signature, error)) return false;
+    const QJsonObject envelope{{"schema", "mpaste.folder-share.auth"}, {"version", 3},
+        {"id", prepared->snapshot.id}, {"publicKey", QString::fromLatin1(key.toBase64())},
+        {"statement", QString::fromLatin1(prepared->manifest.toBase64())},
+        {"signature", QString::fromLatin1(signature.toBase64())}};
+    const QByteArray manifest = QJsonDocument(envelope).toJson(QJsonDocument::Compact);
+    if (manifest.size() > MaxManifestBytes)
+        return fail(error, "The authenticated sharing manifest exceeds its size limit.");
+    prepared->manifest = manifest;
+    prepared->snapshot.authenticated = true;
+    prepared->snapshot.signerPublicKey = key;
+    prepared->snapshot.signerFingerprint = FolderShareIdentity::fingerprint(key);
+    prepared->snapshot.manifestSha256 = QCryptographicHash::hash(manifest, QCryptographicHash::Sha256);
     return true;
 }
 
@@ -513,13 +540,47 @@ bool commit(const QString &folder, const Prepared &prepared, QString *error)
 
 namespace {
 bool decode(const QByteArray &json, const QByteArray &payload, const QString &id,
-            Snapshot *snapshot, QString *error, const std::atomic_bool *flag)
+            Snapshot *snapshot, QString *error, const std::atomic_bool *flag, bool allowEnvelope = true)
 {
     QJsonParseError parse;
     const QJsonDocument document = QJsonDocument::fromJson(json, &parse);
     if (parse.error != QJsonParseError::NoError || !document.isObject())
         return fail(error, "The snapshot manifest is invalid.");
     const QJsonObject object = document.object();
+    if (object.value("version").toDouble() == 3 || object.value("schema").toString() == "mpaste.folder-share.auth") {
+        if (!allowEnvelope || json.size() > MaxManifestBytes
+            || document.toJson(QJsonDocument::Compact) != json
+            || !exactKeys(object, {"schema", "version", "id", "publicKey", "statement", "signature"})
+            || object.value("schema").toString() != "mpaste.folder-share.auth"
+            || !object.value("version").isDouble() || object.value("version").toDouble() != 3
+            || !object.value("id").isString() || object.value("id").toString() != id)
+            return fail(error, "The authenticated sharing envelope is invalid.");
+        auto decoded = [](const QJsonValue &value, int maximum, QByteArray *bytes) {
+            if (!value.isString() || value.toString().size() > (maximum + 2) / 3 * 4) return false;
+            const QByteArray text = value.toString().toLatin1();
+            *bytes = QByteArray::fromBase64(text, QByteArray::AbortOnBase64DecodingErrors);
+            return !bytes->isEmpty() && bytes->size() <= maximum && bytes->toBase64() == text;
+        };
+        QByteArray key, statement, signature;
+        if (!decoded(object.value("publicKey"), FolderShareIdentity::PublicKeyBytes, &key)
+            || key.size() != FolderShareIdentity::PublicKeyBytes
+            || !decoded(object.value("statement"), MaxStatementBytes, &statement)
+            || !decoded(object.value("signature"), FolderShareIdentity::SignatureBytes, &signature)
+            || signature.size() != FolderShareIdentity::SignatureBytes
+            || QJsonDocument::fromJson(statement).toJson(QJsonDocument::Compact) != statement)
+            return fail(error, "The authenticated sharing signature or statement is invalid.");
+        if (!FolderShareIdentity::verify(key, statement, signature, error)) return false;
+        Snapshot result;
+        if (!decode(statement, payload, id, &result, error, flag, false)) return false;
+        result.authenticated = true;
+        result.signerPublicKey = key;
+        result.signerFingerprint = FolderShareIdentity::fingerprint(key);
+        result.manifestSha256 = QCryptographicHash::hash(json, QCryptographicHash::Sha256);
+        *snapshot = std::move(result);
+        return true;
+    }
+    if (json.size() > MaxStatementBytes)
+        return fail(error, "The snapshot metadata exceeds the 64 KiB limit.");
     qint64 version = 0;
     if (!integer(object.value(QStringLiteral("version")), 1, 2, &version))
         return fail(error, "The snapshot manifest schema is not supported.");

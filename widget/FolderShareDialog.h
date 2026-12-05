@@ -1,5 +1,5 @@
 // input: Application-owned folder sharing service and existing board display names.
-// output: Local source selection and explicit version controls with relation/baseline feedback.
+// output: Shared content and bounded public identity/pairing/revocation pages with plain feedback.
 // pos: Shared Widgets presentation used by both panel hosts.
 // update: Keep widget/README.md and translations/README.md in sync.
 #pragma once
@@ -15,6 +15,8 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QCheckBox;
+class QPlainTextEdit;
 
 class FolderShareDialog final : public QDialog {
     Q_OBJECT
@@ -50,6 +52,7 @@ private:
     void refreshSnapshots();
     void importSnapshot();
     void cancelWork();
+    void refreshIdentity();
 
     QPointer<FolderShareService> service_;
     QString sourceBoard_;
@@ -73,4 +76,14 @@ private:
     QComboBox *targetBoard_;
     QPushButton *import_;
     QLabel *status_;
+    QCheckBox *authenticated_;
+    QPushButton *createIdentity_;
+    QLabel *identityFingerprint_;
+    QPlainTextEdit *publicIdentity_;
+    QLineEdit *pairIdentity_;
+    QLineEdit *pairFingerprint_;
+    QLineEdit *pairLabel_;
+    QPushButton *pair_;
+    QComboBox *trustedPublishers_;
+    QPushButton *revoke_;
 };
