@@ -220,6 +220,8 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 
 ## Native Wayland panel behavior
 
+- `ClipboardBoardSession` 统一保存纯文本和受支持的 HTML 正文，使用精确 MIME 版本核对并支持单步撤销，更新模型时显式刷新正文与缩略图。
+
 - `MPasteWidgetUI` applies X11 bypass-window-manager flags only in X11 sessions.
 - `MPasteWidget` skips unsupported top-level opacity animation with the native Wayland Qt plugin, while preserving show/hide selection behavior.
 - `ClipboardPasteController` synchronizes the Wayland selection before hiding the focused panel. This prevents the target window from pasting the old clipboard during focus restoration. Window-ID logging is portable across Linux and Windows.

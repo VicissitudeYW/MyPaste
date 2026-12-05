@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with ordered text/file multipaste and confirmed publication.
+// output: Independent QML window with guarded rich-text editing, ordered multipaste and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -780,6 +780,21 @@ bool QuickPanelHost::editItemText(const QString &boardId, const QString &itemId,
 bool QuickPanelHost::canUndoBoardItemEdit(const QString &boardId, const QString &itemId) const {
     const auto *board = activeBoard(boardId);
     return board && board->canUndoItemEdit(itemId);
+}
+
+bool QuickPanelHost::editItemRichText(const QString &boardId, const QString &itemId,
+                                    const QString &html, const QString &expectedRevision) {
+    const QByteArray revisionHex = expectedRevision.toLatin1();
+    const QByteArray revision = QByteArray::fromHex(revisionHex);
+    if (revision.size() != 32 || revision.toHex() != revisionHex.toLower()) {
+        setStatus(tr("编辑内容版本无效，请重新打开编辑器"));
+        return false;
+    }
+    auto *board = activeBoard(boardId);
+    QString error;
+    const bool saved = board && board->updateItemRichText(itemId, html, revision, &error);
+    setStatus(board ? error : tr("看板已不可用"));
+    return saved;
 }
 
 bool QuickPanelHost::undoBoardItemEdit(const QString &boardId, const QString &itemId) {

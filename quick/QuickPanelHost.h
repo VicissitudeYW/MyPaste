@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands and ordered text/file multipaste.
+// output: Resizable Quick surface with stable-ID commands, guarded rich-text editing and ordered multipaste.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -108,6 +108,8 @@ public:
     Q_INVOKABLE QString createTextItem(const QString &boardId, const QString &text);
     Q_INVOKABLE bool renameItem(const QString &boardId, const QString &itemId, const QString &title);
     Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId, const QString &text);
+    Q_INVOKABLE bool editItemRichText(const QString &boardId, const QString &itemId,
+                                    const QString &html, const QString &expectedRevision);
     Q_INVOKABLE bool canUndoBoardItemEdit(const QString &boardId, const QString &itemId) const;
     Q_INVOKABLE bool undoBoardItemEdit(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);

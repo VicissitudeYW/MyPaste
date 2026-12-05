@@ -29,6 +29,9 @@
 #include <cmath>
 #include <QPainter>
 #include <QBuffer>
+#include <QTextDocument>
+#include <QTextCursor>
+#include <QTextCharFormat>
 #include <QThread>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -4359,6 +4362,226 @@ private slots:
         QCOMPARE(history.resolve(whitespaceId).getMimeData()->data(plainFormat), modelChangedBytes);
         QCOMPARE(readFile(guardedPath), guardedFileBytes);
         QCOMPARE(saver.loadFromFile(guardedPath).getMimeData()->data(plainFormat), guardedBody.toUtf8());
+    }
+    void quickRichTextEditorPreservesMimeAndRejectsStaleRevision() {
+        ClipboardBoardSession history(QStringLiteral("P10d-rich-") + QUuid::createUuid().toString(QUuid::Id128));
+        const QString id = QStringLiteral("rich-editor");
+        const QString plainFormat = QStringLiteral("text/plain");
+        const QString charsetFormat = QStringLiteral("text/plain;charset=utf-8");
+        const QString htmlFormat = QStringLiteral("text/html");
+        const QByteArray htmlPage = QStringLiteral(
+            "<!DOCTYPE html><html><body><!--StartFragment--><!-- keep original bytes -->"
+            "<p><b>原始粗体</b> <span style=\"color:#145a8d\">原始颜色</span> "
+            "<a href=\"https://example.com/original\">原始链接</a></p><!--EndFragment--></body></html>").toUtf8();
+        const auto cfHtmlHeader = [](qsizetype htmlStart, qsizetype htmlEnd,
+                                     qsizetype fragmentStart, qsizetype fragmentEnd) {
+            return QByteArray("Version:1.0\r\nStartHTML:")
+                + QByteArray::number(htmlStart).rightJustified(10, '0')
+                + "\r\nEndHTML:" + QByteArray::number(htmlEnd).rightJustified(10, '0')
+                + "\r\nStartFragment:" + QByteArray::number(fragmentStart).rightJustified(10, '0')
+                + "\r\nEndFragment:" + QByteArray::number(fragmentEnd).rightJustified(10, '0') + "\r\n";
+        };
+        const qsizetype htmlStart = cfHtmlHeader(0, 0, 0, 0).size();
+        const qsizetype fragmentStart = htmlStart + htmlPage.indexOf("<!--StartFragment-->")
+            + QByteArray("<!--StartFragment-->").size();
+        const qsizetype fragmentEnd = htmlStart + htmlPage.indexOf("<!--EndFragment-->");
+        const QByteArray originalHtml = cfHtmlHeader(htmlStart, htmlStart + htmlPage.size(),
+            fragmentStart, fragmentEnd) + htmlPage + "\r\nP10d raw bytes after EndHTML\r\n";
+        QTextDocument originalDocument;
+        originalDocument.setHtml(QString::fromUtf8(htmlPage));
+        const QByteArray originalPlain = originalDocument.toPlainText().toUtf8();
+        QMimeData originalMime;
+        originalMime.setData(plainFormat, originalPlain);
+        originalMime.setData(charsetFormat, originalPlain);
+        originalMime.setData(htmlFormat, htmlPage);
+        ClipboardItem original(QPixmap(), &originalMime);
+        // Inject a legacy on-disk payload after capture normalization.
+        original.setMimeFormat(htmlFormat, originalHtml);
+        original.setName(id);
+        original.setAlias(QStringLiteral("原始富文本别名"));
+        original.setSourceApp(QStringLiteral("P10d synthetic source"));
+        original.setTime(QDateTime::fromString(QStringLiteral("2026-12-01T08:00:00Z"), Qt::ISODate));
+        QCOMPARE(original.getContentType(), RichText);
+        LocalSaver saver;
+        const QString path = history.service()->filePathForName(id);
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QVERIFY(saver.saveToFile(original, path));
+        QVERIFY(history.appendLoaded(saver.loadFromFileLight(path)));
+        const auto readFile = [](const QString &filePath) {
+            QFile file(filePath);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray originalFileBytes = readFile(path);
+        QVERIFY(!originalFileBytes.isEmpty());
+        auto rawOriginal = saver.loadFromFileLight(path);
+        QVERIFY(LocalSaver::loadMimeSection(path, rawOriginal.mimeDataFileOffset(), rawOriginal, false, true));
+        QCOMPARE(rawOriginal.getMimeData()->data(htmlFormat), originalHtml);
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *editor = host.window()->findChild<QObject *>("itemEditorDialog");
+        auto *body = host.window()->findChild<QQuickItem *>("itemEditorBodyField");
+        auto *cancel = host.window()->findChild<QQuickItem *>("cancelItemEditorButton");
+        QVERIFY(editor && body && cancel);
+        const auto openEditor = [&] {
+            return QMetaObject::invokeMethod(editor, "openText", Qt::DirectConnection,
+                Q_ARG(QVariant, QVariant("history")), Q_ARG(QVariant, QVariant(id)),
+                Q_ARG(QVariant, QVariant::fromValue(host.window()->contentItem())));
+        };
+
+        {
+            host.selectBoard(QStringLiteral("history"));
+            host.showPanel();
+            QTRY_VERIFY(host.window()->isVisible());
+            auto *cards = visualItem(host.window()->contentItem(), QStringLiteral("clipList"));
+            QVERIFY(cards);
+            QVERIFY(cards->setProperty("currentIndex", 0));
+            QQuickItem *card = nullptr;
+            QTRY_VERIFY((card = cards->property("currentItem").value<QQuickItem *>()));
+            clickQuickItem(host.window(), card, Qt::RightButton);
+            auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QCOMPARE(menu->property("contentType").toInt(), int(RichText));
+            auto *editAction = host.window()->findChild<QQuickItem *>("editItemTextMenuItem");
+            QVERIFY(editAction && editAction->isVisible() && editAction->isEnabled());
+            clickQuickItem(host.window(), editAction);
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QCOMPARE(editor->property("operation").toString(), QStringLiteral("richText"));
+            QVERIFY(editor->property("textEditingAllowed").toBool());
+            QVERIFY(!editor->property("editRevision").toString().isEmpty());
+            QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+            QTRY_VERIFY(!editor->property("visible").toBool());
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QCOMPARE(readFile(path), originalFileBytes);
+            QVERIFY(!history.canUndoItemEdit(id));
+
+            QVERIFY(openEditor());
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QVERIFY(body->setProperty("text", QStringLiteral("<p>取消的富文本草稿</p>")));
+            clickQuickItem(host.window(), cancel);
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QCOMPARE(readFile(path), originalFileBytes);
+            QVERIFY(!history.canUndoItemEdit(id));
+
+            QVERIFY(openEditor());
+            QTRY_VERIFY(editor->property("opened").toBool());
+            body->forceActiveFocus();
+            QInputMethodEvent composing(QStringLiteral("编"), {});
+            QCoreApplication::sendEvent(body, &composing);
+            QVERIFY(body->property("inputMethodComposing").toBool());
+            QTest::keyClick(host.window(), Qt::Key_Return, Qt::ControlModifier);
+            QVERIFY(editor->property("visible").toBool());
+            QCOMPARE(readFile(path), originalFileBytes);
+            QInputMethodEvent commit;
+            commit.setCommitString(QStringLiteral("已修改 "));
+            QCoreApplication::sendEvent(body, &commit);
+            QTRY_VERIFY(!body->property("inputMethodComposing").toBool());
+            QTest::keyClick(host.window(), Qt::Key_Return, Qt::ControlModifier);
+            QTRY_VERIFY(!editor->property("visible").toBool());
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QVERIFY2(history.canUndoItemEdit(id), qPrintable(host.status()));
+        }
+
+        {
+            const auto edited = saver.loadFromFile(path);
+            QCOMPARE(edited.getName(), original.getName());
+            QCOMPARE(edited.getTime(), original.getTime());
+            QCOMPARE(edited.getAlias(), original.getAlias());
+            QCOMPARE(edited.getSourceApp(), original.getSourceApp());
+            const QMimeData *editedMime = edited.getMimeData();
+            QVERIFY(editedMime);
+            QStringList formats = editedMime->formats();
+            formats.sort();
+            QStringList canonicalFormats{plainFormat, htmlFormat};
+            canonicalFormats.sort();
+            QCOMPARE(formats, canonicalFormats);
+            QTextDocument document;
+            document.setHtml(QString::fromUtf8(editedMime->data(htmlFormat)));
+            QCOMPARE(editedMime->data(plainFormat), document.toPlainText().toUtf8());
+            QVERIFY(document.toPlainText().contains(QStringLiteral("已修改 ")));
+            const QTextCursor bold = document.find(QStringLiteral("原始粗体"));
+            const QTextCursor colored = document.find(QStringLiteral("原始颜色"));
+            const QTextCursor link = document.find(QStringLiteral("原始链接"));
+            QVERIFY(!bold.isNull() && !colored.isNull() && !link.isNull());
+            QCOMPARE(bold.charFormat().fontWeight(), int(QFont::Bold));
+            QCOMPARE(colored.charFormat().foreground().color(), QColor(QStringLiteral("#145a8d")));
+            QCOMPARE(link.charFormat().anchorHref(), QStringLiteral("https://example.com/original"));
+            const QString laterAlias = QStringLiteral("编辑后更新的别名");
+            QVERIFY2(history.renameItem(id, laterAlias, &error), qPrintable(error));
+            const int row = history.model()->rowForName(id);
+            QVERIFY(row >= 0);
+            QVERIFY(ClipboardBoardActionService::applyPinnedState(history.model(), history.service(), row, 0, true));
+            QVERIFY(host.undoBoardItemEdit(QStringLiteral("history"), id));
+            auto restored = saver.loadFromFileLight(path);
+            QVERIFY(LocalSaver::loadMimeSection(path, restored.mimeDataFileOffset(), restored, false, true));
+            QCOMPARE(restored.getName(), original.getName());
+            QCOMPARE(restored.getTime(), original.getTime());
+            QCOMPARE(restored.getSourceApp(), original.getSourceApp());
+            QCOMPARE(restored.getAlias(), laterAlias);
+            QVERIFY(restored.isPinned());
+            QStringList restoredFormats = restored.getMimeData()->formats();
+            QStringList originalFormats = original.getMimeData()->formats();
+            restoredFormats.sort();
+            originalFormats.sort();
+            QCOMPARE(restoredFormats, originalFormats);
+            for (const QString &format : originalFormats) {
+                QCOMPARE(restored.getMimeData()->data(format), original.getMimeData()->data(format));
+                QCOMPARE(history.resolve(id).getMimeData()->data(format), original.getMimeData()->data(format));
+            }
+            QVERIFY(!history.canUndoItemEdit(id));
+        }
+
+        {
+            const QVariantMap beforeExternalChange = host.itemEditorData(QStringLiteral("history"), id);
+            QVERIFY(beforeExternalChange.value("canEditRichText").toBool());
+            const QString staleRevision = beforeExternalChange.value("editRevision").toString();
+            QVERIFY(!staleRevision.isEmpty());
+            auto styleChanged = saver.loadFromFile(path);
+            QByteArray changedHtml = originalHtml;
+            changedHtml.replace("#145a8d", "#9a275a");
+            styleChanged.setMimeFormat(htmlFormat, changedHtml);
+            QCOMPARE(styleChanged.fingerprint(), history.resolve(id).fingerprint());
+            QVERIFY(saver.saveToFile(styleChanged, path));
+            const QByteArray externalStyleBytes = readFile(path);
+            QVERIFY(!externalStyleBytes.isEmpty());
+            QVERIFY(!host.editItemRichText(QStringLiteral("history"), id,
+                QStringLiteral("<p>过期的编辑草稿</p>"), staleRevision));
+            QVERIFY(!host.status().isEmpty());
+            QCOMPARE(readFile(path), externalStyleBytes);
+
+            const QList<QPair<QString, QString>> rejectedHtml{
+                {QStringLiteral("custom-rich"), QStringLiteral("<p>受保护的正文</p>")},
+                {QStringLiteral("resource-rich"), QStringLiteral(
+                    "<p>受保护的正文<img src=\"file:///mpaste-p10d-unavailable.png\" /></p>")}
+            };
+            for (const auto &entry : rejectedHtml) {
+                QMimeData rejectedMime;
+                rejectedMime.setText(QStringLiteral("受保护的正文"));
+                rejectedMime.setHtml(entry.second);
+                if (entry.first == QStringLiteral("custom-rich")) {
+                    rejectedMime.setData(QStringLiteral("application/x-p10d-body"), QByteArray("private body"));
+                }
+                ClipboardItem rejected(QPixmap(), &rejectedMime);
+                rejected.setName(entry.first);
+                const QString rejectedPath = history.service()->filePathForName(entry.first);
+                QVERIFY(saver.saveToFile(rejected, rejectedPath));
+                QVERIFY(history.appendLoaded(saver.loadFromFileLight(rejectedPath)));
+                const QByteArray rejectedFileBytes = readFile(rejectedPath);
+                QVERIFY(!rejectedFileBytes.isEmpty());
+                const QVariantMap details = host.itemEditorData(QStringLiteral("history"), entry.first);
+                QVERIFY(!details.value("canEditRichText").toBool());
+                QVERIFY(!details.value("error").toString().isEmpty());
+                QVERIFY(!history.updateItemRichText(entry.first, QStringLiteral("<p>不应覆盖</p>"),
+                    QByteArray(32, '\0'), &error));
+                QVERIFY(!error.isEmpty());
+                QCOMPARE(readFile(rejectedPath), rejectedFileBytes);
+            }
+        }
+        host.hidePanel();
     }
     void quickSearchCombinesTypeSourceAndLocalCopyDate() {
         ClipboardBoardSession history("P06d-history"), favorites("P06d-favorites");

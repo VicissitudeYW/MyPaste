@@ -1,6 +1,6 @@
 // input: A fixed source board/item identity and explicit host editing commands.
-// output: Local text drafts committed only by a successful save command.
-// pos: Quick item creation, alias and plain-text editing surface.
+// output: Local plain/rich text drafts committed only by a successful save command.
+// pos: Quick item creation, alias and capability-checked text editing surface.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -18,13 +18,16 @@ Dialog {
     property string itemId: ""
     property string errorText: ""
     property bool textEditingAllowed: true
+    property string editRevision: ""
+    property string initialFormattedText: ""
     property Item returnFocusItem: null
     readonly property bool renaming: operation === "rename"
+    readonly property bool richTextEditing: operation === "richText"
     readonly property bool compact: panelHeight < 240
     readonly property bool inputMethodComposing: renaming
         ? editorTitle.inputMethodComposing : editorBody.inputMethodComposing
     readonly property bool canSubmit: !inputMethodComposing
-        && (renaming || ((operation !== "text" || textEditingAllowed) && editorBody.text.length > 0))
+        && (renaming || (textEditingAllowed && editorBody.length > 0))
     signal restoreFocusRequested(var previousFocus)
 
     anchors.centerIn: parent
@@ -41,6 +44,8 @@ Dialog {
         sourceBoardId = boardId
         itemId = ""
         textEditingAllowed = true
+        editRevision = ""
+        initialFormattedText = ""
         returnFocusItem = previousFocus
         editorBody.text = ""
         errorText = ""
@@ -52,6 +57,8 @@ Dialog {
         sourceBoardId = boardId
         itemId = stableId
         textEditingAllowed = true
+        editRevision = ""
+        initialFormattedText = ""
         returnFocusItem = previousFocus
         editorTitle.text = currentAlias
         errorText = ""
@@ -60,12 +67,17 @@ Dialog {
     function openText(boardId, stableId, previousFocus) {
         if (!boardId || !stableId || visible) return
         const details = host.itemEditorData(boardId, stableId)
-        operation = "text"
+        const richTextAllowed = !!details && !!details.canEditRichText
+        operation = richTextAllowed ? "richText" : "text"
         sourceBoardId = boardId
         itemId = stableId
-        textEditingAllowed = !!details && !!details.canEditText
+        textEditingAllowed = richTextAllowed || (!!details && !!details.canEditText)
+        editRevision = richTextAllowed ? (details.editRevision || "") : ""
         returnFocusItem = previousFocus
-        editorBody.text = textEditingAllowed ? (details.text || "") : ""
+        editorBody.text = textEditingAllowed
+            ? (richTextAllowed ? (details.html || "") : (details.text || "")) : ""
+        initialFormattedText = richTextAllowed
+            ? editorBody.getFormattedText(0, editorBody.length) : ""
         errorText = textEditingAllowed ? "" : (details && details.error ? details.error : host.status)
         open()
     }
@@ -76,7 +88,14 @@ Dialog {
             saved = !!host.createTextItem(sourceBoardId, editorBody.text)
         else if (renaming)
             saved = host.renameItem(sourceBoardId, itemId, editorTitle.text)
-        else
+        else if (richTextEditing) {
+            const formattedText = editorBody.getFormattedText(0, editorBody.length)
+            if (formattedText === initialFormattedText) {
+                close()
+                return
+            }
+            saved = host.editItemRichText(sourceBoardId, itemId, formattedText, editRevision)
+        } else
             saved = host.editItemText(sourceBoardId, itemId, editorBody.text)
         if (saved)
             close()
@@ -99,6 +118,9 @@ Dialog {
         editorBody.clear()
         errorText = ""
         textEditingAllowed = true
+        editRevision = ""
+        initialFormattedText = ""
+        operation = "create"
         sourceBoardId = ""
         itemId = ""
         restoreFocusRequested(previousFocus)
@@ -167,12 +189,12 @@ Dialog {
             TextArea {
                 id: editorBody
                 objectName: "itemEditorBodyField"
-                textFormat: TextEdit.PlainText
+                textFormat: editor.richTextEditing ? TextEdit.RichText : TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 placeholderText: qsTr("输入文本")
                 Accessible.name: qsTr("正文")
-                readOnly: editor.operation === "text" && !editor.textEditingAllowed
+                readOnly: !editor.textEditingAllowed
                 color: editor.tokens.ink
                 placeholderTextColor: editor.tokens.muted
                 background: null

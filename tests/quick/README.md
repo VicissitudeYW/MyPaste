@@ -79,3 +79,5 @@ P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 I
 P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临时目录验证 UTF-8 文本、原始 HTML 和带小缩略图的磁盘轻量条目导出完整图片，覆盖未知图片后缀失败时既有目标文件字节保留、共享默认名称与后缀策略，以及 Quick 两个看板中同 ID 条目和缺失 ID 的导出定位。该契约通过宿主直接导出接口写入合成文件，文件选择器的覆盖确认留待桌面验收。
 
 P10c 的 `quickTextEditUndoRestoresMimeAndKeepsLaterMetadata` 在隔离历史中编辑并撤销文本，从磁盘核对原始双 text/plain MIME 字节、ID、时间、别名和来源应用，再验证编辑后修改的别名与置顶状态随撤销保留。契约初始化 Main.qml 并调用菜单刷新方法检查撤销项启用状态，同时核对宿主转发信号。Windows 使用可读但禁止删除共享的句柄阻止原子提交，确认失败保留文件与撤销机会，释放句柄后可重试。空白文本和链接原文在指纹相同的编辑后立即可撤销，模型与磁盘恢复原 MIME 格式及精确字节。外部磁盘正文或模型空白发生变化时，撤销失败且对应内容保留。
+
+P10d 的 `quickRichTextEditorPreservesMimeAndRejectsStaleRevision` 通过真实 Main.qml 富文本卡片右键入口验证未修改保存、取消和 IME 提交后的 Ctrl+Enter 保存。初始文件包含合规 CF_HTML 头、UTF-8 字节偏移与 HTML 后尾部数据，未修改保存时完整文件字节不变，编辑撤销后通过保留 MIME 字节的磁盘读取核对原始头尾精确恢复。持久化后使用 QTextDocument 核对粗体、颜色与链接语义，并比较同一文档生成的 HTML 和纯文本。契约还验证原始 MIME 完整撤销、编辑后别名和置顶保留、仅样式外部变化时旧版本拒绝，以及未知正文 MIME 与资源 HTML 的编辑拒绝。样本和窗口均使用隔离 profile，验证状态随该切片检查结果记录。

@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, stable item lookup and common asynchronous data application.
+// output: Shared board ownership, stable item lookup, guarded text/rich-text edits and exact-MIME undo.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -30,6 +30,8 @@ public:
     QString createTextItem(const QString &text, const QString &alias, QString *errorMessage = nullptr);
     bool renameItem(const QString &itemId, const QString &alias, QString *errorMessage = nullptr);
     bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
+    bool updateItemRichText(const QString &itemId, const QString &editedHtml,
+                            const QByteArray &expectedRevision, QString *errorMessage = nullptr);
     bool canUndoItemEdit(const QString &itemId) const;
     bool undoItemEdit(const QString &itemId, QString *errorMessage = nullptr);
     Q_INVOKABLE QVariantMap itemEditDetails(const QString &itemId) const;
@@ -79,8 +81,9 @@ private:
     struct ItemEditUndo {
         ClipboardItem original;
         QByteArray editedFingerprint;
-        QByteArray editedPlainText;
+        QByteArray editedMimeRevision;
     };
+    bool commitItemEdit(const ClipboardItem &original, const ClipboardItem &edited, QString *errorMessage);
     ClipboardItem currentItemForEditUndo() const;
     void invalidateItemEditUndoIfChanged();
     ClipboardBoardModel *model_;

@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, file-system paths, and LocalSaver persistence rules.
-// output: Exposes current `.mpaste` save/load entry points and lazy MIME reload hooks.
+// output: Exposes current `.mpaste` save/load entry points and lazy or exact-byte MIME reload hooks.
 // pos: Data-layer persistence interface for clipboard item files.
 // update: If I change, update this header block and my folder README.md.
 //
@@ -31,7 +31,7 @@ public:
     bool updateTimestamp(const QString &filePath, const QDateTime &time, const QString &name);
     bool updateThumbnail(const QString &filePath, const QPixmap &thumbnail);
     static bool loadMimeSection(const QString &filePath, quint64 offset, ClipboardItem &item,
-                                bool allowCachedFallback = true);
+                                bool allowCachedFallback = true, bool preserveMimeBytes = false);
     static bool mimeFormatNames(const QString &filePath, quint64 offset, QStringList *formats);
     static bool loadMimePayloads(const QString &filePath,
                                  quint64 offset,

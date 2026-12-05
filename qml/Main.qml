@@ -380,7 +380,7 @@ ApplicationWindow {
             objectName: "editItemTextMenuItem"
             text: qsTranslate("PanelItemEditor", "编辑正文")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
-                || itemContextMenu.contentType === 6
+                || itemContextMenu.contentType === 4 || itemContextMenu.contentType === 6
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: {
@@ -395,7 +395,7 @@ ApplicationWindow {
             objectName: "undoItemEditMenuItem"
             text: qsTr("撤销正文编辑")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
-                || itemContextMenu.contentType === 6
+                || itemContextMenu.contentType === 4 || itemContextMenu.contentType === 6
             height: visible ? implicitHeight : 0
             enabled: false
             onTriggered: {

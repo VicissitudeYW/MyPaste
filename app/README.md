@@ -4,10 +4,12 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 
 - UiHostSelection：GUI/设置/IPC前校验--ui=widgets|quick，默认Widgets，缺Quick时明确拒绝。
 - ClipboardBoardSession：category的service/model所有者，共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。
-- `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。编辑表单直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛仅接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
+- `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。纯文本编辑直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
+- `updateItemRichText` 编辑 Qt 富文本引擎支持的 HTML 语义，包括基础格式、段落、链接和表格。原条目须仅含 UTF-8 的 `text/html` 和可选 `text/plain`，同类格式的多份表示须一致。带私有正文 MIME、资源标签或资源 CSS 的条目返回拒绝原因。`itemEditDetails` 为符合条件的条目增加 `canEditRichText`、Qt 规范化后的 `html` 和十六进制 `editRevision`。提交接口接收原始 32 字节 SHA-256，版本来自磁盘中未经清理的完整 MIME 格式集合与载荷，覆盖样式、空白及 CF_HTML 头尾变化的冲突。当前模型须与磁盘原文或既有显示构造器产生的 CF_HTML 清理结果精确一致，以兼容已经物化的历史条目。
+- 富文本的 HTML 与纯文本由同一无资源 `QTextDocument` 生成，HTML 标记由 Qt 重新序列化。QML 未改草稿直接关闭，后端也比较规范化 HTML，相同内容保留原始文件字节及已有撤销。实际改写采用磁盘中的最新条目元数据，显式准备新 HTML 的缩略图，保存成功后强制刷新模型正文、预览和搜索通知。文档解析、缩略图及模型操作留在 GUI 主线程，磁盘保存复用板服务。
 - ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
 
-每个 `ClipboardBoardSession` 为最近一次成功正文编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或内容变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。
+每个 `ClipboardBoardSession` 为最近一次成功正文编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容指纹及完整 MIME SHA-256，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或正文、样式、MIME 集合变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。
 
 `requestItemOcr(boardId, itemId)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，同一条目的自动识别尚在进行时返回忙碌错误。成功缓存命中也发送携带身份的完成信号。
 

@@ -1,5 +1,5 @@
 // input: Depends on LocalSaver.h, Qt serialization primitives, and clipboard item metadata/MIME payloads.
-// output: Implements current `.mpaste` v6 persistence with thumbnail + dedup, alias/pin metadata, and lazy MIME load.
+// output: Implements current `.mpaste` persistence, metadata, lazy MIME load and exact-byte edit snapshots.
 // pos: Data-layer persistence implementation responsible for durable item storage and current-format reload.
 // update: If I change, update this header block and my folder README.md.
 // note: Preserve alias/pin metadata, avoid empty MIME payloads when rehydrating, and use shared card preview metrics.
@@ -1549,7 +1549,7 @@ ClipboardItem LocalSaver::loadFromFileLight(const QString &filePath, bool includ
 }
 
 bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, ClipboardItem &item,
-                                bool allowCachedFallback) {
+                                bool allowCachedFallback, bool preserveMimeBytes) {
     // Suppress repeated warnings for the same file — corrupt files are
     // retried on every lazy-load and would otherwise flood the log.
     static QSet<QString> reportedPaths;
@@ -1599,6 +1599,10 @@ bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, Clipbo
         if (dataIndex > i) {
             in.setStatus(QDataStream::ReadCorruptData);
         }
+        if (preserveMimeBytes && (format.isEmpty() || mimeData->hasFormat(format)
+            || dataIndex > quint32(uniqueBlobs.size()))) {
+            in.setStatus(QDataStream::ReadCorruptData);
+        }
         if (in.status() != QDataStream::Ok) {
             warnOnce("stream error reading MIME entry");
             delete mimeData;
@@ -1606,7 +1610,7 @@ bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, Clipbo
             return false;
         }
 
-        if (!data.isEmpty()) {
+        if (!data.isEmpty() || (preserveMimeBytes && dataIndex == quint32(uniqueBlobs.size()))) {
             while (uniqueBlobs.size() <= static_cast<int>(dataIndex)) {
                 uniqueBlobs.append(QByteArray());
             }
@@ -1646,10 +1650,16 @@ bool LocalSaver::loadMimeSection(const QString &filePath, quint64 offset, Clipbo
     // Where the section was found, which a rewritten header can have moved.
     const quint64 savedMimeOffset = resolvedOffset;
 
-    // Materialize canonical image formats through ClipboardItem(icon, mimeData)
-    // and then restore the metadata that only exists on light-loaded items.
-    ClipboardItem fullItem(item.getIcon(), mimeData);
-    delete mimeData;
+    // Editing needs the original HTML bytes and exact format set. Default loads
+    // still clean CF_HTML and materialize canonical image formats for display/paste.
+    ClipboardItem fullItem;
+    if (preserveMimeBytes) {
+        fullItem.setIcon(item.getIcon());
+        fullItem.setMimeData(mimeData);
+    } else {
+        fullItem = ClipboardItem(item.getIcon(), mimeData);
+        delete mimeData;
+    }
 
     item = fullItem;
 

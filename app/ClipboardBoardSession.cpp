@@ -1,21 +1,27 @@
 // input: Board service events and stable item identities.
-// output: Shared lifetime/data mutation; legacy pagination remains a presentation policy.
+// output: Shared lifetime/data mutation, safe Qt rich-text editing and exact-MIME one-step undo.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
 #include "widget/ClipboardBoardActionService.h"
 #include "utils/MPasteSettings.h"
 #include "data/LocalSaver.h"
+#include "utils/ThumbnailBuilder.h"
+#include <QCryptographicHash>
+#include <QDataStream>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QScopedValueRollback>
 #include <QSet>
+#include <QTextDocument>
+#include <QTextFormat>
 #include <QUuid>
 
 namespace {
-bool isEditablePlainTextFormat(const QString &format) {
+bool isEditableTextFormat(const QString &format, const QString &mimeType) {
     const QStringList parts = format.split(QLatin1Char(';'));
     if (parts.size() > 2 || parts.first().trimmed().compare(
-            QStringLiteral("text/plain"), Qt::CaseInsensitive) != 0) return false;
+            mimeType, Qt::CaseInsensitive) != 0) return false;
     if (parts.size() == 1) return true;
     const QString parameter = parts.at(1).trimmed();
     const int equals = parameter.indexOf(QLatin1Char('='));
@@ -40,20 +46,20 @@ bool hasEditableTextFormats(const ClipboardItem &item) {
     }
     if (formats.isEmpty()) return false;
     for (const QString &format : formats) {
-        if (!isEditablePlainTextFormat(format)) return false;
+        if (!isEditableTextFormat(format, QStringLiteral("text/plain"))) return false;
     }
     return true;
 }
 
 bool readOriginalPlainText(ClipboardItem &item, QString *text) {
     if (!item.isMimeDataLoaded() && !LocalSaver::loadMimeSection(
-            item.sourceFilePath(), item.mimeDataFileOffset(), item, false)) return false;
+            item.sourceFilePath(), item.mimeDataFileOffset(), item, false, true)) return false;
     const QMimeData *mime = item.getMimeData();
     if (!mime || mime->formats().isEmpty()) return false;
     bool first = true;
     QString original;
     for (const QString &format : mime->formats()) {
-        if (!isEditablePlainTextFormat(format)) return false;
+        if (!isEditableTextFormat(format, QStringLiteral("text/plain"))) return false;
         const QByteArray bytes = mime->data(format);
         const QString decoded = QString::fromUtf8(bytes);
         if (bytes.isEmpty() || decoded.toUtf8() != bytes || (!first && decoded != original)) return false;
@@ -64,15 +70,156 @@ bool readOriginalPlainText(ClipboardItem &item, QString *text) {
     return true;
 }
 
-bool matchesEditedPlainText(ClipboardItem &item, const QByteArray &fingerprint,
-                            const QByteArray &plainText) {
-    if (item.fingerprint() != fingerprint) return false;
+QByteArray itemMimeRevision(ClipboardItem &item) {
     if (!item.isMimeDataLoaded() && !LocalSaver::loadMimeSection(
-            item.sourceFilePath(), item.mimeDataFileOffset(), item, false)) return false;
+            item.sourceFilePath(), item.mimeDataFileOffset(), item, false, true)) return {};
     const QMimeData *mime = item.getMimeData();
-    // Content fingerprints normalize whitespace, so also compare the saved MIME bytes.
-    return mime && mime->formats() == QStringList{QStringLiteral("text/plain")}
-        && mime->data(QStringLiteral("text/plain")) == plainText;
+    if (!mime || mime->formats().isEmpty()) return {};
+    QStringList formats = mime->formats();
+    formats.sort(Qt::CaseSensitive);
+    QByteArray encoded;
+    QDataStream stream(&encoded, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    // Length-prefixed names and payloads make the entire MIME set unambiguous.
+    stream << formats;
+    for (const QString &format : formats) stream << mime->data(format);
+    if (stream.status() != QDataStream::Ok) return {};
+    return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
+}
+
+bool matchesEditableSource(ClipboardItem &visible, const ClipboardItem &original,
+                           const QByteArray &revision) {
+    const QByteArray visibleRevision = itemMimeRevision(visible);
+    if (visibleRevision.isEmpty()) return false;
+    if (visibleRevision == revision) return true;
+    // A previously materialized model may contain the existing display loader's
+    // cleaned CF_HTML. Accept only that exact representation of the raw source.
+    ClipboardItem displayed(original.getIcon(), original.getMimeData());
+    return itemMimeRevision(displayed) == visibleRevision;
+}
+
+bool matchesEditedMime(ClipboardItem &item, const QByteArray &fingerprint,
+                       const QByteArray &revision) {
+    if (item.fingerprint() != fingerprint) return false;
+    const QByteArray currentRevision = itemMimeRevision(item);
+    return !currentRevision.isEmpty() && currentRevision == revision;
+}
+
+bool htmlHasResources(const QString &html) {
+    static const QRegularExpression resourceTag(
+        QStringLiteral(R"(<\s*(?:img|object|embed|iframe|script|link)\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (resourceTag.match(html).hasMatch()) return true;
+    static const QRegularExpression resourceCss(
+        QStringLiteral(R"(url\s*\(|@import\b)"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression styleBlock(
+        QStringLiteral(R"(<\s*style\b[^>]*>([\s\S]*?)(?:</\s*style\s*>|$))"),
+        QRegularExpression::CaseInsensitiveOption);
+    auto blocks = styleBlock.globalMatch(html);
+    while (blocks.hasNext()) {
+        if (resourceCss.match(blocks.next().captured(1)).hasMatch()) return true;
+    }
+    // Inspect attributes only inside tags, so literal text such as url(...) remains editable.
+    static const QRegularExpression tag(QStringLiteral(R"re(<(?:"[^"]*"|'[^']*'|[^'">])*>)re"));
+    static const QRegularExpression styleAttribute(
+        QStringLiteral(R"re(\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))re"),
+        QRegularExpression::CaseInsensitiveOption);
+    auto tags = tag.globalMatch(html);
+    while (tags.hasNext()) {
+        const auto style = styleAttribute.match(tags.next().captured());
+        for (int capture = 1; capture <= 3; ++capture) {
+            if (resourceCss.match(style.captured(capture)).hasMatch()) return true;
+        }
+    }
+    return false;
+}
+
+class EditTextDocument final : public QTextDocument {
+public:
+    bool requestedResource() const { return requestedResource_; }
+protected:
+    QVariant loadResource(int type, const QUrl &url) override {
+        Q_UNUSED(type);
+        Q_UNUSED(url);
+        requestedResource_ = true;
+        // A valid empty payload also prevents Qt's global provider fallback.
+        return QVariant(QByteArray());
+    }
+private:
+    bool requestedResource_ = false;
+};
+
+bool normalizeEditableHtml(const QString &source, QString *html, QString *text) {
+    const QString cleaned = cleanClipboardHtml(source);
+    if (htmlHasResources(cleaned)) return false;
+    EditTextDocument document;
+    document.setUndoRedoEnabled(false);
+    document.setHtml(cleaned);
+    for (const QTextFormat &format : document.allFormats()) {
+        if (format.hasProperty(QTextFormat::ImageName)
+            || format.hasProperty(QTextFormat::BackgroundImageUrl)) return false;
+    }
+    // Layout resolves resource requests that may be deferred until rendering.
+    document.size();
+    const QString normalized = document.toHtml();
+    if (document.requestedResource() || htmlHasResources(normalized)) return false;
+    *html = normalized;
+    *text = document.toPlainText();
+    return true;
+}
+
+bool readEditableRichText(ClipboardItem &item, QString *html, QString *text,
+                          QByteArray *revision, QString *errorMessage) {
+    if (!item.isMimeDataLoaded() && !LocalSaver::loadMimeSection(
+            item.sourceFilePath(), item.mimeDataFileOffset(), item, false, true)) {
+        *errorMessage = ClipboardBoardSession::tr("Unable to read the original item.");
+        return false;
+    }
+    const QMimeData *mime = item.getMimeData();
+    if (!mime || mime->formats().isEmpty()) {
+        *errorMessage = ClipboardBoardSession::tr("Unable to read the original item.");
+        return false;
+    }
+    bool foundHtml = false;
+    bool foundPlain = false;
+    QString originalHtml;
+    QString originalPlain;
+    for (const QString &format : mime->formats()) {
+        const bool isHtml = isEditableTextFormat(format, QStringLiteral("text/html"));
+        const bool isPlain = isEditableTextFormat(format, QStringLiteral("text/plain"));
+        if (!isHtml && !isPlain) {
+            *errorMessage = ClipboardBoardSession::tr("This item contains an unsupported MIME format: %1.").arg(format);
+            return false;
+        }
+        const QByteArray bytes = mime->data(format);
+        const QString decoded = QString::fromUtf8(bytes);
+        if (decoded.toUtf8() != bytes) {
+            *errorMessage = ClipboardBoardSession::tr("The item contains text that is not valid UTF-8.");
+            return false;
+        }
+        bool &found = isHtml ? foundHtml : foundPlain;
+        QString &original = isHtml ? originalHtml : originalPlain;
+        if (found && decoded != original) {
+            *errorMessage = ClipboardBoardSession::tr("The item contains conflicting copies of the same text format.");
+            return false;
+        }
+        original = decoded;
+        found = true;
+    }
+    if (!foundHtml) {
+        *errorMessage = ClipboardBoardSession::tr("Only plain text or supported HTML can be edited safely.");
+        return false;
+    }
+    if (!normalizeEditableHtml(originalHtml, html, text)) {
+        *errorMessage = ClipboardBoardSession::tr("HTML with embedded or external resources cannot be edited safely.");
+        return false;
+    }
+    *revision = itemMimeRevision(item);
+    if (revision->isEmpty()) {
+        *errorMessage = ClipboardBoardSession::tr("Unable to read the original item.");
+        return false;
+    }
+    return true;
 }
 
 bool hasOtherMatchingContent(const ClipboardBoardModel *model, const ClipboardBoardService *service,
@@ -133,13 +280,27 @@ QVariantMap ClipboardBoardSession::itemEditDetails(const QString &itemId) const 
     ClipboardItem item = resolve(itemId);
     if (item.getName().isEmpty()) return {};
     QString text;
-    const bool supported = hasEditableTextFormats(item);
+    QString html;
+    QString richError;
+    QByteArray revision;
+    ClipboardItem current = service_->loadItemLight(service_->filePathForName(itemId), true);
+    bool richReadable = current.getName() == itemId
+        && readEditableRichText(current, &html, &text, &revision, &richError);
+    if (richReadable && !matchesEditableSource(item, current, revision)) {
+        richReadable = false;
+        richError = tr("The item changed. Reopen the editor to load its current content.");
+    }
+    if (richError.isEmpty() && !richReadable) richError = tr("Unable to read the original item.");
+    const bool supported = !richReadable && hasEditableTextFormats(item);
     const bool readable = supported && readOriginalPlainText(item, &text);
     QVariantMap details{{QStringLiteral("title"), item.getAlias()},
                         {QStringLiteral("text"), text},
-                        {QStringLiteral("canEditText"), readable}};
-    if (!readable) details.insert(QStringLiteral("error"), supported
-        ? tr("Unable to read the original item.") : tr("Only plain-text items can be edited safely."));
+                        {QStringLiteral("html"), richReadable ? html : QString()},
+                        {QStringLiteral("editRevision"), richReadable ? QString::fromLatin1(revision.toHex()) : QString()},
+                        {QStringLiteral("canEditText"), readable},
+                        {QStringLiteral("canEditRichText"), richReadable}};
+    if (!readable && !richReadable) details.insert(QStringLiteral("error"),
+        supported ? tr("Unable to read the original item.") : richError);
     return details;
 }
 QString ClipboardBoardSession::createTextItem(const QString &text, const QString &alias,
@@ -229,16 +390,88 @@ bool ClipboardBoardSession::updateItemText(const QString &itemId, const QString 
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return false;
     }
+    return commitItemEdit(original, item, errorMessage);
+}
+bool ClipboardBoardSession::updateItemRichText(const QString &itemId, const QString &editedHtml,
+                                              const QByteArray &expectedRevision, QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    if (itemEditSaveInProgress_) {
+        if (errorMessage) *errorMessage = tr("The item is still being saved. Please try again.");
+        return false;
+    }
+    ClipboardItem visible = resolve(itemId);
+    if (visible.getName().isEmpty()) {
+        if (errorMessage) *errorMessage = tr("The item is no longer available.");
+        return false;
+    }
+    QString originalHtml;
+    QString originalText;
+    QString readError;
+    QByteArray currentRevision;
+    ClipboardItem current = service_->loadItemLight(service_->filePathForName(itemId), true);
+    if (current.getName() != itemId) {
+        if (errorMessage) *errorMessage = tr("Unable to read the original item.");
+        return false;
+    }
+    if (!readEditableRichText(current, &originalHtml, &originalText, &currentRevision, &readError)) {
+        if (errorMessage) *errorMessage = readError;
+        return false;
+    }
+    if (expectedRevision.size() != 32 || currentRevision != expectedRevision
+        || !matchesEditableSource(visible, current, currentRevision)) {
+        if (errorMessage) *errorMessage = tr("The item changed. Reopen the editor to load its current content.");
+        return false;
+    }
+    QString html;
+    QString text;
+    if (!normalizeEditableHtml(editedHtml, &html, &text)) {
+        if (errorMessage) *errorMessage = tr("HTML with embedded or external resources cannot be edited safely.");
+        return false;
+    }
+    // QML compares its initial formatted HTML first. This also preserves bytes for
+    // equivalent Qt documents submitted directly, without replacing the previous undo.
+    if (html == originalHtml) return true;
+    if (text.trimmed().isEmpty()) {
+        if (errorMessage) *errorMessage = tr("Text cannot be empty.");
+        return false;
+    }
+    QMimeData mime;
+    mime.setHtml(html);
+    mime.setText(text);
+    ClipboardItem item(current.getIcon(), &mime);
+    item.setName(current.getName());
+    item.setTime(current.getTime());
+    item.setAlias(current.getAlias());
+    item.setPinned(current.isPinned());
+    item.setSourceApp(current.getSourceApp());
+    if (hasOtherMatchingContent(model_, service_, item.fingerprint(), itemId)) {
+        if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
+        return false;
+    }
+    // Checked saves do not prepare thumbnails. Build one from the new HTML before saving.
+    item = ThumbnailBuilder::prepareItemForDisplayAndSave(item);
+    return commitItemEdit(current, item, errorMessage);
+}
+bool ClipboardBoardSession::commitItemEdit(const ClipboardItem &original, const ClipboardItem &edited,
+                                          QString *errorMessage) {
+    ClipboardItem item = edited;
+    const QByteArray revision = itemMimeRevision(item);
+    if (revision.isEmpty()) {
+        if (errorMessage) *errorMessage = tr("Unable to read the edited item.");
+        return false;
+    }
+    const QString itemId = original.getName();
     {
         QScopedValueRollback<bool> saving(itemEditSaveInProgress_, true);
         if (!service_->saveItemChecked(item, true, errorMessage)) return false;
-        ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item));
+        ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(item), true);
         if (saved.getName().isEmpty()) saved = item;
         const int currentRow = model_->rowForName(itemId);
         if (currentRow >= 0) model_->updateItem(currentRow, saved, true);
         model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
             || favorites_.contains(saved.fingerprint()));
-        itemEditUndo_ = ItemEditUndo{original, item.fingerprint(), text.toUtf8()};
+        // LocalSaver writes these exact MIME bytes, including every format name.
+        itemEditUndo_ = ItemEditUndo{original, item.fingerprint(), revision};
     }
     emit itemEditUndoChanged();
     emit itemEdited(itemId);
@@ -253,11 +486,11 @@ ClipboardItem ClipboardBoardSession::currentItemForEditUndo() const {
     // Row indexes can still be rebuilding while rowsRemoved is being emitted.
     if (item && item->getName() == itemId) {
         ClipboardItem visible = *item;
-        if (!matchesEditedPlainText(visible, undo.editedFingerprint, undo.editedPlainText)) return {};
+        if (!matchesEditedMime(visible, undo.editedFingerprint, undo.editedMimeRevision)) return {};
     }
     ClipboardItem current = service_->loadItemLight(service_->filePathForName(itemId));
     if (current.getName() != itemId
-        || !matchesEditedPlainText(current, undo.editedFingerprint, undo.editedPlainText)) return {};
+        || !matchesEditedMime(current, undo.editedFingerprint, undo.editedMimeRevision)) return {};
     return current;
 }
 void ClipboardBoardSession::invalidateItemEditUndoIfChanged() {
@@ -273,7 +506,7 @@ bool ClipboardBoardSession::canUndoItemEdit(const QString &itemId) const {
 bool ClipboardBoardSession::undoItemEdit(const QString &itemId, QString *errorMessage) {
     if (errorMessage) errorMessage->clear();
     if (itemEditSaveInProgress_ || !itemEditUndo_ || itemEditUndo_->original.getName() != itemId) {
-        if (errorMessage) *errorMessage = tr("There is no recent text edit to undo for this item.");
+        if (errorMessage) *errorMessage = tr("There is no recent edit to undo for this item.");
         return false;
     }
     const ClipboardItem current = currentItemForEditUndo();
@@ -294,11 +527,13 @@ bool ClipboardBoardSession::undoItemEdit(const QString &itemId, QString *errorMe
         if (errorMessage) *errorMessage = tr("An item with matching content already exists.");
         return false;
     }
+    restored = ThumbnailBuilder::prepareItemForDisplayAndSave(restored);
     {
         QScopedValueRollback<bool> saving(itemEditSaveInProgress_, true);
         if (!service_->saveItemChecked(restored, true, errorMessage)) return false;
-        ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(restored));
-        if (saved.getName().isEmpty()) saved = restored;
+        ClipboardItem saved = service_->loadItemLight(service_->filePathForItem(restored), true);
+        if (saved.getName().isEmpty() || !LocalSaver::loadMimeSection(
+                saved.sourceFilePath(), saved.mimeDataFileOffset(), saved, false, true)) saved = restored;
         const int row = model_->rowForName(itemId);
         if (row >= 0) model_->updateItem(row, saved, true);
         model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME

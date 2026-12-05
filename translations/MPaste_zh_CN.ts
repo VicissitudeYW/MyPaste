@@ -760,6 +760,46 @@
 <context>
     <name>ClipboardBoardSession</name>
     <message>
+        <source>This item contains an unsupported MIME format: %1.</source>
+        <translation>此条目包含暂不支持编辑的格式：%1。</translation>
+    </message>
+    <message>
+        <source>The item contains text that is not valid UTF-8.</source>
+        <translation>条目的文本不是有效的 UTF-8 编码。</translation>
+    </message>
+    <message>
+        <source>The item contains conflicting copies of the same text format.</source>
+        <translation>条目中同一文本格式的多个版本内容不一致。</translation>
+    </message>
+    <message>
+        <source>Only plain text or supported HTML can be edited safely.</source>
+        <translation>此条目只能编辑纯文本或受支持的 HTML 正文。</translation>
+    </message>
+    <message>
+        <source>HTML with embedded or external resources cannot be edited safely.</source>
+        <translation>暂不支持编辑包含嵌入或外部资源的 HTML 正文。</translation>
+    </message>
+    <message>
+        <source>The item changed. Reopen the editor to load its current content.</source>
+        <translation>条目内容已变化，请重新打开编辑器以加载最新内容。</translation>
+    </message>
+    <message>
+        <source>The item is still being saved. Please try again.</source>
+        <translation>条目正在保存，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>Unable to read the edited item.</source>
+        <translation>无法读取编辑后的条目。</translation>
+    </message>
+    <message>
+        <source>There is no recent edit to undo for this item.</source>
+        <translation>此条目没有可撤销的最近编辑。</translation>
+    </message>
+    <message>
+        <source>The item was removed or its content changed. The edit cannot be undone.</source>
+        <translation>条目已被移除或内容已变化，无法撤销编辑。</translation>
+    </message>
+    <message>
         <source>Text cannot be empty.</source>
         <translation>文本不能为空。</translation>
     </message>
