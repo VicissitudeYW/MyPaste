@@ -86,3 +86,7 @@ Quick 卡片菜单的“保存到文件”仅向支持文本、HTML 或图片保
 P17b 的 `findRelatedItemsMenuItem` 为单条纯文本提供“查找相关条目”。`PanelRelatedItemsDialog` 的 `openForItem` 只固定来源，`startRelatedItemsButton` 才发出本机查找请求。滚动正文显示来源看板最近 8 条合格文本、最多 3 条结果的范围，独立默认关闭开关的设置指导，以及未知/排除来源和旧记录敏感标记的覆盖限制。相关结果复用 `host.writingResult`，仅接受 related 模式及来源身份匹配的状态，所有标题、摘要、看板名和错误均用 PlainText。等待标识与 PanelScrollView 遵循共享动效偏好，等待、取消、错误重试、候选/跳过数量和空结果都有对应状态。`showRelatedItem:<id>` 先交宿主核对，再按实际返回行定位并关闭清理，未载入或失效时保留弹层反馈。Main 在前一个推理弹层关闭并清理后再打开另一个，切板、隐藏和显式关闭取消请求，跳转过程允许宿主先核对再切到来源看板。
 
 单选文本、富文本和图片卡片菜单提供快照共享入口，按来源 board/item ID 调用 `host.openFolderSharing()`。共享窗口沿独立 modeless Widgets 对话框处理显式发布与导入，菜单动作本身只打开窗口。
+
+## P13d1 历史保留设置
+
+保留策略使用 Quick 托盘打开的共享 QWidget 内容与专用 QDialog。`showPanel()` 与 `togglePanel()` 在设置会话期间只激活当前设置或确认窗口，旧隐藏周期在打开设置前完成，策略保存成功后面板继续关闭。QML 的 showCycle、隐藏动画与既有发布入口继续由 host 管理。

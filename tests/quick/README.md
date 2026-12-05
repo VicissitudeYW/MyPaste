@@ -101,3 +101,7 @@ P10e 的 `quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo` 初始化�
 P10f 的 `quickColorEditorKeepsSourceAlphaAndExactMimeUndo` 使用两个看板中的同名 ID，通过真实 Main.qml 颜色菜单编辑纯文本和原生半透明颜色。契约覆盖初值、色块、取消、无变化、非法 HEX 与 Alpha、IME 提交门禁，以及切换当前看板后仍按打开来源保存。磁盘读取核对新 MIME、Alpha、最新别名和置顶状态，共享导出核对原生 QColor 与大写半透明文本。再次无变化保存保留已有撤销，撤销逐字节恢复全部原始 MIME，颜色轻量重载仍保持 MIME 未物化。外部仅修改 Alpha 时拒绝旧版本并保留草稿。样本使用隔离 profile，执行结果由本切片验证报告记录。
 
 P10g 的 `quickLinkMenuPublishesDerivedTextAndKeepsSource` 使用真实 Main.qml 的四个链接菜单与 Windows 内存发布边界。两个看板包含同名 ID，全局结果通过真实右键绑定收藏来源。66000 字业务参数超过卡片和展开正文的显示上限，发布读回核对完整干净链接、标题、转义 Markdown 与关闭时机。失败保留面板，取消后立即重试时旧回调不能清除新 pending，最终核对两份来源的 ID、标题、内容指纹与每种 MIME 字节。Markdown 粘贴沿既有路径更新时间并重排来源。测试使用关闭自动粘贴的隔离设置，外部目标接收留待桌面验收。
+
+## P13d1 历史保留设置
+
+新增且仅新增两个业务方法 `historyRetentionConfigurationAndCheckedSaveContracts` 与 `historyRetentionSharedHostsAndCaptureContracts`。前者驱动 profile_tests 的 retention JSON probe，覆盖四键读取表、旧编辑识别、整数边界、日历与缩短方向、checked 失败后的内存/通知/草稿保留、解除阻塞重试和跨进程恢复。后者复用同一内容核对双宿主草稿、父页保存、合成 spontaneous hide/show 后的草稿与既有确认保留、确认取消与策略变化后的重新确认、Quick 单实例/唤起门禁/关闭/owner 销毁以及下一次正常 capture 生效。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=historyRetentionConfigurationAndCheckedSaveContracts,historyRetentionSharedHostsAndCaptureContracts`，要求 Debug、WithTests、WithQuick 的正常构建和隔离 profile。保留现有删除/过期夹具，P12c/d 集成保护由其验证证据承接。

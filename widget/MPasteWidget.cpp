@@ -1,5 +1,5 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Widgets panel, Paste Stack and shared MCP/writing/folder management with confirmed publication controls.
+// output: Widgets panel, Paste Stack and shared retention/MCP/writing/folder management.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
@@ -543,8 +543,6 @@ MPasteSettingsWidget *MPasteWidget::ensureSettingsWidget() {
         connect(ui_.settingsWidget, &MPasteSettingsWidget::onboardingRequested, this, [this]() { showOnboarding(); });
         connect(ui_.settingsWidget, &MPasteSettingsWidget::shortcutChanged,
                 this, &MPasteWidget::shortcutChanged);
-        connect(ui_.settingsWidget, &MPasteSettingsWidget::historyRetentionChanged,
-                this, &MPasteWidget::reloadHistoryBoards);
         connect(ui_.settingsWidget, &MPasteSettingsWidget::historyViewModeChanged,
                 this, &MPasteWidget::reloadHistoryBoards);
         connect(ui_.settingsWidget, &MPasteSettingsWidget::saveDirChanged,

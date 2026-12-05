@@ -40,3 +40,7 @@
 下载缓存、各轮带标记的合成 profile 已清理；完成后删除临时追踪 CSV。保留可复用工具链、`build/` 开发构建、脚本/测试、验证报告及合成截图；失败验证记录作为排障证据保留。根目录原有运行包未覆盖，生产历史和配置未清理。测试初始化代码和独立 INI 回归避免读取生产历史/设置，本片没有用真实历史作样本。
 
 两个子代理过程目录 `build/profile-contract`、`build/profile-contract-src` 已核对在仓库 build 内且不含 reparse point；递归删除被自动审批拒绝，仅返回 `blocked by policy`，未改用其他删除接口绕过。它们不包含真实历史，暂作清理受阻项保留。
+
+## P13d1 历史保留设置 probe
+
+`profile_tests --settings-probe <独立profile> retention` 为两个新增共享业务组中的配置组返回 value、unit、error JSON，覆盖原始配置首次加载与显式保存后的进程恢复。该模式保留原 P01 write/read 和 IPC 行为，使用既有 RuntimeProfile 目录校验，默认无桌面集成或系统剪贴板许可。P13d1 构建和契约结果由主流程正式验证报告记录。

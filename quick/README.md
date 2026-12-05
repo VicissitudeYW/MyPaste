@@ -98,3 +98,7 @@ Quick 托盘的“本地 MCP 设置”打开共享 `LocalMcpSettingsDialog`，�
 P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGeneration_` 与状态通知，`localRelatedItemsEnabled` 只读属性由配置通知刷新。单条纯文本菜单打开 `PanelRelatedItemsDialog` 时仅准备来源，开始按钮才发出请求。结果仅显示 related 模式及来源身份匹配的本地标题、摘要和 ID，`showRelatedItem(itemId)` 先核对服务的结果白名单、展示代次及来源/目标快照，再调用 `showSearchResultInBoard`。尚未载入的条目保留结果和重试反馈，成功后 QML 按实际行定位、选择并清理请求。润色与相关弹层按关闭完成后再打开的顺序共用一个推理生命周期，关闭、隐藏、切板及宿主销毁继续清理。候选限来源看板最近 8 条合格文本、最多返回 3 条，未知/排除来源及仍可检验的敏感标记由服务过滤，旧记录来源或标记缺失会降低覆盖范围。
 
 Quick 单条受支持卡片菜单和托盘可打开共享的 `FolderShareDialog`。卡片入口传递准确的来源 board/item ID，窗口中的发布按钮明确执行快照导出，托盘入口用于目录配置、刷新及导入。宿主复用 application 的同一个 `FolderShareService`。
+
+## P13d1 历史保留设置
+
+托盘“历史保留设置”由 `QuickPanelHost::openHistoryRetentionSettings()` 打开专用单实例 QDialog，复用 `HistoryRetentionSettingsWidget`。打开前完成面板隐藏并取消 publication，以 showCycle 使旧回调失效。设置和缩短确认期间，show/toggle/热键共用激活门禁且在目标捕获前返回。Windows 排除自身进程粘贴目标，保留既有目标身份及焦点恢复校验。关闭设置保持面板关闭，host 在释放 QML engine 前销毁设置及所属确认窗口。离屏契约可核对对象及可见性，原生前台激活效果仍需桌面验收。

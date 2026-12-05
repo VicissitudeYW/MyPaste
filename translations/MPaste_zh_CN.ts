@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <!-- input: Qt translatable UI/service messages and explicit sharing identity errors.
-     output: Simplified Chinese strings including manual profile identity and trust operations.
+     output: Simplified Chinese strings including shared calendar retention, manual identity and trust operations.
      update: Keep translations/README.md in sync and preserve existing message state. -->
 <TS version="2.1" language="zh_CN">
 <context>
@@ -181,6 +181,22 @@
     <message>
         <source>Local model settings could not be saved. Check profile permissions and retry.</source>
         <translation>无法保存本地模型设置，请检查配置目录权限后重试。</translation>
+    </message>
+    <message>
+        <source>Choose a whole retention value from 1 to 9999 and a supported unit.</source>
+        <translation>请选择 1 到 9999 之间的整数及支持的保留单位。</translation>
+    </message>
+    <message>
+        <source>The retention date could not be calculated. Check the date and retry.</source>
+        <translation>无法计算保留日期，请检查日期后重试。</translation>
+    </message>
+    <message>
+        <source>The saved retention configuration is invalid. History is kept forever until you explicitly save a valid policy.</source>
+        <translation>已保存的保留配置异常，历史将永久保留，直到你明确保存有效策略。</translation>
+    </message>
+    <message>
+        <source>History retention could not be saved. Check profile permissions and retry.</source>
+        <translation>无法保存历史保留设置，请检查配置目录权限后重试。</translation>
     </message>
 </context>
 <context>
@@ -817,6 +833,10 @@
     <message>
         <source>相关条目仍在载入或已不可用，请稍后重试</source>
         <translation>相关条目仍在载入或已不可用，请稍后重试</translation>
+    </message>
+    <message>
+        <source>History retention</source>
+        <translation>历史保留设置</translation>
     </message>
 </context>
 <context>
@@ -2560,6 +2580,61 @@ Fingerprint %2
     <message>
         <source>The sharing signature does not match the complete original statement.</source>
         <translation>共享签名与完整原始声明不匹配。</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryRetentionSettingsWidget</name>
+    <message>
+        <source>Retention period</source>
+        <translation>保留时长</translation>
+    </message>
+    <message>
+        <source>Retention value</source>
+        <translation>保留数值</translation>
+    </message>
+    <message>
+        <source>Retention unit</source>
+        <translation>保留单位</translation>
+    </message>
+    <message>
+        <source>Days</source>
+        <translation>天</translation>
+    </message>
+    <message>
+        <source>Weeks</source>
+        <translation>周</translation>
+    </message>
+    <message>
+        <source>Calendar months</source>
+        <translation>日历月</translation>
+    </message>
+    <message>
+        <source>Calendar years</source>
+        <translation>日历年</translation>
+    </message>
+    <message>
+        <source>Forever</source>
+        <translation>永久</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Saved changes apply when the next new history item is captured. Pinned items are protected. Cleanup can wait while history is loading or being saved.</source>
+        <translation>保存后的策略在下次采集到新增历史条目时生效。固定条目受到保护，历史加载或保存期间可能暂缓清理。</translation>
+    </message>
+    <message>
+        <source>Shorten history retention?</source>
+        <translation>缩短历史保留期限？</translation>
+    </message>
+    <message>
+        <source>Older unpinned history may be removed when the next new history item is captured. Cleanup can wait while history is loading or being saved. Save this shorter retention period?</source>
+        <translation>下次采集到新增历史条目时，较早且未固定的历史可能被移除。历史加载或保存期间可能暂缓清理。是否保存缩短后的保留期限？</translation>
+    </message>
+    <message>
+        <source>Retention policy saved. It applies when the next new history item is captured.</source>
+        <translation>保留策略已保存，将在下次采集到新增历史条目时生效。</translation>
     </message>
 </context>
 </TS>

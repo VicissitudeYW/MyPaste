@@ -85,3 +85,7 @@ P01c 将该现有目标扩展为握手/诊断协议回归：当前协议 v4 继�
 `verify.ps1` 默认保留本轮 profile、报告与截图，等待项目结束时统一提供清理文件。显式 `-CleanupProfiles` 只删除验证入口创建且带专属标记的本轮 profile，报告仍在 `build/p01-verification/`。不要清理用户 `.MPaste`、生产 INI、根目录运行包或可复用工具链。Linux/GNOME 专用回归不能在 Windows 上替代执行。
 
 P02c独立类型卡片与安全元数据测试38/0，双配置4/4 CTest及两次fixture通过；默认未请求系统剪贴板，详见[P02c](../../docs/verification/p02c-type-cards.md)。
+
+## P13d1 历史保留设置
+
+既有 `profile_tests --settings-probe <profile> retention` 输出 value、unit、error JSON，供共享业务组 A 在新进程首次加载原始四键配置及核对成功保存后的恢复。此模式保留原 write/read、IPC 和 profile 断言，构造时通用设置保存不修改保留键。调用路径由 ApplicationContracts 复用合成临时 profile，不访问日常目录或系统剪贴板。

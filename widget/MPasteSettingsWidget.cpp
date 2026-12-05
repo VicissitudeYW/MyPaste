@@ -1,9 +1,10 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置、快捷键及本地 MCP/润色/文件夹共享入口；隔离 profile 阻断系统复制命令。
+// output: 设置、系统恢复时保留的历史期限草稿及本地 MCP/润色/文件夹共享入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
 #include "MPasteSettingsWidget.h"
+#include "HistoryRetentionSettingsWidget.h"
 #include "utils/RuntimeProfile.h"
 #include "ui_MPasteSettingsWidget.h"
 #include "utils/MPasteSettings.h"
@@ -816,7 +817,6 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
     ui->label->hide();
     ui->numSpinBox->hide();
     ui->sep1->show();
-    ui->label_2->setText(uiText("Retention period", QStringLiteral("保留时长")));
     ui->label_autostart->setText(uiText("Launch at startup", QStringLiteral("开机自启动")));
     ui->label_3->setText(uiText("Play copy sound", QStringLiteral("播放复制提示音")));
     ui->label_4->setText(uiText("Activation shortcut", QStringLiteral("唤起快捷键")));
@@ -886,22 +886,10 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         activationLayoutCombo_->addItem(uiText("Bottom panel", QStringLiteral("底部面板")), static_cast<int>(MPasteSettings::LayoutPanel));
         activationLayoutCombo_->addItem(uiText("Stack by the caret", QStringLiteral("光标旁堆栈")), static_cast<int>(MPasteSettings::LayoutStack));
 
-        auto *retentionWidget = new QWidget(this);
-        auto *retentionLayout = new QHBoxLayout(retentionWidget);
-        retentionLayout->setContentsMargins(0, 0, 0, 0);
-        retentionLayout->setSpacing(8);
-        grid->removeWidget(ui->daySpinBox);
-        ui->daySpinBox->setMinimumSize(QSize(72, 32));
-        ui->daySpinBox->setMaximumSize(QSize(72, 32));
-        retentionLayout->addWidget(ui->daySpinBox);
-        retentionUnitCombo_ = new QComboBox(this);
-        retentionUnitCombo_->setMinimumSize(QSize(92, 32));
-        retentionUnitCombo_->setMaximumHeight(32);
-        retentionUnitCombo_->addItem(uiText("Days", QStringLiteral("天")), static_cast<int>(MPasteSettings::RetentionDays));
-        retentionUnitCombo_->addItem(uiText("Weeks", QStringLiteral("周")), static_cast<int>(MPasteSettings::RetentionWeeks));
-        retentionUnitCombo_->addItem(uiText("Months", QStringLiteral("月")), static_cast<int>(MPasteSettings::RetentionMonths));
-        retentionLayout->addWidget(retentionUnitCombo_);
-        grid->addWidget(retentionWidget, 2, 1, Qt::AlignRight | Qt::AlignVCenter);
+        grid->removeWidget(ui->retentionPlaceholder);
+        ui->retentionPlaceholder->hide();
+        retentionSettings_ = new HistoryRetentionSettingsWidget(this);
+        grid->addWidget(retentionSettings_, 2, 0, 1, 2);
 
         auto *syncSep = new QFrame(this);
         syncSep->setMaximumHeight(1);
@@ -986,10 +974,6 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         pasteShortcutCombo_->setMaximumHeight(36);
         activationLayoutCombo_->setMinimumHeight(36);
         activationLayoutCombo_->setMaximumHeight(36);
-        retentionUnitCombo_->setMinimumHeight(36);
-        retentionUnitCombo_->setMaximumHeight(36);
-        ui->daySpinBox->setMinimumHeight(36);
-        ui->daySpinBox->setMaximumHeight(36);
         ui->shortcutEdit->setMinimumHeight(36);
         ui->shortcutEdit->setMaximumHeight(36);
         syncButtonsLayout->setSpacing(8);
@@ -1102,8 +1086,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             auto *g = makeSettingsGrid();
             g->addWidget(ui->label_3, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
             g->addWidget(toggleSwitch_, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
-            g->addWidget(ui->label_2, 1, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(retentionWidget, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(retentionSettings_, 1, 0, 1, 2);
             g->addWidget(ui->label_5, 2, 0, Qt::AlignLeft | Qt::AlignVCenter);
             g->addWidget(ui->scaleWidget, 2, 1, Qt::AlignRight | Qt::AlignVCenter);
             gLayout->addWidget(makeCard(g));
@@ -1465,7 +1448,6 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
     connect(autoStartSwitch_, &ToggleSwitch::toggled, this, save);
     if (themeCombo_) connect(themeCombo_, &QComboBox::currentIndexChanged, this, save);
     if (cardStyleCombo_) connect(cardStyleCombo_, &QComboBox::currentIndexChanged, this, save);
-    if (retentionUnitCombo_) connect(retentionUnitCombo_, &QComboBox::currentIndexChanged, this, save);
     if (pasteShortcutCombo_) connect(pasteShortcutCombo_, &QComboBox::currentIndexChanged, this, save);
     if (activationLayoutCombo_) connect(activationLayoutCombo_, &QComboBox::currentIndexChanged, this, save);
     if (ocrBackendCombo_) connect(ocrBackendCombo_, &QComboBox::currentIndexChanged, this, save);
@@ -1479,7 +1461,6 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
     // still focused must not lose the key.
     if (baiduApiKeyEdit_) connect(baiduApiKeyEdit_, &QLineEdit::textEdited, this, save);
     if (baiduSecretKeyEdit_) connect(baiduSecretKeyEdit_, &QLineEdit::textEdited, this, save);
-    connect(ui->daySpinBox, &QSpinBox::valueChanged, this, save);
     connect(ui->itemScaleSlider, &QSlider::valueChanged, this, save);
     connect(ui->shortcutEdit, &QKeySequenceEdit::editingFinished, this, save);
 
@@ -1533,6 +1514,7 @@ void MPasteSettingsWidget::mouseReleaseEvent(QMouseEvent *event)
 void MPasteSettingsWidget::showEvent(QShowEvent *event)
 {
     QDialog::showEvent(event);
+    if (!event->spontaneous() && retentionSettings_) retentionSettings_->beginSession();
     loadSettings();
     // ONNX Runtime may have been installed, or the model downloaded, since.
     refreshOcrStatus();
@@ -1544,11 +1526,6 @@ void MPasteSettingsWidget::showEvent(QShowEvent *event)
 void MPasteSettingsWidget::loadSettings()
 {
     auto *settings = MPasteSettings::getInst();
-    ui->daySpinBox->setValue(settings->getHistoryRetentionValue());
-    if (retentionUnitCombo_) {
-        const int index = retentionUnitCombo_->findData(static_cast<int>(settings->getHistoryRetentionUnit()));
-        retentionUnitCombo_->setCurrentIndex(index >= 0 ? index : 0);
-    }
     ui->shortcutEdit->setKeySequence(QKeySequence(settings->getShortcutStr()));
     if (activationLayoutCombo_) {
         const int index = activationLayoutCombo_->findData(static_cast<int>(settings->getActivationLayout()));
@@ -1635,15 +1612,7 @@ void MPasteSettingsWidget::accept() {
 void MPasteSettingsWidget::saveAllSettings()
 {
     auto *settings = MPasteSettings::getInst();
-    const int oldRetentionValue = settings->getHistoryRetentionValue();
-    const auto oldRetentionUnit = settings->getHistoryRetentionUnit();
     const int oldScale = settings->getItemScale();
-    const int newRetentionValue = ui->daySpinBox->value();
-    const auto newRetentionUnit = retentionUnitCombo_
-        ? static_cast<MPasteSettings::HistoryRetentionUnit>(retentionUnitCombo_->currentData().toInt())
-        : MPasteSettings::RetentionDays;
-    settings->setHistoryRetentionValue(newRetentionValue);
-    settings->setHistoryRetentionUnit(newRetentionUnit);
 
     QString newShortcut = ui->shortcutEdit->keySequence().toString();
     // A bare key (V, Space) as a global hotkey would stop that key from
@@ -1743,9 +1712,6 @@ void MPasteSettingsWidget::saveAllSettings()
 #endif
 
     settings->saveSettings();
-    if (oldRetentionValue != newRetentionValue || oldRetentionUnit != newRetentionUnit) {
-        emit historyRetentionChanged();
-    }
     if (oldScale != newScale) {
         emit itemScaleChanged(newScale);
     }

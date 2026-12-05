@@ -146,7 +146,7 @@ Default settings:
 
 | Setting | Default |
 |---|---|
-| Retention policy | `30 days` |
+| Retention policy | One calendar month for a new profile. Previously saved valid periods are preserved. |
 | History save folder | `~/.MPaste` |
 | Auto paste | `On` |
 | Paste shortcut mode | `Auto` |
@@ -305,3 +305,9 @@ On GNOME Wayland, each panel opening uses the pointer's monitor work-area width,
 Folder sharing uses a separately selected exchange folder. Publish one saved text, rich-text or image item, then refresh and import it into an existing board on another independent profile. Imported copies retain original MIME and receive local identities. The shared dialog lets both hosts select a saved source board and item. The Widgets settings entry can create the first linked root from that selection. P18b adds explicit linked roots, import-and-link, publication of a successor and application to the existing local item. Each profile keeps its stable item ID and latest local metadata. Updates verify the exact original MIME baseline and accept a direct successor in the same lineage. Local edits, deleted targets, changed version bytes and forks produce a conflict, with independent snapshot import available to retain both contents.
 
 Folder access follows filesystem permissions. P18c adds explicit Windows profile identities with CNG ECDSA P-256 signatures and manual confirmation of the complete public-key fingerprint through a separately trusted channel. The shared dialog provides identity creation, pairing, local trust revocation and an unchecked option to sign new snapshots or linked roots. Authenticated relations require signed successors from explicitly trusted profiles. Exact signed manifest bytes are retained across pending publication recovery. The private key stays in current-user protected local storage. Other platforms continue to support unsigned sharing. Every update requires an explicit action. Receiver-local revocation blocks future acceptance on that profile. Recipient reading permissions and publisher-controlled reading revocation remain open, and imported copies stay under the receiving profile's control. Test builds expose isolated `--sharing-contracts` and `--sharing-contract-peer` entry points with genuine two-profile signatures, trust boundaries and transaction recovery contracts. See [sharing contracts](tests/sharing/README.md) and [P18a verification](docs/verification/p18a-folder-sharing.md).
+
+### P13d1 history retention settings
+
+Widgets settings and the Quick tray share a dedicated retention editor with days, weeks, calendar months, calendar years and forever. Finite values range from 1 to 9999. Explicit saves confirm shorter periods, retain drafts on failure and apply through the next normal capture of a new history item. Pinned items are protected.
+
+New profiles default to one calendar month. Complete valid legacy settings retain their saved period, including 30 days. Existing malformed settings conservatively keep history forever until explicitly corrected. Older executables read a finite projection capped at 9999 months, so permanent and large year values have limited fallback compatibility. An older Widgets UI can change the legacy keys while loading or re-saving. The new version detects edits when the legacy values differ from the projection, while edits that produce the same four scalar values remain indistinguishable.

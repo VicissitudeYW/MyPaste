@@ -1,5 +1,5 @@
 // input: RuntimeProfile and either the original native settings or an isolated INI.
-// output: Profile-local inference consent, checked configuration saves and privacy changes.
+// output: Profile-local consent, checked calendar retention saves and privacy changes.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -16,6 +16,7 @@
 #include <QPalette>
 #include <QStyleHints>
 #include <memory>
+#include <QRegularExpression>
 
 namespace {
 std::unique_ptr<QSettings> openSettings(const QString &filename) {
@@ -23,6 +24,31 @@ std::unique_ptr<QSettings> openSettings(const QString &filename) {
     auto settings = std::make_unique<QSettings>(filename, QSettings::IniFormat);
     settings->setFallbacksEnabled(false);
     return settings;
+}
+const QStringList retentionKeys{QStringLiteral("main/historyRetentionValueV2"),
+    QStringLiteral("main/historyRetentionUnitV2"), QStringLiteral("main/historyRetentionValue"),
+    QStringLiteral("main/historyRetentionUnit")};
+
+bool retentionInteger(const QVariant &raw, int minimum, int maximum, int *result) {
+    const int type = raw.metaType().id();
+    if (type != QMetaType::QString && type != QMetaType::Int && type != QMetaType::UInt
+        && type != QMetaType::LongLong && type != QMetaType::ULongLong) return false;
+    static const QRegularExpression integer(QStringLiteral("^[+-]?[0-9]+$"));
+    const QString text = raw.toString();
+    if (!integer.match(text).hasMatch()) return false;
+    bool ok = false;
+    const qlonglong value = text.toLongLong(&ok);
+    if (!ok || value < minimum || value > maximum) return false;
+    *result = static_cast<int>(value);
+    return true;
+}
+
+QPair<int, int> retentionProjection(int value, MPasteSettings::HistoryRetentionUnit unit) {
+    if (unit == MPasteSettings::RetentionYears)
+        return {qMin(value * 12, 9999), MPasteSettings::RetentionMonths};
+    if (unit == MPasteSettings::RetentionForever)
+        return {9999, MPasteSettings::RetentionMonths};
+    return {value, static_cast<int>(unit)};
 }
 }
 
@@ -54,8 +80,8 @@ MPasteSettings::MPasteSettings()
     , profileSaveDir(RuntimeProfile::dataDir())
     , saveDir(profileSaveDir.isEmpty() ? QDir::homePath() + QDir::separator() + ".MPaste" : profileSaveDir)
     , maxSize(-1)
-    , historyRetentionValue(30)
-    , historyRetentionUnit(RetentionDays)
+    , historyRetentionValue(1)
+    , historyRetentionUnit(RetentionMonths)
     , proxyType(QNetworkProxy::NoProxy)
     , ocrBackend(OcrWindowsBuiltin)
 {
@@ -100,16 +126,85 @@ MPasteSettings::HistoryRetentionUnit MPasteSettings::getHistoryRetentionUnit() c
 }
 
 QDateTime MPasteSettings::historyRetentionCutoff(const QDateTime &reference) const {
-    const int value = qMax(1, historyRetentionValue);
-    switch (historyRetentionUnit) {
-        case RetentionWeeks:
-            return reference.addDays(-(value * 7));
-        case RetentionMonths:
-            return reference.addMonths(-value);
-        case RetentionDays:
-        default:
-            return reference.addDays(-value);
+    return historyRetentionCutoff(historyRetentionValue, historyRetentionUnit, reference);
+}
+
+QDateTime MPasteSettings::historyRetentionCutoff(int value, HistoryRetentionUnit unit,
+                                               const QDateTime &reference) {
+    if (value < 1 || value > 9999 || !reference.isValid()) return {};
+    switch (unit) {
+        case RetentionDays: return reference.addDays(-value);
+        case RetentionWeeks: return reference.addDays(-qint64(value) * 7);
+        case RetentionMonths: return reference.addMonths(-value);
+        case RetentionYears: return reference.addYears(-value);
+        case RetentionForever: return {};
     }
+    return {};
+}
+
+bool MPasteSettings::validateHistoryRetention(int value, HistoryRetentionUnit unit,
+                                             const QDateTime &reference, QString *error) {
+    if (error) error->clear();
+    if (value < 1 || value > 9999 || unit < RetentionDays || unit > RetentionForever) {
+        if (error) *error = tr("Choose a whole retention value from 1 to 9999 and a supported unit.");
+        return false;
+    }
+    if (!reference.isValid() || (unit != RetentionForever
+            && !historyRetentionCutoff(value, unit, reference).isValid())) {
+        if (error) *error = tr("The retention date could not be calculated. Check the date and retry.");
+        return false;
+    }
+    return true;
+}
+
+bool MPasteSettings::historyRetentionShortens(int oldValue, HistoryRetentionUnit oldUnit,
+                                             int newValue, HistoryRetentionUnit newUnit,
+                                             const QDateTime &reference) {
+    if (!validateHistoryRetention(oldValue, oldUnit, reference)
+        || !validateHistoryRetention(newValue, newUnit, reference)
+        || newUnit == RetentionForever) return false;
+    return oldUnit == RetentionForever
+        || historyRetentionCutoff(newValue, newUnit, reference)
+            > historyRetentionCutoff(oldValue, oldUnit, reference);
+}
+
+QString MPasteSettings::getHistoryRetentionConfigurationError() const {
+    return historyRetentionConfigurationInvalid
+        ? tr("The saved retention configuration is invalid. History is kept forever until you explicitly save a valid policy.")
+        : QString();
+}
+
+bool MPasteSettings::configureHistoryRetention(int value, HistoryRetentionUnit unit,
+                                               QString *error, const QDateTime &reference) {
+    if (!validateHistoryRetention(value, unit, reference, error)) return false;
+    if (unit == RetentionForever) value = 1;
+    const auto projected = retentionProjection(value, unit);
+    const QVariantList values{value, static_cast<int>(unit), projected.first, projected.second};
+    const auto backend = openSettings(profileSettingsFile);
+    QSettings &settings = *backend;
+    QVariantList oldValues;
+    QList<bool> existed;
+    for (const QString &key : retentionKeys) {
+        existed.append(settings.contains(key));
+        oldValues.append(settings.value(key));
+    }
+    for (int index = 0; index < retentionKeys.size(); ++index)
+        settings.setValue(retentionKeys.at(index), values.at(index));
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        for (int index = 0; index < retentionKeys.size(); ++index) {
+            if (existed.at(index)) settings.setValue(retentionKeys.at(index), oldValues.at(index));
+            else settings.remove(retentionKeys.at(index));
+        }
+        settings.sync();
+        if (error) *error = tr("History retention could not be saved. Check profile permissions and retry.");
+        return false;
+    }
+    historyRetentionValue = value;
+    historyRetentionUnit = unit;
+    historyRetentionConfigurationInvalid = false;
+    emit historyRetentionConfigurationChanged();
+    return true;
 }
 
 QNetworkProxy::ProxyType MPasteSettings::getProxyType() const {
@@ -135,9 +230,33 @@ void MPasteSettings::loadSettings() {
     if (settings.contains("main/historySize")) {
         settings.remove("main/historySize");
     }
-    this->historyRetentionValue = settings.value("main/historyRetentionValue", this->historyRetentionValue).toInt();
-    this->historyRetentionUnit = static_cast<HistoryRetentionUnit>(
-        settings.value("main/historyRetentionUnit", static_cast<int>(this->historyRetentionUnit)).toInt());
+    const bool hasValueV2 = settings.contains(retentionKeys.at(0));
+    const bool hasUnitV2 = settings.contains(retentionKeys.at(1));
+    const bool hasOldValue = settings.contains(retentionKeys.at(2));
+    const bool hasOldUnit = settings.contains(retentionKeys.at(3));
+    if (settings.status() != QSettings::NoError) {
+        historyRetentionValue = 1;
+        historyRetentionUnit = RetentionForever;
+        historyRetentionConfigurationInvalid = true;
+    } else if (hasValueV2 || hasUnitV2 || hasOldValue || hasOldUnit) {
+        int valueV2 = 0, unitV2 = 0, oldValue = 0, oldUnit = 0;
+        const bool oldValid = hasOldValue && hasOldUnit
+            && retentionInteger(settings.value(retentionKeys.at(2)), 1, 9999, &oldValue)
+            && retentionInteger(settings.value(retentionKeys.at(3)), 0, 2, &oldUnit);
+        const bool v2Valid = hasValueV2 && hasUnitV2
+            && retentionInteger(settings.value(retentionKeys.at(0)), 1, 9999, &valueV2)
+            && retentionInteger(settings.value(retentionKeys.at(1)), 0, 4, &unitV2);
+        if (oldValid && ((!hasValueV2 && !hasUnitV2) || v2Valid)) {
+            const bool useV2 = v2Valid && retentionProjection(valueV2,
+                static_cast<HistoryRetentionUnit>(unitV2)) == qMakePair(oldValue, oldUnit);
+            historyRetentionValue = useV2 ? valueV2 : oldValue;
+            historyRetentionUnit = static_cast<HistoryRetentionUnit>(useV2 ? unitV2 : oldUnit);
+        } else {
+            historyRetentionValue = 1;
+            historyRetentionUnit = RetentionForever;
+            historyRetentionConfigurationInvalid = true;
+        }
+    }
     setSaveDir(settings.value("main/saveDir", this->saveDir).toString());
     this->autoPaste = settings.value("main/autoPaste", this->autoPaste).toBool();
     this->pasteShortcutMode = static_cast<PasteShortcutMode>(settings.value("main/pasteShortcutMode", static_cast<int>(this->pasteShortcutMode)).toInt());
@@ -175,8 +294,6 @@ void MPasteSettings::saveSettings() {
     QSettings &settings = *backend;
 
     // maxSize is no longer persisted — only retention-based cleanup is active.
-    settings.setValue("main/historyRetentionValue", this->historyRetentionValue);
-    settings.setValue("main/historyRetentionUnit", static_cast<int>(this->historyRetentionUnit));
     settings.setValue("main/saveDir", this->saveDir);
     settings.setValue("main/autoPaste", this->autoPaste);
     settings.setValue("main/pasteShortcutMode", static_cast<int>(this->pasteShortcutMode));

@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 设置页接口及共享本地 MCP、本地润色与文件夹快照管理入口请求。
+// output: 设置页接口及共享历史保留内容及本地 MCP、本地润色与文件夹快照管理入口请求。
 // pos: widget 层中的 MPasteSettingsWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef MPASTESETTINGSWIDGET_H
@@ -9,6 +9,7 @@
 #include <QPoint>
 
 class ToggleSwitch;
+class HistoryRetentionSettingsWidget;
 class QLabel;
 class QComboBox;
 class QLineEdit;
@@ -36,7 +37,6 @@ signals:
     void localMcpRequested();
     void localWritingRequested();
     void folderSharingRequested();
-    void historyRetentionChanged();
     void themeChanged();
     void saveDirChanged();
     void itemScaleChanged(int itemScale);
@@ -71,7 +71,7 @@ private:
     QComboBox *themeCombo_ = nullptr;
     QLabel *cardStyleLabel_ = nullptr;
     QComboBox *cardStyleCombo_ = nullptr;
-    QComboBox *retentionUnitCombo_ = nullptr;
+    HistoryRetentionSettingsWidget *retentionSettings_ = nullptr;
     QLabel *syncLabel_ = nullptr;
     QLineEdit *syncPathEdit_ = nullptr;
     QPushButton *syncOpenButton_ = nullptr;

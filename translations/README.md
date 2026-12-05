@@ -1,6 +1,6 @@
 <!--
 input: 依赖所属目录的真实结构、职责与文件变化。
-output: 提供目录级说明，记录本地推理、共享版本、人工配对身份与明确原生错误的中文译文职责。
+output: 包含 P13d1 共享历史保留设置职责。提供目录级说明，记录本地推理、共享版本、人工配对身份与明确原生错误的中文译文职责。
 pos: 目录级维护文档与变更约束入口。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
@@ -47,3 +47,7 @@ P18b 在 FolderShareBundle、ClipboardBoardSession、FolderShareService 和 Fold
 P18c 在 FolderShareIdentity、FolderShareBundle、FolderShareService 和 FolderShareDialog 上下文定点插入 81 条简中译文，包含 Windows 密钥保护错误、签名包拒绝、完整指纹配对、身份页签和本接收端撤销信任说明。首轮修复沿原上下文直接传递现有原生密钥及平台能力错误，配对输入控件沿用既有标签与 placeholder。FolderShareIdentity 的动态错误翻译须在新增错误时显式同步源字符串，审查清单保留于 `build/p18c-strings.json`。现有 XML 消息通过文本插入保留，未执行全量 lupdate。
 
 P17b 在 Main、QuickPanelHost、LocalWritingSettingsDialog、PanelRelatedItemsDialog、LocalWritingService 和 MPasteSettings 六个上下文增补 37 条相关条目查找译文，覆盖菜单、独立授权、候选范围、来源保护、等待/取消、结果/空态、导航和配置保存反馈。仅插入本片新增或变更的源字符串，中文 QML 源文案使用相同中文译文，保留原有条目和位置。
+
+## P13d1 历史保留设置
+
+在 `HistoryRetentionSettingsWidget` 独立 context 定向新增共享内容、单位、明确保存、缩短确认、延后生效与保存反馈译文，在 `MPasteSettings` 新增输入/日期/配置异常/checked 保存错误，在 `QuickPanelHost` 新增托盘标题。新字符串清单由 `build/p13d1-new-strings.json` 提供，保留原条目状态与位置。

@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with guarded edits, related-item navigation and shared snapshots.
+// output: Resizable Quick surface with guarded edits, shared retention settings and related-item navigation.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -16,6 +16,7 @@ class QQmlApplicationEngine;
 class QMimeData;
 class QScreen;
 class QThread;
+class QDialog;
 class QuickBoardSearchFilter;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
@@ -164,6 +165,7 @@ public:
     Q_INVOKABLE bool copyWritingResult();
     Q_INVOKABLE void clearWritingResult();
     Q_INVOKABLE void openLocalWritingSettings();
+    Q_INVOKABLE void openHistoryRetentionSettings();
     Q_INVOKABLE void openFolderSharing(const QString &boardId = QString(),
                                       const QString &itemId = QString());
     Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
@@ -199,6 +201,7 @@ private:
     void applyStoredBoardItemOrder(const QString &boardId);
     void setPresentationVisible(bool);
     void hideWindowImmediately();
+    bool activateHistoryRetentionSettings();
     bool conflictsWithBuiltinTitle(const QString &title) const;
     void refreshExpandedPreviewImage();
     void invalidateExpandedPreviewImage();
@@ -229,6 +232,7 @@ private:
     QString selectedBoard_,filterText_,status_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
+    QPointer<QDialog> historyRetentionDialog_;
     QString expandedPreviewBoardId_;
     QString expandedPreviewId_;
     QPointer<ClipboardQuickModel> expandedPreviewModel_;

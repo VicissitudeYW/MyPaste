@@ -30,6 +30,7 @@
 - [ ] P12d｜普通删除与取消收藏按实际磁盘结果提交，处理 pending fallback、同内容不同 ID 及批量部分失败；待 P12c checked 原语冻结后实施。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
 - [ ] P13｜偏好设置与隐私。P13a 托盘暂停/恢复、P13b GNOME 快照代次和 P13c Windows 捕获排除均已完成隔离实现；GNOME Shell 51 与屏幕共享程序桌面联验仍待完成。
+- [x] P13d1｜历史保留设置支持日、周、日历月、年和永久，双宿主共享草稿、缩短确认和 checked 保存。旧合法 30 天保留，新 profile 缺省 1 日历月，下一次正常 capture 应用策略。Debug、两组契约 4/0/0、修复后 3/0/0、星驰分组审查及独立复审通过，边界见 `docs/verification/p13d1-history-retention-settings.md`。L1 初始提交指针 `16e7c20`（最终提交含本指针回填）。
 - [x] P13c｜Windows 隐私页可选排除 MPaste 顶层窗口的系统捕获；偏好默认关闭、持久化，Widgets/Quick 窗口共享即时策略。隔离契约和限制说明见 `docs/verification/p13c-window-capture-exclusion.md`。
 - [ ] P14｜性能与动效。P14a Widgets 轻量历史搜索筛选避免复制条目 MIME 与反复分配长文本小写副本；固定机器综合性能矩阵和动效统一仍待后续切片。
 - [x] P14a｜Widgets 搜索过滤通过看板模型的行查询匹配轻量条目，避开 `ItemRole` 的 MIME 深复制；轻量长文本查询改用大小写不敏感匹配。100/1,000/10,000 条合成条目的测量见 `docs/verification/p14a-widget-search-filter-performance.md`。
@@ -64,6 +65,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P13d1 历史保留**：系统恢复窗口会产生 spontaneous show/hide，初始化草稿和取消确认都须区分会话关闭与系统映射。四键 QSettings 使用专用 backend 与 sync/status，跨键回滚为尽力恢复；旧永久投影及同位编辑不可辨边界见正式报告。
 
 - **P12c 实际过期删除**：计数通知会同步重建分页模型，通知前复制稳定名称，通知后按当前筛选坐标定位并重查。部分失败跨页时优先焦点所在页并恢复同页原选择；scanner/raw 门禁覆盖 GUI 排队结果，主文件失败保留侧车。
 

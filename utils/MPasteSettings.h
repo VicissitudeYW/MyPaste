@@ -1,5 +1,5 @@
 // input: Qt settings values and the selected startup profile.
-// output: Isolated writing/related consent, privacy notifications and folder sharing settings.
+// output: Checked calendar retention, isolated writing consent, privacy and folder sharing settings.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -18,7 +18,7 @@ class MPasteSettings : public QObject {
 
 public:
     enum PasteShortcutMode { AutoPasteShortcut = 0, CtrlVShortcut, ShiftInsertShortcut, CtrlShiftVShortcut, AltInsertShortcut };
-    enum HistoryRetentionUnit { RetentionDays = 0, RetentionWeeks, RetentionMonths };
+    enum HistoryRetentionUnit { RetentionDays = 0, RetentionWeeks, RetentionMonths, RetentionYears, RetentionForever };
     enum ThemeMode { ThemeSystem = 0, ThemeLight, ThemeDark };
     enum HistoryViewMode { ViewModePaged = 0, ViewModeContinuous };
     enum OcrBackend { OcrWindowsBuiltin = 0, OcrBaiduApi = 1 };
@@ -41,6 +41,15 @@ public:
     int getHistoryRetentionValue() const;
     HistoryRetentionUnit getHistoryRetentionUnit() const;
     QDateTime historyRetentionCutoff(const QDateTime &reference = QDateTime::currentDateTime()) const;
+    static QDateTime historyRetentionCutoff(int value, HistoryRetentionUnit unit, const QDateTime &reference);
+    static bool validateHistoryRetention(int value, HistoryRetentionUnit unit,
+                                        const QDateTime &reference, QString *error = nullptr);
+    static bool historyRetentionShortens(int oldValue, HistoryRetentionUnit oldUnit,
+                                        int newValue, HistoryRetentionUnit newUnit,
+                                        const QDateTime &reference);
+    bool configureHistoryRetention(int value, HistoryRetentionUnit unit, QString *error = nullptr,
+                                   const QDateTime &reference = QDateTime::currentDateTime());
+    QString getHistoryRetentionConfigurationError() const;
 
     QNetworkProxy::ProxyType getProxyType() const;
 
@@ -140,6 +149,7 @@ signals:
     void excludeFromCaptureChanged(bool enabled);
     void privacySettingsChanged();
     void localWritingConfigurationChanged();
+    void historyRetentionConfigurationChanged();
 
 private:
     MPasteSettings();
@@ -153,6 +163,7 @@ private:
     int maxSize;
     int historyRetentionValue;
     HistoryRetentionUnit historyRetentionUnit;
+    bool historyRetentionConfigurationInvalid = false;
 
     QNetworkProxy::ProxyType proxyType;
     QString proxyHost;

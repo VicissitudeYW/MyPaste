@@ -1,5 +1,5 @@
 // input: RuntimeProfile, real settings INI files, actual IPC and child processes.
-// output: Settings/IPC isolation and preparation refusal without waking an active profile.
+// output: Settings/IPC isolation, retention JSON probes and safe profile preparation refusal.
 // pos: Windows-capable app-less Qt Test entry point for P01 profile behavior.
 // update: Keep tests/windows/README and the P01 verification record in sync.
 #include <QtTest>
@@ -10,6 +10,8 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <cstdio>
 
 #include "utils/RuntimeProfile.h"
@@ -33,6 +35,14 @@ int settingsProbe(const QStringList &arguments) {
     if (!RuntimeProfile::configure(profileArgs(path), &error)) return 41;
     auto *settings = MPasteSettings::getInst();
     if (settings->getSaveDir() != QDir(path).filePath(QStringLiteral("history"))) return 42;
+    if (arguments.value(3) == QStringLiteral("retention")) {
+        const QJsonObject result{{QStringLiteral("value"), settings->getHistoryRetentionValue()},
+            {QStringLiteral("unit"), static_cast<int>(settings->getHistoryRetentionUnit())},
+            {QStringLiteral("error"), settings->getHistoryRetentionConfigurationError()}};
+        const QByteArray json = QJsonDocument(result).toJson(QJsonDocument::Compact);
+        std::fwrite(json.constData(), 1, json.size(), stdout);
+        return 0;
+    }
     if (arguments.value(3) == QStringLiteral("write")) {
         settings->setItemScale(136);
         settings->setSaveDir(QDir::homePath());

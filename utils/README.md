@@ -1,6 +1,6 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录说明，记录 checked 历史过期清理、共享包、身份保护及本地服务职责。
+output: 提供 utils 目录说明，记录 checked 历史过期清理、共享历史保留设置、共享包、身份保护及本地服务职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -144,3 +144,7 @@ P18c 的 `FolderShareIdentity.h/.cpp` 使用 Windows CNG ECDSA P-256，公钥 bl
 P17b 由 `MPasteSettings` 独立保存 `localWriting/relatedEnabled`，默认关闭。`configureLocalWriting` 同时 sync 写作开关、相关查找开关、引擎与模型路径，保存失败返回错误并保持旧内存值，对已写设置执行尽力回退。`privacySettingsChanged` 和 `localWritingConfigurationChanged` 在 setter 变化时立即通知，调用方据此取消待处理推理。原 `LocalWritingService::configure` API 保留当前相关查找授权。
 
 `ClipboardBoardService::IndexedItemMeta` 携带已有 v7 `sourceApp`，所有索引均通过同一 builder 生成，完整来源快照判等包含来源应用。v4–v6 缺省为空，磁盘格式未变。`requestRelatedPlainText` 复用现有受跟踪 worker、取消 token 及 `externalPlainTextFinished`，调用相关查找专用完整 MIME 隐私 reader，普通文本接口保留原行为。主线程拥有索引与模型，worker 持有值快照及取消标志。
+
+## P13d1 历史保留设置
+
+`MPasteSettings` 保留旧日/周/月编码，追加日历年和永久。仅新建且没有保留键的 profile 缺省 1 日历月，完整合法旧策略原样读取。v2 与旧版四键严格校验并核对有限投影，异常组合在内存回退永久并提供修正提示。专用 `configureHistoryRetention()` 经新 backend、sync/status 和尽力回滚成功后才更新运行值与发出一次通知，通用保存不写保留键。日/周/月/年共用合法性与 cutoff，永久给现有清理入口无效 cutoff。保留策略仅在下次正常新增 capture 沿原路径应用。

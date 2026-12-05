@@ -1,9 +1,12 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for checked expiry across filtered pages, guarded edits, OCR and history search.
+// output: Isolated contracts for checked expiry across filtered pages, guarded edits, OCR, search and shared retention with spontaneous visibility draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
 #include <QtTest>
+#include <QtTest/qtestspontaneevent.h>
+#include <QHideEvent>
+#include <QShowEvent>
 #include <QApplication>
 #include <QAccessible>
 #include <QMimeData>
@@ -30,11 +33,18 @@
 #include <QScopeGuard>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <QPainter>
 #include <QBuffer>
 #include <QTextDocument>
 #include <QTextCursor>
 #include <QTextCharFormat>
+#include <QComboBox>
+#include <QSpinBox>
+#include <QSlider>
+#include <QPushButton>
+#include <QLabel>
+#include <QMessageBox>
 #include <QThread>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -53,6 +63,8 @@
 #include "tests/windows/CapturePauseContract.h"
 #include "tests/windows/MultiPasteContract.h"
 #include "widget/ScrollItemsWidget.h"
+#include "widget/MPasteSettingsWidget.h"
+#include "widget/HistoryRetentionSettingsWidget.h"
 #include "widget/ClipboardBoardActionService.h"
 #include "widget/ClipboardBoardModel.h"
 #include "widget/ClipboardBoardProxyModel.h"
@@ -108,6 +120,99 @@ bool writeLegacyPersistenceFixture(const QString &path,quint32 version,const QSt
     stream << mimeOffset;
     return stream.status()==QDataStream::Ok;
 }
+// P13d1 fixtures own only disposable profile settings and their four retention keys.
+const QStringList retentionContractKeys{QStringLiteral("main/historyRetentionValueV2"),
+    QStringLiteral("main/historyRetentionUnitV2"), QStringLiteral("main/historyRetentionValue"),
+    QStringLiteral("main/historyRetentionUnit")};
+
+class RetentionContractState {
+public:
+    RetentionContractState() : settings(MPasteSettings::getInst()),
+        value(settings->getHistoryRetentionValue()), unit(settings->getHistoryRetentionUnit()),
+        mode(settings->getHistoryViewMode()), path(RuntimeProfile::settingsFile()),
+        backup(path + QStringLiteral(".p13d1-preserved")) {
+        QSettings stored(path, QSettings::IniFormat);
+        stored.setFallbacksEnabled(false);
+        for (const auto &key : retentionContractKeys) {
+            existed.append(stored.contains(key));
+            values.append(stored.value(key));
+        }
+    }
+    ~RetentionContractState() {
+        unblock();
+        QSettings stored(path, QSettings::IniFormat);
+        stored.setFallbacksEnabled(false);
+        for (int i = 0; i < retentionContractKeys.size(); ++i) {
+            if (existed.at(i)) stored.setValue(retentionContractKeys.at(i), values.at(i));
+            else stored.remove(retentionContractKeys.at(i));
+        }
+        stored.sync();
+        settings->setHistoryRetentionValue(value);
+        settings->setHistoryRetentionUnit(unit);
+        settings->setHistoryViewMode(mode);
+    }
+    bool block() {
+        if (QFileInfo::exists(backup) || !QFile::rename(path, backup)) return false;
+        blocked = true;
+        return QDir().mkdir(path);
+    }
+    bool unblock() {
+        if (!blocked) return true;
+        if (QFileInfo(path).isDir() && !QDir().rmdir(path)) return false;
+        if (!QFile::rename(backup, path)) return false;
+        blocked = false;
+        return true;
+    }
+    MPasteSettings *settings;
+private:
+    int value;
+    MPasteSettings::HistoryRetentionUnit unit;
+    MPasteSettings::HistoryViewMode mode;
+    QString path, backup;
+    QVariantList values;
+    QList<bool> existed;
+    bool blocked = false;
+};
+
+QJsonObject retentionProbe(const QString &profile) {
+    QString executable = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("profile_tests"));
+#ifdef Q_OS_WIN
+    executable += QStringLiteral(".exe");
+#endif
+    QProcess process;
+    process.start(executable, {QStringLiteral("--settings-probe"), profile, QStringLiteral("retention")});
+    if (!process.waitForStarted(5000))
+        return {{QStringLiteral("probeFailure"), process.errorString()}};
+    if (!process.waitForFinished(15000)) {
+        process.kill();
+        process.waitForFinished(5000);
+        return {{QStringLiteral("probeFailure"), QStringLiteral("Retention probe timed out")}};
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        return {{QStringLiteral("probeFailure"), QString::fromUtf8(process.readAllStandardError())
+            + QString::number(process.exitCode())}};
+    QJsonParseError error;
+    const auto result = QJsonDocument::fromJson(process.readAllStandardOutput(), &error);
+    if (error.error != QJsonParseError::NoError || !result.isObject())
+        return {{QStringLiteral("probeFailure"), error.errorString()}};
+    return result.object();
+}
+
+QVariantList retentionStoredValues() {
+    QSettings stored(RuntimeProfile::settingsFile(), QSettings::IniFormat);
+    stored.setFallbacksEnabled(false);
+    QVariantList result;
+    for (const auto &key : retentionContractKeys) result.append(stored.value(key).toInt());
+    return result;
+}
+
+QDialog *retentionDialog() {
+    for (auto *widget : QApplication::topLevelWidgets())
+        if (widget->objectName() == QStringLiteral("historyRetentionDialog"))
+            return qobject_cast<QDialog *>(widget);
+    return nullptr;
+}
+
 class InitialCaptureMonitor : public ClipboardMonitor {
 public:
     int primes=0;
@@ -230,6 +335,319 @@ class ApplicationContracts : public QObject {
 private slots:
     void clipboardCapturePauseContracts() { QVERIFY(runCapturePauseContract()); }
     void clipboardMultiPasteContracts() { QVERIFY(runMultiPasteContract()); }
+    void historyRetentionConfigurationAndCheckedSaveContracts() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        RetentionContractState restore;
+        auto *settings = restore.settings;
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString profile = temporary.filePath(QStringLiteral("p13d1-config-profile"));
+        auto loaded = retentionProbe(profile);
+        QVERIFY2(!loaded.contains("probeFailure"), qPrintable(loaded.value("probeFailure").toString()));
+        QCOMPARE(loaded.value("value").toInt(), 1);
+        QCOMPARE(loaded.value("unit").toInt(), int(MPasteSettings::RetentionMonths));
+        QVERIFY(loaded.value("error").toString().isEmpty());
+        const auto verifyLoad = [&](const QVariantList &raw, int value, int unit, bool invalid) {
+            {
+                QSettings stored(QDir(profile).filePath("settings.ini"), QSettings::IniFormat);
+                stored.setFallbacksEnabled(false);
+                for (int i = 0; i < retentionContractKeys.size(); ++i) {
+                    if (raw.at(i).isValid()) stored.setValue(retentionContractKeys.at(i), raw.at(i));
+                    else stored.remove(retentionContractKeys.at(i));
+                }
+                stored.setValue("main/playSound", false);
+                stored.sync();
+                QCOMPARE(stored.status(), QSettings::NoError);
+            }
+            const auto result = retentionProbe(profile);
+            QVERIFY2(!result.contains("probeFailure"), qPrintable(result.value("probeFailure").toString()));
+            QCOMPARE(result.value("value").toInt(), value);
+            QCOMPARE(result.value("unit").toInt(), unit);
+            QCOMPARE(!result.value("error").toString().isEmpty(), invalid);
+            QSettings stored(QDir(profile).filePath("settings.ini"), QSettings::IniFormat);
+            for (int i = 0; i < retentionContractKeys.size(); ++i) {
+                QCOMPARE(stored.contains(retentionContractKeys.at(i)), raw.at(i).isValid());
+                if (raw.at(i).isValid()) QCOMPARE(stored.value(retentionContractKeys.at(i)).toString(), raw.at(i).toString());
+            }
+        };
+        verifyLoad({{}, {}, {}, {}}, 1, 2, false);
+        verifyLoad({{}, {}, 30, 0}, 30, 0, false);
+        verifyLoad({1, 3, 12, 2}, 1, 3, false);
+        verifyLoad({9999, 3, 9999, 2}, 9999, 3, false);
+        verifyLoad({88, 4, 9999, 2}, 88, 4, false);
+        verifyLoad({1, 3, 30, 0}, 30, 0, false);
+        verifyLoad({1, 4, 9999, 2}, 1, 4, false);
+        verifyLoad({1, 0, 1, 0}, 1, 0, false);
+        verifyLoad({9999, 1, 9999, 1}, 9999, 1, false);
+        const QList<QVariantList> invalidConfigs{
+            {1, {}, 30, 0}, {{}, 2, 30, 0}, {{}, {}, 30, {}}, {{}, {}, {}, 0},
+            {1, 2, {}, {}}, {0, 2, 30, 0}, {10000, 2, 30, 0}, {1, 5, 30, 0},
+            {QStringLiteral("1.5"), 2, 30, 0}, {1.5, 2, 30, 0}, {true, 2, 30, 0},
+            {1, 2, QStringLiteral("oops"), 0}, {{}, {}, -1, 0}, {{}, {}, 1, 3},
+            {1, QStringLiteral("1.5"), 30, 0}, {{}, {}, 1, QStringLiteral("1.5")},
+            {QStringLiteral("999999999999999999999999"), 2, 30, 0}};
+        for (const auto &raw : invalidConfigs) verifyLoad(raw, 1, 4, true);
+
+        const QDateTime monthEnd(QDate(2024, 3, 31), QTime(12, 0), Qt::UTC);
+        const QDateTime leapDay(QDate(2024, 2, 29), QTime(12, 0), Qt::UTC);
+        QCOMPARE(MPasteSettings::historyRetentionCutoff(1, MPasteSettings::RetentionMonths, monthEnd).date(), QDate(2024, 2, 29));
+        QCOMPARE(MPasteSettings::historyRetentionCutoff(1, MPasteSettings::RetentionYears, leapDay).date(), QDate(2023, 2, 28));
+        QCOMPARE(MPasteSettings::historyRetentionCutoff(7, MPasteSettings::RetentionDays, monthEnd),
+                 MPasteSettings::historyRetentionCutoff(1, MPasteSettings::RetentionWeeks, monthEnd));
+        QVERIFY(!MPasteSettings::historyRetentionShortens(7, MPasteSettings::RetentionDays, 1, MPasteSettings::RetentionWeeks, monthEnd));
+        QVERIFY(!MPasteSettings::historyRetentionShortens(1, MPasteSettings::RetentionWeeks, 7, MPasteSettings::RetentionDays, monthEnd));
+        QVERIFY(MPasteSettings::historyRetentionShortens(1, MPasteSettings::RetentionMonths, 30, MPasteSettings::RetentionDays, monthEnd));
+        QVERIFY(!MPasteSettings::historyRetentionShortens(30, MPasteSettings::RetentionDays, 1, MPasteSettings::RetentionMonths, leapDay));
+        const QDateTime march29(QDate(2024, 3, 29), QTime(12, 0), Qt::UTC);
+        QVERIFY(MPasteSettings::historyRetentionShortens(30, MPasteSettings::RetentionDays, 1, MPasteSettings::RetentionMonths, march29));
+        QVERIFY(MPasteSettings::historyRetentionShortens(1, MPasteSettings::RetentionYears, 365, MPasteSettings::RetentionDays, leapDay));
+        QVERIFY(MPasteSettings::historyRetentionShortens(1, MPasteSettings::RetentionForever, 1, MPasteSettings::RetentionYears, monthEnd));
+        QVERIFY(!MPasteSettings::historyRetentionShortens(1, MPasteSettings::RetentionDays, 1, MPasteSettings::RetentionForever, monthEnd));
+        QVERIFY(!MPasteSettings::historyRetentionCutoff(1, MPasteSettings::RetentionForever, monthEnd).isValid());
+        QString error;
+        for (auto unit : {MPasteSettings::RetentionDays, MPasteSettings::RetentionWeeks,
+                          MPasteSettings::RetentionMonths, MPasteSettings::RetentionYears}) {
+            QVERIFY(MPasteSettings::validateHistoryRetention(1, unit, monthEnd, &error));
+            QVERIFY(MPasteSettings::validateHistoryRetention(9999, unit, monthEnd, &error));
+        }
+        QVERIFY(!MPasteSettings::validateHistoryRetention(1, MPasteSettings::RetentionDays, {}, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!MPasteSettings::historyRetentionCutoff(0, MPasteSettings::RetentionDays, monthEnd).isValid());
+        QVERIFY(!MPasteSettings::historyRetentionCutoff(1, static_cast<MPasteSettings::HistoryRetentionUnit>(77), monthEnd).isValid());
+        const QDateTime earliest = QDateTime::fromMSecsSinceEpoch(
+            (std::numeric_limits<qint64>::min)() + 2 * 86400000LL, Qt::UTC);
+        QVERIFY(earliest.isValid());
+        QVERIFY(!MPasteSettings::historyRetentionCutoff(9999, MPasteSettings::RetentionYears, earliest).isValid());
+        QVERIFY(!MPasteSettings::validateHistoryRetention(9999, MPasteSettings::RetentionYears, earliest, &error));
+        QVERIFY(settings->configureHistoryRetention(9999, MPasteSettings::RetentionYears, &error));
+        QCOMPARE(retentionStoredValues(), QVariantList({9999, 3, 9999, 2}));
+        QVERIFY(settings->configureHistoryRetention(99, MPasteSettings::RetentionForever, &error));
+        QCOMPARE(retentionStoredValues(), QVariantList({1, 4, 9999, 2}));
+        const auto before = retentionStoredValues();
+        settings->saveSettings();
+        QCOMPARE(retentionStoredValues(), before);
+        QSignalSpy saved(settings, &MPasteSettings::historyRetentionConfigurationChanged);
+        QVERIFY(!settings->configureHistoryRetention(0, MPasteSettings::RetentionDays, &error));
+        QVERIFY(!settings->configureHistoryRetention(10000, MPasteSettings::RetentionDays, &error));
+        QVERIFY(!settings->configureHistoryRetention(1, static_cast<MPasteSettings::HistoryRetentionUnit>(-1), &error));
+        QVERIFY(!settings->configureHistoryRetention(1, MPasteSettings::RetentionDays, &error, {}));
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(settings->getHistoryRetentionUnit(), MPasteSettings::RetentionForever);
+        QCOMPARE(retentionStoredValues(), before);
+
+        HistoryRetentionSettingsWidget content;
+        auto *value = content.findChild<QSpinBox *>("historyRetentionValue");
+        auto *unit = content.findChild<QComboBox *>("historyRetentionUnit");
+        auto *save = content.findChild<QPushButton *>("historyRetentionSave");
+        auto *status = content.findChild<QLabel *>("historyRetentionStatus");
+        QVERIFY(value && unit && save && status);
+        value->setValue(8);
+        unit->setCurrentIndex(unit->findData(MPasteSettings::RetentionForever));
+        QVERIFY(!value->isEnabled());
+        QVERIFY(restore.block());
+        save->click();
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(settings->getHistoryRetentionValue(), 1);
+        QCOMPARE(settings->getHistoryRetentionUnit(), MPasteSettings::RetentionForever);
+        QCOMPARE(value->value(), 8);
+        QVERIFY(!status->text().isEmpty());
+        QVERIFY(restore.unblock());
+        save->click();
+        QCOMPARE(saved.count(), 1);
+        QCOMPARE(value->value(), 1);
+        QCOMPARE(retentionStoredValues(), before);
+        QVERIFY(status->text().contains("saved", Qt::CaseInsensitive)
+            || status->text().contains(QStringLiteral("保存")));
+        QVERIFY(settings->configureHistoryRetention(2, MPasteSettings::RetentionYears, &error));
+        loaded = retentionProbe(RuntimeProfile::rootDir());
+        QVERIFY2(!loaded.contains("probeFailure"), qPrintable(loaded.value("probeFailure").toString()));
+        QCOMPARE(loaded.value("value").toInt(), 2);
+        QCOMPARE(loaded.value("unit").toInt(), 3);
+        QVERIFY(loaded.value("error").toString().isEmpty());
+    }
+    void historyRetentionSharedHostsAndCaptureContracts() {
+        QVERIFY(RuntimeProfile::isTest());
+        RetentionContractState restore;
+        auto *settings = restore.settings;
+        const int originalScale = settings->getItemScale();
+        const auto restoreScale = qScopeGuard([&] {
+            settings->setItemScale(originalScale);
+            settings->saveSettings();
+        });
+        QString error;
+        QVERIFY(settings->configureHistoryRetention(30, MPasteSettings::RetentionDays, &error));
+        QSignalSpy saved(settings, &MPasteSettings::historyRetentionConfigurationChanged);
+        const auto stored = retentionStoredValues();
+        MPasteSettingsWidget widgets;
+        widgets.show();
+        auto *content = widgets.findChild<HistoryRetentionSettingsWidget *>();
+        QVERIFY(content);
+        auto *value = content->findChild<QSpinBox *>("historyRetentionValue");
+        auto *unit = content->findChild<QComboBox *>("historyRetentionUnit");
+        auto *save = content->findChild<QPushButton *>("historyRetentionSave");
+        QVERIFY(value && unit && save);
+        const auto sendSystemHideAndRestore = [&] {
+            // Model the spontaneous visibility events sent by window-system minimization.
+            QHideEvent hidden;
+            QShowEvent restored;
+            QSpontaneKeyEvent::setSpontaneous(&hidden);
+            QSpontaneKeyEvent::setSpontaneous(&restored);
+            const bool hideHandled = qApp->notify(content, &hidden);
+            const bool showHandled = qApp->notify(&widgets, &restored);
+            return hideHandled && showHandled;
+        };
+        value->setValue(1);
+        unit->setCurrentIndex(unit->findData(MPasteSettings::RetentionDays));
+        QVERIFY(sendSystemHideAndRestore());
+        QCOMPARE(value->value(), 1);
+        QCOMPARE(unit->currentData().toInt(), int(MPasteSettings::RetentionDays));
+        QCOMPARE(retentionStoredValues(), stored);
+        QCOMPARE(saved.count(), 0);
+        auto *scale = widgets.findChild<QSlider *>("itemScaleSlider");
+        QVERIFY(scale);
+        scale->setValue(scale->value() == scale->maximum() ? scale->minimum() : scale->value() + 1);
+        QCOMPARE(value->value(), 1);
+        QCOMPARE(retentionStoredValues(), stored);
+        QCOMPARE(saved.count(), 0);
+        QVERIFY(QMetaObject::invokeMethod(&widgets, "accept", Qt::DirectConnection));
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(retentionStoredValues(), stored);
+        QCOMPARE(settings->getHistoryRetentionValue(), 30);
+        widgets.show();
+        QCOMPARE(value->value(), 30);
+        value->setValue(1);
+        save->click();
+        QPointer<QMessageBox> confirmation = widgets.findChild<QMessageBox *>("historyRetentionConfirmation");
+        QVERIFY(confirmation && confirmation->isVisible());
+        QVERIFY(sendSystemHideAndRestore());
+        QVERIFY(confirmation && confirmation->isVisible());
+        QCOMPARE(widgets.findChild<QMessageBox *>("historyRetentionConfirmation"), confirmation.data());
+        QCOMPARE(value->value(), 1);
+        QCOMPARE(saved.count(), 0);
+        confirmation->button(QMessageBox::Cancel)->click();
+        QTRY_VERIFY(!confirmation);
+        QCOMPARE(value->value(), 1);
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(retentionStoredValues(), stored);
+        save->click();
+        confirmation = widgets.findChild<QMessageBox *>("historyRetentionConfirmation");
+        QVERIFY(confirmation);
+        confirmation->button(QMessageBox::Save)->click();
+        QTRY_VERIFY(!confirmation);
+        QCOMPARE(saved.count(), 1);
+        QCOMPARE(settings->getHistoryRetentionValue(), 1);
+        QCOMPARE(settings->getHistoryRetentionUnit(), MPasteSettings::RetentionDays);
+        value->setValue(9);
+        QVERIFY(settings->configureHistoryRetention(2, MPasteSettings::RetentionWeeks, &error));
+        QCOMPARE(value->value(), 9);
+        content->beginSession();
+        QCOMPARE(value->value(), 2);
+        QCOMPARE(unit->currentData().toInt(), int(MPasteSettings::RetentionWeeks));
+        QVERIFY(!widgets.findChild<QMessageBox *>("historyRetentionConfirmation"));
+        widgets.close();
+
+#ifdef MPASTE_ENABLE_QUICK_UI
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        const QString suffix = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history("p13d1-history-" + suffix);
+        BufferedCaptureMonitor *monitor = new BufferedCaptureMonitor;
+        ClipboardApplication application({{"history", &history}}, &history, nullptr,
+                                         std::unique_ptr<ClipboardMonitor>(monitor));
+        auto host = std::make_unique<QuickPanelHost>(&application, nullptr, metadata.filePath("pinboards.json"));
+        QVERIFY2(host->initialize(&error), qPrintable(error));
+        host->showPanel();
+        host->openHistoryRetentionSettings();
+        QPointer<QDialog> dialog = retentionDialog();
+        QVERIFY(dialog && dialog->isVisible());
+        QVERIFY(!host->window()->isVisible());
+        QVERIFY(!host->presentationVisible());
+        auto *quickContent = dialog->findChild<HistoryRetentionSettingsWidget *>();
+        QVERIFY(quickContent);
+        auto *quickValue = quickContent->findChild<QSpinBox *>("historyRetentionValue");
+        auto *quickUnit = quickContent->findChild<QComboBox *>("historyRetentionUnit");
+        auto *quickSave = quickContent->findChild<QPushButton *>("historyRetentionSave");
+        QVERIFY(quickValue && quickUnit && quickSave);
+        quickValue->setValue(1);
+        quickUnit->setCurrentIndex(quickUnit->findData(MPasteSettings::RetentionDays));
+        host->openHistoryRetentionSettings();
+        QCOMPARE(retentionDialog(), dialog.data());
+        QCOMPARE(quickValue->value(), 1);
+        host->showPanel();
+        host->togglePanel();
+        QVERIFY(!host->window()->isVisible());
+        quickSave->click();
+        confirmation = dialog->findChild<QMessageBox *>("historyRetentionConfirmation");
+        QVERIFY(confirmation && confirmation->isVisible());
+        host->showPanel();
+        host->togglePanel();
+        QVERIFY(!host->window()->isVisible());
+        // Changing the applied policy during confirmation requires a fresh decision.
+        QVERIFY(settings->configureHistoryRetention(3, MPasteSettings::RetentionWeeks, &error));
+        auto *firstConfirmation = confirmation.data();
+        firstConfirmation->button(QMessageBox::Save)->click();
+        QTRY_VERIFY(!confirmation);
+        confirmation = dialog->findChild<QMessageBox *>("historyRetentionConfirmation");
+        QVERIFY(confirmation && confirmation->isVisible());
+        QCOMPARE(settings->getHistoryRetentionValue(), 3);
+        confirmation->button(QMessageBox::Cancel)->click();
+        QTRY_VERIFY(!confirmation);
+        QCOMPARE(quickValue->value(), 1);
+        quickSave->click();
+        confirmation = dialog->findChild<QMessageBox *>("historyRetentionConfirmation");
+        QVERIFY(confirmation);
+        confirmation->button(QMessageBox::Save)->click();
+        QTRY_VERIFY(!confirmation);
+        QCOMPARE(settings->getHistoryRetentionValue(), 1);
+        QCOMPARE(settings->getHistoryRetentionUnit(), MPasteSettings::RetentionDays);
+        QVERIFY(dialog->isVisible());
+        QVERIFY(!host->window()->isVisible());
+        const auto appliedValues = retentionStoredValues();
+        quickValue->setValue(7);
+        dialog->close();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(retentionStoredValues(), appliedValues);
+        host->openHistoryRetentionSettings();
+        dialog = retentionDialog();
+        QVERIFY(dialog);
+        quickContent = dialog->findChild<HistoryRetentionSettingsWidget *>();
+        QVERIFY(quickContent);
+        quickValue = quickContent->findChild<QSpinBox *>("historyRetentionValue");
+        quickUnit = quickContent->findChild<QComboBox *>("historyRetentionUnit");
+        quickSave = quickContent->findChild<QPushButton *>("historyRetentionSave");
+        QVERIFY(quickValue && quickUnit && quickSave);
+        QCOMPARE(quickValue->value(), 1);
+        QVERIFY(settings->configureHistoryRetention(1, MPasteSettings::RetentionForever, &error));
+        quickValue->setValue(1);
+        quickUnit->setCurrentIndex(quickUnit->findData(MPasteSettings::RetentionDays));
+        quickSave->click();
+        confirmation = dialog->findChild<QMessageBox *>("historyRetentionConfirmation");
+        QVERIFY(confirmation);
+        host.reset();
+        QVERIFY(!dialog);
+        QVERIFY(!confirmation);
+
+        settings->setHistoryViewMode(MPasteSettings::ViewModeContinuous);
+        QVERIFY(settings->configureHistoryRetention(1, MPasteSettings::RetentionForever, &error));
+        auto expired = sample("p13d1-expired-" + suffix, "p13d1 old capture body");
+        expired.setTime(QDateTime::currentDateTime().addDays(-5));
+        history.service()->saveItemQuiet(expired);
+        history.loadFromSaveDirDeferred();
+        QTRY_VERIFY(history.service()->isIndexReady());
+        QTRY_VERIFY(!history.service()->deferredLoadActive());
+        QTRY_VERIFY(history.model()->rowForName(expired.getName()) >= 0);
+        const QString expiredPath = history.service()->filePathForName(expired.getName());
+        QVERIFY(settings->configureHistoryRetention(1, MPasteSettings::RetentionDays, &error));
+        QVERIFY(QFileInfo::exists(expiredPath));
+        QVERIFY(history.model()->rowForName(expired.getName()) >= 0);
+        monitor->push(sample("p13d1-new-" + suffix, "p13d1 next normal capture"));
+        QTRY_VERIFY(!QFileInfo::exists(expiredPath));
+        QTRY_VERIFY(history.model()->rowForName(expired.getName()) < 0);
+#else
+        QSKIP("Quick lifecycle and normal capture connection require the approved Quick-enabled build");
+#endif
+    }
     void captureExclusionPreferencePersists() {
         auto *settings = MPasteSettings::getInst();
         const bool originalValue = settings->isExcludeFromCapture();

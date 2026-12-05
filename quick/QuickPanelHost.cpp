@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, local inference settings/results, sharing and confirmed publication.
+// output: Independent QML window, local inference settings/results, shared retention settings and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -18,6 +18,9 @@
 #include <QThread>
 #include <QSystemTrayIcon>
 #include <QMenu>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
 #include <algorithm>
 #include <QFontDatabase>
 #include <QFontInfo>
@@ -36,6 +39,7 @@
 #include "widget/WindowBlurHelper.h"
 #include "widget/LocalMcpSettingsDialog.h"
 #include "widget/LocalWritingSettingsDialog.h"
+#include "widget/HistoryRetentionSettingsWidget.h"
 #include "widget/FolderShareDialog.h"
 #include "app/LocalWritingService.h"
 
@@ -438,6 +442,12 @@ QuickPanelHost::~QuickPanelHost() {
         disconnect(thread, nullptr, this, nullptr);
         thread->requestInterruption();
         thread->wait();
+    }
+    if (historyRetentionDialog_) {
+        auto *dialog = historyRetentionDialog_.data();
+        dialog->setAttribute(Qt::WA_DeleteOnClose, false);
+        dialog->close();
+        delete dialog;
     }
     engine_.reset();
 }
@@ -953,6 +963,36 @@ void QuickPanelHost::clearWritingResult() {
 void QuickPanelHost::openLocalWritingSettings() {
     if (application_) LocalWritingSettingsDialog::showFor(application_->localWritingService());
 }
+bool QuickPanelHost::activateHistoryRetentionSettings() {
+    if (!historyRetentionDialog_ || !historyRetentionDialog_->isVisible()) return false;
+    if (auto *content = historyRetentionDialog_->findChild<HistoryRetentionSettingsWidget *>())
+        content->activateSettingsWindow();
+    return true;
+}
+void QuickPanelHost::openHistoryRetentionSettings() {
+    if (activateHistoryRetentionSettings() || !window_) return;
+    if (historyRetentionDialog_) delete historyRetentionDialog_.data();
+    hidePanel();
+    completeAnimatedHide();
+    ++showCycle_;
+    invalidateLinkAction();
+    if (application_) application_->cancelPublication();
+    auto *dialog = new QDialog;
+    historyRetentionDialog_ = dialog;
+    dialog->setObjectName(QStringLiteral("historyRetentionDialog"));
+    dialog->setWindowTitle(tr("History retention"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto *layout = new QVBoxLayout(dialog);
+    layout->addWidget(new HistoryRetentionSettingsWidget(dialog));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    dialog->resize(560, dialog->sizeHint().height());
+    dialog->winId();
+    if (dialog->windowHandle()) dialog->windowHandle()->setTransientParent(window_);
+    dialog->show();
+    activateHistoryRetentionSettings();
+}
 void QuickPanelHost::openFolderSharing(const QString &boardId, const QString &itemId) {
     if (!application_) return;
     QMap<QString, QString> titles;
@@ -1024,6 +1064,9 @@ bool QuickPanelHost::initialize(QString *error) {
             }
             LocalMcpSettingsDialog::showFor(application_->localMcpService(), titles);
         });
+        auto *retentionAction = menu->addAction(tr("History retention"),
+            this, &QuickPanelHost::openHistoryRetentionSettings);
+        retentionAction->setObjectName(QStringLiteral("historyRetentionSettingsAction"));
         auto *writingSettingsAction = menu->addAction(tr("本地写作设置"),
             this, &QuickPanelHost::openLocalWritingSettings);
         writingSettingsAction->setObjectName(QStringLiteral("localWritingSettingsAction"));
@@ -1167,7 +1210,7 @@ void QuickPanelHost::resizePanelHeight(int preferredHeight) {
     applyPanelGeometry();
 }
 void QuickPanelHost::showPanel() {
-    if(!window_) return;
+    if (activateHistoryRetentionSettings() || !window_) return;
     filter_->refreshSearchDate();
     hideAnimationPending_=false;
     ++showCycle_;
@@ -1182,8 +1225,12 @@ void QuickPanelHost::showPanel() {
     if(targetWindow && IsWindow(targetWindow)) {
         DWORD processId=0;
         const DWORD threadId=GetWindowThreadProcessId(targetWindow,&processId);
-        targetProcessId_=processId;
-        targetThreadId_=threadId;
+        if (processId == GetCurrentProcessId()) {
+            target_ = 0;
+        } else {
+            targetProcessId_=processId;
+            targetThreadId_=threadId;
+        }
     }
 #endif
     auto *screen=QGuiApplication::screenAt(QCursor::pos()); if(!screen) screen=QGuiApplication::primaryScreen();
@@ -1249,6 +1296,7 @@ void QuickPanelHost::hideWindowImmediately() {
 #endif
 }
 void QuickPanelHost::togglePanel() {
+    if (activateHistoryRetentionSettings()) return;
     if(hideAnimationPending_) showPanel();
     else if(window_ && window_->isVisible()) hidePanel();
     else showPanel();
