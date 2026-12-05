@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for persisted search performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -7020,6 +7020,387 @@ private slots:
         QVERIFY(!QFile::exists(missingPath));
         QVERIFY(!host.exportBoardItemToFile(QStringLiteral("missing-board"), sharedId, missingPath));
         QVERIFY(!QFile::exists(missingPath));
+    }
+    void persistedSearchPerformanceBaseline() {
+        if (qgetenv("MPASTE_APPLICATION_CONTRACTS_FILTER")
+            != QByteArrayLiteral("persistedSearchPerformanceBaseline"))
+            QSKIP("The persisted performance matrix requires its exact, single-function filter");
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        QVERIFY(QCoreApplication::arguments().contains(QStringLiteral("--ui=quick")));
+        QVERIFY(QCoreApplication::arguments().contains(QStringLiteral("--application-contracts")));
+        const QByteArray phase = qgetenv("MPASTE_PERFORMANCE_PHASE");
+        QVERIFY2(phase == "prepare" || phase == "measure", "PHASE must be prepare or measure");
+        const QByteArray rawSize = qgetenv("MPASTE_PERFORMANCE_SIZE");
+        QVERIFY2(rawSize == "100" || rawSize == "1000" || rawSize == "10000",
+                 "SIZE must be exactly 100, 1000 or 10000");
+        const int size = rawSize.toInt();
+        constexpr int ordinaryBytes = 1024;
+        constexpr int longBytes = 2 * 1024 * 1024 + 1024;
+        constexpr int timeoutMs = 120000;
+        constexpr qint64 baseUtcMs = 1767225600000LL;
+        const QString historyCategory = QStringLiteral("P14e-history");
+        const QString favoritesCategory = QStringLiteral("P14e-favorites");
+        const QString summaryNeedle = QStringLiteral("p14e-summary-needle");
+        const QString tailNeedle = QStringLiteral("p14e-disk-tail-needle");
+        const QString absentNeedle = QStringLiteral("p14e-no-match-needle");
+        const auto itemId = [](int index) {
+            return QStringLiteral("p14e-%1").arg(index, 6, 10, QLatin1Char('0'));
+        };
+        QStringList allIds, summaryIds, tailIds;
+        for (int index = 0; index < size; ++index) {
+            allIds.append(itemId(index));
+            if (index % 100 == 0) summaryIds.append(itemId(index));
+            if (index % 100 == 98) tailIds.append(itemId(index));
+        }
+        const QJsonArray queries{
+            QJsonObject{{"name", "summary"}, {"text", summaryNeedle},
+                        {"expectedIds", QJsonArray::fromStringList(summaryIds)},
+                        {"expectedDiskIds", QJsonArray()}},
+            QJsonObject{{"name", "disk-tail"}, {"text", tailNeedle},
+                        {"expectedIds", QJsonArray::fromStringList(tailIds)},
+                        {"expectedDiskIds", QJsonArray::fromStringList(tailIds)}},
+            QJsonObject{{"name", "no-match"}, {"text", absentNeedle},
+                        {"expectedIds", QJsonArray()}, {"expectedDiskIds", QJsonArray()}}
+        };
+        const QJsonObject parameters{
+            {"groupSize", 100}, {"ordinaryPerGroup", 98}, {"longTextPerGroup", 1}, {"imagePerGroup", 1},
+            {"ordinaryTextBytes", ordinaryBytes}, {"longTextBytes", longBytes},
+            {"imageWidth", 1200}, {"imageHeight", 900}, {"thumbnailWidth", 96}, {"thumbnailHeight", 72},
+            {"baseUtcMs", double(baseUtcMs)}, {"itemTimeStepMs", -1000},
+            {"idFormat", "p14e- followed by six zero-padded decimal index digits"},
+            {"historyCategory", historyCategory}, {"favoritesCategory", favoritesCategory},
+            {"ordinaryPosition", "index modulo 100 is 0 through 97"},
+            {"longTextPosition", 98}, {"imagePosition", 99}, {"summaryPosition", 0},
+            {"textAlgorithm", "ASCII index/kind prefix, cyclic a-w fill, summary prefix or final tail token"},
+            {"imageAlgorithm", "RGB32 pixel ((x+index)%256,(y+index)%256,(x/8+y/8+index)%256)"},
+            {"thumbnailAlgorithm", "96x72 IgnoreAspectRatio SmoothTransformation"},
+            {"sourceApp", "P14e synthetic corpus"}, {"warmupsPerQuery", 1}, {"samplesPerQuery", 10},
+            {"queryDebounceMs", 120}, {"idleMs", 1000}, {"operationTimeoutMs", timeoutMs},
+            {"loadBatchSize", 40}, {"fileCacheCleared", false}
+        };
+        const QString artifacts = QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts));
+        const QString datasetPath = QDir(artifacts).filePath(QStringLiteral("performance-dataset.json"));
+        const QString resultPath = QDir(artifacts).filePath(QStringLiteral("performance-result.json"));
+        const QString eventsPath = QDir(artifacts).filePath(QStringLiteral("performance-events.jsonl"));
+        const auto writeJson = [](const QString &path, const QJsonObject &value) {
+            QSaveFile output(path);
+            if (!output.open(QIODevice::WriteOnly)) return false;
+            const QByteArray bytes = QJsonDocument(value).toJson(QJsonDocument::Indented);
+            return output.write(bytes) == bytes.size() && output.commit();
+        };
+        ClipboardBoardSession history(historyCategory), favorites(favoritesCategory);
+        auto *service = history.service();
+        const QString dataDirectory = service->saveDir();
+        QVERIFY(QDir().mkpath(dataDirectory));
+        QVERIFY(!QFileInfo::exists(resultPath));
+        QVERIFY(!QFileInfo::exists(eventsPath));
+
+        if (phase == "prepare") {
+            QVERIFY(!QFileInfo::exists(datasetPath));
+            QVERIFY(QDir(dataDirectory).entryList({"*.mpaste"}, QDir::Files).isEmpty());
+            QJsonArray items;
+            QJsonObject types;
+            QCryptographicHash datasetDigest(QCryptographicHash::Sha256);
+            qint64 totalMimeBytes = 0, totalPersistedBytes = 0;
+            LocalSaver saver;
+            for (int index = 0; index < size; ++index) {
+                const bool isLong = index % 100 == 98;
+                const bool isImage = index % 100 == 99;
+                const QString kind = isImage ? QStringLiteral("image")
+                    : isLong ? QStringLiteral("long-text") : QStringLiteral("ordinary-text");
+                QMimeData mime;
+                QImage pixels;
+                if (isImage) {
+                    pixels = QImage(1200, 900, QImage::Format_RGB32);
+                    for (int y = 0; y < pixels.height(); ++y) {
+                        auto *line = reinterpret_cast<QRgb *>(pixels.scanLine(y));
+                        for (int x = 0; x < pixels.width(); ++x)
+                            line[x] = qRgb((x + index) % 256, (y + index) % 256,
+                                           (x / 8 + y / 8 + index) % 256);
+                    }
+                    QByteArray png;
+                    QBuffer buffer(&png);
+                    QVERIFY(buffer.open(QIODevice::WriteOnly));
+                    QVERIFY(pixels.save(&buffer, "PNG"));
+                    mime.setData(QStringLiteral("image/png"), png);
+                } else {
+                    QByteArray text(isLong ? longBytes : ordinaryBytes, char('a' + index % 23));
+                    const QByteArray prefix = (QStringLiteral("P14e %1 %2 ").arg(itemId(index), kind)
+                        + (index % 100 == 0 ? summaryNeedle + QLatin1Char(' ') : QString())).toUtf8();
+                    text.replace(0, prefix.size(), prefix);
+                    if (isLong) {
+                        const auto tail = tailNeedle.toUtf8();
+                        text.replace(text.size() - tail.size(), tail.size(), tail);
+                    }
+                    mime.setData(QStringLiteral("text/plain"), text);
+                }
+                ClipboardItem item(QPixmap(), &mime);
+                item.setName(itemId(index));
+                item.setSourceApp(QStringLiteral("P14e synthetic corpus"));
+                const auto copied = QDateTime::fromMSecsSinceEpoch(baseUtcMs - qint64(index) * 1000, Qt::UTC);
+                item.setTime(copied);
+                if (isImage) item.setThumbnail(QPixmap::fromImage(
+                    pixels.scaled(96, 72, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)));
+                QCOMPARE(item.getContentType(), isImage ? Image : Text);
+                QJsonObject formats;
+                qint64 itemMimeBytes = 0;
+                const auto *payload = item.getMimeData();
+                QVERIFY(payload);
+                for (const auto &format : payload->formats()) {
+                    const auto bytes = payload->data(format);
+                    itemMimeBytes += bytes.size();
+                    formats.insert(format, QJsonObject{{"bytes", double(bytes.size())},
+                        {"sha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())}});
+                }
+                const QString path = service->filePathForName(item.getName());
+                QVERIFY(saver.saveToFile(item, path));
+                QFile saved(path);
+                QVERIFY(saved.open(QIODevice::ReadWrite));
+                QVERIFY(saved.setFileTime(copied, QFileDevice::FileModificationTime));
+                QCryptographicHash fileDigest(QCryptographicHash::Sha256);
+                QVERIFY(fileDigest.addData(&saved));
+                const qint64 fileBytes = saved.size();
+                const QByteArray digest = fileDigest.result().toHex();
+                saved.close();
+                datasetDigest.addData(item.getName().toUtf8() + '\n' + digest + '\n');
+                items.append(QJsonObject{{"id", item.getName()}, {"kind", kind},
+                    {"contentType", int(item.getContentType())}, {"copiedUtcMs", double(copied.toMSecsSinceEpoch())},
+                    {"mimePayloadBytes", double(itemMimeBytes)}, {"mime", formats},
+                    {"normalizedTextUtf8Bytes", double(item.getNormalizedText().toUtf8().size())},
+                    {"persistedBytes", double(fileBytes)}, {"sha256", QString::fromLatin1(digest)}});
+                auto type = types.value(kind).toObject();
+                type.insert("count", type.value("count").toInt() + 1);
+                type.insert("mimePayloadBytes", type.value("mimePayloadBytes").toDouble() + itemMimeBytes);
+                type.insert("persistedBytes", type.value("persistedBytes").toDouble() + fileBytes);
+                types.insert(kind, type);
+                totalMimeBytes += itemMimeBytes;
+                totalPersistedBytes += fileBytes;
+            }
+            QCOMPARE(types.value("ordinary-text").toObject().value("count").toInt(), size * 98 / 100);
+            QCOMPARE(types.value("long-text").toObject().value("count").toInt(), size / 100);
+            QCOMPARE(types.value("image").toObject().value("count").toInt(), size / 100);
+            QCOMPARE(QDir(dataDirectory).entryList({"*.mpaste"}, QDir::Files).size(), size);
+            const QJsonObject dataset{{"schemaVersion", 1}, {"datasetVersion", "p14e-v1"},
+                {"size", size}, {"phase", "prepare"}, {"passed", true},
+                {"processId", double(QCoreApplication::applicationPid())}, {"profile", RuntimeProfile::rootDir()},
+                {"createdUtcMs", double(QDateTime::currentMSecsSinceEpoch())},
+                {"qtVersion", QString::fromLatin1(qVersion())}, {"parameters", parameters}, {"queries", queries},
+                {"types", types}, {"mimePayloadBytes", double(totalMimeBytes)},
+                {"persistedBytes", double(totalPersistedBytes)},
+                {"datasetSha256", QString::fromLatin1(datasetDigest.result().toHex())},
+                {"datasetDigestAlgorithm", "SHA256 of ordered UTF-8 id + LF + file SHA256 hex + LF"},
+                {"items", items}};
+            QVERIFY(writeJson(datasetPath, dataset));
+            return;
+        }
+
+        QFile datasetFile(datasetPath);
+        QVERIFY(datasetFile.open(QIODevice::ReadOnly));
+        QByteArray datasetBytes = datasetFile.readAll();
+        datasetFile.close();
+        QJsonParseError parseError;
+        auto document = QJsonDocument::fromJson(datasetBytes, &parseError);
+        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        QVERIFY(document.isObject());
+        auto dataset = document.object();
+        QCOMPARE(dataset.value("schemaVersion").toInt(), 1);
+        QCOMPARE(dataset.value("datasetVersion").toString(), QStringLiteral("p14e-v1"));
+        QCOMPARE(dataset.value("phase").toString(), QStringLiteral("prepare"));
+        QCOMPARE(dataset.value("size").toInt(), size);
+        QVERIFY(dataset.value("passed").toBool());
+        QCOMPARE(dataset.value("profile").toString(), RuntimeProfile::rootDir());
+        QVERIFY(dataset.value("processId").toDouble() != double(QCoreApplication::applicationPid()));
+        QCOMPARE(dataset.value("parameters").toObject(), parameters);
+        QCOMPARE(dataset.value("queries").toArray(), queries);
+        auto preparedItems = dataset.value("items").toArray();
+        QCOMPARE(preparedItems.size(), size);
+        QCOMPARE(QDir(dataDirectory).entryList({"*.mpaste"}, QDir::Files, QDir::Name),
+                 [&] { QStringList files; for (const auto &id : allIds) files.append(id + ".mpaste"); return files; }());
+        qint64 verifiedBytes = 0;
+        QCryptographicHash verifiedDigest(QCryptographicHash::Sha256);
+        for (int index = 0; index < size; ++index) {
+            const auto entry = preparedItems.at(index).toObject();
+            QCOMPARE(entry.value("id").toString(), itemId(index));
+            const QFileInfo info(service->filePathForName(itemId(index)));
+            QCOMPARE(info.size(), qint64(entry.value("persistedBytes").toDouble()));
+            QCOMPARE(info.lastModified().toMSecsSinceEpoch(), baseUtcMs - qint64(index) * 1000);
+            verifiedBytes += info.size();
+            verifiedDigest.addData(itemId(index).toUtf8() + '\n' + entry.value("sha256").toString().toLatin1() + '\n');
+        }
+        QCOMPARE(verifiedBytes, qint64(dataset.value("persistedBytes").toDouble()));
+        QCOMPARE(QString::fromLatin1(verifiedDigest.result().toHex()), dataset.value("datasetSha256").toString());
+        const double prepareProcessId = dataset.value("processId").toDouble();
+        const QString datasetSha256 = dataset.value("datasetSha256").toString();
+        const QString manifestSha256 = QString::fromLatin1(
+            QCryptographicHash::hash(datasetBytes, QCryptographicHash::Sha256).toHex());
+        preparedItems = QJsonArray();
+        dataset = QJsonObject();
+        document = QJsonDocument();
+        datasetBytes.clear();
+        datasetBytes.squeeze();
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application, nullptr, QDir(RuntimeProfile::rootDir()).filePath("pinboards.json"));
+        host.selectBoard(QStringLiteral("history"));
+        QVERIFY(!host.window());
+        QFile events(eventsPath);
+        QVERIFY(events.open(QIODevice::WriteOnly));
+        QJsonArray stages;
+        const auto residentState = [&] {
+            int mimeLoaded = 0, missingRows = 0;
+            for (int row = 0; row < history.model()->rowCount(); ++row) {
+                const auto *item = history.model()->itemPtrAt(row);
+                if (!item) ++missingRows;
+                else if (item->isMimeDataLoaded()) ++mimeLoaded;
+            }
+            return QJsonObject{{"indexReady", service->isIndexReady()},
+                {"indexedCount", service->indexedItemsMeta().size()}, {"totalItemCount", service->totalItemCount()},
+                {"rows", history.model()->rowCount()}, {"pendingCount", service->pendingCount()},
+                {"deferredLoadActive", service->deferredLoadActive()}, {"mimeLoadedRows", mimeLoaded},
+                {"mimeUnloadedRows", history.model()->rowCount() - mimeLoaded - missingRows},
+                {"missingRowPointers", missingRows}};
+        };
+        const auto mark = [&](const QString &name, const QString &event) {
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            const QJsonObject marker{{"phase", name}, {"event", event}, {"utcMs", double(now)}};
+            auto state = residentState();
+            state.insert("phase", name);
+            state.insert("event", event);
+            state.insert("utcMs", double(now));
+            stages.append(state);
+            const auto line = QJsonDocument(marker).toJson(QJsonDocument::Compact) + '\n';
+            return events.write(line) == line.size() && events.flush()
+                && state.value("mimeLoadedRows").toInt() == 0 && state.value("missingRowPointers").toInt() == 0;
+        };
+        QSignalSpy loaded(service, &ClipboardBoardService::deferredLoadCompleted);
+        QVERIFY(loaded.isValid());
+        QJsonArray loadMilestones;
+        QElapsedTimer loadTimer;
+        bool firstItemsObserved = false;
+        connect(service, &ClipboardBoardService::itemsLoaded, &history, [&](const auto &) {
+            if (firstItemsObserved) return;
+            firstItemsObserved = true;
+            auto state = residentState();
+            state.insert("name", "first-itemsLoaded");
+            state.insert("elapsedMs", loadTimer.nsecsElapsed() / 1000000.0);
+            loadMilestones.append(state);
+        });
+        connect(service, &ClipboardBoardService::indexReady, &history, [&] {
+            auto state = residentState();
+            state.insert("name", "indexReady");
+            state.insert("elapsedMs", loadTimer.nsecsElapsed() / 1000000.0);
+            loadMilestones.append(state);
+        });
+        QVERIFY(mark(QStringLiteral("load"), QStringLiteral("begin")));
+        loadTimer.start();
+        history.loadFromSaveDirDeferred();
+        QVERIFY2(loaded.wait(timeoutMs), "Normal deferred load did not complete within the measurement budget");
+        const double loadMs = loadTimer.nsecsElapsed() / 1000000.0;
+        QCOMPARE(loaded.count(), 1);
+        QVERIFY(service->isIndexReady());
+        QCOMPARE(service->pendingCount(), 0);
+        QVERIFY(!service->deferredLoadActive());
+        QCOMPARE(history.model()->rowCount(), size);
+        QCOMPARE(service->indexedItemsMeta().size(), size);
+        QCOMPARE(loadMilestones.size(), 2);
+        QCOMPARE(loadMilestones.first().toObject().value("rows").toInt(), 40);
+        QVERIFY(mark(QStringLiteral("load"), QStringLiteral("end")));
+        QStringList indexedIds, summaryIndexedIds;
+        for (const auto &meta : service->indexedItemsMeta()) {
+            indexedIds.append(meta.name);
+            QVERIFY(!meta.searchableText.contains(tailNeedle));
+            QVERIFY(!meta.searchableText.contains(absentNeedle));
+            if (meta.searchableText.contains(summaryNeedle)) summaryIndexedIds.append(meta.name);
+        }
+        indexedIds.sort(); summaryIndexedIds.sort();
+        QCOMPARE(indexedIds, allIds);
+        QCOMPARE(summaryIndexedIds, summaryIds);
+        for (const auto &id : tailIds) QVERIFY(history.model()->rowForName(id) >= 40);
+        QVERIFY(mark(QStringLiteral("idle-before"), QStringLiteral("begin")));
+        QTest::qWait(1000);
+        QVERIFY(mark(QStringLiteral("idle-before"), QStringLiteral("end")));
+
+        QSignalSpy matches(service, &ClipboardBoardService::keywordMatched);
+        QVERIFY(matches.isValid());
+        quint64 expectedToken = 0;
+        QJsonArray measuredQueries;
+        QVERIFY(mark(QStringLiteral("search"), QStringLiteral("begin")));
+        for (const auto &queryValue : queries) {
+            const auto query = queryValue.toObject();
+            QStringList expectedIds, expectedDiskIds;
+            for (const auto &id : query.value("expectedIds").toArray()) expectedIds.append(id.toString());
+            for (const auto &id : query.value("expectedDiskIds").toArray()) expectedDiskIds.append(id.toString());
+            QJsonArray runs, rawMs;
+            QList<double> samples;
+            double warmupMs = 0;
+            for (int iteration = 0; iteration < 11; ++iteration) {
+                host.setSearch(QString());
+                QCOMPARE(host.filterText(), QString());
+                QCOMPARE(host.displayModel()->rowCount(), size);
+                matches.clear();
+                ++expectedToken;
+                QElapsedTimer queryTimer;
+                queryTimer.start();
+                host.setSearch(query.value("text").toString());
+                QVERIFY2(matches.wait(timeoutMs), "Search requires its asynchronous keywordMatched barrier, including no-match");
+                const double elapsedMs = queryTimer.nsecsElapsed() / 1000000.0;
+                QCOMPARE(matches.count(), 1);
+                QCOMPARE(matches.first().at(1).toULongLong(), expectedToken);
+                auto actualDiskIds = qvariant_cast<QSet<QString>>(matches.first().at(0)).values();
+                actualDiskIds.sort();
+                QCOMPARE(actualDiskIds, expectedDiskIds);
+                QCOMPARE(host.displayModel()->rowCount(), expectedIds.size());
+                QStringList actualIds;
+                for (int row = 0; row < host.displayModel()->rowCount(); ++row) {
+                    QCOMPARE(host.resultBoardId(row), QStringLiteral("history"));
+                    actualIds.append(host.resultItemId(row));
+                }
+                actualIds.sort();
+                QCOMPARE(actualIds, expectedIds);
+                runs.append(QJsonObject{{"iteration", iteration}, {"warmup", iteration == 0},
+                    {"token", double(expectedToken)}, {"elapsedMs", elapsedMs},
+                    {"resultIds", QJsonArray::fromStringList(actualIds)},
+                    {"diskResultIds", QJsonArray::fromStringList(actualDiskIds)}});
+                if (iteration == 0) warmupMs = elapsedMs;
+                else { samples.append(elapsedMs); rawMs.append(elapsedMs); }
+            }
+            std::sort(samples.begin(), samples.end());
+            QCOMPARE(samples.size(), 10);
+            auto result = query;
+            result.insert("warmupMs", warmupMs);
+            result.insert("rawMs", rawMs);
+            result.insert("p50Ms", samples.at(4));
+            result.insert("p95Ms", samples.at(9));
+            result.insert("runs", runs);
+            measuredQueries.append(result);
+        }
+        QCOMPARE(expectedToken, quint64(33));
+        QVERIFY(mark(QStringLiteral("search"), QStringLiteral("end")));
+        host.setSearch(QString());
+        QCOMPARE(host.displayModel()->rowCount(), size);
+        QVERIFY(mark(QStringLiteral("idle-after"), QStringLiteral("begin")));
+        QTest::qWait(1000);
+        QVERIFY(mark(QStringLiteral("idle-after"), QStringLiteral("end")));
+        events.close();
+        QVERIFY(!host.window());
+        const QJsonObject result{{"schemaVersion", 1}, {"datasetVersion", "p14e-v1"},
+            {"size", size}, {"phase", "measure"}, {"passed", true},
+            {"processId", double(QCoreApplication::applicationPid())},
+            {"prepareProcessId", prepareProcessId}, {"profile", RuntimeProfile::rootDir()},
+            {"qtVersion", QString::fromLatin1(qVersion())}, {"platform", QGuiApplication::platformName()},
+            {"quickBackend", QString::fromUtf8(qgetenv("QT_QUICK_BACKEND"))},
+            {"logicalProcessors", QThread::idealThreadCount()}, {"parameters", parameters},
+            {"datasetSha256", datasetSha256}, {"manifestSha256", manifestSha256},
+            {"manifestVerification", "exact parameters, IDs, file names, sizes and modification times, manifest digest recomputed, file contents not rehashed"},
+            {"loadMs", loadMs}, {"loadMilestones", loadMilestones}, {"queries", measuredQueries}, {"stages", stages},
+            {"percentileMethod", "nearest-rank, ceil(p*n), ten samples give p50=rank5 and p95=rank10"},
+            {"searchEndpoint", "setSearch submission until matching keywordMatched observed, followed by exact complete host result identity validation"},
+            {"searchTimingIncludes", "normal 120ms debounce, synchronous filter and full asynchronous disk search"},
+            {"tailVisibility", "full normalizedText remains in light headers, so a tail result can appear before the disk-completion barrier"},
+            {"fileCacheCleared", false}, {"systemClipboardEnabled", false}, {"windowCreated", false}};
+        QVERIFY(writeJson(resultPath, result));
     }
     void quickSearchFindsFullMemoryAndPersistedMime() {
         ClipboardBoardSession history("P06b-search-history"), favorites("P06b-search-favorites");

@@ -6,7 +6,8 @@
 
 - 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P04h 卡片相对时间刷新。Quick Debug exit0，两组定向契约连同初始化和清理共 4 PASS / 0 FAIL，855 ms，PID 51984 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、确认缺陷 0 项，报告见 `docs/verification/p04h-card-relative-time.md`。
 - P04h 使用一个展示期 60 秒共享时钟，并在每次开始运行的事件循环首触发刷新。持久 delegate 的刚刚/分钟/小时与短窗呈现已核对，未真实等待一分钟。P05g 已提交，原暂停树仍只读保存。
-- C01 已完成精确清理命令交付。原七目标和旧入口均已不存在，当前仅为已跟踪的全 DONE P02f4 CSV 提供默认预览命令，见 `docs/verification/c01-frontend-cleanup.md`。下一片为 P14e 持久化检索与载荷驻留基线，范围见 `build/p04h/following-scope-audit.md`。P03/P04 整体样式及真实桌面验收继续开放。P15 本地许可审计未找到新增原件候选，见 `build/p04h/p15-following-scope-audit.md`。
+- C01 已完成精确清理命令交付，见 `docs/verification/c01-frontend-cleanup.md`。P14e 三档持久化检索与载荷驻留基线已完成，Quick Debug exit0，三档六进程及关联契约均通过，七个所属 PID 已退出，两组星驰 Verifier 和独立 Skeptic 均 PASS、确认缺陷 0 项。10000 条三类搜索 p95 为 1551.75/1547.18/1720.91 ms，搜索 Private Bytes 采样峰值 903.82 MiB，边界见正式报告。
+- 下一片为 P14f 正常首显与完全隐藏后重显到首卡可读的离屏基线，候选审计见 `build/p14e/following-scope-audit.md`。P03/P04 整体样式及真实桌面验收继续开放。P15 本地许可审计未找到新增原件候选，见 `build/p04h/p15-following-scope-audit.md`。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
 
@@ -26,6 +27,7 @@
   - [x] P04g｜主面板成功/中性状态使用对应提示色。2026-12-06 完成宿主状态语义和现有 error/muted 配色，浅深主题及真实右键菜单契约和独立审查通过，动态与静态覆盖边界见正式报告。
   - [x] P04h｜卡片相对时间随面板展示刷新。2026-12-06 完成单个展示期分钟时钟和首显/重显刷新，两组定向契约、合成帧及独立审查通过，调度与原生边界见正式报告。
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
+  - [x] P14e｜固定机器持久化检索与载荷驻留基线。2026-12-06 完成 100/1000/10000 条合成混合历史、三类正常异步查询的原始耗时与 p50/p95、隐藏 CPU/内存采样和 MIME 驻留统计，真实矩阵及独立审查通过，测量边界见 `docs/verification/p14e-persisted-search-baseline.md`。
 - [x] C01｜2026-12-06 完成精确清理命令交付。原 P02b/c/d 七目标已清理，旧入口已自删；当前仅对已跟踪的全 DONE P02f4 CSV 提供默认预览命令，实际清理由用户执行，证据与保留约定见正式报告。
 
 ### 核心功能与交付阶段
@@ -61,6 +63,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P14e 持久化检索基线 -> commit `ef1a6e2`（收尾 amend 前），`docs/verification/p14e-persisted-search-baseline.md`。prepare/measure 独立进程，完整 deferred load 后查询按精确 token 和完整集合验证；完整 normalizedText 仍驻留，离屏无窗口结果按实际采样间隔解释。
 - 2026-12-06 C01 清理命令交付 -> commit `b8c8604`（收尾 amend 前），`docs/verification/c01-frontend-cleanup.md`。按现存文件重新盘点，旧入口成功后已自删，提供精确 WhatIf 命令并披露已跟踪 CSV 的删除差异。
 - 2026-12-06 P04h 卡片相对时间刷新 -> commit `e3ede4c`（收尾 amend 前），`docs/verification/p04h-card-relative-time.md`。所有卡片绑定根时间，首显/重显等待正常事件循环首触发，运行门禁同时检查窗口与 presentation 可见性。
 - 2026-12-06 P05g 列表编辑快捷键 -> commit `0e0aeaf`（收尾 amend 前），`docs/verification/p05g-quick-edit-shortcuts.md`。重命名只读轻量 alias，菜单和键盘分开核对关闭/输入状态，延后操作按完整身份重定位。

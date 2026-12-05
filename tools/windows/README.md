@@ -82,6 +82,31 @@ CI 读取本轮 `package-result.json`，要求 `passed=true`、`status=completed
 
 build/verify 的 `-BuildDirectory` 接受相对仓库根目录的路径或仓库内绝对路径；规范化后拒绝仓库根、仓库外、空路径及含链接目录的路径。两次调用须指定相同目录；verify 从该目录读取 EXE/CTest，并将本轮 profile 和验证报告写入该目录，原有清理标记与范围检查保持有效。默认验证不访问系统剪贴板，也不会结束已有实例。`manual.ps1` 仍使用默认 `build/MPaste.exe`；显式 `-SystemClipboard` 仍要求使用者手动退出冲突实例。
 
+## 持久化检索性能基线
+
+`measure-performance.ps1` 在 PowerShell 7 中复用 bootstrap 的工具链 manifest，读取已有的 Quick Debug 测试构建。先通过 `build.ps1 -WithTests -WithQuick -BuildDirectory 'build'` 准备二进制，再运行性能入口。`-BuildDirectory` 默认 `build`，`-ToolchainRoot` 默认 `%LOCALAPPDATA%\MyPasteDev\toolchains`，含义与构建入口相同。
+
+`-Sizes` 接受互不重复的 `100`、`1000`、`10000`，默认按此顺序运行三个规模，显式传入时按参数顺序串行执行。每规模使用一个 GUID profile，由独立的 prepare 和 measure 进程先后使用。两个进程均设置 Hidden、offscreen 平台及 `QT_QUICK_BACKEND=software`，固定调用 `--ui=quick --test-profile <profile> --application-contracts` 和精确的 `MPASTE_APPLICATION_CONTRACTS_FILTER=persistedSearchPerformanceBaseline`，通过 `MPASTE_PERFORMANCE_PHASE=prepare|measure` 与 `MPASTE_PERFORMANCE_SIZE` 选择阶段及规模。`systemClipboardRequested=false`，数据与日志均属于本轮合成 profile。
+
+首次核对先测 100 条，通过后仅运行余下两个规模。每条命令由脚本创建新的输出目录。
+
+```powershell
+./tools/windows/measure-performance.ps1 -Sizes 100 -BuildDirectory 'build' -OutputDirectory ('build/p14e-100-' + [Guid]::NewGuid().ToString('N'))
+./tools/windows/measure-performance.ps1 -Sizes 1000,10000 -BuildDirectory 'build' -OutputDirectory ('build/p14e-remaining-' + [Guid]::NewGuid().ToString('N'))
+```
+
+`-OutputDirectory` 默认使用 `build/p14e-performance-<时间>-<随机值>`。BuildDirectory 和 OutputDirectory 须为仓库根下的路径，输出根必须尚不存在。路径中的链接、设备命名空间、无效 Windows 文件名及文件型祖先均会在写入前拒绝。输入 manifest、运行库、二进制及探针报告也校验链接。输出路径预检失败直接抛出，取得新输出目录后的异常写入 `result.json`，状态为 `failed`、`passed=false`、`exitCode=1`。全部请求规模通过时为 `completed`、`passed=true`、`exitCode=0`，脚本退出码与报告一致。
+
+输出根 `result.json` 的 schemaVersion 为 1，datasetVersion 为 `p14e-v1`，保存源码 HEAD/dirty 状态、二进制 SHA-256、工具链和机器信息、逻辑处理器数量、请求规模、50 ms 目标采样间隔、文件缓存保留状态及各规模的 `runs`。每个 `size-<数量>` 目录保留 `prepare.stdout.txt`、`prepare.stderr.txt`、`measure.stdout.txt`、`measure.stderr.txt`、`measure-samples.jsonl` 和 `profile-<GUID>`。profile 内 `artifacts/performance-dataset.json`、`performance-result.json`、`performance-events.jsonl` 分别由探针写入，完整保留。runner 仅核对前两份报告约定的 schemaVersion、datasetVersion、size、phase 和布尔 passed 字段，要求两个子进程均 exit 0。
+
+`measure-samples.jsonl` 每行记录一个所属测量进程的 `processId`、`utcMs`、`elapsedMs`、累计 `totalProcessorTimeMs`、字节数 `workingSet64` 与 `privateMemorySize64`。采样目标间隔为 50 ms，实际间隔按原始时间戳核对。`runs[].phases` 按 `load`、`idle-before`、`search`、`idle-after` 保存事件起止 UTC 和 `eventWallMs`，仅取事件闭区间内的样本。`cpuTimeMs` 为区间首尾采样的累计 CPU 差，`wallTimeMs` 为这两个样本的 UTC 差，`normalizedCpuPercent = 100 × cpuTimeMs ÷ wallTimeMs ÷ logicalProcessorCount`。`peakWorkingSet64` 和 `peakPrivateMemorySize64` 为阶段内采样峰值，样本总量与首尾时间同时保留。
+
+阶段内至少两点且墙钟差为正时 coverage 为 `sampled`。短 load 样本不足时 coverage 为 `insufficient_samples`，CPU、采样墙钟和归一化百分比为 null，仍保存可得的峰值。idle-before、search 或 idle-after 样本不足，以及四阶段事件缺失、乱序或格式异常均使本轮失败。探针的两个 idle 各等待 1000 ms，搜索阶段记录正常异步查询耗时及分位数，具体统计见保留的 performance-result.json。文件缓存状态记录为 `filesystem_cache_not_cleared`。
+
+`-PrepareTimeoutSeconds` 默认 900，`-MeasureTimeoutSeconds` 默认 300，均可在 10–7200 秒内调整。超时或运行异常通过启动时持有的 Process 对象结束本轮具体子进程，最多等待 5 秒退出，并保存 PID、退出码、timedOut、terminated、错误与已有日志/采样。所有 profile 和证据保留，再次运行使用新输出目录。桌面验收状态记录为 `not_run`，首帧、滚动、GPU 与真实前台交互由相应验收项记录。
+
+固定机器参数、各规模测量结果及验收边界见 [P14e 持久化检索基线](../../docs/verification/p14e-persisted-search-baseline.md)。
+
 ## 隔离验证
 
 P02可用 `./tools/windows/verify.ps1 -BuildDirectory 'build/p02-qml-build' -NativeClipboard` 追加原生跨进程MIME检查。该选项会替换共享Windows剪贴板，先检查冲突实例，并通过可用的Quick/Widgets宿主发布中文、HTML、纯文本与图片，再用独立进程检查摘要，第二轮复用同一合成历史验证重启读取。面板与读回进程结束即退出，报告及profile保留。默认不带此选项时继续使用隔离回归。原生导出结果的范围见 `tests/windows/README.md`。

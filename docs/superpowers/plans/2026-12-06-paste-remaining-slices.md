@@ -40,7 +40,7 @@ P00 对应设计与功能对照基线，P01 对应 Windows 构建、启动和运
 
 | 名称 | 原切片 | 与 Paste 或项目的关系 | 状态与剩余边界 |
 | --- | --- | --- | --- |
-| 大量历史下的流畅度 | P14 的性能部分 | 搜索、滚动、唤起和预览的体验保障 | 已有轻量搜索、图片复用与部分优化，综合性能测量待完成 |
+| 大量历史下的流畅度 | P14 的性能部分 | 搜索、滚动、唤起和预览的体验保障 | P14e 已完成 100/1000/10000 条合成历史的持久化检索与资源基线。正常首卡可读、重显、预览及滚动测量仍待完成 |
 | Windows 安装、升级和最终交付 | P15 | Windows 发行工作 | 便携包、当前用户安装/回退、CI 入口及材料收集已实现。日常切换、实际 Actions、升级保数据与完整许可材料仍待完成，当前材料状态为 partial |
 | 授权 AI 工具访问剪贴板 | P16，可选 MCP | 对应冻结设计中的 Paste MCP。主动授权后，AI 客户端可调用受限工具 | 默认关闭，已有逐客户端/工具/看板授权、搜索、受限文本读取、改别名与撤销。第三方客户端和权限实测待验 |
 | 根据当前内容推荐相关历史 | P17b，可选 | 对应冻结设计的智能剪贴板推荐方向 | 已能从选中的纯文本主动查找当前看板相关条目。候选最多八条、结果最多三项，真实模型的推荐质量待验 |
@@ -54,6 +54,6 @@ P16 让用户授权的 AI 工具访问历史。P17 帮助用户查找相关历�
 - **P18 已于 2026-12-06 取消。** 跨设备同步、共享快照、双向关联更新、发布者/接收者身份配对、接收人加密授权和撤权全部移出产品范围，P18d2a/P18d2b/P18d3 后续任务关闭为取消。专用源码、菜单、设置、配置读写和契约随本片移除。
 - 保留本机历史保存目录及其文件变更监听。旧共享资料继续保存在原位置，正式历史报告供追溯删除前行为。
 - 当前首项为主面板外观对照，其后依次为类型卡片、现有控件/窗口与动效。实施前按实际差异形成小片，优先复用已有成果。
-- P05g 编辑快捷键、P04h 卡片相对时间刷新与 C01 清理命令交付已完成。下一片为 P14e 性能基线。P17c 保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。当前状态与接续指针见[项目记忆](../../../.agent/MEMORY.md)。
+- P05g 编辑快捷键、P04h 卡片相对时间刷新、C01 清理命令交付及 [P14e 持久化检索基线](../../verification/p14e-persisted-search-baseline.md)已完成。下一片为 P14f 正常首卡可读与重显基线。P17c 保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。当前状态与接续指针见[项目记忆](../../../.agent/MEMORY.md)。
 
 详细实现及待验边界分别见 [P02](../../verification/p02-qml-adapter.md)、[P05f](../../verification/p05f-quick-range-selection.md)、[P07](../../verification/p07g-reorder-pinboard-items.md)、[P08](../../verification/p08a-multi-select-paste.md)、[P09](../../verification/p09-paste-stack.md)、[P10](../../verification/p10d-rich-text-editing.md)、[P11](../../verification/p11d-ocr-word-highlights.md)、[P12](../../verification/p12-history-capture-integrity.md)、[P13](../../verification/p13d1-history-retention-settings.md)、[P14](../../verification/p14d-scroll-motion-preference.md)、[P15](../../verification/p15d-windows-license-materials.md)、[P16](../../verification/p16a-local-mcp.md)、[P17b](../../verification/p17b-local-related-items.md) 和 [P17c](../../verification/p17c-current-application-context.md)。

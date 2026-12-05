@@ -100,6 +100,18 @@ P13c 的 `captureExclusionPreferencePersists` 在隔离设置 profile 中切换�
 
 P14a 的 `widgetSearchFiltersLargeLightweightHistories` 生成 100、1,000 和 10,000 条各含 1 KiB 正文的轻量条目，验证代理过滤的实际结果及别名/标题/网址大小写不敏感匹配，并记录逐条复制扫描和模型代理筛选耗时。`widgetSearchPaginationUsesFilteredProxyRows` 通过仅三条稀疏匹配的嵌套代理确认第二页以筛选结果行号分页。结果为同进程合成微基准，不代表全量 UI 帧率或真实历史打开时间。
 
+P14e 的 `persistedSearchPerformanceBaseline` 只接受 `MPASTE_APPLICATION_CONTRACTS_FILTER=persistedSearchPerformanceBaseline` 的精确单方法筛选、`--ui=quick --application-contracts --test-profile <独立绝对目录>`、关闭系统剪贴板和桌面集成的隔离 profile。普通全契约会 QSKIP 此大型矩阵，即使环境中残留性能参数。`MPASTE_PERFORMANCE_PHASE` 只能为 `prepare` 或 `measure`，`MPASTE_PERFORMANCE_SIZE` 只能为 `100`、`1000` 或 `10000`。每个规模使用新的 GUID profile，先运行准备进程，再以同一 profile 运行独立测量进程，三个规模串行。Windows 的隐藏 offscreen/software 启动、进程采样、超时和输出目录由 [性能 runner](../../tools/windows/README.md) 管理。
+
+准备阶段使用正常 `LocalSaver` 写入确定性的 `p14e-v1` 混合历史。每 100 项按固定位置包含 98 项 1024 字节 ASCII 文本、1 项 2098176 字节 `text/plain` 长文、1 项 1200×900 RGB32 图片与 96×72 缩略图。ID 为 `p14e-000000` 起的六位索引，固定 UTC 基准减每项 1000ms 同时作为条目时间与文件修改时间。每组第 0 项正文前缀带摘要查询词，第 98 项长文最后包含磁盘尾部查询词，所以长文均排在首批 40 行之后。清单记录生成算法、全部 MIME 类型的字节数和 SHA256、每项持久化文件大小和 SHA256、三类计数与字节汇总，以及按 ID 和文件摘要顺序计算的整体 SHA256。
+
+测量阶段核对清单参数、查询、文件身份、大小、修改时间和清单整体摘要，再调用正常 `loadFromSaveDirDeferred()` 并等待真实 `deferredLoadCompleted`。`loadMilestones` 记录首批 `itemsLoaded` 后的 40 行与 `indexReady` 时的状态，`load.end` 记录完整 deferred load 后已物化的全部行。测量前释放解析后的完整清单。其文件缓存保留，准备阶段写入和清单预检均可能影响系统缓存状态。`loadMs` 从提交正常 deferred load 到完成信号观测计时。
+
+摘要命中、磁盘尾部命中、无命中各执行 1 次预热和 10 次记录，统一经过 `QuickPanelHost::setSearch()` 的正常 120ms 防抖。每次先清空查询并确认恢复全量行，再提交新查询，等待本轮精确递增 token 的 `keywordMatched`，随后逐项核对磁盘返回集合及完整宿主结果的看板 ID、条目 ID 和数量。摘要结果为每组第 0 项，磁盘尾部结果为全部长文，无命中结果为空。空模型本身不能结束无命中计时。真实长文仍完整保留在轻量 header 的 `normalizedText`，因此结果可能早于磁盘完成可见，记录的 `elapsedMs` 以完整磁盘查询完成信号为终点。`rawMs` 保留 10 个记录样本，nearest-rank 的 `p50Ms` 为排序第 5 项，`p95Ms` 为第 10 项。
+
+同一 profile 的 `artifacts/performance-dataset.json` 和 `artifacts/performance-result.json` 均含 `schemaVersion=1`、`datasetVersion=p14e-v1`、`size`、`passed=true`，`phase` 分别为 `prepare` 和 `measure`，只有阶段全部成功才提交最终文件。dataset 另外包含 `parameters`、`queries`、`types`、`items`、总字节及摘要，result 另外包含 `loadMs`、`loadMilestones`、三类查询的 `runs/rawMs/p50Ms/p95Ms`、八个 `stages` 快照以及缓存与测量端点说明。`artifacts/performance-events.jsonl` 严格只有 `phase/event/utcMs` 三个字段，四阶段依次为 `load`、`idle-before`、`search`、`idle-after`，每阶段各一条 `begin` 和 `end`，UTC 为数字毫秒。两个 idle 阶段各通过正常事件循环隐藏等待 1000ms。
+
+每个阶段快照只通过已物化模型行的 `itemPtrAt()->isMimeDataLoaded()` 观察 MIME 驻留，记录索引、行数、待载入数、已加载与未加载 MIME 行数。探针不为统计读取载荷，契约要求这些阶段的 MIME 已加载行数保持为零。宿主直接使用正常 session/model/filter 路径，测量期间不初始化 QML 窗口。CPU、Working Set、Private Bytes 及原始 50ms 采样归 runner 汇总，正式结果与原生交互边界记录在 [P14e 验证](../../docs/verification/p14e-persisted-search-baseline.md)。
+
 P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。
 
 P10b 的 `quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests` 检查内存和磁盘图片的原始像素、预览关闭后的缓存释放，以及关闭前已发起的后台读取结果失效。`quickOriginalImagePreviewZoomsAndPans` 通过真实 QML 图片视口验证原尺寸、拖动、滚轮缩放、适应窗口及短窗操作可达。均使用离屏窗口和合成数据。
