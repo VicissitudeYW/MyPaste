@@ -22,6 +22,14 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 `package-result.json` 记录 running/completed/failed 状态、`passed`、源码 HEAD 和 dirty 状态、构建/包/ZIP 路径及包内应用、bridge、ZIP 的 SHA-256。失败时保留目录和失败结果供排查，再次打包需使用新目录。`passed=true` 表示打包命令及必需文件检查完成，桌面验收状态单独记录为 `not_run`。
 
+## Windows Release 工作流
+
+`.github/workflows/release.yml` 的 Windows job 在 PowerShell 7 中复用本地入口。准备阶段调用 `bootstrap.ps1 -WithQuick`，工具链位于 runner 临时目录下的 `mypaste-toolchains`。打包阶段将相同 `-ToolchainRoot` 传给 `package.ps1`，使用全新的 `build/p15c-ci-windows-<run_id>-<run_attempt>` 目录，由打包脚本创建。每次运行及重跑均有独立目录。
+
+CI 读取本轮 `package-result.json`，要求 `passed=true`、`status=completed`、`configuration=Release`、`quickEnabled=true`、`testsEnabled=false`，并检查报告中的 ZIP 路径存在。同时核对同目录 `CMakeCache.txt` 中 Quick 开启、测试关闭、Windows 部署开启与 Release 配置。结果 JSON 输出到步骤日志，artifact 上传范围为本轮 `MPaste-<版本>-win64.zip`，缺失时步骤失败。
+
+手动 `workflow_dispatch` 生成工作流产物，选择 tag ref 时也只构建。发布 job 仅在 push 事件且 ref 类型为 tag 时执行。
+
 ## 当前用户安装管理
 
 `install.ps1` 在 PowerShell 7 中接收已解压的便携包，默认安装至 `%LOCALAPPDATA%\Programs\MyPaste`，管理当前用户桌面的单个 `MyPaste.lnk`。每次安装使用新的 `versions` 子目录，逐文件核对大小与 SHA-256 后切换 `current.json` 和快捷方式。升级时重新调用 Install。

@@ -43,67 +43,56 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Qt 6.11.2 and MinGW 13.1 straight from download.qt.io, each archive
-      # checked against the .sha1 published beside it and unpacked where the
-      # repository's Updates.xml says. The same Qt as the .deb's (Ubuntu
-      # 26.10's 6.11.2), so what builds on Linux builds here. Not through
-      # install-qt-action: aqtinstall's last release (3.3.0) does not know the
-      # repository layout Qt 6.11 moved to (qt6_6112/qt6_6112_mingw/), so
-      # 0.8.7 and 0.8.8 had no Windows zip.
-      - name: Install Qt and MinGW
+      - name: Prepare Qt Quick and MinGW
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $ProgressPreference = 'SilentlyContinue'
-          $repo = 'https://download.qt.io/online/qtsdkrepository/windows_x86/desktop'
-          $root = 'C:\Qt'
-          $prefix = "$root\6.11.2\mingw_64"
-          $stamp = '6.11.2-0-202608131017'
-          $suffix = 'Windows-Windows_11_24H2-Mingw-Windows-Windows_11_24H2-X86_64.7z'
-          $qt = "$repo/qt6_6112/qt6_6112_mingw/qt.qt6.6112.win64_mingw"
-          $archives = @(
-            @{ url = "$qt/${stamp}qtbase-$suffix"; to = $prefix },
-            @{ url = "$qt/${stamp}qtsvg-$suffix"; to = $prefix },
-            @{ url = "$qt/${stamp}qttools-$suffix"; to = $prefix },
-            @{ url = "$qt/${stamp}qttranslations-$suffix"; to = $prefix },
-            @{ url = "$qt/${stamp}MinGW-w64-x86_64-13.1.0-release-posix-seh-msvcrt-rt_v11-rev1-runtime.7z"; to = "$prefix\bin" },
-            @{ url = "$qt/${stamp}d3dcompiler_47-x64.7z"; to = "$prefix\bin" },
-            @{ url = "$qt/${stamp}opengl32sw-64-mesa_11_2_2-signed_sha256.7z"; to = "$prefix\bin" },
-            @{ url = "$repo/tools_mingw1310/qt.tools.win64_mingw1310/13.1.0-202407240918mingw1310.7z"; to = $root }
-          )
-          $download = "$env:RUNNER_TEMP\qt-archives"
-          New-Item -ItemType Directory -Force $download | Out-Null
-          foreach ($a in $archives) {
-            $file = Join-Path $download ([IO.Path]::GetFileName($a.url))
-            Write-Host "Downloading $($a.url)"
-            Invoke-WebRequest -Uri $a.url -OutFile $file -MaximumRetryCount 3 -RetryIntervalSec 5
-            $expected = (Invoke-WebRequest -Uri "$($a.url).sha1" -MaximumRetryCount 3 -RetryIntervalSec 5).Content
-            if ($expected -is [byte[]]) { $expected = [Text.Encoding]::ASCII.GetString($expected) }
-            $expected = $expected.Trim().Split(' ')[0].ToLower()
-            $actual = (Get-FileHash $file -Algorithm SHA1).Hash.ToLower()
-            if ($actual -ne $expected) { throw "SHA-1 mismatch for $file`: $actual, expected $expected" }
-            New-Item -ItemType Directory -Force $a.to | Out-Null
-            7z x $file "-o$($a.to)" -y -bso0 -bsp0
-            if ($LASTEXITCODE -ne 0) { throw "7z failed on $file" }
-          }
-          if (-not (Test-Path "$prefix\lib\cmake\Qt6\Qt6Config.cmake")) { throw "Qt was not unpacked into $prefix" }
-          $gxx = Get-ChildItem $root -Recurse -Filter 'g++.exe' | Where-Object { $_.DirectoryName -like '*\Tools\mingw*\bin' } | Select-Object -First 1
-          if (-not $gxx) { throw "MinGW was not unpacked under $root\Tools" }
-          "QT_ROOT_DIR=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $gxx.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          "$prefix\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          & $gxx.FullName --version
+          $toolchainRoot = Join-Path $env:RUNNER_TEMP 'mypaste-toolchains'
+          & ./tools/windows/bootstrap.ps1 -WithQuick -ToolchainRoot $toolchainRoot
 
       - name: Build and package
         shell: pwsh
         run: |
-          cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release "-DMPASTE_QT_ROOT=$env:QT_ROOT_DIR"
-          cmake --build build --target package --parallel
+          $ErrorActionPreference = 'Stop'
+          $toolchainRoot = Join-Path $env:RUNNER_TEMP 'mypaste-toolchains'
+          $buildDirectory = 'build/p15c-ci-windows-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT
+          & ./tools/windows/package.ps1 -ToolchainRoot $toolchainRoot -BuildDirectory $buildDirectory
+
+          $resultJson = Get-Content -LiteralPath (Join-Path $buildDirectory 'package-result.json') -Raw
+          Write-Host $resultJson
+          $result = $resultJson | ConvertFrom-Json
+          $expectedResult = [ordered]@{
+            passed = $true
+            status = 'completed'
+            configuration = 'Release'
+            quickEnabled = $true
+            testsEnabled = $false
+          }
+          foreach ($field in $expectedResult.Keys) {
+            if (-not [object]::Equals($result.$field, $expectedResult[$field])) {
+              throw "Unexpected package-result.json field '$field': $($result.$field)"
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($result.zipPath) -or -not (Test-Path -LiteralPath $result.zipPath -PathType Leaf)) {
+            throw 'The portable ZIP reported by package-result.json does not exist.'
+          }
+
+          $cache = Get-Content -LiteralPath (Join-Path $buildDirectory 'CMakeCache.txt')
+          foreach ($required in @(
+            'MPASTE_ENABLE_QUICK_UI:BOOL=ON'
+            'MPASTE_BUILD_TESTS:BOOL=OFF'
+            'MPASTE_ENABLE_WINDOWS_DEPLOY:BOOL=ON'
+            'CMAKE_BUILD_TYPE:STRING=Release'
+          )) {
+            if ($cache -cnotcontains $required) {
+              throw "Expected CMake cache entry '$required'."
+            }
+          }
 
       - uses: actions/upload-artifact@v4
         with:
           name: MPaste-${{ needs.version.outputs.version }}-win64
-          path: build/MPaste-${{ needs.version.outputs.version }}-win64.zip
+          path: build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-win64.zip
           if-no-files-found: error
 
   ubuntu:
@@ -148,7 +137,7 @@ jobs:
 
   release:
     name: Publish release
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [version, windows, ubuntu]
     runs-on: ubuntu-latest
     permissions:

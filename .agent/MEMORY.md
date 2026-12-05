@@ -34,7 +34,7 @@
 - [x] P14b｜OCR 等待状态遵循共享动效偏好，关闭动效时显示静态识别图标，保留等待状态与无障碍名称。构建、定向离屏契约和星驰审查通过，见 `docs/verification/p14b-ocr-reduced-motion.md`。
 - [ ] P15｜安装更新与桌面验收。
 - [x] P15b｜当前用户安装管理。已解压包逐文件复制核对、并列版本/入口回退、持久化事务和按双清单归属卸载。合成契约 32/0/0，星驰分组审查及独立复核通过；日常版本切换与原生桌面验收留在 P15，见 `docs/verification/p15b-per-user-install.md`。L1 初始提交指针 `e9d0b1d`（最终提交含本指针回填）。
-- [ ] P15c｜Windows 发布工作流统一 Quick 依赖和本地打包入口，核对线上分发构建配置；无远程发布授权时保留实际 Actions 运行边界。
+- [x] P15c｜Windows 发布工作流统一 Quick 依赖和本地打包入口，核对类型化结果与四项构建缓存，只上传本轮精确 ZIP，发布限定 tag push。28 项结构检查、两段 PowerShell 解析及星驰分组审查与独立复核通过；真实 Actions 执行仍待确认，见 `docs/verification/p15c-windows-release-ci.md`。L1 初始提交指针 `b307d6e`（最终提交含本指针回填）。
 - [x] P15a｜当前源码的独立 Windows Release 便携包。新目录打包入口、Quick/MCP bridge、项目 GPL/署名、相对 Qt 路径、ZIP/程序哈希及包内独立离屏启动通过，星驰分组审查与独立复核通过。安装升级、完整第三方许可材料与桌面验收留在 P15，见 `docs/verification/p15a-windows-portable-package.md`。L1 初始提交指针 `865f488`（最终提交含本指针回填）。
 - [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
 - [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
@@ -54,6 +54,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P15c 发布工作流**：新构建目录须交给 package 创建，诊断 JSON 留在日志，artifact 只包含 ZIP。发布作业同时核对事件和 ref 类型；静态验证与审查通过，远程运行边界见正式报告。
 
 - **P15b 安装管理**：文件和目录删除权限须同时绑定 manager 与 marker 的身份及完整清单，新增空目录也要保留报告；旧双方无目录字段时仅从文件祖先保守推导。锁获取失败保留持锁方结果，调用者以异常判断；仅管理指定目录的单个快捷方式，仓库根旧入口保留，路径竞态与桌面边界见正式报告。
 
