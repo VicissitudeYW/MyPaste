@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for literal Widgets preview headers, checked single/batch board copies with missing-source isolation, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with missing-source isolation, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -5786,6 +5786,174 @@ private slots:
         QTest::keyClick(host.window(),Qt::Key_Escape);
         QTRY_VERIFY(!host.window()->isVisible());
     }
+    void quickNarrowSearchFiltersRemainReadableAndKeyboardReachable() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        ClipboardBoardSession history("P03e-narrow-filters");
+        const auto now = QDateTime::currentDateTime();
+        int index = 0;
+        for (const QString &text : {QStringLiteral("Synthetic ScopeA note"),
+                QStringLiteral("Synthetic ScopeB note"), QStringLiteral("https://example.com/probe")}) {
+            auto item = sample(QStringLiteral("narrow-filter-%1").arg(index), text);
+            item.setSourceApp(index == 1 ? QStringLiteral("ScopeB") : QStringLiteral("ScopeA"));
+            item.setTime(now);
+            if (index == 0) item.setAlias(QStringLiteral("aliasunique"));
+            QVERIFY(history.appendLoaded(item));
+            ++index;
+        }
+        ClipboardApplication application({{"Clipboard", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        const auto hideOnExit = qScopeGuard([&] { host.hidePanel(); });
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *window = host.window();
+        QVERIFY(window);
+        host.showPanel();
+        QTRY_VERIFY(window->isVisible());
+        QCoreApplication::processEvents();
+        window->resize(QSize(268, 168));
+        auto *surface = visualItem(window->contentItem(), "panelSurface");
+        auto *search = visualItem(window->contentItem(), "searchField");
+        auto *toggle = visualItem(window->contentItem(), "searchFiltersToggle");
+        auto *global = visualItem(window->contentItem(), "globalSearchToggle");
+        auto *filters = visualItem(window->contentItem(), "searchFilters");
+        auto *clear = visualItem(window->contentItem(), "clearSearchFilters");
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        QVERIFY(surface && search && toggle && global && filters && clear && cards);
+        QTRY_COMPARE(surface->width(), 252.0);
+        QTRY_VERIFY(search->isVisible() && !visibleSceneRect(search).isEmpty());
+        clickQuickItem(window, search);
+        QTRY_VERIFY(toggle->isVisible() && !visibleSceneRect(toggle).isEmpty());
+        clickQuickItem(window, toggle);
+        QTRY_VERIFY(filters->isVisible() && !visibleSceneRect(filters).isEmpty());
+        QTRY_COMPARE(filters->height(), 24.0);
+        QTRY_VERIFY(cards->height() >= 24.0);
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = cards->property("currentItem").value<QQuickItem *>()));
+        QTRY_VERIFY(card->height() >= 24.0);
+        QCOMPARE(host.displayModel()->rowCount(), 3);
+        QVERIFY(!clear->isEnabled());
+
+        const auto fullyVisible = [](QQuickItem *item) {
+            return visibleSceneRect(item).contains(item->mapRectToScene(
+                QRectF(0, 0, item->width(), item->height())).adjusted(1, 1, -1, -1));
+        };
+        const auto readable = [](QQuickItem *content) {
+            return content->width() > 0 && content->height() > 0
+                && content->property("truncated").isValid()
+                && !content->property("truncated").toBool();
+        };
+        const auto rectJson = [](const QRectF &rect) {
+            return QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()};
+        };
+        const auto geometry = [&](QQuickItem *item) {
+            return QJsonObject{{"width", item->width()}, {"height", item->height()},
+                {"visible", item->isVisible()},
+                {"sceneRect", rectJson(item->mapRectToScene(QRectF(0, 0, item->width(), item->height())))},
+                {"visibleRect", rectJson(visibleSceneRect(item))}};
+        };
+        QList<QQuickItem *> boxes;
+        for (const char *name : {"searchTypeFilter", "searchSourceFilter", "searchPeriodFilter"}) {
+            auto *box = visualItem(filters, QString::fromLatin1(name));
+            QVERIFY(box);
+            QTRY_VERIFY(box->width() >= 120.0 && box->height() == 24.0);
+            auto *content = qobject_cast<QQuickItem *>(box->property("contentItem").value<QObject *>());
+            QVERIFY(content);
+            QTRY_VERIFY(readable(content));
+            QCOMPARE(box->property("currentIndex").toInt(), 0);
+            boxes.append(box);
+        }
+
+        global->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(global->hasActiveFocus());
+        QJsonArray focusedBoxes;
+        const QList<int> expectedRows{2, 1, 1};
+        const QStringList expectedLabels{QStringLiteral("文本"), QStringLiteral("ScopeA"), QStringLiteral("今天")};
+        for (int boxIndex = 0; boxIndex < boxes.size(); ++boxIndex) {
+            auto *box = boxes.at(boxIndex);
+            auto *content = qobject_cast<QQuickItem *>(box->property("contentItem").value<QObject *>());
+            auto *popup = box->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            auto *popupContent = qobject_cast<QQuickItem *>(popup->property("contentItem").value<QObject *>());
+            QVERIFY(popupContent);
+            QTest::keyClick(window, Qt::Key_Tab);
+            QTRY_VERIFY(box->hasActiveFocus());
+            QTRY_VERIFY(fullyVisible(box));
+            QTest::keyClick(window, Qt::Key_Space);
+            QTRY_VERIFY(popup->property("visible").toBool());
+            const auto popupWithinViewport = [&] {
+                const auto rect = popupContent->mapRectToScene(QRectF(
+                    0, 0, popupContent->width(), popupContent->height()));
+                const auto visible = visibleSceneRect(popupContent);
+                const auto viewport = visibleSceneRect(filters);
+                return rect.width() > 0 && visible.height() > 0
+                    && visible.width() >= rect.width() - 1.0
+                    && rect.left() >= viewport.left() - 1.0
+                    && rect.right() <= viewport.right() + 1.0;
+            };
+            QTRY_VERIFY(popupWithinViewport());
+            QTest::keyClick(window, Qt::Key_Down);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QTRY_COMPARE(box->property("currentIndex").toInt(), 1);
+            QTRY_COMPARE(host.searchType(), int(Text));
+            QTRY_COMPARE(host.searchSourceApp(), boxIndex >= 1 ? QStringLiteral("ScopeA") : QString());
+            QTRY_COMPARE(host.searchPeriod(), int(boxIndex >= 2 ? QuickPanelHost::Today : QuickPanelHost::AnyTime));
+            QTRY_COMPARE(host.displayModel()->rowCount(), expectedRows.at(boxIndex));
+            QTRY_COMPARE(box->property("displayText").toString(), expectedLabels.at(boxIndex));
+            QTRY_COMPARE(content->property("text").toString(), expectedLabels.at(boxIndex));
+            QTRY_VERIFY(box->hasActiveFocus() && fullyVisible(box) && readable(content));
+            QJsonObject state = geometry(box);
+            state.insert("name", box->objectName());
+            state.insert("displayText", box->property("displayText").toString());
+            state.insert("contentWidth", content->width());
+            state.insert("contentX", filters->property("contentX").toDouble());
+            focusedBoxes.append(state);
+        }
+        QCOMPARE(host.resultItemId(0), QStringLiteral("narrow-filter-0"));
+        QVERIFY(clear->isEnabled());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(clear->hasActiveFocus() && fullyVisible(clear));
+
+        const QImage frame = window->grabWindow();
+        const QString artifacts = QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        const QString screenshot = artifacts + QStringLiteral("/p03e-narrow-search-filters.png");
+        QVERIFY(QDir().mkpath(artifacts));
+        QVERIFY(!frame.isNull());
+        QVERIFY(frame.save(screenshot));
+        const QJsonObject report{{"contract", "quickNarrowSearchFiltersRemainReadableAndKeyboardReachable"},
+            {"themeMode", int(MPasteSettings::getInst()->getThemeMode())},
+            {"window", rectJson(QRectF(QPointF(), window->size()))}, {"filters", geometry(filters)},
+            {"focusedCombos", focusedBoxes}, {"clear", geometry(clear)}, {"cardsHeight", cards->height()},
+            {"screenshot", screenshot}};
+        qInfo().noquote() << QJsonDocument(report).toJson(QJsonDocument::Compact);
+
+        for (int boxIndex = boxes.size() - 1; boxIndex >= 0; --boxIndex) {
+            QTest::keyClick(window, Qt::Key_Tab, Qt::ShiftModifier);
+            QTRY_VERIFY(boxes.at(boxIndex)->hasActiveFocus() && fullyVisible(boxes.at(boxIndex)));
+        }
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_VERIFY(global->hasActiveFocus());
+        for (auto *control : QList<QQuickItem *>{boxes.at(0), boxes.at(1), boxes.at(2), clear}) {
+            QTest::keyClick(window, Qt::Key_Tab);
+            QTRY_VERIFY(control->hasActiveFocus() && fullyVisible(control));
+        }
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(host.searchType(), int(All));
+        QTRY_COMPARE(host.searchSourceApp(), QString());
+        QTRY_COMPARE(host.searchPeriod(), int(QuickPanelHost::AnyTime));
+        QTRY_VERIFY(!host.searchFiltersActive());
+        QTRY_COMPARE(host.displayModel()->rowCount(), 3);
+        QVERIFY(!clear->isEnabled());
+        for (auto *box : boxes) {
+            QTRY_COMPARE(box->property("currentIndex").toInt(), 0);
+            auto *content = qobject_cast<QQuickItem *>(box->property("contentItem").value<QObject *>());
+            QTRY_VERIFY(readable(content));
+        }
+        QTRY_COMPARE(filters->height(), 24.0);
+        QTRY_VERIFY(cards->height() >= 24.0);
+    }
+
     void toolbarControlsRemainReachableAtNarrowSizes() {
         ClipboardBoardSession history("P02b-narrow"),favorites("P02b-narrow-favorites"),custom("P02b-narrow-custom");
         const QString opaque=QStringLiteral("可滚动分组");

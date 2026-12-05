@@ -1,12 +1,12 @@
-// input: Quick search filters and available source applications.
+// input: Quick search filters, available source applications and viewport width.
 // output: Metadata filter changes and a clear-filters intent.
-// pos: Inline search controls; matching stays in the C++ result proxy.
+// pos: Single-row scrollable search controls; matching stays in the C++ result proxy.
 // update: Keep qml/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-RowLayout {
+Flickable {
     id: filters
     property bool motionEnabled: false
     required property int controlHeight
@@ -21,27 +21,39 @@ RowLayout {
     signal filtersChanged(int contentType, string sourceApp, int period)
     signal clearRequested()
     signal sourceOptionsRequested()
-    spacing: 6
+    property real spacing: 6
+    implicitWidth: filterRow.implicitWidth
+    implicitHeight: controlHeight
+    contentWidth: filterRow.width
+    contentHeight: height
+    flickableDirection: Flickable.HorizontalFlick
+    boundsBehavior: Flickable.StopAtBounds
+    clip: true
+    onWidthChanged: Qt.callLater(filterRow.revealFocusedControl)
+    onContentWidthChanged: Qt.callLater(filterRow.revealFocusedControl)
+    ScrollIndicator.horizontal: PanelScrollIndicator {
+        motionEnabled: filters.motionEnabled
+    }
 
     component FilterBox: ComboBox {
         id: box
         required property int controlHeight
         required property real filterRowWidth
+        readonly property real viewportX: box.x - filters.contentX
         Layout.fillWidth: true
-        Layout.minimumWidth: 0
+        Layout.minimumWidth: Layout.preferredWidth
         Layout.preferredWidth: 120
         Layout.maximumWidth: 170
         Layout.preferredHeight: controlHeight
         textRole: "label"
         valueRole: "value"
         popup.width: Math.min(box.filterRowWidth, Math.max(box.width, 170))
-        popup.x: Math.min(0, box.filterRowWidth - box.x - box.popup.width)
+        popup.x: Math.max(0, Math.min(box.viewportX,
+            box.filterRowWidth - box.popup.width)) - box.viewportX
         popup.contentItem.ScrollIndicator.vertical: PanelScrollIndicator {
             motionEnabled: filters.motionEnabled
         }
         contentItem: Text {
-            leftPadding: box.leftPadding
-            rightPadding: box.rightPadding
             text: box.displayText
             textFormat: Text.PlainText
             color: box.palette.buttonText
@@ -65,44 +77,67 @@ RowLayout {
                 verticalAlignment: Text.AlignVCenter
             }
         }
+        onActiveFocusChanged: if (activeFocus) Qt.callLater(filterRow.revealFocusedControl)
     }
 
-    FilterBox {
-        id: typeFilter
-        objectName: "searchTypeFilter"
-        Accessible.name: qsTr("内容类型")
-        controlHeight: filters.controlHeight
-        filterRowWidth: filters.width
-        model: filters.typeOptions
-        currentIndex: filters.typeOptions.findIndex(option => option.value === filters.contentType)
-        onActivated: function(index) { filters.filtersChanged(valueAt(index), filters.sourceApp, filters.period) }
-    }
-    FilterBox {
-        id: sourceFilter
-        objectName: "searchSourceFilter"
-        Accessible.name: qsTr("来源应用")
-        controlHeight: filters.controlHeight
-        filterRowWidth: filters.width
-        model: filters.sourceOptions
-        currentIndex: filters.sourceOptions.findIndex(option => option.value === filters.sourceApp)
-        onPressedChanged: if (pressed) filters.sourceOptionsRequested()
-        onActivated: function(index) { filters.filtersChanged(filters.contentType, valueAt(index), filters.period) }
-    }
-    FilterBox {
-        id: periodFilter
-        objectName: "searchPeriodFilter"
-        Accessible.name: qsTr("复制时间")
-        controlHeight: filters.controlHeight
-        filterRowWidth: filters.width
-        model: filters.periodOptions
-        currentIndex: filters.periodOptions.findIndex(option => option.value === filters.period)
-        onActivated: function(index) { filters.filtersChanged(filters.contentType, filters.sourceApp, valueAt(index)) }
-    }
-    Button {
-        objectName: "clearSearchFilters"
-        text: qsTr("清除筛选")
-        Layout.preferredHeight: filters.controlHeight
-        enabled: filters.filtersActive
-        onClicked: filters.clearRequested()
+    RowLayout {
+        id: filterRow
+        width: Math.max(filters.width, implicitWidth)
+        height: filters.controlHeight
+        spacing: filters.spacing
+
+        function revealFocusedControl() {
+            const controls = [typeFilter, sourceFilter, periodFilter, clearFilters]
+            for (let i = 0; i < controls.length; ++i) {
+                const control = controls[i]
+                if (!control.activeFocus) continue
+                if (control.x < filters.contentX)
+                    filters.contentX = control.x
+                else if (control.x + control.width > filters.contentX + filters.width)
+                    filters.contentX = control.x + control.width - filters.width
+                return
+            }
+        }
+
+        FilterBox {
+            id: typeFilter
+            objectName: "searchTypeFilter"
+            Accessible.name: qsTr("内容类型")
+            controlHeight: filters.controlHeight
+            filterRowWidth: filters.width
+            model: filters.typeOptions
+            currentIndex: filters.typeOptions.findIndex(option => option.value === filters.contentType)
+            onActivated: function(index) { filters.filtersChanged(valueAt(index), filters.sourceApp, filters.period) }
+        }
+        FilterBox {
+            id: sourceFilter
+            objectName: "searchSourceFilter"
+            Accessible.name: qsTr("来源应用")
+            controlHeight: filters.controlHeight
+            filterRowWidth: filters.width
+            model: filters.sourceOptions
+            currentIndex: filters.sourceOptions.findIndex(option => option.value === filters.sourceApp)
+            onPressedChanged: if (pressed) filters.sourceOptionsRequested()
+            onActivated: function(index) { filters.filtersChanged(filters.contentType, valueAt(index), filters.period) }
+        }
+        FilterBox {
+            id: periodFilter
+            objectName: "searchPeriodFilter"
+            Accessible.name: qsTr("复制时间")
+            controlHeight: filters.controlHeight
+            filterRowWidth: filters.width
+            model: filters.periodOptions
+            currentIndex: filters.periodOptions.findIndex(option => option.value === filters.period)
+            onActivated: function(index) { filters.filtersChanged(filters.contentType, filters.sourceApp, valueAt(index)) }
+        }
+        Button {
+            id: clearFilters
+            objectName: "clearSearchFilters"
+            text: qsTr("清除筛选")
+            Layout.preferredHeight: filters.controlHeight
+            enabled: filters.filtersActive
+            onActiveFocusChanged: if (activeFocus) Qt.callLater(filterRow.revealFocusedControl)
+            onClicked: filters.clearRequested()
+        }
     }
 }
