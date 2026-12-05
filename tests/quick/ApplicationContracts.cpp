@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for persisted search performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for persisted search/presentation performance, shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -7400,6 +7400,486 @@ private slots:
             {"searchTimingIncludes", "normal 120ms debounce, synchronous filter and full asynchronous disk search"},
             {"tailVisibility", "full normalizedText remains in light headers, so a tail result can appear before the disk-completion barrier"},
             {"fileCacheCleared", false}, {"systemClipboardEnabled", false}, {"windowCreated", false}};
+        QVERIFY(writeJson(resultPath, result));
+    }
+    void persistedPanelPresentationBaseline() {
+        if (qgetenv("MPASTE_APPLICATION_CONTRACTS_FILTER")
+            != QByteArrayLiteral("persistedPanelPresentationBaseline"))
+            QSKIP("The persisted presentation matrix requires its exact, single-function filter");
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const auto arguments = QCoreApplication::arguments();
+        QVERIFY(arguments.contains(QStringLiteral("--ui=quick")));
+        QVERIFY(arguments.contains(QStringLiteral("--application-contracts")));
+        QVERIFY(arguments.contains(QStringLiteral("--test-profile")));
+        QVERIFY(QFileInfo(RuntimeProfile::rootDir()).isAbsolute());
+        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen"));
+        QCOMPARE(qgetenv("QT_QUICK_BACKEND"), QByteArrayLiteral("software"));
+        QCOMPARE(qgetenv("MPASTE_PERFORMANCE_PHASE"), QByteArrayLiteral("measure"));
+        const auto rawSize = qgetenv("MPASTE_PERFORMANCE_SIZE");
+        QVERIFY2(rawSize == "100" || rawSize == "1000" || rawSize == "10000",
+                 "SIZE must be exactly 100, 1000 or 10000");
+        const int size = rawSize.toInt();
+        constexpr int timeoutMs = 120000;
+        constexpr int observationIntervalMs = 16;
+        constexpr int minimumInkPixels = 24;
+        constexpr int inkChannelTolerance = 32;
+        constexpr qint64 baseUtcMs = 1767225600000LL;
+        const QString targetId = QStringLiteral("p14e-000000");
+        const QString artifacts = QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts"));
+        const QString resultPath = QDir(artifacts).filePath(QStringLiteral("presentation-result.json"));
+        const QString eventsPath = QDir(artifacts).filePath(QStringLiteral("presentation-events.jsonl"));
+        QVERIFY(!QFileInfo::exists(resultPath));
+        QVERIFY(!QFileInfo::exists(eventsPath));
+        const auto writeJson = [](const QString &path, const QJsonObject &value) {
+            QSaveFile output(path);
+            if (!output.open(QIODevice::WriteOnly)) return false;
+            const auto bytes = QJsonDocument(value).toJson(QJsonDocument::Indented);
+            return output.write(bytes) == bytes.size() && output.commit();
+        };
+        const auto rectJson = [](const QRectF &rect) {
+            return QJsonObject{{"x", rect.x()}, {"y", rect.y()},
+                {"width", rect.width()}, {"height", rect.height()}};
+        };
+        ClipboardBoardSession history(QStringLiteral("P14e-history")), favorites(QStringLiteral("P14e-favorites"));
+        auto *service = history.service();
+
+        // Reuse the original P14e prepare process and data definition. Verification
+        // touches file metadata and manifest bytes, never persisted MIME contents.
+        QFile manifest(QDir(artifacts).filePath(QStringLiteral("performance-dataset.json")));
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        auto manifestBytes = manifest.readAll();
+        manifest.close();
+        QJsonParseError parseError;
+        auto document = QJsonDocument::fromJson(manifestBytes, &parseError);
+        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        QVERIFY(document.isObject());
+        auto dataset = document.object();
+        QCOMPARE(dataset.value("schemaVersion").toInt(), 1);
+        QCOMPARE(dataset.value("datasetVersion").toString(), QStringLiteral("p14e-v1"));
+        QCOMPARE(dataset.value("phase").toString(), QStringLiteral("prepare"));
+        QCOMPARE(dataset.value("size").toInt(), size);
+        QVERIFY(dataset.value("passed").toBool());
+        QCOMPARE(dataset.value("profile").toString(), RuntimeProfile::rootDir());
+        const double prepareProcessId = dataset.value("processId").toDouble();
+        QVERIFY(prepareProcessId > 0 && prepareProcessId != double(QCoreApplication::applicationPid()));
+        const QJsonObject datasetParameters{
+            {"groupSize", 100}, {"ordinaryPerGroup", 98}, {"longTextPerGroup", 1}, {"imagePerGroup", 1},
+            {"ordinaryTextBytes", 1024}, {"longTextBytes", 2 * 1024 * 1024 + 1024},
+            {"imageWidth", 1200}, {"imageHeight", 900}, {"thumbnailWidth", 96}, {"thumbnailHeight", 72},
+            {"baseUtcMs", double(baseUtcMs)}, {"itemTimeStepMs", -1000},
+            {"idFormat", "p14e- followed by six zero-padded decimal index digits"},
+            {"historyCategory", "P14e-history"}, {"favoritesCategory", "P14e-favorites"},
+            {"ordinaryPosition", "index modulo 100 is 0 through 97"},
+            {"longTextPosition", 98}, {"imagePosition", 99}, {"summaryPosition", 0},
+            {"textAlgorithm", "ASCII index/kind prefix, cyclic a-w fill, summary prefix or final tail token"},
+            {"imageAlgorithm", "RGB32 pixel ((x+index)%256,(y+index)%256,(x/8+y/8+index)%256)"},
+            {"thumbnailAlgorithm", "96x72 IgnoreAspectRatio SmoothTransformation"},
+            {"sourceApp", "P14e synthetic corpus"}, {"warmupsPerQuery", 1}, {"samplesPerQuery", 10},
+            {"queryDebounceMs", 120}, {"idleMs", 1000}, {"operationTimeoutMs", timeoutMs},
+            {"loadBatchSize", 40}, {"fileCacheCleared", false}
+        };
+        QCOMPARE(dataset.value("parameters").toObject(), datasetParameters);
+        auto items = dataset.value("items").toArray();
+        QCOMPARE(items.size(), size);
+        QStringList expectedFiles;
+        qint64 verifiedBytes = 0;
+        QCryptographicHash verifiedDigest(QCryptographicHash::Sha256);
+        for (int index = 0; index < size; ++index) {
+            const QString id = QStringLiteral("p14e-%1").arg(index, 6, 10, QLatin1Char('0'));
+            const auto entry = items.at(index).toObject();
+            QCOMPARE(entry.value("id").toString(), id);
+            const auto digest = entry.value("sha256").toString().toLatin1();
+            QCOMPARE(digest.size(), 64);
+            QCOMPARE(QByteArray::fromHex(digest).toHex(), digest);
+            const QFileInfo info(service->filePathForName(id));
+            QCOMPARE(info.size(), qint64(entry.value("persistedBytes").toDouble()));
+            QCOMPARE(info.lastModified().toMSecsSinceEpoch(), baseUtcMs - qint64(index) * 1000);
+            QCOMPARE(entry.value("copiedUtcMs").toDouble(), double(baseUtcMs - qint64(index) * 1000));
+            expectedFiles.append(id + QStringLiteral(".mpaste"));
+            verifiedBytes += info.size();
+            verifiedDigest.addData(id.toUtf8() + '\n' + digest + '\n');
+        }
+        QCOMPARE(QDir(service->saveDir()).entryList({"*.mpaste"}, QDir::Files, QDir::Name), expectedFiles);
+        QVERIFY(QDir(favorites.service()->saveDir()).entryList({"*.mpaste"}, QDir::Files).isEmpty());
+        QCOMPARE(verifiedBytes, qint64(dataset.value("persistedBytes").toDouble()));
+        const QString datasetSha256 = dataset.value("datasetSha256").toString();
+        QCOMPARE(QString::fromLatin1(verifiedDigest.result().toHex()), datasetSha256);
+        QByteArray expectedText(1024, 'a');
+        const QByteArray prefix("P14e p14e-000000 ordinary-text p14e-summary-needle ");
+        expectedText.replace(0, prefix.size(), prefix);
+        const QString expectedPreview = QString::fromUtf8(expectedText).left(512);
+        const auto firstEntry = items.first().toObject();
+        QCOMPARE(firstEntry.value("kind").toString(), QStringLiteral("ordinary-text"));
+        QCOMPARE(firstEntry.value("contentType").toInt(), int(Text));
+        QCOMPARE(firstEntry.value("normalizedTextUtf8Bytes").toInt(), 1024);
+        QCOMPARE(firstEntry.value("mime").toObject().value("text/plain").toObject().value("sha256").toString(),
+            QString::fromLatin1(QCryptographicHash::hash(expectedText, QCryptographicHash::Sha256).toHex()));
+        const QString manifestSha256 = QString::fromLatin1(
+            QCryptographicHash::hash(manifestBytes, QCryptographicHash::Sha256).toHex());
+        items = QJsonArray();
+        dataset = QJsonObject();
+        document = QJsonDocument();
+        manifestBytes.clear();
+        manifestBytes.squeeze();
+        expectedFiles = QStringList();
+
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application, nullptr, QDir(RuntimeProfile::rootDir()).filePath("pinboards.json"));
+        host.selectBoard(QStringLiteral("history"));
+        const auto hideOnExit = qScopeGuard([&] {
+            host.hidePanel();
+            if (host.window()) host.window()->hide();
+        });
+        QFile events(eventsPath);
+        QVERIFY(events.open(QIODevice::WriteOnly));
+        QElapsedTimer lifecycleTimer;
+        lifecycleTimer.start();
+        QJsonArray stages, loadMilestones;
+        const auto residentState = [&] {
+            int mimeLoaded = 0, missingRows = 0, favoritesMimeLoaded = 0;
+            for (int row = 0; row < history.model()->rowCount(); ++row) {
+                const auto *item = history.model()->itemPtrAt(row);
+                if (!item) ++missingRows;
+                else if (item->isMimeDataLoaded()) ++mimeLoaded;
+            }
+            for (int row = 0; row < favorites.model()->rowCount(); ++row) {
+                const auto *item = favorites.model()->itemPtrAt(row);
+                if (item && item->isMimeDataLoaded()) ++favoritesMimeLoaded;
+            }
+            QJsonObject state{{"indexReady", service->isIndexReady()},
+                {"indexedCount", service->indexedItemsMeta().size()}, {"totalItemCount", service->totalItemCount()},
+                {"rows", history.model()->rowCount()}, {"displayRows", host.displayModel()->rowCount()},
+                {"pendingCount", service->pendingCount()}, {"deferredLoadActive", service->deferredLoadActive()},
+                {"mimeLoadedRows", mimeLoaded}, {"missingRowPointers", missingRows},
+                {"mimeUnloadedRows", history.model()->rowCount() - mimeLoaded - missingRows},
+                {"favoritesRows", favorites.model()->rowCount()}, {"favoritesMimeLoadedRows", favoritesMimeLoaded},
+                {"selectedBoard", host.selectedBoard()}, {"searchQuery", host.filterText()},
+                {"globalSearchEnabled", host.globalSearchEnabled()}, {"searchType", host.searchType()},
+                {"searchSourceApp", host.searchSourceApp()}, {"searchPeriod", host.searchPeriod()},
+                {"loading", host.loading()}, {"presentationVisible", host.presentationVisible()},
+                {"windowVisible", host.window() && host.window()->isVisible()}};
+            if (auto *window = host.window()) {
+                state.insert("windowGeometry", rectJson(window->geometry()));
+                state.insert("devicePixelRatio", window->devicePixelRatio());
+                state.insert("dark", host.dark());
+                state.insert("animationsEnabled", host.animationsEnabled());
+                state.insert("motionEnabled", window->property("motionEnabled").toBool());
+                const auto selected = window->property("selectedItemIds");
+                state.insert("selectedEntries", QJsonValue::fromVariant(selected.canConvert<QJSValue>()
+                    ? selected.value<QJSValue>().toVariant() : selected));
+                if (auto *list = visualItem(window->contentItem(), QStringLiteral("clipList")))
+                    state.insert("currentIndex", list->property("currentIndex").toInt());
+            }
+            return state;
+        };
+        const auto mark = [&](const QString &phase, const QString &event) {
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            const QJsonObject marker{{"phase", phase}, {"event", event}, {"utcMs", double(now)}};
+            auto state = residentState();
+            state.insert("phase", phase);
+            state.insert("event", event);
+            state.insert("utcMs", double(now));
+            state.insert("monotonicMs", lifecycleTimer.nsecsElapsed() / 1000000.0);
+            stages.append(state);
+            const auto line = QJsonDocument(marker).toJson(QJsonDocument::Compact) + '\n';
+            return events.write(line) == line.size() && events.flush()
+                && state.value("mimeLoadedRows").toInt() == 0
+                && state.value("favoritesMimeLoadedRows").toInt() == 0
+                && state.value("missingRowPointers").toInt() == 0;
+        };
+        QElapsedTimer loadTimer;
+        bool firstItemsObserved = false;
+        double completeLoadMs = -1;
+        const auto milestone = [&](const QString &name) {
+            const double elapsedMs = loadTimer.nsecsElapsed() / 1000000.0;
+            auto state = residentState();
+            state.insert("name", name);
+            state.insert("elapsedMs", elapsedMs);
+            loadMilestones.append(state);
+            return elapsedMs;
+        };
+        connect(service, &ClipboardBoardService::itemsLoaded, &history, [&](const auto &) {
+            if (firstItemsObserved) return;
+            firstItemsObserved = true;
+            milestone(QStringLiteral("first-itemsLoaded"));
+        });
+        connect(service, &ClipboardBoardService::indexReady, &history, [&] {
+            milestone(QStringLiteral("indexReady"));
+        });
+        connect(service, &ClipboardBoardService::deferredLoadCompleted, &history, [&] {
+            completeLoadMs = milestone(QStringLiteral("deferredLoadCompleted"));
+        });
+        QSignalSpy loaded(service, &ClipboardBoardService::deferredLoadCompleted);
+        QSignalSpy favoritesLoaded(favorites.service(), &ClipboardBoardService::deferredLoadCompleted);
+        QVERIFY(loaded.isValid());
+        QVERIFY(favoritesLoaded.isValid());
+        QVERIFY(mark(QStringLiteral("initialize"), QStringLiteral("begin")));
+        QElapsedTimer initializeTimer;
+        initializeTimer.start();
+        QString error;
+        const bool initialized = host.initialize(&error);
+        const double initializeMs = initializeTimer.nsecsElapsed() / 1000000.0;
+        QVERIFY2(initialized, qPrintable(error));
+        QVERIFY(host.window());
+        QVERIFY(!host.window()->isVisible());
+        QVERIFY(!host.presentationVisible());
+        QVERIFY(mark(QStringLiteral("initialize"), QStringLiteral("end")));
+
+        const auto observeReadable = [&](QElapsedTimer &timer, QImage *retainedFrame) {
+            int attempts = 0, captures = 0;
+            double captureMs = 0, pixelCheckMs = 0, detectionMs = 0, previousObservationMs = 0;
+            QJsonObject inspection;
+            while (timer.elapsed() < timeoutMs) {
+                QTest::qWait(observationIntervalMs);
+                ++attempts;
+                QElapsedTimer detectionTimer;
+                detectionTimer.start();
+                QImage frame;
+                const auto readable = [&] {
+                    auto *window = host.window();
+                    auto *model = host.displayModel();
+                    inspection = QJsonObject{{"windowVisible", window && window->isVisible()},
+                        {"presentationVisible", host.presentationVisible()}, {"displayRows", model->rowCount()}};
+                    if (!window || !window->isVisible() || !host.presentationVisible() || model->rowCount() < 1)
+                        return false;
+                    const auto row = model->index(0, 0);
+                    const QString modelId = model->data(row, ClipboardQuickModel::ItemIdRole).toString();
+                    const QString modelText = model->data(row, ClipboardQuickModel::PreviewTextRole).toString();
+                    inspection.insert("modelItemId", modelId);
+                    inspection.insert("modelBoardId", host.resultBoardId(0));
+                    inspection.insert("modelTextMatches", modelText == expectedPreview);
+                    if (modelId != targetId || host.resultItemId(0) != targetId
+                        || host.resultBoardId(0) != QStringLiteral("history") || modelText != expectedPreview)
+                        return false;
+                    auto *list = visualItem(window->contentItem(), QStringLiteral("clipList"));
+                    auto *card = list ? visualItem(list, QStringLiteral("clipboardCard:") + targetId) : nullptr;
+                    auto *body = card ? visualItem(card, QStringLiteral("cardText")) : nullptr;
+                    auto *viewport = card ? visualItem(card, QStringLiteral("cardContentViewport")) : nullptr;
+                    if (!card || !body || !viewport) return false;
+                    inspection.insert("delegateItemId", card->property("stableId").toString());
+                    inspection.insert("delegateBoardId", card->property("sourceBoardId").toString());
+                    inspection.insert("delegateIndex", card->property("index").toInt());
+                    inspection.insert("bodyTextMatches", body->property("text").toString() == expectedPreview);
+                    if (card->property("stableId").toString() != targetId
+                        || card->property("sourceBoardId").toString() != QStringLiteral("history")
+                        || card->property("index").toInt() != 0 || list->property("currentIndex").toInt() != 0
+                        || qobject_cast<QQuickItem *>(list->property("currentItem").value<QObject *>()) != card
+                        || body->property("text").toString() != expectedPreview)
+                        return false;
+                    const auto bodyRect = visibleSceneRect(body).intersected(visibleSceneRect(viewport))
+                        .intersected(visibleSceneRect(card)).adjusted(1, 1, -1, -1);
+                    inspection.insert("cardVisibleRect", rectJson(visibleSceneRect(card)));
+                    inspection.insert("viewportVisibleRect", rectJson(visibleSceneRect(viewport)));
+                    inspection.insert("bodyVisibleRect", rectJson(bodyRect));
+                    if (bodyRect.width() < 32 || bodyRect.height() < 12) return false;
+                    const auto ink = body->property("color").value<QColor>();
+                    const auto background = card->property("color").value<QColor>();
+                    inspection.insert("foreground", ink.name(QColor::HexArgb));
+                    inspection.insert("background", background.name(QColor::HexArgb));
+                    if (!ink.isValid() || !background.isValid()) return false;
+                    QElapsedTimer captureTimer;
+                    captureTimer.start();
+                    frame = window->grabWindow();
+                    captureMs += captureTimer.nsecsElapsed() / 1000000.0;
+                    ++captures;
+                    if (frame.isNull()) return false;
+                    QElapsedTimer pixelTimer;
+                    pixelTimer.start();
+                    const qreal sx = qreal(frame.width()) / window->width();
+                    const qreal sy = qreal(frame.height()) / window->height();
+                    const auto roi = QRectF(bodyRect.x() * sx, bodyRect.y() * sy,
+                        bodyRect.width() * sx, bodyRect.height() * sy).toAlignedRect().intersected(frame.rect());
+                    int inkPixels = 0, minX = roi.right(), maxX = roi.left(), minY = roi.bottom(), maxY = roi.top();
+                    for (int y = roi.top(); y <= roi.bottom(); ++y) {
+                        for (int x = roi.left(); x <= roi.right(); ++x) {
+                            const auto pixel = frame.pixelColor(x, y);
+                            const int backgroundDistance = qMax(qAbs(pixel.red() - background.red()),
+                                qMax(qAbs(pixel.green() - background.green()), qAbs(pixel.blue() - background.blue())));
+                            if (pixel.alpha() >= 240 && backgroundDistance >= 64
+                                && qAbs(pixel.red() - ink.red()) <= inkChannelTolerance
+                                && qAbs(pixel.green() - ink.green()) <= inkChannelTolerance
+                                && qAbs(pixel.blue() - ink.blue()) <= inkChannelTolerance) {
+                                ++inkPixels;
+                                minX = qMin(minX, x); maxX = qMax(maxX, x);
+                                minY = qMin(minY, y); maxY = qMax(maxY, y);
+                            }
+                        }
+                    }
+                    pixelCheckMs += pixelTimer.nsecsElapsed() / 1000000.0;
+                    inspection.insert("captureWidth", frame.width());
+                    inspection.insert("captureHeight", frame.height());
+                    inspection.insert("captureImageDpr", frame.devicePixelRatio());
+                    inspection.insert("captureScaleX", sx);
+                    inspection.insert("captureScaleY", sy);
+                    inspection.insert("pixelRegion", rectJson(roi));
+                    inspection.insert("foregroundPixels", inkPixels);
+                    inspection.insert("foregroundSpanWidth", inkPixels ? maxX - minX + 1 : 0);
+                    inspection.insert("foregroundSpanHeight", inkPixels ? maxY - minY + 1 : 0);
+                    return inkPixels >= minimumInkPixels && maxX - minX + 1 >= 8 && maxY - minY + 1 >= 3;
+                }();
+                detectionMs += detectionTimer.nsecsElapsed() / 1000000.0;
+                const double observedMs = timer.nsecsElapsed() / 1000000.0;
+                inspection.insert("passed", readable);
+                inspection.insert("elapsedMs", observedMs);
+                inspection.insert("previousObservationMs", previousObservationMs);
+                inspection.insert("lastObservationGapMs", observedMs - previousObservationMs);
+                inspection.insert("attempts", attempts);
+                inspection.insert("captures", captures);
+                inspection.insert("captureMs", captureMs);
+                inspection.insert("pixelCheckMs", pixelCheckMs);
+                inspection.insert("detectionMs", detectionMs);
+                if (readable) {
+                    if (retainedFrame) *retainedFrame = frame;
+                    inspection.insert("state", residentState());
+                    return inspection;
+                }
+                previousObservationMs = observedMs;
+            }
+            inspection.insert("failureReason", "Timed out waiting for exact history first-card text and foreground pixels");
+            return inspection;
+        };
+        QImage firstFrame, lastReshowFrame;
+        QVERIFY(mark(QStringLiteral("first-show"), QStringLiteral("begin")));
+        const auto firstStartState = residentState();
+        double showEntryMs = -1;
+        loadTimer.start();
+        application.loadFromSaveDir();
+        QTimer::singleShot(0, &host, [&] {
+            showEntryMs = loadTimer.nsecsElapsed() / 1000000.0;
+            host.showPanel();
+        });
+        auto firstShow = observeReadable(loadTimer, &firstFrame);
+        firstShow.insert("startState", firstStartState);
+        firstShow.insert("showEntryMs", showEntryMs);
+        QVERIFY2(firstShow.value("passed").toBool(), qPrintable(QString::fromUtf8(QJsonDocument(firstShow).toJson())));
+        QVERIFY(mark(QStringLiteral("first-show"), QStringLiteral("end")));
+        QVERIFY(mark(QStringLiteral("load-rest"), QStringLiteral("begin")));
+        while ((loaded.isEmpty() || favoritesLoaded.isEmpty()) && loadTimer.elapsed() < timeoutMs)
+            QTest::qWait(observationIntervalMs);
+        QCOMPARE(loaded.count(), 1);
+        QCOMPARE(favoritesLoaded.count(), 1);
+        QVERIFY(service->isIndexReady());
+        QCOMPARE(service->pendingCount(), 0);
+        QVERIFY(!service->deferredLoadActive());
+        QCOMPARE(history.model()->rowCount(), size);
+        QCOMPARE(host.displayModel()->rowCount(), size);
+        QCOMPARE(service->indexedItemsMeta().size(), size);
+        QCOMPARE(loadMilestones.size(), 3);
+        QCOMPARE(loadMilestones.first().toObject().value("name").toString(), QStringLiteral("first-itemsLoaded"));
+        QCOMPARE(loadMilestones.first().toObject().value("rows").toInt(), 40);
+        QVERIFY(completeLoadMs >= 0);
+        QVERIFY(mark(QStringLiteral("load-rest"), QStringLiteral("end")));
+
+        const auto hideFully = [&] {
+            host.hidePanel();
+            QElapsedTimer hideTimer;
+            hideTimer.start();
+            while ((host.window()->isVisible() || host.presentationVisible()) && hideTimer.elapsed() < timeoutMs)
+                QTest::qWait(observationIntervalMs);
+            return !host.window()->isVisible() && !host.presentationVisible();
+        };
+        QJsonArray reshowRuns, rawMs;
+        QList<double> sortedMs;
+        QVERIFY(mark(QStringLiteral("reshow"), QStringLiteral("begin")));
+        for (int iteration = 0; iteration < 10; ++iteration) {
+            QVERIFY2(hideFully(), "Each reshow requires complete native-window and presentation hiding");
+            const auto startState = residentState();
+            QCOMPARE(startState.value("rows").toInt(), size);
+            QVERIFY(startState.value("indexReady").toBool());
+            QVERIFY(!startState.value("deferredLoadActive").toBool());
+            QVERIFY(!startState.value("loading").toBool());
+            QCOMPARE(startState.value("pendingCount").toInt(), 0);
+            QCOMPARE(host.selectedBoard(), QStringLiteral("history"));
+            QVERIFY(host.filterText().isEmpty());
+            QVERIFY(!host.hasSearchCriteria());
+            QCOMPARE(startState.value("selectedEntries").toArray().size(), 0);
+            QElapsedTimer showTimer;
+            showTimer.start();
+            host.showPanel();
+            auto run = observeReadable(showTimer, iteration == 9 ? &lastReshowFrame : nullptr);
+            run.insert("iteration", iteration);
+            run.insert("startState", startState);
+            QVERIFY2(run.value("passed").toBool(), qPrintable(QString::fromUtf8(QJsonDocument(run).toJson())));
+            reshowRuns.append(run);
+            const auto elapsedMs = run.value("elapsedMs").toDouble();
+            rawMs.append(elapsedMs);
+            sortedMs.append(elapsedMs);
+        }
+        QVERIFY(mark(QStringLiteral("reshow"), QStringLiteral("end")));
+        QVERIFY(hideFully());
+        QVERIFY(mark(QStringLiteral("idle-after"), QStringLiteral("begin")));
+        QTest::qWait(1000);
+        QVERIFY(!host.window()->isVisible());
+        QVERIFY(!host.presentationVisible());
+        QVERIFY(mark(QStringLiteral("idle-after"), QStringLiteral("end")));
+        events.close();
+        QCOMPARE(stages.size(), 10);
+        std::sort(sortedMs.begin(), sortedMs.end());
+        QCOMPARE(sortedMs.size(), 10);
+        const QString firstPng = QDir(artifacts).filePath(QStringLiteral("presentation-first-show.png"));
+        const QString lastPng = QDir(artifacts).filePath(QStringLiteral("presentation-last-reshow.png"));
+        QVERIFY(firstFrame.save(firstPng, "PNG"));
+        QVERIFY(lastReshowFrame.save(lastPng, "PNG"));
+        QJsonObject screen;
+        if (auto *actualScreen = host.window()->screen()) {
+            screen = QJsonObject{{"name", actualScreen->name()}, {"geometry", rectJson(actualScreen->geometry())},
+                {"availableGeometry", rectJson(actualScreen->availableGeometry())},
+                {"devicePixelRatio", actualScreen->devicePixelRatio()}};
+        }
+        double totalCaptureMs = firstShow.value("captureMs").toDouble();
+        double totalPixelCheckMs = firstShow.value("pixelCheckMs").toDouble();
+        double totalDetectionMs = firstShow.value("detectionMs").toDouble();
+        int totalAttempts = firstShow.value("attempts").toInt();
+        for (const auto &value : reshowRuns) {
+            const auto run = value.toObject();
+            totalCaptureMs += run.value("captureMs").toDouble();
+            totalPixelCheckMs += run.value("pixelCheckMs").toDouble();
+            totalDetectionMs += run.value("detectionMs").toDouble();
+            totalAttempts += run.value("attempts").toInt();
+        }
+        const QJsonObject result{{"schemaVersion", 1}, {"datasetVersion", "p14e-v1"},
+            {"size", size}, {"phase", "measure"}, {"passed", true}, {"scenario", "presentation"},
+            {"processId", double(QCoreApplication::applicationPid())}, {"prepareProcessId", prepareProcessId},
+            {"profile", RuntimeProfile::rootDir()}, {"qtVersion", QString::fromLatin1(qVersion())},
+            {"platform", QGuiApplication::platformName()}, {"quickBackend", QString::fromUtf8(qgetenv("QT_QUICK_BACKEND"))},
+            {"renderLoopEnvironment", QString::fromUtf8(qgetenv("QSG_RENDER_LOOP"))},
+            {"qpaPlatformEnvironment", QString::fromUtf8(qgetenv("QT_QPA_PLATFORM"))},
+            {"qpaPlatformPluginPath", QString::fromUtf8(qgetenv("QT_QPA_PLATFORM_PLUGIN_PATH"))},
+            {"logicalProcessors", QThread::idealThreadCount()}, {"screen", screen},
+            {"datasetSha256", datasetSha256}, {"manifestSha256", manifestSha256},
+            {"manifestVerification", "exact P14e parameters, profile, independent PID, ordered IDs, file set, sizes and times, recomputed manifest digest, first deterministic text digest, file contents not rehashed"},
+            {"datasetParameters", datasetParameters},
+            {"parameters", QJsonObject{{"firstShowSamples", 1}, {"reshowSamples", 10},
+                {"observationIntervalMs", observationIntervalMs}, {"operationTimeoutMs", timeoutMs},
+                {"idleMs", 1000}, {"minimumBodyWidthDip", 32}, {"minimumBodyHeightDip", 12},
+                {"bodyInsetDip", 1}, {"minimumInkPixels", minimumInkPixels},
+                {"inkChannelTolerance", inkChannelTolerance}, {"minimumBackgroundChannelDistance", 64},
+                {"minimumPixelAlpha", 240}, {"minimumInkSpanWidthPx", 8}, {"minimumInkSpanHeightPx", 3},
+                {"retainedFrames", 2}, {"animationPreferencesOverridden", false}}},
+            {"target", QJsonObject{{"boardId", "history"}, {"itemId", targetId}, {"modelRow", 0},
+                {"expectedPreviewText", expectedPreview}, {"expectedPreviewCharacters", 512},
+                {"expectedPreviewSha256", QString::fromLatin1(QCryptographicHash::hash(
+                    expectedPreview.toUtf8(), QCryptographicHash::Sha256).toHex())},
+                {"expectationSource", "deterministic p14e-v1 ordinary index-zero algorithm, no MIME read"}}},
+            {"initializeMs", initializeMs}, {"loadMs", completeLoadMs}, {"loadMilestones", loadMilestones},
+            {"firstShow", firstShow}, {"reshow", QJsonObject{{"runs", reshowRuns}, {"rawMs", rawMs},
+                {"p50Ms", sortedMs.at(4)}, {"p95Ms", sortedMs.at(9)}}}, {"stages", stages},
+            {"detectionTotals", QJsonObject{{"attempts", totalAttempts}, {"captureMs", totalCaptureMs},
+                {"pixelCheckMs", totalPixelCheckMs}, {"detectionMs", totalDetectionMs}}},
+            {"screenshots", QJsonObject{{"firstShow", firstPng}, {"lastReshow", lastPng},
+                {"encodedAfterIdle", true}}},
+            {"percentileMethod", "nearest-rank, ceil(p*n), ten reshow samples give p50=rank5 and p95=rank10, first show is one raw sample"},
+            {"firstShowEndpoint", "before application.loadFromSaveDir until exact first-card foreground pixels observed after normal zero-delay showPanel"},
+            {"reshowEndpoint", "showPanel submission after fully hidden until the same exact first-card foreground pixels observed"},
+            {"timingIncludes", "normal event processing and 16ms waits, model/delegate/geometry checks, frame capture, pixel checks and load milestone observation overhead"},
+            {"timingExcludes", "function-entry QApplication/font/theme initialization, corpus prepare, manifest preflight, result serialization, PNG encoding and post-observation snapshots"},
+            {"measurementBoundary", "offscreen software rendering, warm file cache, captured pixels at reported surface scale, no native desktop/compositor or process cold-start claim"},
+            {"fileCacheCleared", false}, {"systemClipboardEnabled", false}, {"desktopIntegrationEnabled", false},
+            {"cleanup", QJsonObject{{"windowVisible", host.window()->isVisible()},
+                {"presentationVisible", host.presentationVisible()}, {"idleMs", 1000},
+                {"finalState", residentState()}, {"processExitVerificationOwner", "runner"}}}};
         QVERIFY(writeJson(resultPath, result));
     }
     void quickSearchFindsFullMemoryAndPersistedMime() {

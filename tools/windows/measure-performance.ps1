@@ -1,22 +1,31 @@
 # input: A Quick Debug test build, the bootstrap toolchain manifest, and requested p14e-v1 sizes.
 # output: A new repository-local result.json, retained synthetic profiles, logs, events and CPU/memory samples.
-# pos: P14e persisted-search baseline runner with separate hidden preparation and measurement processes.
+# pos: P14e search and P14f presentation runner with separate hidden preparation and measurement processes.
 # update: Keep tools/windows/README.md in sync with parameters, report schema and sampling boundaries.
 #requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet(100,1000,10000)][int[]]$Sizes = @(100,1000,10000),
     [string]$BuildDirectory = 'build',
-    [string]$OutputDirectory = ('build/p14e-performance-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)),
+    [string]$OutputDirectory,
     [string]$ToolchainRoot = (Join-Path $env:LOCALAPPDATA 'MyPasteDev\toolchains'),
     [ValidateRange(10,7200)][int]$PrepareTimeoutSeconds = 900,
-    [ValidateRange(10,7200)][int]$MeasureTimeoutSeconds = 300
+    [ValidateRange(10,7200)][int]$MeasureTimeoutSeconds = 300,
+    [ValidateSet('Search','Presentation')][string]$Scenario = 'Search'
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')))
 $sampleIntervalMs = 50
-$filter = 'persistedSearchPerformanceBaseline'
-$phaseNames = @('load','idle-before','search','idle-after')
+$prepareFilter = 'persistedSearchPerformanceBaseline'
+$filter = if ($Scenario -eq 'Presentation') { 'persistedPanelPresentationBaseline' } else { $prepareFilter }
+$phaseNames = if ($Scenario -eq 'Presentation') { @('initialize','first-show','load-rest','reshow','idle-after') } else { @('load','idle-before','search','idle-after') }
+$requiredSampledPhases = if ($Scenario -eq 'Presentation') { @('idle-after') } else { @('idle-before','search','idle-after') }
+$measurementPrefix = if ($Scenario -eq 'Presentation') { 'presentation' } else { 'performance' }
+$scenarioLabel = if ($Scenario -eq 'Presentation') { 'P14f presentation' } else { 'P14e search' }
+if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) {
+    $outputPrefix = if ($Scenario -eq 'Presentation') { 'p14f-presentation-' } else { 'p14e-performance-' }
+    $OutputDirectory = 'build/' + $outputPrefix + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
+}
 
 function Get-NormalizedPath([string]$Path, [string]$Label) {
     if ([string]::IsNullOrWhiteSpace($Path) -or $Path.StartsWith('\\?\') -or $Path.StartsWith('\\.\')) {
@@ -75,6 +84,9 @@ function Invoke-PerformanceProcess([string]$Profile, [string]$Phase, [int]$Size,
     $stdoutPath = Join-Path $RunDirectory "$Phase.stdout.txt"
     $stderrPath = Join-Path $RunDirectory "$Phase.stderr.txt"
     $samplesPath = Join-Path $RunDirectory 'measure-samples.jsonl'
+    $processFilter = if ($Phase -eq 'prepare') { $prepareFilter } else { $filter }
+    $Record.scenario = $Scenario
+    $Record.contractFilter = $processFilter
     $Record.stdout = $stdoutPath
     $Record.stderr = $stderrPath
     $Record.sampleFile = if ($Phase -eq 'measure') { $samplesPath } else { $null }
@@ -113,7 +125,7 @@ function Invoke-PerformanceProcess([string]$Profile, [string]$Phase, [int]$Size,
         $start.Environment['QT_QPA_PLATFORM_PLUGIN_PATH'] = Join-Path $qtRoot 'plugins\platforms'
         $start.Environment['QT_QPA_PLATFORM'] = 'offscreen'
         $start.Environment['QT_QUICK_BACKEND'] = 'software'
-        $start.Environment['MPASTE_APPLICATION_CONTRACTS_FILTER'] = $filter
+        $start.Environment['MPASTE_APPLICATION_CONTRACTS_FILTER'] = $processFilter
         $start.Environment['MPASTE_PERFORMANCE_PHASE'] = $Phase
         $start.Environment['MPASTE_PERFORMANCE_SIZE'] = [string]$Size
         foreach ($argument in @('--ui=quick','--test-profile',$Profile,'--application-contracts')) { $start.ArgumentList.Add($argument) }
@@ -209,7 +221,8 @@ function Get-PhaseSummaries([string]$EventsPath, [Collections.Generic.List[objec
     Assert-UnlinkedPath $EventsPath
     if (-not (Test-Path -LiteralPath $EventsPath -PathType Leaf)) { throw "Missing probe events: $EventsPath" }
     $events = @(Get-Content -LiteralPath $EventsPath | ForEach-Object { $_ | ConvertFrom-Json })
-    if ($events.Count -ne 8) { throw 'Expected exactly eight performance events for the four ordered phases.' }
+    $expectedEventCount = $phaseNames.Count * 2
+    if ($events.Count -ne $expectedEventCount) { throw "Expected exactly $expectedEventCount performance events for the $($phaseNames.Count) ordered $Scenario phases." }
     $summaries = @()
     for ($index = 0; $index -lt $phaseNames.Count; $index++) {
         $name = $phaseNames[$index]
@@ -277,6 +290,9 @@ $binary = Join-Path $buildRoot 'MPaste.exe'
 $report = [ordered]@{
     schemaVersion = 1
     datasetVersion = 'p14e-v1'
+    scenario = $Scenario
+    prepareFilter = $prepareFilter
+    measureFilter = $filter
     status = 'running'
     passed = $false
     exitCode = $null
@@ -339,23 +355,23 @@ try {
             prepare = [ordered]@{}
             measure = [ordered]@{}
             datasetReport = Join-Path $artifacts 'performance-dataset.json'
-            measurementReport = Join-Path $artifacts 'performance-result.json'
-            eventsFile = Join-Path $artifacts 'performance-events.jsonl'
+            measurementReport = Join-Path $artifacts "$measurementPrefix-result.json"
+            eventsFile = Join-Path $artifacts "$measurementPrefix-events.jsonl"
             phases = @()
         }
         $report.runs += $run
         Save-Report
-        Write-Host "P14e size $size preparing in an isolated hidden process."
+        Write-Host "$scenarioLabel size $size preparing the shared p14e-v1 dataset in an isolated hidden process."
         $null = Invoke-PerformanceProcess $profile 'prepare' $size $runDirectory $run.prepare $PrepareTimeoutSeconds
         $null = Read-ProbeReport $run.datasetReport $size 'prepare'
         Save-Report
-        Write-Host "P14e size $size measuring with 50 ms CPU/memory sampling."
+        Write-Host "$scenarioLabel size $size measuring with 50 ms CPU/memory sampling."
         $samples = Invoke-PerformanceProcess $profile 'measure' $size $runDirectory $run.measure $MeasureTimeoutSeconds
         $run.phases = @(Get-PhaseSummaries $run.eventsFile $samples)
         Save-Report
         $null = Read-ProbeReport $run.measurementReport $size 'measure'
-        if (@($run.phases | Where-Object { $_.phase -ne 'load' -and $_.coverage -ne 'sampled' }).Count -gt 0) {
-            throw "Size $size has insufficient idle/search sampling evidence."
+        if (@($run.phases | Where-Object { $_.phase -in $requiredSampledPhases -and $_.coverage -ne 'sampled' }).Count -gt 0) {
+            throw "Size $size has insufficient $Scenario sampling evidence for $($requiredSampledPhases -join ', ')."
         }
         $run.passed = $true
         Save-Report

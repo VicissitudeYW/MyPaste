@@ -112,6 +112,16 @@ P14e 的 `persistedSearchPerformanceBaseline` 只接受 `MPASTE_APPLICATION_CONT
 
 每个阶段快照只通过已物化模型行的 `itemPtrAt()->isMimeDataLoaded()` 观察 MIME 驻留，记录索引、行数、待载入数、已加载与未加载 MIME 行数。探针不为统计读取载荷，契约要求这些阶段的 MIME 已加载行数保持为零。宿主直接使用正常 session/model/filter 路径，测量期间不初始化 QML 窗口。CPU、Working Set、Private Bytes 及原始 50ms 采样归 runner 汇总，正式结果与原生交互边界记录在 [P14e 验证](../../docs/verification/p14e-persisted-search-baseline.md)。
 
+P14f 的 `persistedPanelPresentationBaseline` 只接受精确单方法 FILTER、`PHASE=measure` 和 `SIZE=100|1000|10000`，要求 `--ui=quick --application-contracts --test-profile <独立绝对目录>`、实际 offscreen 平台、`QT_QUICK_BACKEND=software`，并关闭系统剪贴板和桌面整合。普通全契约会 QSKIP。每档沿用原 `persistedSearchPerformanceBaseline` 的独立 prepare 进程和原 `p14e-v1` 数据，测量进程核对完整数据参数、profile、不同 PID、全部有序 ID、文件集合/大小/固定修改时间及清单摘要，再释放完整清单。文件内容不重新哈希，首项预期的 1024 字节正文及前 512 字符由确定性算法直接构造，并与清单中的原文摘要比对。
+
+探针依次构造 session/application/host、计时 `host.initialize()`，再从 `application.loadFromSaveDir()` 提交前开始首显计时，按程序 `--show` 路径的零延迟 timer 调用 `showPanel()`。此前没有载入历史。`firstShow.elapsedMs` 只有一个原始样本，另记实际显示入口偏移，首批 `itemsLoaded` 的 40 行、`indexReady` 和完整 `deferredLoadCompleted` 的单调时钟及模型状态。等待正常全量载入与空收藏板完成后，进行十次重显。每次先确认实际窗口和 presentation 都完全隐藏、全量模型/索引已就绪、没有查询与显式多选，再从 `showPanel()` 提交前开始计时。`reshow.runs/rawMs` 保留十个原值，nearest-rank p50 使用排序第 5 项、p95 使用第 10 项。
+
+可读终点要求第零行模型与当前 delegate 都命中 `history/p14e-000000`，模型和正文 Label 均精确等于预期的 512 字符。正文、卡片、Flickable 和窗口的实际可见交集向内缩 1 DIP 后至少为 32×12 DIP。观察以约 16ms `qWait` 推进正常事件循环，不调用 `forceLayout` 或 `ensurePolished`。实际 `grabWindow()` 图像按捕获宽高和窗口逻辑尺寸映射正文区域，至少 24 个像素须满足 alpha≥240、与正文前景色各 RGB 通道差≤32、与卡片背景至少一个通道差≥64，墨迹跨度至少为 8×3 像素。报告逐次保存身份、精确正文匹配、可见区域、捕获尺寸/缩放、前景色及墨迹计数。
+
+计时到实际像素检查通过后取值，包含观察等待、捕获、像素检查和载入里程碑观察开销。每次记录尝试数、捕获次数、累计捕获/像素检查/整体检测成本、前次观测时间及实际观测间隔，汇总检测总成本。PNG 只保留首显与最后一次重显两帧，并在最终隐藏和正常事件循环空闲 1000ms 后编码保存为 `presentation-first-show.png`、`presentation-last-reshow.png`。动效偏好使用正常软件后端门禁，探针只记录实际 `animationsEnabled` 与 `motionEnabled`。原始平台环境、窗口/屏幕几何、DPR、主题、选择/查询/载入状态及全部已物化行的 MIME 驻留均进入结果，阶段快照要求 MIME 已加载行数为零。
+
+输出 `artifacts/presentation-result.json` 共享 `schemaVersion=1`、`datasetVersion=p14e-v1`、`size`、`phase=measure`、`passed=true` 外层字段，并增加 `initializeMs/loadMs/loadMilestones/firstShow/reshow/stages/detectionTotals/screenshots/cleanup`。最终 JSON 和 PNG 均在计时阶段之外写入。`presentation-events.jsonl` 严格按 `initialize`、`first-show`、`load-rest`、`reshow`、`idle-after` 的顺序各写一条 begin/end，共十条，字段只有 `phase/event/utcMs`，UTC 为数字毫秒。runner 负责独立进程退出检查和 CPU、Working Set、Private Bytes 的原始采样，短阶段资源样本不足时保留 null。结果覆盖离屏软件呈现和保留文件缓存的函数内加载/显示区间，函数入口以前的 QApplication、字体和主题初始化不计入，原生桌面合成与进程冷启动须另行测量。实际结果见 [P14f 验证](../../docs/verification/p14f-panel-readable-baseline.md)。
+
 P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。
 
 P10b 的 `quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests` 检查内存和磁盘图片的原始像素、预览关闭后的缓存释放，以及关闭前已发起的后台读取结果失效。`quickOriginalImagePreviewZoomsAndPans` 通过真实 QML 图片视口验证原尺寸、拖动、滚轮缩放、适应窗口及短窗操作可达。均使用离屏窗口和合成数据。

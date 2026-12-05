@@ -82,11 +82,11 @@ CI 读取本轮 `package-result.json`，要求 `passed=true`、`status=completed
 
 build/verify 的 `-BuildDirectory` 接受相对仓库根目录的路径或仓库内绝对路径；规范化后拒绝仓库根、仓库外、空路径及含链接目录的路径。两次调用须指定相同目录；verify 从该目录读取 EXE/CTest，并将本轮 profile 和验证报告写入该目录，原有清理标记与范围检查保持有效。默认验证不访问系统剪贴板，也不会结束已有实例。`manual.ps1` 仍使用默认 `build/MPaste.exe`；显式 `-SystemClipboard` 仍要求使用者手动退出冲突实例。
 
-## 持久化检索性能基线
+## 持久化检索与面板呈现性能基线
 
 `measure-performance.ps1` 在 PowerShell 7 中复用 bootstrap 的工具链 manifest，读取已有的 Quick Debug 测试构建。先通过 `build.ps1 -WithTests -WithQuick -BuildDirectory 'build'` 准备二进制，再运行性能入口。`-BuildDirectory` 默认 `build`，`-ToolchainRoot` 默认 `%LOCALAPPDATA%\MyPasteDev\toolchains`，含义与构建入口相同。
 
-`-Sizes` 接受互不重复的 `100`、`1000`、`10000`，默认按此顺序运行三个规模，显式传入时按参数顺序串行执行。每规模使用一个 GUID profile，由独立的 prepare 和 measure 进程先后使用。两个进程均设置 Hidden、offscreen 平台及 `QT_QUICK_BACKEND=software`，固定调用 `--ui=quick --test-profile <profile> --application-contracts` 和精确的 `MPASTE_APPLICATION_CONTRACTS_FILTER=persistedSearchPerformanceBaseline`，通过 `MPASTE_PERFORMANCE_PHASE=prepare|measure` 与 `MPASTE_PERFORMANCE_SIZE` 选择阶段及规模。`systemClipboardRequested=false`，数据与日志均属于本轮合成 profile。
+`-Scenario Search|Presentation` 默认 `Search`，位于参数列表末尾。Search 运行 P14e 持久化检索，Presentation 运行 P14f 正常首卡可读与完全隐藏后重显。`-Sizes` 接受互不重复的 `100`、`1000`、`10000`，默认按此顺序运行三个规模，显式传入时按参数顺序串行执行。每规模使用一个 GUID profile，由独立的 prepare 和 measure 进程先后使用。两个进程均设置 Hidden、offscreen 平台及 `QT_QUICK_BACKEND=software`，固定调用 `--ui=quick --test-profile <profile> --application-contracts`，通过 `MPASTE_PERFORMANCE_PHASE=prepare|measure` 与 `MPASTE_PERFORMANCE_SIZE` 选择阶段及规模。prepare 始终精确使用 `MPASTE_APPLICATION_CONTRACTS_FILTER=persistedSearchPerformanceBaseline`，复用原 `p14e-v1` 数据定义。measure 在 Search 下使用同一 FILTER，在 Presentation 下精确使用 `persistedPanelPresentationBaseline`。`systemClipboardRequested=false`，数据与日志均属于本轮合成 profile。
 
 首次核对先测 100 条，通过后仅运行余下两个规模。每条命令由脚本创建新的输出目录。
 
@@ -95,17 +95,24 @@ build/verify 的 `-BuildDirectory` 接受相对仓库根目录的路径或仓库
 ./tools/windows/measure-performance.ps1 -Sizes 1000,10000 -BuildDirectory 'build' -OutputDirectory ('build/p14e-remaining-' + [Guid]::NewGuid().ToString('N'))
 ```
 
-`-OutputDirectory` 默认使用 `build/p14e-performance-<时间>-<随机值>`。BuildDirectory 和 OutputDirectory 须为仓库根下的路径，输出根必须尚不存在。路径中的链接、设备命名空间、无效 Windows 文件名及文件型祖先均会在写入前拒绝。输入 manifest、运行库、二进制及探针报告也校验链接。输出路径预检失败直接抛出，取得新输出目录后的异常写入 `result.json`，状态为 `failed`、`passed=false`、`exitCode=1`。全部请求规模通过时为 `completed`、`passed=true`、`exitCode=0`，脚本退出码与报告一致。
+Presentation 按相同顺序测量，用新输出目录保留本场景证据。
 
-输出根 `result.json` 的 schemaVersion 为 1，datasetVersion 为 `p14e-v1`，保存源码 HEAD/dirty 状态、二进制 SHA-256、工具链和机器信息、逻辑处理器数量、请求规模、50 ms 目标采样间隔、文件缓存保留状态及各规模的 `runs`。每个 `size-<数量>` 目录保留 `prepare.stdout.txt`、`prepare.stderr.txt`、`measure.stdout.txt`、`measure.stderr.txt`、`measure-samples.jsonl` 和 `profile-<GUID>`。profile 内 `artifacts/performance-dataset.json`、`performance-result.json`、`performance-events.jsonl` 分别由探针写入，完整保留。runner 仅核对前两份报告约定的 schemaVersion、datasetVersion、size、phase 和布尔 passed 字段，要求两个子进程均 exit 0。
+```powershell
+./tools/windows/measure-performance.ps1 -Scenario Presentation -Sizes 100 -BuildDirectory 'build' -OutputDirectory ('build/p14f-100-' + [Guid]::NewGuid().ToString('N'))
+./tools/windows/measure-performance.ps1 -Scenario Presentation -Sizes 1000,10000 -BuildDirectory 'build' -OutputDirectory ('build/p14f-remaining-' + [Guid]::NewGuid().ToString('N'))
+```
 
-`measure-samples.jsonl` 每行记录一个所属测量进程的 `processId`、`utcMs`、`elapsedMs`、累计 `totalProcessorTimeMs`、字节数 `workingSet64` 与 `privateMemorySize64`。采样目标间隔为 50 ms，实际间隔按原始时间戳核对。`runs[].phases` 按 `load`、`idle-before`、`search`、`idle-after` 保存事件起止 UTC 和 `eventWallMs`，仅取事件闭区间内的样本。`cpuTimeMs` 为区间首尾采样的累计 CPU 差，`wallTimeMs` 为这两个样本的 UTC 差，`normalizedCpuPercent = 100 × cpuTimeMs ÷ wallTimeMs ÷ logicalProcessorCount`。`peakWorkingSet64` 和 `peakPrivateMemorySize64` 为阶段内采样峰值，样本总量与首尾时间同时保留。
+`-OutputDirectory` 在 Search 下默认使用 `build/p14e-performance-<时间>-<随机值>`，Presentation 下默认使用 `build/p14f-presentation-<时间>-<随机值>`。BuildDirectory 和 OutputDirectory 须为仓库根下的路径，输出根必须尚不存在。路径中的链接、设备命名空间、无效 Windows 文件名及文件型祖先均会在写入前拒绝。输入 manifest、运行库、二进制及探针报告也校验链接。输出路径预检失败直接抛出，取得新输出目录后的异常写入 `result.json`，状态为 `failed`、`passed=false`、`exitCode=1`。全部请求规模通过时为 `completed`、`passed=true`、`exitCode=0`，脚本退出码与报告一致。
 
-阶段内至少两点且墙钟差为正时 coverage 为 `sampled`。短 load 样本不足时 coverage 为 `insufficient_samples`，CPU、采样墙钟和归一化百分比为 null，仍保存可得的峰值。idle-before、search 或 idle-after 样本不足，以及四阶段事件缺失、乱序或格式异常均使本轮失败。探针的两个 idle 各等待 1000 ms，搜索阶段记录正常异步查询耗时及分位数，具体统计见保留的 performance-result.json。文件缓存状态记录为 `filesystem_cache_not_cleared`。
+输出根 `result.json` 的 schemaVersion 为 1，datasetVersion 为 `p14e-v1`，保存 `scenario`、`prepareFilter`、`measureFilter`、源码 HEAD/dirty 状态、二进制 SHA-256、工具链和机器信息、逻辑处理器数量、请求规模、50 ms 目标采样间隔、文件缓存保留状态及各规模的 `runs`。每个 `size-<数量>` 目录保留 `prepare.stdout.txt`、`prepare.stderr.txt`、`measure.stdout.txt`、`measure.stderr.txt`、`measure-samples.jsonl` 和 `profile-<GUID>`，两个进程记录各自的 `scenario` 与 `contractFilter`。profile 内 `artifacts/performance-dataset.json` 由共享 prepare 探针写入。Search measure 写入 `performance-result.json`、`performance-events.jsonl`，Presentation measure 写入 `presentation-result.json`、`presentation-events.jsonl`，均完整保留。runner 核对 dataset 与 measurement 报告的共同外层字段，要求 schemaVersion=1、datasetVersion=`p14e-v1`、size 等于请求规模、phase 分别为 `prepare` 和 `measure`、passed 为布尔 true，两个子进程均须 exit 0。
 
-`-PrepareTimeoutSeconds` 默认 900，`-MeasureTimeoutSeconds` 默认 300，均可在 10–7200 秒内调整。超时或运行异常通过启动时持有的 Process 对象结束本轮具体子进程，最多等待 5 秒退出，并保存 PID、退出码、timedOut、terminated、错误与已有日志/采样。所有 profile 和证据保留，再次运行使用新输出目录。桌面验收状态记录为 `not_run`，首帧、滚动、GPU 与真实前台交互由相应验收项记录。
+`measure-samples.jsonl` 每行记录一个所属测量进程的 `processId`、`utcMs`、`elapsedMs`、累计 `totalProcessorTimeMs`、字节数 `workingSet64` 与 `privateMemorySize64`。采样目标间隔为 50 ms，实际间隔按原始时间戳核对。`runs[].phases` 在 Search 下按 `load`、`idle-before`、`search`、`idle-after` 排列，在 Presentation 下按 `initialize`、`first-show`、`load-rest`、`reshow`、`idle-after` 排列，各阶段均保存事件起止 UTC 和 `eventWallMs`，仅取事件闭区间内的样本。`cpuTimeMs` 为区间首尾采样的累计 CPU 差，`wallTimeMs` 为这两个样本的 UTC 差，`normalizedCpuPercent = 100 × cpuTimeMs ÷ wallTimeMs ÷ logicalProcessorCount`。`peakWorkingSet64` 和 `peakPrivateMemorySize64` 为阶段内采样峰值，样本总量与首尾时间同时保留。
 
-固定机器参数、各规模测量结果及验收边界见 [P14e 持久化检索基线](../../docs/verification/p14e-persisted-search-baseline.md)。
+阶段内至少两点且墙钟差为正时 coverage 为 `sampled`。样本不足时 coverage 为 `insufficient_samples`，CPU、采样墙钟和归一化百分比为 null，仍保存可得的峰值。Search 要求 idle-before、search、idle-after 均有覆盖，load 可样本不足，严格核对四阶段共八个 begin/end 事件。Presentation 只要求最终 idle-after 有覆盖，其余短阶段允许样本不足，严格核对五阶段共十个 begin/end 事件。两个场景均拒绝事件缺失、额外事件、乱序或格式异常。Search 探针的两个 idle 各等待 1000 ms，Presentation 在完全隐藏后等待约 1000 ms。搜索查询或首显/十次重显的原始耗时与分位数见各自 measurement 报告。文件缓存状态记录为 `filesystem_cache_not_cleared`。
+
+`-PrepareTimeoutSeconds` 默认 900，`-MeasureTimeoutSeconds` 默认 300，均可在 10–7200 秒内调整。超时或运行异常通过启动时持有的 Process 对象结束本轮具体子进程，最多等待 5 秒退出，并保存 PID、退出码、timedOut、terminated、错误与已有日志/采样。所有 profile 和证据保留，再次运行使用新输出目录。桌面验收状态记录为 `not_run`，Presentation 的首卡可读计时来自软件离屏呈现并包含探针的截图检测开销，原生桌面首帧、滚动、GPU 与真实前台交互由相应验收项记录。
+
+固定机器参数、各规模测量结果及验收边界见 [P14e 持久化检索基线](../../docs/verification/p14e-persisted-search-baseline.md)和 [P14f 首卡可读与重显基线](../../docs/verification/p14f-panel-readable-baseline.md)。
 
 ## 隔离验证
 
