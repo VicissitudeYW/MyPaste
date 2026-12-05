@@ -1,5 +1,5 @@
 // input: Application-owned folder sharing service and existing board display names.
-// output: Modeless explicit snapshot publication, refresh and import controls.
+// output: Local source selection and explicit version controls with relation/baseline feedback.
 // pos: Shared Widgets presentation used by both panel hosts.
 // update: Keep widget/README.md and translations/README.md in sync.
 #pragma once
@@ -38,6 +38,12 @@ private:
     void refreshConfiguration();
     void refreshAvailable();
     void refreshState();
+    void refreshRelations();
+    void refreshSourceItems();
+    void publishLinkedRoot();
+    void importAndLink();
+    void publishUpdate();
+    void applyUpdate();
     void applyFolder();
     void browseFolder();
     void publishSnapshot();
@@ -53,7 +59,15 @@ private:
     QPushButton *browse_;
     QPushButton *apply_;
     QLabel *sourceNotice_;
+    QComboBox *sourceBoardBox_;
+    QComboBox *sourceItemBox_;
     QPushButton *publish_;
+    QPushButton *publishLinked_;
+    QComboBox *linkedItem_;
+    QLabel *relationNotice_;
+    QPushButton *publishUpdate_;
+    QPushButton *applyUpdate_;
+    QPushButton *importLinked_;
     QListWidget *available_;
     QPushButton *refresh_;
     QComboBox *targetBoard_;

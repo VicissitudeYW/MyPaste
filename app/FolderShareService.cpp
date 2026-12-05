@@ -1,5 +1,5 @@
 // input: Explicit UI requests, profile-local settings and bounded portable snapshot bundles.
-// output: Immutable publication and durable intent-based imports into independent local boards.
+// output: Immutable versions, validated bounded ledgers and intent-before-payload recovery.
 // pos: Application service. Workers handle bundle/ledger I/O, GUI owns items and model changes.
 // update: Keep app/README.md and folder-sharing verification documentation in sync.
 #include "FolderShareService.h"
@@ -91,12 +91,113 @@ bool validLedgerEntry(const QJsonValue &value)
         && QDateTime::fromString(entry.value(QStringLiteral("importTime")).toString(), Qt::ISODateWithMs).isValid();
 }
 
+bool validLocalTarget(const QJsonObject &object)
+{
+    const QString board = object.value(QStringLiteral("board")).toString();
+    return object.value(QStringLiteral("exchange")).isString()
+        && QDir::isAbsolutePath(object.value(QStringLiteral("exchange")).toString())
+        && !board.isEmpty() && !board.contains(QLatin1Char('/')) && !board.contains(QLatin1Char('\\'))
+        && FolderShareBundle::isUuid(object.value(QStringLiteral("item")).toString())
+        && FolderShareBundle::isUuid(object.value(QStringLiteral("origin")).toString())
+        && FolderShareBundle::isUuid(object.value(QStringLiteral("lineage")).toString())
+        && FolderShareBundle::isUuid(object.value(QStringLiteral("version")).toString())
+        && validDigest(object.value(QStringLiteral("manifest")))
+        && validDigest(object.value(QStringLiteral("payload")));
+}
+
+bool validLinkedLedger(const QJsonObject &ledger)
+{
+    if (!ledger.value(QStringLiteral("links")).isArray()
+        || !ledger.value(QStringLiteral("operations")).isArray()) return false;
+    const QJsonArray links = ledger.value(QStringLiteral("links")).toArray();
+    const QJsonArray operations = ledger.value(QStringLiteral("operations")).toArray();
+    if (links.size() + operations.size() + ledger.value(QStringLiteral("entries")).toArray().size()
+        > MaxLedgerEntries) return false;
+    QSet<QString> targets;
+    for (const QJsonValue &value : links) {
+        const QJsonObject link = value.toObject();
+        if (!exactKeys(link, {"exchange", "board", "item", "origin", "lineage", "version",
+                "manifest", "payload", "mime"}) || !validLocalTarget(link)
+            || !validDigest(link.value("mime"))) return false;
+        const QString key = link.value("board").toString() + QLatin1Char('\n') + link.value("item").toString();
+        if (targets.contains(key)) return false;
+        targets.insert(key);
+    }
+    QSet<QString> completed;
+    QSet<QString> pending;
+    for (const QJsonValue &value : operations) {
+        const QJsonObject op = value.toObject();
+        if (!exactKeys(op, {"exchange", "board", "item", "origin", "lineage", "version",
+                "manifest", "payload", "parent", "oldMime", "newMime", "action", "state",
+                "time", "manifestJson"}) || !validLocalTarget(op)
+            || !validDigest(op.value("newMime"))) return false;
+        const QString action = op.value("action").toString();
+        if (action != "publishRoot" && action != "publishUpdate"
+            && action != "importLink" && action != "applyUpdate") return false;
+        if (!validDigest(op.value("oldMime"))
+            && !(action == "importLink" && op.value("oldMime").isString()
+                && op.value("oldMime").toString().isEmpty())) return false;
+        if (!op.value("parent").isString() || (!op.value("parent").toString().isEmpty()
+            && !FolderShareBundle::isUuid(op.value("parent").toString()))) return false;
+        if (op.value("parent").toString() == op.value("version").toString()) return false;
+        if (!QDateTime::fromString(op.value("time").toString(), Qt::ISODateWithMs).isValid()
+            || !op.value("manifestJson").isString()
+            || op.value("manifestJson").toString().toUtf8().size() > FolderShareBundle::MaxManifestBytes)
+            return false;
+        const QString status = op.value("state").toString();
+        if (status != "pending" && status != "complete") return false;
+        const QString target = op.value("board").toString() + QLatin1Char('\n') + op.value("item").toString();
+        const QString key = target + QLatin1Char('\n') + op.value("version").toString();
+        if (completed.contains(key) || (status == "pending" && pending.contains(target))) return false;
+        completed.insert(key);
+        if (status == "pending") pending.insert(target);
+        for (const auto &entry : op) {
+            if (entry.isString() && (entry.toString().contains(QChar::Null)
+                || entry.toString().size() > FolderShareBundle::MaxManifestBytes)) return false;
+        }
+    }
+    return true;
+}
+
+bool validateLedger(const QJsonObject &ledger, QString *error,
+                    const std::atomic_bool *cancelled = nullptr)
+{
+    if (!exactKeys(ledger, {QStringLiteral("version"), QStringLiteral("entries"),
+            QStringLiteral("links"), QStringLiteral("operations")})
+        || !ledger.value(QStringLiteral("version")).isDouble()
+        || ledger.value(QStringLiteral("version")).toDouble() != 2.0
+        || !ledger.value(QStringLiteral("entries")).isArray())
+        return ledgerError(error, "The local import ledger is invalid. Its existing contents were kept.");
+    const QJsonArray entries = ledger.value(QStringLiteral("entries")).toArray();
+    if (entries.size() > MaxLedgerEntries)
+        return ledgerError(error, "The local import ledger has reached its size limit.");
+    QSet<QString> keys;
+    QSet<QString> localIds;
+    for (const QJsonValue &value : entries) {
+        if (cancelled && cancelled->load()) return ledgerError(error, "Folder sharing was cancelled.");
+        if (!validLedgerEntry(value))
+            return ledgerError(error, "The local import ledger is invalid. Its existing contents were kept.");
+        const QJsonObject entry = value.toObject();
+        const QString key = entry.value(QStringLiteral("shareId")).toString() + QLatin1Char('\n')
+            + entry.value(QStringLiteral("targetBoardId")).toString();
+        const QString local = entry.value(QStringLiteral("localItemId")).toString();
+        if (keys.contains(key) || localIds.contains(local))
+            return ledgerError(error, "The local import ledger contains conflicting entries.");
+        keys.insert(key);
+        localIds.insert(local);
+    }
+    if (!validLinkedLedger(ledger))
+        return ledgerError(error, "The linked sharing ledger is invalid. Its existing contents were kept.");
+    return true;
+}
+
 bool readLedger(const QString &path, QJsonObject *ledger, QString *error,
                 const std::atomic_bool *cancelled)
 {
     if (!FolderShareBundle::safePath(path, true, error)) return false;
     if (!QFileInfo::exists(path)) {
-        *ledger = QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("entries"), QJsonArray()}};
+        *ledger = QJsonObject{{QStringLiteral("version"), 2}, {QStringLiteral("entries"), QJsonArray()},
+            {QStringLiteral("links"), QJsonArray()}, {QStringLiteral("operations"), QJsonArray()}};
         return true;
     }
     QFile file(path);
@@ -117,35 +218,27 @@ bool readLedger(const QString &path, QJsonObject *ledger, QString *error,
     const QJsonDocument document = QJsonDocument::fromJson(bytes, &parse);
     const QJsonObject object = document.object();
     if (parse.error != QJsonParseError::NoError || !document.isObject()
-        || !exactKeys(object, {QStringLiteral("version"), QStringLiteral("entries")})
         || !object.value(QStringLiteral("version")).isDouble()
-        || object.value(QStringLiteral("version")).toDouble() != 1.0
+        || (object.value(QStringLiteral("version")).toDouble() != 1.0
+            && object.value(QStringLiteral("version")).toDouble() != 2.0)
+        || !exactKeys(object, object.value(QStringLiteral("version")).toInt() == 1
+            ? QStringList{QStringLiteral("version"), QStringLiteral("entries")}
+            : QStringList{QStringLiteral("version"), QStringLiteral("entries"),
+                QStringLiteral("links"), QStringLiteral("operations")})
         || !object.value(QStringLiteral("entries")).isArray())
         return ledgerError(error, "The local import ledger is invalid. Its existing contents were kept.");
-    const QJsonArray entries = object.value(QStringLiteral("entries")).toArray();
-    if (entries.size() > MaxLedgerEntries)
-        return ledgerError(error, "The local import ledger has reached its size limit.");
-    QSet<QString> keys;
-    QSet<QString> localIds;
-    for (const QJsonValue &value : entries) {
-        if (cancelled->load()) return ledgerError(error, "Folder sharing was cancelled.");
-        if (!validLedgerEntry(value))
-            return ledgerError(error, "The local import ledger is invalid. Its existing contents were kept.");
-        const QJsonObject entry = value.toObject();
-        const QString key = entry.value(QStringLiteral("shareId")).toString() + QLatin1Char('\n')
-            + entry.value(QStringLiteral("targetBoardId")).toString();
-        const QString local = entry.value(QStringLiteral("localItemId")).toString();
-        if (keys.contains(key) || localIds.contains(local))
-            return ledgerError(error, "The local import ledger contains conflicting entries.");
-        keys.insert(key);
-        localIds.insert(local);
-    }
     *ledger = object;
-    return true;
+    ledger->insert(QStringLiteral("version"), 2);
+    if (object.value(QStringLiteral("version")).toInt() == 1) {
+        ledger->insert(QStringLiteral("links"), QJsonArray());
+        ledger->insert(QStringLiteral("operations"), QJsonArray());
+    }
+    return validateLedger(*ledger, error, cancelled);
 }
 
 bool writeLedger(const QString &path, const QJsonObject &ledger, QString *error)
 {
+    if (!validateLedger(ledger, error)) return false;
     const QByteArray bytes = QJsonDocument(ledger).toJson(QJsonDocument::Compact);
     if (bytes.size() > MaxLedgerBytes)
         return ledgerError(error, "The local import ledger has reached its size limit.");
@@ -226,6 +319,13 @@ bool prepareImport(const QString &exchange, const QString &shareId, const QStrin
         return ledgerError(error, "Another folder-sharing operation is using this profile. Retry shortly.");
     if (!FolderShareBundle::safePath(lockPath, false, error)
         || !readLedger(work->ledgerPath, &work->ledger, error, cancelled)) return false;
+    for (const QJsonValue &value : work->ledger.value(QStringLiteral("operations")).toArray()) {
+        const QJsonObject op = value.toObject();
+        if (op.value("version").toString() == shareId
+            && (op.value("manifest").toString() != QString::fromLatin1(work->snapshot.manifestSha256.toHex())
+                || op.value("payload").toString() != QString::fromLatin1(work->snapshot.payloadSha256.toHex())))
+            return ledgerError(error, "This version ID has different manifest or payload bytes. The local item was kept.");
+    }
     QJsonArray entries = work->ledger.value(QStringLiteral("entries")).toArray();
     for (int index = 0; index < entries.size(); ++index) {
         if (cancelled->load()) return ledgerError(error, "Folder sharing was cancelled.");
@@ -245,7 +345,8 @@ bool prepareImport(const QString &exchange, const QString &shareId, const QStrin
         work->targetDirectory = targetDirectory;
         return true;
     }
-    if (entries.size() >= MaxLedgerEntries)
+    if (entries.size() + work->ledger.value("links").toArray().size()
+            + work->ledger.value("operations").toArray().size() >= MaxLedgerEntries)
         return ledgerError(error, "The local import ledger has reached its size limit.");
     work->localItemId = newUuid();
     work->importTime = QDateTime::currentDateTimeUtc();
@@ -262,6 +363,253 @@ bool prepareImport(const QString &exchange, const QString &shareId, const QStrin
     if (cancelled->load()) return ledgerError(error, "Folder sharing was cancelled.");
     return writeLedger(work->ledgerPath, work->ledger, error);
 }
+
+QString digestText(const QByteArray &digest) { return QString::fromLatin1(digest.toHex()); }
+
+bool sameBundle(const QJsonObject &identity, const Snapshot &snapshot)
+{
+    return identity.value("manifest").toString() == digestText(snapshot.manifestSha256)
+        && identity.value("payload").toString() == digestText(snapshot.payloadSha256)
+        && identity.value("origin").toString() == snapshot.originPublisherId
+        && identity.value("lineage").toString() == snapshot.lineageId;
+}
+
+int linkIndex(const QJsonObject &ledger, const QString &board, const QString &item)
+{
+    const QJsonArray links = ledger.value("links").toArray();
+    for (int index = 0; index < links.size(); ++index) {
+        const QJsonObject link = links.at(index).toObject();
+        if (link.value("board").toString() == board && link.value("item").toString() == item) return index;
+    }
+    return -1;
+}
+
+struct LinkedWork {
+    QJsonObject ledger;
+    QJsonObject intent;
+    QString ledgerPath;
+    QString targetDirectory;
+    Snapshot snapshot;
+    FolderShareBundle::Prepared prepared;
+    int operationIndex = -1;
+    bool complete = false;
+    bool publish = false;
+    bool bundleCommitted = false;
+    bool recovering = false;
+    std::shared_ptr<QLockFile> lock;
+};
+
+bool lockLinkedLedger(LinkedWork *work, QString *error, const std::atomic_bool *cancelled)
+{
+    const QString directory = ledgerDirectory();
+    if (!FolderShareBundle::safePath(directory, true, error) || !QDir().mkpath(directory)
+        || !FolderShareBundle::safePath(directory, false, error))
+        return ledgerError(error, "The local import ledger directory could not be created safely.");
+    const QString lockPath = QDir(directory).filePath(QStringLiteral("imports.lock"));
+    if (!FolderShareBundle::safePath(lockPath, true, error)) return false;
+    work->lock = std::make_shared<QLockFile>(lockPath);
+    work->lock->setStaleLockTime(30000);
+    if (!work->lock->tryLock(0))
+        return ledgerError(error, "Another folder-sharing operation is using this profile. Retry shortly.");
+    work->ledgerPath = QDir(directory).filePath(QStringLiteral("imports.json"));
+    return FolderShareBundle::safePath(lockPath, false, error)
+        && readLedger(work->ledgerPath, &work->ledger, error, cancelled);
+}
+
+bool prepareLinked(const QString &exchange, const QString &saveRoot, const QString &action,
+                   const QString &board, const QString &item, const QString &share,
+                   Snapshot source, const ClipboardBoardService::IndexedSourceSnapshot &localSource,
+                   LinkedWork *work, QString *error,
+                   const std::atomic_bool *cancelled)
+{
+    if (!FolderShareBundle::validateFolder(exchange, saveRoot, ledgerDirectory(), error)
+        || !FolderShareBundle::safePath(work->targetDirectory, true, error)
+        || !FolderShareBundle::containsPath(saveRoot, work->targetDirectory)
+        || !lockLinkedLedger(work, error, cancelled)) return false;
+    work->publish = action == "publishRoot" || action == "publishUpdate";
+    if (!work->publish) {
+        if (!FolderShareBundle::read(exchange, share, &work->snapshot, error, cancelled)) return false;
+        if (work->snapshot.version != 2)
+            return ledgerError(error, "This is a snapshot without a link. Import an independent copy or select a linked version.");
+    }
+    QJsonArray operations = work->ledger.value("operations").toArray();
+    for (int index = 0; index < operations.size(); ++index) {
+        const QJsonObject op = operations.at(index).toObject();
+        if (!work->publish && op.value("version").toString() == share && !sameBundle(op, work->snapshot))
+            return ledgerError(error, "This version ID has different manifest or payload bytes. The local item was kept.");
+        const bool sameTarget = op.value("board").toString() == board
+            && (action == "importLink" || op.value("item").toString() == item);
+        const bool resume = work->publish ? op.value("state").toString() == "pending"
+            : op.value("version").toString() == share;
+        if (!sameTarget || !resume
+            || (op.value("action").toString() != action
+                && !(action == "applyUpdate" && op.value("state").toString() == "complete"))
+            || op.value("exchange").toString() != exchange) continue;
+        work->operationIndex = index;
+        work->intent = op;
+        work->complete = op.value("state").toString() == "complete";
+        work->recovering = !work->complete;
+        if (work->complete) return true;
+        if (action == "publishUpdate" || action == "applyUpdate") {
+            const int index = linkIndex(work->ledger, board, item);
+            const QJsonObject baselineLink = index < 0 ? QJsonObject()
+                : work->ledger.value("links").toArray().at(index).toObject();
+            Snapshot baseline;
+            if (baselineLink.value("exchange").toString() != exchange
+                || baselineLink.value("version").toString() != op.value("parent").toString()
+                || baselineLink.value("origin") != op.value("origin")
+                || baselineLink.value("lineage") != op.value("lineage")
+                || !FolderShareBundle::read(exchange, op.value("parent").toString(), &baseline, error, cancelled)
+                || !sameBundle(baselineLink, baseline)) {
+                *error = FolderShareService::tr("The linked baseline %1 is missing or changed. Restore that exact version before retrying.")
+                    .arg(op.value("parent").toString());
+                return false;
+            }
+        }
+        if (work->publish) {
+            const QByteArray manifest = op.value("manifestJson").toString().toUtf8();
+            if (QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex()
+                != op.value("manifest").toString().toLatin1())
+                return ledgerError(error, "The pending publication identity is invalid. Its files were kept.");
+            const QString path = QDir(exchange).filePath(op.value("version").toString()
+                + QStringLiteral("/manifest.json"));
+            work->bundleCommitted = QFileInfo::exists(path);
+            if (work->bundleCommitted) {
+                if (!FolderShareBundle::read(exchange, op.value("version").toString(),
+                        &work->snapshot, error, cancelled) || !sameBundle(op, work->snapshot))
+                    return ledgerError(error, "This version ID has different manifest or payload bytes. The local item was kept.");
+            } else {
+                if (!FolderShareBundle::restorePrepared(exchange, manifest, source.mime,
+                        &work->prepared, error, cancelled)
+                    || work->prepared.snapshot.id != op.value("version").toString()
+                    || !sameBundle(op, work->prepared.snapshot)
+                    || digestText(FolderShareBundle::mimeRevision(source.mime)) != op.value("newMime").toString())
+                    return ledgerError(error, "The pending publication identity is invalid. Its files were kept.");
+                work->snapshot = work->prepared.snapshot;
+            }
+        }
+        return true;
+    }
+    // One outstanding transaction per target must converge before a different action can start.
+    for (const QJsonValue &value : operations) {
+        const QJsonObject op = value.toObject();
+        if (op.value("state").toString() == "pending" && op.value("board").toString() == board
+            && op.value("item").toString() == item)
+            return ledgerError(error, "A linked operation is pending for this item. Retry that operation first.");
+    }
+    if (!work->publish) {
+        // Earlier independent imports also bind immutable version identities.
+        for (const QJsonValue &value : work->ledger.value("entries").toArray()) {
+            const QJsonObject entry = value.toObject();
+            if (entry.value("shareId").toString() == share
+                && (entry.value("manifestSha256").toString() != digestText(work->snapshot.manifestSha256)
+                    || entry.value("payloadSha256").toString() != digestText(work->snapshot.payloadSha256)))
+                return ledgerError(error, "This version ID has different manifest or payload bytes. The local item was kept.");
+        }
+    }
+    const int existing = linkIndex(work->ledger, board, item);
+    QJsonObject link;
+    if (existing >= 0) link = work->ledger.value("links").toArray().at(existing).toObject();
+    if (action == "publishRoot" && !link.isEmpty())
+        return ledgerError(error, "This item is already linked. Publish an update using its existing relation.");
+    if (action == "publishUpdate" || action == "applyUpdate") {
+        if (link.isEmpty() || link.value("exchange").toString() != exchange)
+            return ledgerError(error, "Select an item linked to this exchange folder.");
+        Snapshot baseline;
+        if (!FolderShareBundle::read(exchange, link.value("version").toString(), &baseline, error, cancelled)
+            || !sameBundle(link, baseline)) {
+            *error = FolderShareService::tr("The linked baseline %1 is missing or changed. Restore that exact version before retrying.")
+                .arg(link.value("version").toString());
+            return false;
+        }
+        if (action == "applyUpdate" && (work->snapshot.originPublisherId != link.value("origin").toString()
+            || work->snapshot.lineageId != link.value("lineage").toString()
+            || work->snapshot.parentVersionId != link.value("version").toString()))
+            return ledgerError(error, "This version is not the direct successor of the linked baseline. Keep both versions or import a separate copy.");
+    }
+    if (action == "importLink") {
+        // A lineage has one local linked target per board. Never silently replace that relation.
+        for (const QJsonValue &value : work->ledger.value("links").toArray()) {
+            const QJsonObject other = value.toObject();
+            if (other.value("board").toString() == board && other.value("lineage").toString() == work->snapshot.lineageId
+                && other.value("origin").toString() == work->snapshot.originPublisherId)
+                return ledgerError(error, "This board already has a linked item for this lineage. Apply the version to that item or import a separate copy.");
+        }
+        for (const QJsonValue &value : operations) {
+            const QJsonObject other = value.toObject();
+            if (other.value("state").toString() == "pending"
+                && other.value("board").toString() == board
+                && other.value("lineage").toString() == work->snapshot.lineageId
+                && other.value("origin").toString() == work->snapshot.originPublisherId)
+                return ledgerError(error, "A linked operation is pending for this item. Retry that operation first.");
+        }
+    }
+    if (action == "applyUpdate") {
+        // Reject local conflicts before recording an intent that could later be
+        // mistaken for a previously committed update with exact new content.
+        QMap<QString, QByteArray> current;
+        const QFileInfo before(localSource.meta.filePath);
+        if (localSource.meta.name != item || before.size() != localSource.fileSize
+            || before.lastModified() != localSource.lastModified
+            || !FolderShareBundle::containsPath(saveRoot, localSource.meta.filePath)
+            || !FolderShareBundle::readSourceMime(localSource.meta.filePath,
+                localSource.meta.mimeDataOffset, &current, error, cancelled))
+            return ledgerError(error, "The linked item changed, was deleted or is still saving. Keep local content and retry after resolving the conflict.");
+        const QFileInfo after(localSource.meta.filePath);
+        if (after.size() != localSource.fileSize || after.lastModified() != localSource.lastModified
+            || digestText(FolderShareBundle::mimeRevision(current)) != link.value("mime").toString())
+            return ledgerError(error, "The linked item has local content changes. Import this version as a separate copy to keep both.");
+    }
+    if (operations.size() + work->ledger.value("entries").toArray().size()
+            + work->ledger.value("links").toArray().size() + 2 > MaxLedgerEntries)
+        return ledgerError(error, "The local import ledger has reached its size limit.");
+    if (work->publish) {
+        source.version = 2;
+        source.id = newUuid();
+        source.originPublisherId = action == "publishRoot" ? source.publisherId : link.value("origin").toString();
+        source.lineageId = action == "publishRoot" ? newUuid() : link.value("lineage").toString();
+        source.parentVersionId = action == "publishRoot" ? QString() : link.value("version").toString();
+        if (!FolderShareBundle::serialize(exchange, source, &work->prepared, error, cancelled)) return false;
+        work->snapshot = work->prepared.snapshot;
+    }
+    const Snapshot &version = work->snapshot;
+    const QString oldMime = action == "importLink" ? QString()
+        : work->publish ? digestText(FolderShareBundle::mimeRevision(source.mime)) : link.value("mime").toString();
+    work->intent = QJsonObject{{"exchange", exchange}, {"board", board},
+        {"item", action == "importLink" ? newUuid() : item}, {"origin", version.originPublisherId},
+        {"lineage", version.lineageId}, {"version", version.id}, {"parent", version.parentVersionId},
+        {"manifest", digestText(version.manifestSha256)}, {"payload", digestText(version.payloadSha256)},
+        {"oldMime", oldMime}, {"newMime", digestText(FolderShareBundle::mimeRevision(version.mime))},
+        {"action", action}, {"state", "pending"},
+        {"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+        {"manifestJson", work->publish ? QString::fromUtf8(work->prepared.manifest) : QString()}};
+    work->operationIndex = operations.size();
+    operations.append(work->intent);
+    work->ledger.insert(QStringLiteral("operations"), operations);
+    if (cancelled->load()) return ledgerError(error, "Folder sharing was cancelled.");
+    return writeLedger(work->ledgerPath, work->ledger, error);
+}
+
+bool completeLinked(LinkedWork *work, QString *error)
+{
+    QJsonArray operations = work->ledger.value("operations").toArray();
+    QJsonObject op = work->intent;
+    op.insert(QStringLiteral("state"), QStringLiteral("complete"));
+    operations.replace(work->operationIndex, op);
+    QJsonArray links = work->ledger.value("links").toArray();
+    QJsonObject link;
+    for (const QString &key : {QStringLiteral("exchange"), QStringLiteral("board"), QStringLiteral("item"),
+            QStringLiteral("origin"), QStringLiteral("lineage"), QStringLiteral("version"),
+            QStringLiteral("manifest"), QStringLiteral("payload")}) link.insert(key, op.value(key));
+    link.insert(QStringLiteral("mime"), op.value("newMime"));
+    const int index = linkIndex(work->ledger, op.value("board").toString(), op.value("item").toString());
+    if (index < 0) links.append(link);
+    else links.replace(index, link);
+    work->ledger.insert(QStringLiteral("operations"), operations);
+    work->ledger.insert(QStringLiteral("links"), links);
+    return writeLedger(work->ledgerPath, work->ledger, error);
+}
+
 }
 
 class FolderShareService::Private {
@@ -306,6 +654,7 @@ public:
         error.clear();
         message.clear();
         busy = true;
+        durable = false;
     }
 
     void finish(const QString &reason = {})
@@ -356,6 +705,8 @@ public:
     QPointer<ClipboardApplication> application;
     QString folder;
     QVariantList available;
+    QVariantList relations;
+    bool durable = false;
     bool busy = false;
     QString error;
     QString message;
@@ -394,6 +745,7 @@ bool FolderShareService::configureFolder(const QString &path, QString *error)
     ++d->generation;
     d->folder = configured;
     d->available.clear();
+    d->relations.clear();
     d->error.clear();
     d->operation.clear();
     d->shareId.clear();
@@ -416,6 +768,206 @@ QVariantMap FolderShareService::state() const
 }
 
 QVariantList FolderShareService::available() const { return d->available; }
+QVariantList FolderShareService::relations() const { return d->relations; }
+
+bool FolderShareService::requestPublishLinkedRoot(const QString &boardId, const QString &itemId)
+{
+    return requestLinked(QStringLiteral("publishRoot"), boardId, itemId);
+}
+
+bool FolderShareService::requestImportAndLink(const QString &shareId, const QString &targetBoardId)
+{
+    return requestLinked(QStringLiteral("importLink"), targetBoardId, {}, shareId);
+}
+
+bool FolderShareService::requestPublishUpdate(const QString &boardId, const QString &itemId)
+{
+    return requestLinked(QStringLiteral("publishUpdate"), boardId, itemId);
+}
+
+bool FolderShareService::requestApplyUpdate(const QString &shareId, const QString &boardId, const QString &itemId)
+{
+    return requestLinked(QStringLiteral("applyUpdate"), boardId, itemId, shareId);
+}
+
+bool FolderShareService::requestLinked(const QString &action, const QString &boardId,
+                                     const QString &itemId, const QString &shareId)
+{
+    if (!d->ready()) return false;
+    const bool publish = action == "publishRoot" || action == "publishUpdate";
+    if ((!publish && !FolderShareBundle::isUuid(shareId))
+        || (action != "importLink" && !FolderShareBundle::isUuid(itemId)))
+        return d->reject(tr("Select a valid linked version and local item."));
+    const QPointer<ClipboardBoardSession> session = d->application->board(boardId);
+    const QPointer<ClipboardBoardService> service = session ? session->service() : nullptr;
+    if (!session || !service) return d->reject(tr("Choose an existing target board."));
+    if (!service->isIndexReady()) return d->reject(tr("History is still loading. Retry shortly."));
+    ClipboardBoardService::IndexedSourceSnapshot source;
+    Snapshot snapshot;
+    if (publish) {
+        if (service->snapshotIndexedItem(itemId, &source) != ClipboardBoardService::ExternalAccessStatus::Ok)
+            return d->reject(tr("The selected saved item is no longer available."));
+        if (source.meta.contentType != Text && source.meta.contentType != RichText && source.meta.contentType != Image)
+            return d->reject(tr("Select saved text, rich text or an image to share."));
+        auto *settings = MPasteSettings::getInst();
+        QString publisher = settings->getFolderSharePublisherId();
+        if (!FolderShareBundle::isUuid(publisher)) {
+            publisher = newUuid();
+            settings->setFolderSharePublisherId(publisher);
+            settings->saveSettings();
+        }
+        snapshot.publisherId = publisher;
+        snapshot.alias = source.meta.alias;
+        snapshot.title = source.meta.title;
+        snapshot.label = snapshot.alias.isEmpty() ? snapshot.title : snapshot.alias;
+        if (snapshot.label.isEmpty()) snapshot.label = tr("Shared snapshot");
+        snapshot.sourceTime = source.meta.time;
+        snapshot.type = source.meta.contentType;
+        const ClipboardItem local = service->loadItemLight(source.meta.filePath);
+        snapshot.sourceApp = local.getSourceApp();
+    } else if (action == "applyUpdate") {
+        // Missing targets still reach completed-version replay. A fresh apply
+        // rejects them in prepareLinked before writing any transaction intent.
+        if (service->snapshotIndexedItem(itemId, &source) != ClipboardBoardService::ExternalAccessStatus::Ok)
+            source = {};
+    }
+    const QString exchange = d->folder;
+    const QString saveRoot = MPasteSettings::getInst()->getSaveDir();
+    const auto work = std::make_shared<LinkedWork>();
+    work->targetDirectory = service->saveDir();
+    d->begin(action, shareId);
+    d->run([exchange, saveRoot, action, boardId, itemId, shareId, source, snapshot, work, publish]
+            (const std::atomic_bool *cancelled) mutable {
+        QString error;
+        if (publish) {
+            const QFileInfo before(source.meta.filePath);
+            if (before.size() != source.fileSize || before.lastModified() != source.lastModified
+                || !FolderShareBundle::containsPath(saveRoot, source.meta.filePath))
+                return tr("The selected item changed. Select it again to share.");
+            if (!FolderShareBundle::readSourceMime(source.meta.filePath, source.meta.mimeDataOffset,
+                    &snapshot.mime, &error, cancelled)) return error;
+        }
+        if (!prepareLinked(exchange, saveRoot, action, boardId, itemId, shareId,
+                           snapshot, source, work.get(), &error, cancelled)) return error;
+        if (publish) {
+#ifdef MPASTE_BUILD_TESTS
+            // Exercise the durable-intent boundary before any exchange files exist.
+            if (RuntimeProfile::isTest()
+                && qEnvironmentVariableIntValue("MPASTE_SHARE_TEST_STOP_AFTER_INTENT") == 1)
+                return QStringLiteral("P18 test stopped after the durable publication intent.");
+#endif
+            if (!work->bundleCommitted
+                && !FolderShareBundle::stage(exchange, work->prepared, &error, cancelled)) return error;
+            QMap<QString, QByteArray> verified;
+            if (!FolderShareBundle::readSourceMime(source.meta.filePath, source.meta.mimeDataOffset,
+                    &verified, &error, cancelled)) return error;
+            const QFileInfo after(source.meta.filePath);
+            if (verified != snapshot.mime || after.size() != source.fileSize || after.lastModified() != source.lastModified)
+                return tr("The selected item changed. Select it again to share.");
+        }
+        return QString();
+    }, [this, session, service, boardId, source, saveRoot, exchange, work, publish, action](const QString &error) {
+        if (!error.isEmpty()) { d->finish(error); return; }
+        if (!d->application || !session || !service || d->application->board(boardId) != session
+            || session->service() != service || service->saveDir() != work->targetDirectory
+            || MPasteSettings::getInst()->getSaveDir() != saveRoot || !service->isIndexReady()) {
+            d->finish(tr("The target board changed or is still loading. Retry the import."));
+            return;
+        }
+        const QString localId = work->intent.value("item").toString();
+        d->shareId = work->intent.value("version").toString();
+        d->importedItemId = localId;
+        if (work->complete) {
+            d->relations = work->ledger.value("links").toArray().toVariantList();
+            d->message = tr("This linked version was already completed. Later local edits or deletion were kept.");
+            d->finish();
+            return;
+        }
+        QString failure;
+        if (publish) {
+            QMap<QString, QByteArray> current;
+            if (!d->sourceCurrent(session, service, boardId, source)
+                || !session->sharedItemMime(localId, &current, &failure)
+                || digestText(FolderShareBundle::mimeRevision(current)) != work->intent.value("newMime").toString()) {
+                d->finish(failure.isEmpty() ? tr("The pending publication has different local content. Restore its exact content before retrying.") : failure);
+                return;
+            }
+            d->durable = true;
+            if (!work->bundleCommitted && !FolderShareBundle::commit(exchange, work->prepared, &failure)) {
+                d->finish(failure); return;
+            }
+            d->durable = true;
+            // Revalidate immutable payload and manifest before advancing the durable baseline.
+            if (!FolderShareBundle::read(exchange, d->shareId, &work->snapshot, &failure)
+                || !sameBundle(work->intent, work->snapshot)
+                || digestText(FolderShareBundle::mimeRevision(work->snapshot.mime)) != work->intent.value("newMime").toString()) {
+                d->finish(failure.isEmpty() ? tr("This version ID has different manifest or payload bytes. The local item was kept.") : failure);
+                return;
+            }
+        } else {
+            if (action == "applyUpdate" && !work->recovering
+                && !d->sourceCurrent(session, service, boardId, source)) {
+                d->finish(tr("The linked item changed, was deleted or is still saving. Keep local content and retry after resolving the conflict."));
+                return;
+            }
+            QImage preview;
+            if (!decodeCheckedImages(work->snapshot, &preview, &failure)) { d->finish(failure); return; }
+            const QString path = service->filePathForName(localId);
+            if (action == "importLink" && !QFileInfo::exists(path)) {
+                ClipboardItem item;
+                for (auto it = work->snapshot.mime.cbegin(); it != work->snapshot.mime.cend(); ++it)
+                    item.setMimeFormat(it.key(), it.value());
+                item.setName(localId);
+                item.setTime(QDateTime::fromString(work->intent.value("time").toString(), Qt::ISODateWithMs).toLocalTime());
+                item.setAlias(work->snapshot.alias);
+                item.setTitle(work->snapshot.title);
+                item.setSourceApp(work->snapshot.sourceApp);
+                item.setPinned(false);
+                if (!preview.isNull()) item.setThumbnail(QPixmap::fromImage(
+                    preview.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+                if (item.getContentType() != work->snapshot.type) {
+                    d->finish(tr("The snapshot content does not match its declared type.")); return;
+                }
+                d->durable = true;
+                if (!session->importSharedSnapshot(item, &failure)) { d->finish(failure); return; }
+            } else {
+                if (action == "importLink" && !work->recovering) {
+                    d->finish(tr("The predetermined local item ID is already in use. Retry after resolving the conflict.")); return;
+                }
+                QMap<QString, QByteArray> current;
+                if (!session->sharedItemMime(localId, &current, &failure)) { d->finish(failure); return; }
+                const QString revision = digestText(FolderShareBundle::mimeRevision(current));
+                const QString oldRevision = work->intent.value("oldMime").toString();
+                const QString newRevision = work->intent.value("newMime").toString();
+                if ((revision != oldRevision && revision != newRevision)
+                    || (action == "applyUpdate" && !work->recovering && revision != oldRevision)) {
+                    d->finish(tr("The linked item has local content changes. Import this version as a separate copy to keep both.")); return;
+                }
+                d->durable = true;
+                if (revision != newRevision && !session->applySharedUpdate(localId,
+                        QByteArray::fromHex(oldRevision.toLatin1()), work->snapshot.mime, &failure)) {
+                    d->finish(failure); return;
+                }
+                d->durable = true;
+            }
+        }
+        // Once content has committed, cancellation must finish the recorded transaction.
+        d->run([work](const std::atomic_bool *) {
+            QString failure;
+            if (!completeLinked(work.get(), &failure)) return failure;
+            return QString();
+        }, [this, work](const QString &failure) {
+            if (!failure.isEmpty()) {
+                d->finish(tr("Content is committed, but its linked baseline is pending. Retry the same operation. %1").arg(failure));
+                return;
+            }
+            d->relations = work->ledger.value("links").toArray().toVariantList();
+            d->message = tr("Linked version completed. The local item identity and metadata were preserved.");
+            d->finish();
+        });
+    });
+    return true;
+}
 
 bool FolderShareService::requestPublish(const QString &boardId, const QString &itemId)
 {
@@ -505,19 +1057,24 @@ bool FolderShareService::requestRefresh()
     const QString exchange = d->folder;
     const QString saveRoot = MPasteSettings::getInst()->getSaveDir();
     const auto listing = std::make_shared<FolderShareBundle::Listing>();
+    const auto ledger = std::make_shared<QJsonObject>();
     d->begin(QStringLiteral("refresh"));
-    d->run([exchange, saveRoot, listing](const std::atomic_bool *cancelled) {
+    d->run([exchange, saveRoot, listing, ledger](const std::atomic_bool *cancelled) {
         QString error;
         if (!FolderShareBundle::validateFolder(exchange, saveRoot, ledgerDirectory(), &error)
-            || !FolderShareBundle::list(exchange, listing.get(), &error, cancelled)) return error;
+            || !FolderShareBundle::list(exchange, listing.get(), &error, cancelled)
+            || !readLedger(QDir(ledgerDirectory()).filePath(QStringLiteral("imports.json")), ledger.get(), &error, cancelled)) return error;
         return QString();
-    }, [this, listing](const QString &error) {
+    }, [this, listing, ledger](const QString &error) {
         if (!error.isEmpty()) { d->finish(error); return; }
         d->available.clear();
+        d->relations = ledger->value("links").toArray().toVariantList();
         for (const Snapshot &snapshot : listing->snapshots) {
             d->available.append(QVariantMap{{QStringLiteral("id"), snapshot.id}, {QStringLiteral("label"), snapshot.label},
                 {QStringLiteral("sourceTime"), snapshot.sourceTime}, {QStringLiteral("publisherId"), snapshot.publisherId},
-                {QStringLiteral("type"), int(snapshot.type)}, {QStringLiteral("payloadBytes"), snapshot.payloadBytes}});
+                {QStringLiteral("type"), int(snapshot.type)}, {QStringLiteral("payloadBytes"), snapshot.payloadBytes},
+                {QStringLiteral("version"), snapshot.version}, {QStringLiteral("originPublisherId"), snapshot.originPublisherId},
+                {QStringLiteral("lineageId"), snapshot.lineageId}, {QStringLiteral("parentVersionId"), snapshot.parentVersionId}});
         }
         d->message = tr("Found %1 snapshots. Skipped %2 invalid or incomplete packages.")
             .arg(listing->snapshots.size()).arg(listing->rejected);
@@ -579,11 +1136,13 @@ bool FolderShareService::requestImport(const QString &shareId, const QString &ta
             return;
         }
         const quint64 token = d->generation;
+        d->durable = true;
         if (!session->importSharedSnapshot(item, &importError)) { d->finish(importError); return; }
+        d->durable = true;
         if (token != d->generation) return;
         d->run([work](const std::atomic_bool *cancelled) {
             QString error;
-            if (cancelled->load()) return tr("Folder sharing was cancelled.");
+            Q_UNUSED(cancelled);
             QJsonArray entries = work->ledger.value(QStringLiteral("entries")).toArray();
             QJsonObject entry = entries.at(work->entryIndex).toObject();
             entry.insert(QStringLiteral("state"), QStringLiteral("complete"));
@@ -603,10 +1162,11 @@ bool FolderShareService::requestImport(const QString &shareId, const QString &ta
 void FolderShareService::cancel()
 {
     if (!d->busy) return;
-    ++d->generation;
-    if (d->cancelled) d->cancelled->store(true);
+    if (!d->durable) ++d->generation;
+    if (d->cancelled && !d->durable) d->cancelled->store(true);
     d->error.clear();
-    d->message = tr("Folder sharing was cancelled.");
-    d->busy = d->worker != nullptr;
+    d->message = d->durable ? tr("Content is committed. Finishing its sharing ledger before closing the operation.")
+                            : tr("Folder sharing was cancelled.");
+    d->busy = d->durable || d->worker != nullptr;
     emit stateChanged();
 }

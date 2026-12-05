@@ -45,6 +45,7 @@
 - [ ] P17｜本地智能等效能力。
 - [x] P17a｜Quick 选中纯文本的本地润色。默认关闭，自建 llama.cpp 与 GGUF、来源绑定、结果预览及确认复制；构建、真实双语模型契约 4/0/0 和星驰独立复审通过。资源与剩余验收边界见 `docs/verification/p17a-local-writing.md`。L1 初始提交指针 `03c9704`（最终提交含本指针回填）。
 - [ ] P18｜同步与共享等效能力。
+- [x] P18b｜显式关联共享与双向直接后继更新。v2 版本链、完整原始 MIME 基线、稳定本地 UUID、最新完整元信息、冲突/重放和 pending 恢复已贯通；Widgets 支持来源选择。Debug 构建、两组离屏契约 4/0/0、星驰分组审查与独立修复复核通过，可信身份和接收人撤销留在 P18，见 `docs/verification/p18b-linked-folder-updates.md`。L1 初始提交指针 `2a6790c`（最终提交含本指针回填）。
 - [x] P18a｜独立历史目录之间的显式快照共享。Quick/Widgets 入口、完整 MIME、有界交换包、预分配 UUID 账本及幂等恢复已贯通；构建、两端子进程/重启和编码拒绝契约 11/0/0、星驰独立复审通过。双向更新和权限撤销另行切片，边界见 `docs/verification/p18a-folder-sharing.md`。L1 初始提交指针 `a5a8035`（最终提交含本指针回填）。
 
 ## 已完成里程碑
@@ -58,6 +59,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P18b 关联更新**：light reader 会缩小图标，保留完整元信息须从最新完整读取取值。账本写读共用总量/schema，关联发布先落 pending 再建目录及载荷；Widgets checked 保存会同步物化分页来源，夹具不能重复 append。importLink/publishUpdate 独立 pending 窗口、真实磁盘失败与桌面边界见正式报告。
 
 - **P14d 滚动动效**：保留 Basic 内容项，初始化时明确清空继承 states/transitions，再由单一动画组控制透明度。Qt 策略枚举须从 fixture 读取，不能硬编码；当前调用方契约已通过，真实输入与高对比视觉仍待桌面验收。
 

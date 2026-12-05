@@ -991,6 +991,18 @@
         <source>The imported item could not be verified after saving. Retry the import.</source>
         <translation>保存后无法核验导入条目，请重试导入。</translation>
     </message>
+    <message>
+        <source>The linked item changed, was deleted or is still saving. Keep local content and retry after resolving the conflict.</source>
+        <translation>关联条目已更改、已删除或仍在保存。请保留本地内容，解决冲突后重试。</translation>
+    </message>
+    <message>
+        <source>The linked item has local content changes. Import this version as a separate copy to keep both.</source>
+        <translation>关联条目包含本地内容改动。可将此版本导入为独立副本，以同时保留两份内容。</translation>
+    </message>
+    <message>
+        <source>The linked update was saved but readback failed. Retry this version to recover its recorded intent.</source>
+        <translation>关联更新已保存，但回读校验失败。请重试此版本，恢复已记录的操作。</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardImageTransform</name>
@@ -1469,6 +1481,26 @@
 <context>
     <name>FolderShareDialog</name>
     <message>
+        <source>Local source board</source>
+        <translation>本地来源看板</translation>
+    </message>
+    <message>
+        <source>Local source item</source>
+        <translation>本地来源条目</translation>
+    </message>
+    <message>
+        <source>Select a board</source>
+        <translation>请选择看板</translation>
+    </message>
+    <message>
+        <source>Select a saved text, rich text or image</source>
+        <translation>请选择已保存的文本、富文本或图片</translation>
+    </message>
+    <message>
+        <source>History is still loading. Retry shortly.</source>
+        <translation>历史记录仍在加载，请稍后重试。</translation>
+    </message>
+    <message>
         <source>Folder sharing</source>
         <translation>文件夹共享</translation>
     </message>
@@ -1581,6 +1613,72 @@ Source profile %2 · %3 · %4 · %5</source>
     <message>
         <source>Folder sharing is disabled.</source>
         <translation>文件夹共享已关闭。</translation>
+    </message>
+    <message>
+        <source>Anyone with access to the exchange folder can read or replace shared packages. Profile and lineage UUIDs are logical identities under this directory trust. Every update requires an explicit action. Data already imported by another profile cannot be revoked.</source>
+        <translation>可访问交换目录的人能够读取或替换共享包。配置档和版本链 UUID 是基于此目录信任的逻辑标识。每次更新均需手动操作。其他配置档已导入的数据无法撤销。</translation>
+    </message>
+    <message>
+        <source>Apply selected version</source>
+        <translation>应用所选版本</translation>
+    </message>
+    <message>
+        <source>Apply the selected version after verifying the local MIME baseline.</source>
+        <translation>核验本地 MIME 基线后应用所选版本。</translation>
+    </message>
+    <message>
+        <source>Choose a linked version and target board to create a stable local relation.</source>
+        <translation>选择关联版本和目标看板，建立固定的本地关联。</translation>
+    </message>
+    <message>
+        <source>Create a new linked root from the selected item.</source>
+        <translation>从所选条目发布新的关联根版本。</translation>
+    </message>
+    <message>
+        <source>Import and link</source>
+        <translation>导入并关联</translation>
+    </message>
+    <message>
+        <source>Lineage %1 · Parent %2</source>
+        <translation>版本链 %1 · 父版本 %2</translation>
+    </message>
+    <message>
+        <source>Local linked item</source>
+        <translation>本地关联条目</translation>
+    </message>
+    <message>
+        <source>Origin %1
+Lineage %2
+Baseline %3
+Only its direct successor can update this item. Local content changes produce a conflict; import a separate copy to keep both.</source>
+        <translation>起始配置档 %1
+版本链 %2
+基线 %3
+仅直接后继版本可更新此条目。本地内容改动会产生冲突，可导入独立副本以保留两份内容。</translation>
+    </message>
+    <message>
+        <source>Processing linked version…</source>
+        <translation>正在处理关联版本…</translation>
+    </message>
+    <message>
+        <source>Publish and link selected item</source>
+        <translation>发布并关联所选条目</translation>
+    </message>
+    <message>
+        <source>Publish update</source>
+        <translation>发布更新</translation>
+    </message>
+    <message>
+        <source>Refresh to load local relations. Select an item before publishing a linked root.</source>
+        <translation>刷新可加载本地关联。发布关联根版本前请先选择条目。</translation>
+    </message>
+    <message>
+        <source>Root version</source>
+        <translation>根版本</translation>
+    </message>
+    <message>
+        <source>Select the matching direct successor and its local linked item.</source>
+        <translation>请选择匹配的直接后继版本及其本地关联条目。</translation>
     </message>
 </context>
 <context>
@@ -1728,6 +1826,10 @@ Source profile %2 · %3 · %4 · %5</source>
     <message>
         <source>The exchange folder is no longer a directory.</source>
         <translation>交换路径已不再是文件夹。</translation>
+    </message>
+    <message>
+        <source>The linked version identity or parent is invalid.</source>
+        <translation>关联版本的标识或父版本无效。</translation>
     </message>
 </context>
 <context>
@@ -1891,6 +1993,86 @@ Source profile %2 · %3 · %4 · %5</source>
     <message>
         <source>The exchange folder cannot be written to.</source>
         <translation>无法写入交换文件夹。</translation>
+    </message>
+    <message>
+        <source>A linked operation is pending for this item. Retry that operation first.</source>
+        <translation>此条目有尚未完成的关联操作。请先重试该操作。</translation>
+    </message>
+    <message>
+        <source>Content is committed, but its linked baseline is pending. Retry the same operation. %1</source>
+        <translation>内容已提交，关联基线尚待完成。请重试同一操作。%1</translation>
+    </message>
+    <message>
+        <source>Content is committed. Finishing its sharing ledger before closing the operation.</source>
+        <translation>内容已提交。正在完成共享账本后结束此操作。</translation>
+    </message>
+    <message>
+        <source>Linked version completed. The local item identity and metadata were preserved.</source>
+        <translation>关联版本处理完成，已保留本地条目标识和元信息。</translation>
+    </message>
+    <message>
+        <source>Select a valid linked version and local item.</source>
+        <translation>请选择有效的关联版本和本地条目。</translation>
+    </message>
+    <message>
+        <source>Select an item linked to this exchange folder.</source>
+        <translation>请选择与此交换目录关联的条目。</translation>
+    </message>
+    <message>
+        <source>Shared snapshot</source>
+        <translation>共享快照</translation>
+    </message>
+    <message>
+        <source>The linked baseline %1 is missing or changed. Restore that exact version before retrying.</source>
+        <translation>关联基线 %1 缺失或已更改。请恢复该版本的原始内容后重试。</translation>
+    </message>
+    <message>
+        <source>The linked item changed, was deleted or is still saving. Keep local content and retry after resolving the conflict.</source>
+        <translation>关联条目已更改、已删除或仍在保存。请保留本地内容，解决冲突后重试。</translation>
+    </message>
+    <message>
+        <source>The linked item has local content changes. Import this version as a separate copy to keep both.</source>
+        <translation>关联条目包含本地内容改动。可将此版本导入为独立副本，以同时保留两份内容。</translation>
+    </message>
+    <message>
+        <source>The linked sharing ledger is invalid. Its existing contents were kept.</source>
+        <translation>关联共享账本无效，已保留原有内容。</translation>
+    </message>
+    <message>
+        <source>The pending publication has different local content. Restore its exact content before retrying.</source>
+        <translation>待完成发布的本地内容已变化。请恢复其原始完整内容后重试。</translation>
+    </message>
+    <message>
+        <source>The pending publication identity is invalid. Its files were kept.</source>
+        <translation>待完成发布的标识无效，已保留其文件。</translation>
+    </message>
+    <message>
+        <source>The predetermined local item ID is already in use. Retry after resolving the conflict.</source>
+        <translation>预分配的本地条目 ID 已被占用。请解决冲突后重试。</translation>
+    </message>
+    <message>
+        <source>This board already has a linked item for this lineage. Apply the version to that item or import a separate copy.</source>
+        <translation>此看板已有该版本链的关联条目。请将版本应用到该条目，或导入独立副本。</translation>
+    </message>
+    <message>
+        <source>This is a snapshot without a link. Import an independent copy or select a linked version.</source>
+        <translation>此快照尚未关联。可导入独立副本，或选择关联版本。</translation>
+    </message>
+    <message>
+        <source>This item is already linked. Publish an update using its existing relation.</source>
+        <translation>此条目已建立关联。请沿现有关联发布更新。</translation>
+    </message>
+    <message>
+        <source>This linked version was already completed. Later local edits or deletion were kept.</source>
+        <translation>此关联版本已处理完成，已保留之后的本地编辑或删除。</translation>
+    </message>
+    <message>
+        <source>This version ID has different manifest or payload bytes. The local item was kept.</source>
+        <translation>此版本 ID 的清单或载荷字节已变化，已保留本地条目。</translation>
+    </message>
+    <message>
+        <source>This version is not the direct successor of the linked baseline. Keep both versions or import a separate copy.</source>
+        <translation>此版本不是关联基线的直接后继。请保留两个版本，或导入独立副本。</translation>
     </message>
 </context>
 </TS>

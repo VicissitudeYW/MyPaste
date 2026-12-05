@@ -1,5 +1,5 @@
 // input: Local saved-source MIME offsets or bounded portable snapshot manifests.
-// output: Strict schema/digest/content validation, staged payloads and atomic publication.
+// output: Strict v1/v2 validation, pure serialization and idempotent exact-payload staging.
 // pos: Sharing format boundary. Never deserializes external .mpaste files or creates pixmaps.
 // update: Keep utils/README.md and sharing contract documentation in sync.
 #include "FolderShareBundle.h"
@@ -278,6 +278,18 @@ bool metadataAllowed(const Snapshot &snapshot)
 }
 }
 
+QByteArray mimeRevision(const QMap<QString, QByteArray> &mime)
+{
+    if (mime.isEmpty()) return {};
+    QByteArray encoded;
+    QDataStream stream(&encoded, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << mime.keys();
+    for (const QByteArray &bytes : mime) stream << bytes;
+    if (stream.status() != QDataStream::Ok) return {};
+    return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
+}
+
 bool isUuid(const QString &value)
 {
     const QUuid uuid(value);
@@ -442,10 +454,17 @@ bool readSourceMime(const QString &path, quint64 mimeOffset,
     return true;
 }
 
-bool prepare(const QString &folder, Snapshot snapshot, Prepared *prepared,
-             QString *error, const std::atomic_bool *flag)
+bool serialize(const QString &folder, Snapshot snapshot, Prepared *prepared,
+               QString *error, const std::atomic_bool *flag)
 {
-    if (!isUuid(snapshot.id) || !isUuid(snapshot.publisherId))
+    if (!isUuid(snapshot.id) || !isUuid(snapshot.publisherId)
+        || (snapshot.version != 1 && snapshot.version != 2)
+        || (snapshot.version == 1 && (!snapshot.originPublisherId.isEmpty()
+            || !snapshot.lineageId.isEmpty() || !snapshot.parentVersionId.isEmpty()))
+        || (snapshot.version == 2 && (!isUuid(snapshot.originPublisherId)
+            || !isUuid(snapshot.lineageId) || snapshot.parentVersionId == snapshot.id
+            || (!snapshot.parentVersionId.isEmpty() && !isUuid(snapshot.parentVersionId))
+            || (snapshot.parentVersionId.isEmpty() && snapshot.publisherId != snapshot.originPublisherId))))
         return fail(error, "The snapshot identifier is invalid.");
     if (!safePath(folder, false, error) || !validateContent(snapshot, error, flag)) return false;
     QByteArray payload;
@@ -457,8 +476,8 @@ bool prepare(const QString &folder, Snapshot snapshot, Prepared *prepared,
     }
     snapshot.payloadBytes = payload.size();
     snapshot.payloadSha256 = QCryptographicHash::hash(payload, QCryptographicHash::Sha256);
-    const QJsonObject manifest{{QStringLiteral("schema"), QStringLiteral("mpaste.folder-share")},
-        {QStringLiteral("version"), 1}, {QStringLiteral("id"), snapshot.id},
+    QJsonObject manifest{{QStringLiteral("schema"), QStringLiteral("mpaste.folder-share")},
+        {QStringLiteral("version"), snapshot.version}, {QStringLiteral("id"), snapshot.id},
         {QStringLiteral("publisherId"), snapshot.publisherId}, {QStringLiteral("label"), snapshot.label},
         {QStringLiteral("alias"), snapshot.alias},
         {QStringLiteral("title"), snapshot.title}, {QStringLiteral("sourceApp"), snapshot.sourceApp},
@@ -466,16 +485,15 @@ bool prepare(const QString &folder, Snapshot snapshot, Prepared *prepared,
         {QStringLiteral("type"), int(snapshot.type)}, {QStringLiteral("payloadBytes"), payload.size()},
         {QStringLiteral("payloadSha256"), QString::fromLatin1(snapshot.payloadSha256.toHex())},
         {QStringLiteral("formats"), formats}};
+    if (snapshot.version == 2) {
+        manifest.insert(QStringLiteral("originPublisherId"), snapshot.originPublisherId);
+        manifest.insert(QStringLiteral("lineageId"), snapshot.lineageId);
+        manifest.insert(QStringLiteral("parentVersionId"), snapshot.parentVersionId);
+    }
     const QByteArray json = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
     if (json.size() > MaxManifestBytes)
         return fail(error, "The snapshot metadata exceeds the 64 KiB limit.");
     const QString directory = QDir(folder).filePath(snapshot.id);
-    if (cancelled(flag)) return fail(error, "Folder sharing was cancelled.");
-    if (!safePath(directory, true, error) || QFileInfo::exists(directory)
-        || !QDir(folder).mkdir(snapshot.id) || !safePath(directory, false, error))
-        return fail(error, "A new snapshot directory could not be created.");
-    if (!atomicWrite(QDir(directory).filePath(QStringLiteral("payload.bin")), payload, true, error))
-        return false;
     if (cancelled(flag)) return fail(error, "Folder sharing was cancelled.");
     snapshot.manifestSha256 = QCryptographicHash::hash(json, QCryptographicHash::Sha256);
     *prepared = Prepared{snapshot, directory, json};
@@ -493,35 +511,34 @@ bool commit(const QString &folder, const Prepared &prepared, QString *error)
                        prepared.manifest, true, error);
 }
 
-bool read(const QString &folder, const QString &id, Snapshot *snapshot,
-          QString *error, const std::atomic_bool *flag)
+namespace {
+bool decode(const QByteArray &json, const QByteArray &payload, const QString &id,
+            Snapshot *snapshot, QString *error, const std::atomic_bool *flag)
 {
-    if (!isUuid(id)) return fail(error, "The snapshot identifier is invalid.");
-    const QString directory = QDir(folder).filePath(id);
-    if (!safePath(directory, false, error)) return false;
-    if (!QFileInfo(directory).isDir()) return fail(error, "The snapshot directory is invalid.");
-    QByteArray json;
-    if (!readBoundedFile(QDir(directory).filePath(QStringLiteral("manifest.json")),
-                         MaxManifestBytes, &json, error, flag)) return false;
     QJsonParseError parse;
     const QJsonDocument document = QJsonDocument::fromJson(json, &parse);
     if (parse.error != QJsonParseError::NoError || !document.isObject())
         return fail(error, "The snapshot manifest is invalid.");
     const QJsonObject object = document.object();
-    if (!exactKeys(object, {QStringLiteral("schema"), QStringLiteral("version"), QStringLiteral("id"),
-            QStringLiteral("publisherId"), QStringLiteral("label"), QStringLiteral("title"),
-            QStringLiteral("alias"),
-            QStringLiteral("sourceApp"), QStringLiteral("sourceTime"), QStringLiteral("type"),
-            QStringLiteral("payloadBytes"), QStringLiteral("payloadSha256"), QStringLiteral("formats")}))
-        return fail(error, "The snapshot manifest schema is not supported.");
     qint64 version = 0;
+    if (!integer(object.value(QStringLiteral("version")), 1, 2, &version))
+        return fail(error, "The snapshot manifest schema is not supported.");
+    QStringList keys{QStringLiteral("schema"), QStringLiteral("version"), QStringLiteral("id"),
+        QStringLiteral("publisherId"), QStringLiteral("label"), QStringLiteral("title"),
+        QStringLiteral("alias"), QStringLiteral("sourceApp"), QStringLiteral("sourceTime"),
+        QStringLiteral("type"), QStringLiteral("payloadBytes"), QStringLiteral("payloadSha256"),
+        QStringLiteral("formats")};
+    if (version == 2) keys.append({QStringLiteral("originPublisherId"),
+        QStringLiteral("lineageId"), QStringLiteral("parentVersionId")});
+    if (!exactKeys(object, keys))
+        return fail(error, "The snapshot manifest schema is not supported.");
     qint64 type = 0;
     qint64 payloadBytes = 0;
     Snapshot result;
     QString time;
     if (!object.value(QStringLiteral("schema")).isString()
         || object.value(QStringLiteral("schema")).toString() != QStringLiteral("mpaste.folder-share")
-        || !integer(object.value(QStringLiteral("version")), 1, 1, &version)
+        || !integer(object.value(QStringLiteral("version")), 1, 2, &version)
         || !boundedString(object.value(QStringLiteral("id")), &result.id, 36) || result.id != id
         || !boundedString(object.value(QStringLiteral("publisherId")), &result.publisherId, 36)
         || !isUuid(result.publisherId)
@@ -536,6 +553,16 @@ bool read(const QString &folder, const QString &id, Snapshot *snapshot,
         || !digestString(object.value(QStringLiteral("payloadSha256")), &result.payloadSha256)
         || !object.value(QStringLiteral("formats")).isArray())
         return fail(error, "The snapshot manifest contains invalid values.");
+    result.version = int(version);
+    if (version == 2 && (!boundedString(object.value(QStringLiteral("originPublisherId")), &result.originPublisherId, 36)
+        || !isUuid(result.originPublisherId)
+        || !boundedString(object.value(QStringLiteral("lineageId")), &result.lineageId, 36)
+        || !isUuid(result.lineageId)
+        || !boundedString(object.value(QStringLiteral("parentVersionId")), &result.parentVersionId, 36)
+        || result.parentVersionId == result.id
+        || (!result.parentVersionId.isEmpty() && !isUuid(result.parentVersionId))
+        || (result.parentVersionId.isEmpty() && result.publisherId != result.originPublisherId)))
+        return fail(error, "The linked version identity or parent is invalid.");
     result.sourceTime = QDateTime::fromString(time, Qt::ISODateWithMs);
     result.type = static_cast<ContentType>(type);
     result.payloadBytes = payloadBytes;
@@ -564,9 +591,6 @@ bool read(const QString &folder, const QString &id, Snapshot *snapshot,
         descriptors.append(descriptor);
     }
     if (expectedOffset != payloadBytes) return fail(error, "The snapshot payload length is inconsistent.");
-    QByteArray payload;
-    if (!readBoundedFile(QDir(directory).filePath(QStringLiteral("payload.bin")),
-                         MaxPayloadBytes, &payload, error, flag)) return false;
     if (payload.size() != payloadBytes
         || QCryptographicHash::hash(payload, QCryptographicHash::Sha256) != result.payloadSha256)
         return fail(error, "The snapshot payload digest does not match its manifest.");
@@ -576,6 +600,82 @@ bool read(const QString &folder, const QString &id, Snapshot *snapshot,
     if (!validateContent(result, error, flag)) return false;
     *snapshot = std::move(result);
     return true;
+}
+}
+
+bool read(const QString &folder, const QString &id, Snapshot *snapshot,
+          QString *error, const std::atomic_bool *flag)
+{
+    if (!isUuid(id)) return fail(error, "The snapshot identifier is invalid.");
+    const QString directory = QDir(folder).filePath(id);
+    if (!safePath(directory, false, error)) return false;
+    if (!QFileInfo(directory).isDir()) return fail(error, "The snapshot directory is invalid.");
+    QByteArray json;
+    QByteArray payload;
+    if (!readBoundedFile(QDir(directory).filePath(QStringLiteral("manifest.json")),
+                         MaxManifestBytes, &json, error, flag)
+        || !readBoundedFile(QDir(directory).filePath(QStringLiteral("payload.bin")),
+                            MaxPayloadBytes, &payload, error, flag)) return false;
+    return decode(json, payload, id, snapshot, error, flag);
+}
+
+bool restorePrepared(const QString &folder, const QByteArray &manifest,
+                     const QMap<QString, QByteArray> &mime, Prepared *prepared,
+                     QString *error, const std::atomic_bool *flag)
+{
+    if (manifest.isEmpty() || manifest.size() > MaxManifestBytes || mime.size() > MaxFormats)
+        return fail(error, "The snapshot metadata exceeds the 64 KiB limit.");
+    QByteArray payload;
+    for (const QByteArray &bytes : mime) {
+        if (bytes.size() > MaxPayloadBytes - payload.size())
+            return fail(error, "The snapshot exceeds the 16 MiB or MIME format limits.");
+        payload.append(bytes);
+    }
+    const QString id = QJsonDocument::fromJson(manifest).object().value(QStringLiteral("id")).toString();
+    Snapshot snapshot;
+    if (!isUuid(id)) return fail(error, "The snapshot identifier is invalid.");
+    if (!decode(manifest, payload, id, &snapshot, error, flag)) return false;
+    if (snapshot.mime != mime)
+        return fail(error, "The snapshot payload digest does not match its manifest.");
+    *prepared = Prepared{snapshot, QDir(folder).filePath(id), manifest};
+    return true;
+}
+
+bool stage(const QString &folder, const Prepared &prepared, QString *error,
+           const std::atomic_bool *flag)
+{
+    Prepared checked;
+    if (!restorePrepared(folder, prepared.manifest, prepared.snapshot.mime, &checked, error, flag))
+        return false;
+    if (checked.snapshot.id != prepared.snapshot.id
+        || normalizedPath(checked.directory) != normalizedPath(prepared.directory)
+        || !safePath(folder, false, error) || !safePath(checked.directory, true, error))
+        return fail(error, "The staged snapshot path is unsafe.");
+    if (cancelled(flag)) return fail(error, "Folder sharing was cancelled.");
+    if (!QFileInfo::exists(checked.directory) && !QDir(folder).mkdir(checked.snapshot.id))
+        return fail(error, "A new snapshot directory could not be created.");
+    if (!safePath(checked.directory, false, error) || !QFileInfo(checked.directory).isDir())
+        return fail(error, "The staged snapshot path is unsafe.");
+    QByteArray payload;
+    for (const QByteArray &bytes : checked.snapshot.mime) payload.append(bytes);
+    const QString payloadPath = QDir(checked.directory).filePath(QStringLiteral("payload.bin"));
+    if (QFileInfo::exists(payloadPath)) {
+        QByteArray existing;
+        if (!readBoundedFile(payloadPath, MaxPayloadBytes, &existing, error, flag)) return false;
+        if (existing != payload)
+            return fail(error, "The snapshot payload digest does not match its manifest.");
+    } else if (!atomicWrite(payloadPath, payload, true, error)) return false;
+    return !cancelled(flag) || fail(error, "Folder sharing was cancelled.");
+}
+
+bool prepare(const QString &folder, Snapshot snapshot, Prepared *prepared,
+             QString *error, const std::atomic_bool *flag)
+{
+    if (!serialize(folder, snapshot, prepared, error, flag)) return false;
+    if (!safePath(prepared->directory, true, error) || QFileInfo::exists(prepared->directory)
+        || !QDir(folder).mkdir(prepared->snapshot.id) || !safePath(prepared->directory, false, error))
+        return fail(error, "A new snapshot directory could not be created.");
+    return stage(folder, *prepared, error, flag);
 }
 
 bool list(const QString &folder, Listing *listing, QString *error, const std::atomic_bool *flag)

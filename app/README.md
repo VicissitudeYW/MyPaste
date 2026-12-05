@@ -1,3 +1,10 @@
+<!--
+input: 各宿主共享的看板、应用服务和本地持久化状态。
+output: 共享编排、完整元信息保留与先持久化意图的关联事务恢复说明。
+pos: application 目录职责与接口维护入口。
+update: 修改共享应用接口时同步本目录 README。
+-->
+
 # 共享应用层
 
 P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
@@ -47,4 +54,12 @@ application首次loadFromSaveDir在历史索引/装载完成后单次prime，重
 
 `LocalWritingService` 校验用户选择的本地可执行文件和最大 3.5 GiB 的 GGUF 模型，以私有密钥通过本机回环地址访问自建引擎。实际提示上限为 2560 token，输出上限为 512 token，读取正文、应用模板、分词和生成共用 60 秒预算，模型启动另有独立的 45 秒预算。取消、清理和配置变更使旧回调失效并停止自建引擎。结果通过 `stateChanged` 提供纯文本、截断提示和复制状态，`copyResult` 复用共享发布确认路径，复制成功后保留结果供核对。
 
-`ClipboardApplication` 持有 `FolderShareService`，从所选条目的保存快照发布到独立交换目录，并将完整包显式导入已有看板。导入账本先写入固定本地 UUID，保存及精确 MIME 回读后再更新模型，重复导入沿同一记录恢复。来源身份、取消代次和来源变化沿应用及看板服务核验。目录读取、摘要和包校验在后台执行，最终有界保存复用 session/service 的 checked 路径。
+`ClipboardApplication` 持有 `FolderShareService`，从所选条目的保存快照发布到独立交换目录，并将完整包显式导入已有看板。`requestPublish` 和 `requestImport` 提供独立快照发布与导入。导入账本先写入固定本地 UUID，保存及精确 MIME 回读后再更新模型，重复导入沿同一记录恢复。来源身份、取消代次和来源变化沿应用及看板服务核验。
+
+`requestPublishLinkedRoot(boardId,itemId)` 建立来源关联，`requestImportAndLink(shareId,targetBoardId)` 为接收端预分配稳定的本地 UUID。两端随后通过 `requestPublishUpdate(boardId,itemId)` 发布以当前基线为父版本的更新，`requestApplyUpdate(shareId,boardId,itemId)` 只接受同 origin、同 lineage 的直接后继。`relations()` 返回本地关联及清单、载荷、完整 MIME 基线，刷新同时读取包元信息和账本。已完成版本先核对包的不可变身份，再保留后来发生的本地编辑或删除。
+
+`ClipboardBoardSession::sharedItemMime` 通过当前索引快照读取有界原始 MIME，并核对已加载模型与原文或现有显示构造器的精确 CF_HTML 清理表示。`applySharedUpdate` 检查完整 MIME 基线，通过完整 `LocalSaver::loadFromFile` 读取最新磁盘元信息后替换所有内容格式，保留条目 UUID、别名、置顶、复制时间、来源应用、标题、URL、图标和 favicon。保存使用 checked 现有条目路径，精确回读后更新模型及通知。完整 MIME 相同的远端版本只推进关联基线。
+
+`folder-sharing/imports.json` 在下一次账本写入时原子迁移为 v2，保留原快照 pending/complete entries，并加入 links 和 operations。账本上限为 4 MiB，entries、links、operations 总记录上限为 10000。所有写入复用读取时的 schema、唯一性和总数校验，独立快照导入同样检查三数组总量。每次关联发布先纯序列化，再持久化固定版本、目标 UUID、包摘要、原始 manifest 和 old/new MIME 意图，随后才创建交换目录与载荷，同一 `QLockFile` 覆盖 worker、GUI 内容提交和账本完成。新应用在写 pending 前先核对旧基线，恢复中的目标只允许精确旧内容或预期新内容，第三种内容会报冲突。发布恢复复用原版本 UUID，覆盖版本目录尚未创建、载荷已暂存和清单已提交三个窗口。
+
+目录读取、摘要和常规包校验在后台执行。本地最多 16 MiB 的保存、精确回读、图片解码，以及发布最终清单的提交与读回仍有 GUI 同步段。提交前取消作废晚回调并等待 worker 结束，进入内容提交后继续完成账本或提示重试同一操作。共享目录权限构成信任边界，每次更新由用户显式触发。

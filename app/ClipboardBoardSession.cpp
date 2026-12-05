@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared edits, exact-MIME undo and persistence/readback-first snapshot imports.
+// output: Shared edits, exact-MIME undo and checked sharing updates preserving full local icons.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -76,16 +76,9 @@ QByteArray itemMimeRevision(ClipboardItem &item) {
             item.sourceFilePath(), item.mimeDataFileOffset(), item, false, true)) return {};
     const QMimeData *mime = item.getMimeData();
     if (!mime || mime->formats().isEmpty()) return {};
-    QStringList formats = mime->formats();
-    formats.sort(Qt::CaseSensitive);
-    QByteArray encoded;
-    QDataStream stream(&encoded, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_0);
-    // Length-prefixed names and payloads make the entire MIME set unambiguous.
-    stream << formats;
-    for (const QString &format : formats) stream << mime->data(format);
-    if (stream.status() != QDataStream::Ok) return {};
-    return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
+    QMap<QString, QByteArray> formats;
+    for (const QString &name : mime->formats()) formats.insert(name, mime->data(name));
+    return FolderShareBundle::mimeRevision(formats);
 }
 
 bool matchesEditableSource(ClipboardItem &visible, const ClipboardItem &original,
@@ -403,6 +396,84 @@ bool ClipboardBoardSession::importSharedSnapshot(const ClipboardItem &source, QS
     emit itemEdited(saved.getName());
     return true;
 }
+bool ClipboardBoardSession::sharedItemMime(const QString &itemId,
+        QMap<QString, QByteArray> *mime, QString *errorMessage) const {
+    const auto fail = [errorMessage] {
+        if (errorMessage) *errorMessage = tr("The linked item changed, was deleted or is still saving. Keep local content and retry after resolving the conflict.");
+        return false;
+    };
+    if (!mime) return fail();
+    ClipboardBoardService::IndexedSourceSnapshot source;
+    if (service_->snapshotIndexedItem(itemId, &source) != ClipboardBoardService::ExternalAccessStatus::Ok)
+        return fail();
+    if (!FolderShareBundle::containsPath(MPasteSettings::getInst()->getSaveDir(), source.meta.filePath)
+        || !FolderShareBundle::readSourceMime(source.meta.filePath, source.meta.mimeDataOffset, mime, errorMessage))
+        return false;
+    if (!service_->isIndexedSourceCurrent(source)) return fail();
+    const ClipboardItem *visible = model_->itemPtrAt(model_->rowForName(itemId));
+    if (visible && visible->getName() == itemId) {
+        if (visible->fingerprint() != source.meta.fingerprint) return fail();
+        if (visible->isMimeDataLoaded()) {
+            ClipboardItem copy = *visible;
+            ClipboardItem raw;
+            for (auto it = mime->cbegin(); it != mime->cend(); ++it) raw.setMimeFormat(it.key(), it.value());
+            // Existing display-loaded CF_HTML may contain the constructor's exact cleaned view.
+            if (!matchesEditableSource(copy, raw, FolderShareBundle::mimeRevision(*mime))) return fail();
+        }
+    }
+    return true;
+}
+
+bool ClipboardBoardSession::applySharedUpdate(const QString &itemId,
+        const QByteArray &expectedRevision, const QMap<QString, QByteArray> &mime,
+        QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    QMap<QString, QByteArray> before;
+    if (itemEditSaveInProgress_ || !sharedItemMime(itemId, &before, errorMessage)) return false;
+    const QByteArray oldRevision = FolderShareBundle::mimeRevision(before);
+    if (expectedRevision.size() != 32 || oldRevision != expectedRevision) {
+        if (errorMessage) *errorMessage = tr("The linked item has local content changes. Import this version as a separate copy to keep both.");
+        return false;
+    }
+    if (before == mime) return true;
+    const QString path = service_->filePathForName(itemId);
+    LocalSaver saver;
+    ClipboardItem item = saver.loadFromFile(path);
+    if (item.getName() != itemId) return false;
+    // Preserve every local metadata field while replacing only the full MIME content.
+    if (!LocalSaver::loadMimeSection(path, item.mimeDataFileOffset(), item, false, true)) return false;
+    ClipboardItem edited;
+    edited.setIcon(item.getIcon());
+    for (auto it = mime.cbegin(); it != mime.cend(); ++it) edited.setMimeFormat(it.key(), it.value());
+    edited.setName(item.getName());
+    edited.setTime(item.getTime());
+    edited.setAlias(item.getAlias());
+    edited.setPinned(item.isPinned());
+    edited.setSourceApp(item.getSourceApp());
+    edited.setTitle(item.getTitle());
+    edited.setUrl(item.getUrl());
+    edited.setFavicon(item.getFavicon());
+    item = ThumbnailBuilder::prepareItemForDisplayAndSave(edited);
+    QMap<QString, QByteArray> finalCheck;
+    if (!sharedItemMime(itemId, &finalCheck, errorMessage) || finalCheck != before) return false;
+    QScopedValueRollback<bool> saving(itemEditSaveInProgress_, true);
+    if (!service_->saveItemChecked(item, true, errorMessage)) return false;
+    ClipboardItem saved = service_->loadItemLight(path, true);
+    QMap<QString, QByteArray> actual;
+    if (saved.getName() != itemId || !FolderShareBundle::readSourceMime(
+            path, saved.mimeDataFileOffset(), &actual, errorMessage) || actual != mime) {
+        if (errorMessage) *errorMessage = tr("The linked update was saved but readback failed. Retry this version to recover its recorded intent.");
+        return false;
+    }
+    const int row = model_->rowForName(itemId);
+    if (row >= 0) model_->updateItem(row, saved, true);
+    model_->setFavoriteByFingerprint(saved.fingerprint(), getCategory() == MPasteSettings::STAR_CATEGORY_NAME
+        || favorites_.contains(saved.fingerprint()));
+    emit localPersistenceChanged();
+    emit itemEdited(itemId);
+    return true;
+}
+
 bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &alias,
                                       QString *errorMessage) {
     if (errorMessage) errorMessage->clear();

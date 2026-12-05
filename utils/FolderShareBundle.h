@@ -1,5 +1,5 @@
 // input: Explicit exchange paths and bounded saved-source MIME sections.
-// output: Portable immutable snapshot bundles with exact MIME bytes and checked paths.
+// output: Portable immutable versions, pure serialization and restart-safe payload staging.
 // pos: QtCore/QtGui value-only sharing format, safe for a service-owned worker.
 // update: Keep utils/README.md and sharing contract documentation in sync.
 #pragma once
@@ -19,6 +19,10 @@ constexpr int MaxFormats = 64;
 constexpr int MaxMetadataCharacters = 4096;
 
 struct Snapshot {
+    int version = 1;
+    QString originPublisherId;
+    QString lineageId;
+    QString parentVersionId;
     QString id;
     QString publisherId;
     QString label;
@@ -45,6 +49,7 @@ struct Listing {
     bool limited = false;
 };
 
+QByteArray mimeRevision(const QMap<QString, QByteArray> &mime);
 bool isUuid(const QString &value);
 bool safePath(const QString &path, bool allowMissing, QString *error = nullptr);
 bool containsPath(const QString &parent, const QString &path);
@@ -55,6 +60,13 @@ bool validateContent(const Snapshot &snapshot, QString *error = nullptr,
 bool readSourceMime(const QString &path, quint64 mimeOffset,
                     QMap<QString, QByteArray> *mime, QString *error = nullptr,
                     const std::atomic_bool *cancelled = nullptr);
+bool serialize(const QString &folder, Snapshot snapshot, Prepared *prepared,
+               QString *error = nullptr, const std::atomic_bool *cancelled = nullptr);
+bool restorePrepared(const QString &folder, const QByteArray &manifest,
+                     const QMap<QString, QByteArray> &mime, Prepared *prepared,
+                     QString *error = nullptr, const std::atomic_bool *cancelled = nullptr);
+bool stage(const QString &folder, const Prepared &prepared, QString *error = nullptr,
+           const std::atomic_bool *cancelled = nullptr);
 bool prepare(const QString &folder, Snapshot snapshot, Prepared *prepared,
              QString *error = nullptr, const std::atomic_bool *cancelled = nullptr);
 bool commit(const QString &folder, const Prepared &prepared, QString *error = nullptr);

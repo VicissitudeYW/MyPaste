@@ -1,5 +1,5 @@
 // input: Application-owned boards, isolated settings and an explicit exchange directory.
-// output: Cancellable single-item publication, bounded listing and idempotent local import.
+// output: Cancellable snapshots and explicit linked version publication/import/application.
 // pos: Shared non-visual application service for Widgets and Quick hosts.
 // update: Keep app/README.md and folder-sharing verification documentation in sync.
 #pragma once
@@ -21,6 +21,11 @@ public:
     bool configureFolder(const QString &path, QString *error = nullptr);
     QVariantMap state() const;
     QVariantList available() const;
+    QVariantList relations() const;
+    bool requestPublishLinkedRoot(const QString &boardId, const QString &itemId);
+    bool requestImportAndLink(const QString &shareId, const QString &targetBoardId);
+    bool requestPublishUpdate(const QString &boardId, const QString &itemId);
+    bool requestApplyUpdate(const QString &shareId, const QString &boardId, const QString &itemId);
     bool requestPublish(const QString &boardId, const QString &itemId);
     bool requestRefresh();
     bool requestImport(const QString &shareId, const QString &targetBoardId);
@@ -32,6 +37,8 @@ signals:
     void configurationChanged();
 
 private:
+    bool requestLinked(const QString &action, const QString &boardId,
+                       const QString &itemId, const QString &shareId = {});
     class Private;
     std::unique_ptr<Private> d;
 };

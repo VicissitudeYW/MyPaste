@@ -1,15 +1,19 @@
 // input: Synthetic saved MIME, independent profile processes and an in-memory publisher.
-// output: Exact disk roundtrip, restart/idempotency, invalid bundle and offscreen UI contracts.
+// output: Exact MIME/large-icon roundtrips, ledger/recovery boundaries and checked persistence through real hidden Widgets entries.
 // pos: Optional folder-sharing tests, before normal desktop host initialization.
-// update: Keep tests/sharing/README.md and the P18a verification report in sync.
+// update: Keep tests/sharing/README.md and folder-sharing verification reports in sync.
 #include "FolderShareContracts.h"
 #include "app/ClipboardApplication.h"
 #include "app/ClipboardBoardSession.h"
 #include "app/FolderShareService.h"
 #include "data/LocalSaver.h"
 #include "utils/ClipboardMonitor.h"
+#include "utils/FolderShareBundle.h"
+#include "utils/MPasteSettings.h"
 #include "utils/RuntimeProfile.h"
+#include "widget/ClipboardAppController.h"
 #include "widget/FolderShareDialog.h"
+#include "widget/MPasteWidget.h"
 #include <QApplication>
 #include <QBuffer>
 #include <QComboBox>
@@ -317,26 +321,248 @@ QJsonObject runPeer(const QString &profile, const QString &exchange, const QStri
     return QJsonDocument::fromJson(fileBytes(resultPath)).object();
 }
 
+QMap<QString, QByteArray> linkedMime(int revision) {
+    auto mime = fixtureMime(true);
+    if (revision > 0) {
+        const QByteArray text = QByteArray("P18 linked revision ") + QByteArray::number(revision) + "\nraw whitespace  ";
+        mime.insert(QStringLiteral("text/plain"), text);
+        mime.insert(QStringLiteral("text/plain;charset=utf-8"), text);
+        mime.insert(QStringLiteral("text/html"), QByteArray("<html><body><p><b>") + text
+            + "</b></p></body></html>\r\nP18 exact trailer\r\n");
+        mime.insert(customFormat, QByteArray::fromHex("50313800ff80") + QByteArray::number(revision));
+    }
+    return mime;
+}
+
+bool replaceLinkedContent(ClipboardBoardSession &board, const QString &id,
+                          const QMap<QString, QByteArray> &mime) {
+    QMap<QString, QByteArray> current;
+    QString error;
+    return board.sharedItemMime(id, &current, &error)
+        && board.applySharedUpdate(id, FolderShareBundle::mimeRevision(current), mime, &error);
+}
+
+QImage linkedMetadataImage(const QSize &size) {
+    QImage image(size, QImage::Format_ARGB32);
+    for (int y = 0; y < size.height(); ++y) {
+        auto *pixels = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < size.width(); ++x)
+            pixels[x] = qRgba((x * 3 + y) % 256, (y * 5 + x) % 256, (x + y * 7) % 256, 255);
+    }
+    return image;
+}
+
+bool setLinkedMetadata(ClipboardBoardSession &board, const QString &id) {
+    const QString path = board.service()->filePathForName(id);
+    LocalSaver saver;
+    ClipboardItem item = saver.loadFromFile(path);
+    if (item.getName() != id || !LocalSaver::loadMimeSection(path, item.mimeDataFileOffset(), item, false, true))
+        return false;
+    item.setAlias(QStringLiteral("P18 latest receiver alias"));
+    item.setPinned(true);
+    item.setTime(QDateTime::fromString(QStringLiteral("2025-03-04T05:06:07Z"), Qt::ISODate));
+    item.setSourceApp(QStringLiteral("P18 receiver local app"));
+    item.setTitle(QStringLiteral("P18 receiver local title"));
+    item.setUrl(QStringLiteral("https://example.com/local-metadata"));
+    item.setIcon(QPixmap::fromImage(linkedMetadataImage(QSize(128, 96))));
+    item.setFavicon(QPixmap::fromImage(linkedMetadataImage(QSize(96, 128))));
+    QString error;
+    if (!board.service()->saveItemChecked(item, true, &error)) return false;
+    const int row = board.model()->rowForName(id);
+    if (row >= 0) board.model()->updateItem(row, board.service()->loadItemLight(path), true);
+    return true;
+}
+
+bool linkedMetadataMatches(ClipboardBoardSession &board, const QString &id) {
+    LocalSaver saver;
+    const ClipboardItem item = saver.loadFromFile(board.service()->filePathForName(id));
+    return item.getName() == id && item.isPinned()
+        && item.getAlias() == QStringLiteral("P18 latest receiver alias")
+        && item.getTime() == QDateTime::fromString(QStringLiteral("2025-03-04T05:06:07Z"), Qt::ISODate)
+        && item.getSourceApp() == QStringLiteral("P18 receiver local app")
+        && item.getTitle() == QStringLiteral("P18 receiver local title")
+        && item.getUrl() == QStringLiteral("https://example.com/local-metadata")
+        && item.getIcon().size() == QSize(128, 96)
+        && item.getIcon().toImage().convertToFormat(QImage::Format_ARGB32) == linkedMetadataImage(QSize(128, 96))
+        && item.getFavicon().size() == QSize(96, 128)
+        && item.getFavicon().toImage().convertToFormat(QImage::Format_ARGB32) == linkedMetadataImage(QSize(96, 128));
+}
+
+QString sharingLedgerPath() {
+    return QDir(QFileInfo(RuntimeProfile::settingsFile()).absolutePath())
+        .filePath(QStringLiteral("folder-sharing/imports.json"));
+}
+
+QJsonObject sharingLedger() { return QJsonDocument::fromJson(fileBytes(sharingLedgerPath())).object(); }
+
+bool saveSharingLedger(const QJsonObject &ledger) {
+    return writeBytes(sharingLedgerPath(), QJsonDocument(ledger).toJson(QJsonDocument::Compact));
+}
+
+QJsonObject linkedRelation(FolderShareService *service, const QString &board, const QString &item) {
+    for (const QVariant &value : service->relations()) {
+        const QVariantMap link = value.toMap();
+        if (link.value("board").toString() == board && link.value("item").toString() == item)
+            return QJsonObject::fromVariantMap(link);
+    }
+    return {};
+}
+
+QString makeLinkedSuccessor(const QString &exchange, const QString &parent,
+                            const QMap<QString, QByteArray> &mime) {
+    FolderShareBundle::Snapshot snapshot;
+    FolderShareBundle::Prepared prepared;
+    QString error;
+    if (!FolderShareBundle::read(exchange, parent, &snapshot, &error)) return {};
+    snapshot.id = newId();
+    snapshot.publisherId = newId();
+    snapshot.parentVersionId = parent;
+    snapshot.mime = mime;
+    if (!FolderShareBundle::prepare(exchange, snapshot, &prepared, &error)
+        || !FolderShareBundle::commit(exchange, prepared, &error)) return {};
+    return snapshot.id;
+}
+
+bool demoteLinkedIntent(const QString &version, const QString &board, const QString &item,
+                        const QJsonObject &baseline) {
+    QJsonObject ledger = sharingLedger();
+    QJsonArray operations = ledger.value("operations").toArray();
+    bool found = false;
+    for (int index = 0; index < operations.size(); ++index) {
+        QJsonObject op = operations.at(index).toObject();
+        if (op.value("version").toString() == version && op.value("board").toString() == board
+            && op.value("item").toString() == item) {
+            op.insert(QStringLiteral("state"), QStringLiteral("pending"));
+            operations.replace(index, op);
+            found = true;
+        }
+    }
+    if (!found) return false;
+    QJsonArray links;
+    for (const QJsonValue &value : ledger.value("links").toArray()) {
+        const QJsonObject link = value.toObject();
+        if (link.value("board").toString() != board || link.value("item").toString() != item) links.append(link);
+    }
+    if (!baseline.isEmpty()) links.append(baseline);
+    ledger.insert(QStringLiteral("links"), links);
+    ledger.insert(QStringLiteral("operations"), operations);
+    return saveSharingLedger(ledger);
+}
+
+bool sharingSucceeded(FolderShareService *service) {
+    return idle(service) && service->state().value("error").toString().isEmpty();
+}
+
 int execute(QObject *tests, const QString &name) {
     const QString artifacts = QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts"));
     if (!QDir().mkpath(artifacts)) return 2;
     QByteArray output = (QDir(artifacts).filePath(name + QStringLiteral(".txt"))
                          + QStringLiteral(",txt")).toLocal8Bit();
     QByteArray program = name.toLocal8Bit();
-    char option[] = "-o";
-    char *arguments[] = {program.data(), option, output.data()};
-    return QTest::qExec(tests, 3, arguments);
+    QList<QByteArray> arguments{program, QByteArrayLiteral("-o"), output};
+    if (name == QStringLiteral("sharing-contracts")) {
+        const QByteArray filter = qgetenv("MPASTE_SHARING_CONTRACTS_FILTER");
+        for (const QByteArray &function : filter.split(','))
+            if (!function.trimmed().isEmpty()) arguments.append(function.trimmed());
+    }
+    QVector<char *> argv;
+    for (QByteArray &argument : arguments) argv.append(argument.data());
+    return QTest::qExec(tests, argv.size(), argv.data());
 }
 }
 
 class FolderShareContractPeer final : public QObject {
     Q_OBJECT
+private:
+    void linkedOperation() {
+        const QString action = qEnvironmentVariable("MPASTE_SHARE_PEER_ACTION");
+        const QString exchange = qEnvironmentVariable("MPASTE_SHARE_PEER_EXCHANGE");
+        const QString share = qEnvironmentVariable("MPASTE_SHARE_PEER_SHARE_ID");
+        const QString expectedId = qEnvironmentVariable("MPASTE_SHARE_PEER_LOCAL_ID");
+        const QString originalId = qEnvironmentVariable("MPASTE_SHARE_PEER_SOURCE_ID");
+        const QString resultPath = qEnvironmentVariable("MPASTE_SHARE_PEER_RESULT");
+        QCOMPARE(QFileInfo(resultPath).absolutePath(), QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        Host host;
+        QVERIFY(host.ready());
+        auto *service = host.application.folderShareService();
+        QString error;
+        QVERIFY2(service->configureFolder(exchange, &error), qPrintable(error));
+        QJsonObject result{{"instanceId", RuntimeProfile::instanceId()}, {"action", action}};
+        QString id = expectedId;
+        QString version = share;
+        if (action == "linked-root") {
+            const ClipboardItem source = fixtureItem(true);
+            id = source.getName();
+            QVERIFY(seed(host.history, source));
+            QVERIFY(service->requestPublishLinkedRoot("history", id));
+            QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+            version = service->state().value("shareId").toString();
+            QVERIFY(rawMatches(host.history, id, true));
+            result.insert("sourceItemId", id);
+        } else if (action == "linked-import-publish") {
+            QCOMPARE(host.history.service()->totalItemCount(), 0);
+            QVERIFY(service->requestImportAndLink(share, "history"));
+            QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+            id = service->state().value("importedItemId").toString();
+            QVERIFY(id != originalId && FolderShareBundle::isUuid(id));
+            QVERIFY(rawMatches(host.history, id, true));
+            QVERIFY(setLinkedMetadata(host.history, id));
+            QVERIFY(replaceLinkedContent(host.history, id, linkedMime(1)));
+            QVERIFY(service->requestPublishUpdate("history", id));
+            QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+            version = service->state().value("shareId").toString();
+            QVERIFY(version != share);
+            FolderShareBundle::Snapshot snapshot;
+            QVERIFY(FolderShareBundle::read(exchange, version, &snapshot, &error));
+            QCOMPARE(snapshot.parentVersionId, share);
+            QCOMPARE(snapshot.mime, linkedMime(1));
+        } else if (action == "linked-apply") {
+            id = originalId;
+            QVERIFY(!id.isEmpty());
+            QCOMPARE(host.history.service()->totalItemCount(), 1);
+            QVERIFY(setLinkedMetadata(host.history, id));
+            QVERIFY(service->requestApplyUpdate(share, "history", id));
+            QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+            QVERIFY(rawMimeMatches(host.history, id, linkedMime(1)));
+            QVERIFY(linkedMetadataMatches(host.history, id));
+        } else {
+            QVERIFY(action == "linked-restart");
+            QVERIFY(!id.isEmpty());
+            QVERIFY(rawMimeMatches(host.history, id, linkedMime(1)));
+            QVERIFY(linkedMetadataMatches(host.history, id));
+            const QString path = host.history.service()->filePathForName(id);
+            const QByteArray bytes = fileBytes(path);
+            QVERIFY(service->requestApplyUpdate(share, "history", id));
+            QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+            QCOMPARE(fileBytes(path), bytes);
+        }
+        QVERIFY(service->requestRefresh());
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        QCOMPARE(host.history.service()->totalItemCount(), 1);
+        const QJsonObject link = linkedRelation(service, "history", id);
+        QCOMPARE(link.value("version").toString(), version);
+        QVERIFY(FolderShareBundle::isUuid(link.value("lineage").toString()));
+        QVERIFY(FolderShareBundle::isUuid(link.value("origin").toString()));
+        result.insert("shareId", version);
+        result.insert("localItemId", id);
+        result.insert("rawMimeVerified", true);
+        result.insert("lineage", link.value("lineage"));
+        result.insert("origin", link.value("origin"));
+#ifdef Q_OS_WIN
+        QVERIFY(!host.publisher->payload);
+#endif
+        QVERIFY(writeBytes(resultPath, QJsonDocument(result).toJson()));
+    }
 private slots:
     void profileOperation() {
         QVERIFY(isolated());
         const QString action = qEnvironmentVariable("MPASTE_SHARE_PEER_ACTION");
         const QString exchange = qEnvironmentVariable("MPASTE_SHARE_PEER_EXCHANGE");
         const QString resultPath = qEnvironmentVariable("MPASTE_SHARE_PEER_RESULT");
+        if (action.startsWith(QStringLiteral("linked-"))) {
+            linkedOperation();
+            return;
+        }
         QVERIFY(action == "publish" || action == "import" || action == "restart");
         QCOMPARE(QFileInfo(resultPath).absolutePath(),
                  QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts")));
@@ -423,6 +649,420 @@ private slots:
 class FolderShareContracts final : public QObject {
     Q_OBJECT
 private slots:
+    void linkedProfilesBidirectionalRoundtripAndRestart() {
+        QVERIFY(isolated());
+        const QString root = QDir(RuntimeProfile::rootDir()).filePath("artifacts/linked-profiles-" + newId());
+        const QString a = QDir(root).filePath("A");
+        const QString b = QDir(root).filePath("B");
+        const QString exchange = QDir(root).filePath("exchange");
+        QVERIFY(QDir().mkpath(exchange));
+        const QJsonObject published = runPeer(a, exchange, "linked-root");
+        QVERIFY2(!published.isEmpty(), "Linked root peer failed; inspect isolated artifacts");
+        const QString source = published.value("sourceItemId").toString();
+        const QJsonObject successor = runPeer(b, exchange, "linked-import-publish",
+            published.value("shareId").toString(), {}, source);
+        QVERIFY2(!successor.isEmpty(), "Linked importer/publisher peer failed; inspect isolated artifacts");
+        QVERIFY(published.value("instanceId") != successor.value("instanceId"));
+        QVERIFY(successor.value("localItemId").toString() != source);
+        QCOMPARE(successor.value("lineage"), published.value("lineage"));
+        QCOMPARE(successor.value("origin"), published.value("origin"));
+        const QString update = successor.value("shareId").toString();
+        const QJsonObject applied = runPeer(a, exchange, "linked-apply", update, source, source);
+        QVERIFY2(!applied.isEmpty(), "Linked apply peer failed; inspect isolated artifacts");
+        QCOMPARE(applied.value("localItemId").toString(), source);
+        QCOMPARE(applied.value("instanceId"), published.value("instanceId"));
+        const QJsonObject restartA = runPeer(a, exchange, "linked-restart", update, source, source);
+        QVERIFY(!restartA.isEmpty());
+        const QJsonObject restartB = runPeer(b, exchange, "linked-restart", update,
+            successor.value("localItemId").toString(), source);
+        QVERIFY(!restartB.isEmpty());
+        QCOMPARE(restartA.value("localItemId"), published.value("localItemId"));
+        QCOMPARE(restartB.value("localItemId"), successor.value("localItemId"));
+        QCOMPARE(restartA.value("lineage"), restartB.value("lineage"));
+        QVERIFY(restartA.value("rawMimeVerified").toBool());
+        QVERIFY(restartB.value("rawMimeVerified").toBool());
+    }
+
+    void linkedConflictsRecoveryAndCancellation() {
+        QVERIFY(isolated());
+        QTemporaryDir exchange(QDir(RuntimeProfile::rootDir()).filePath("artifacts/linked-boundaries-XXXXXX"));
+        QVERIFY(exchange.isValid());
+        Host host;
+        QVERIFY(host.ready());
+        auto *service = host.application.folderShareService();
+        QString error;
+        QVERIFY(service->configureFolder(exchange.path(), &error));
+        // Migrate a real v1 complete entry plus its preallocated pending import.
+        const ClipboardItem legacy = fixtureItem(false);
+        QVERIFY(seed(host.history, legacy));
+        QVERIFY(service->requestPublish("history", legacy.getName()));
+        QVERIFY(sharingSucceeded(service));
+        const QString legacyVersion = service->state().value("shareId").toString();
+        FolderShareBundle::Snapshot legacyBundle;
+        QVERIFY(FolderShareBundle::read(exchange.path(), legacyVersion, &legacyBundle, &error));
+        QCOMPARE(legacyBundle.version, 1);
+        QVERIFY(service->requestImport(legacyVersion, "target"));
+        QVERIFY(sharingSucceeded(service));
+        QJsonArray oldEntries = sharingLedger().value("entries").toArray();
+        QJsonObject pending = oldEntries.last().toObject();
+        const QString legacyLocalId = newId();
+        pending.insert("targetBoardId", "history");
+        pending.insert("localItemId", legacyLocalId);
+        pending.insert("state", "pending");
+        oldEntries.append(pending);
+        QVERIFY(saveSharingLedger(QJsonObject{{"version", 1}, {"entries", oldEntries}}));
+        QVERIFY(service->requestImport(legacyVersion, "history"));
+        QVERIFY(sharingSucceeded(service));
+        QCOMPARE(service->state().value("importedItemId").toString(), legacyLocalId);
+        QCOMPARE(sharingLedger().value("version").toInt(), 2);
+        QCOMPARE(sharingLedger().value("entries").toArray().size(), oldEntries.size());
+        QVERIFY(rawMatches(host.history, legacyLocalId, false));
+
+        const ClipboardItem source = fixtureItem(true);
+        const QString sourceId = source.getName();
+        QVERIFY(seed(host.history, source));
+        QString intendedRoot;
+        QByteArray intendedManifest;
+        {
+            const QByteArray previousHook = qgetenv("MPASTE_SHARE_TEST_STOP_AFTER_INTENT");
+            const auto restoreHook = qScopeGuard([&] {
+                if (previousHook.isNull()) qunsetenv("MPASTE_SHARE_TEST_STOP_AFTER_INTENT");
+                else qputenv("MPASTE_SHARE_TEST_STOP_AFTER_INTENT", previousHook);
+            });
+            qputenv("MPASTE_SHARE_TEST_STOP_AFTER_INTENT", "1");
+            QVERIFY(service->requestPublishLinkedRoot("history", sourceId));
+            QVERIFY(idle(service));
+            QVERIFY(!service->state().value("error").toString().isEmpty());
+            const QJsonArray intents = sharingLedger().value("operations").toArray();
+            QVERIFY(!intents.isEmpty());
+            const QJsonObject intent = intents.last().toObject();
+            QCOMPARE(intent.value("state").toString(), QStringLiteral("pending"));
+            QCOMPARE(intent.value("item").toString(), sourceId);
+            intendedRoot = intent.value("version").toString();
+            intendedManifest = intent.value("manifestJson").toString().toUtf8();
+            QVERIFY(FolderShareBundle::isUuid(intendedRoot));
+            QVERIFY(!QFileInfo::exists(QDir(exchange.path()).filePath(intendedRoot)));
+            QVERIFY(rawMimeMatches(host.history, sourceId, linkedMime(0)));
+        }
+        QVERIFY(service->requestPublishLinkedRoot("history", sourceId));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        const QString root = service->state().value("shareId").toString();
+        QCOMPARE(root, intendedRoot);
+        const QString manifest = QDir(exchange.path()).filePath(root + "/manifest.json");
+        const QByteArray immutableManifest = fileBytes(manifest);
+        QCOMPARE(immutableManifest, intendedManifest);
+        // Recover a staged payload before manifest commit, then an already committed bundle.
+        QVERIFY(demoteLinkedIntent(root, "history", sourceId, {}));
+        QVERIFY(QFile::remove(manifest));
+        QVERIFY(service->requestPublishLinkedRoot("history", sourceId));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        QCOMPARE(service->state().value("shareId").toString(), root);
+        QCOMPARE(fileBytes(manifest), immutableManifest);
+        QVERIFY(demoteLinkedIntent(root, "history", sourceId, {}));
+        QVERIFY(replaceLinkedContent(host.history, sourceId, linkedMime(9)));
+        QVERIFY(service->requestPublishLinkedRoot("history", sourceId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QVERIFY(rawMimeMatches(host.history, sourceId, linkedMime(9)));
+        QVERIFY(replaceLinkedContent(host.history, sourceId, linkedMime(0)));
+        QVERIFY(service->requestPublishLinkedRoot("history", sourceId));
+        QVERIFY(sharingSucceeded(service));
+        QCOMPARE(service->state().value("shareId").toString(), root);
+
+        QVERIFY(service->requestImportAndLink(root, "target"));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        const QString localId = service->state().value("importedItemId").toString();
+        QVERIFY(localId != sourceId);
+        const QString localPath = host.target.service()->filePathForName(localId);
+        QVERIFY(setLinkedMetadata(host.target, localId));
+        const QByteArray beforeNoChange = fileBytes(localPath);
+        QVERIFY(service->requestPublishUpdate("history", sourceId));
+        QVERIFY(sharingSucceeded(service));
+        const QString noChange = service->state().value("shareId").toString();
+        QVERIFY(noChange != root);
+        QVERIFY(service->requestApplyUpdate(noChange, "target", localId));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        QCOMPARE(fileBytes(localPath), beforeNoChange);
+        QCOMPARE(linkedRelation(service, "target", localId).value("version").toString(), noChange);
+        const QJsonObject baseline = linkedRelation(service, "target", localId);
+        const QString update = makeLinkedSuccessor(exchange.path(), noChange, linkedMime(1));
+        QVERIFY(!update.isEmpty());
+        // Cancel from the synchronous saved-item notification after data commit.
+        bool cancelledAfterSave = false;
+        const auto cancellation = connect(&host.target, &ClipboardBoardSession::itemEdited, this,
+            [&](const QString &id) {
+                if (id == localId) {
+                    cancelledAfterSave = true;
+                    service->cancel();
+                    QVERIFY(service->state().value("busy").toBool());
+                }
+            });
+        QVERIFY(service->requestApplyUpdate(update, "target", localId));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        disconnect(cancellation);
+        QVERIFY(cancelledAfterSave);
+        QVERIFY(rawMimeMatches(host.target, localId, linkedMime(1)));
+        QVERIFY(linkedMetadataMatches(host.target, localId));
+        const QByteArray committed = fileBytes(localPath);
+        // Local-saved / ledger-pending recovery accepts exact new content without rewriting it.
+        QVERIFY(demoteLinkedIntent(update, "target", localId, baseline));
+        QVERIFY(service->requestApplyUpdate(update, "target", localId));
+        QVERIFY(sharingSucceeded(service));
+        QCOMPARE(fileBytes(localPath), committed);
+        // Exact old content resumes the same intent and writes the recorded new version.
+        QVERIFY(replaceLinkedContent(host.target, localId, linkedMime(0)));
+        QVERIFY(demoteLinkedIntent(update, "target", localId, baseline));
+        QVERIFY(service->requestApplyUpdate(update, "target", localId));
+        QVERIFY(sharingSucceeded(service));
+        QVERIFY(rawMimeMatches(host.target, localId, linkedMime(1)));
+        // A third MIME revision cannot be mistaken for either recovery state.
+        QVERIFY(replaceLinkedContent(host.target, localId, linkedMime(7)));
+        QVERIFY(demoteLinkedIntent(update, "target", localId, baseline));
+        const QByteArray thirdContent = fileBytes(localPath);
+        QVERIFY(service->requestApplyUpdate(update, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QCOMPARE(fileBytes(localPath), thirdContent);
+        QVERIFY(replaceLinkedContent(host.target, localId, linkedMime(1)));
+        QVERIFY(service->requestApplyUpdate(update, "target", localId));
+        QVERIFY(sharingSucceeded(service));
+
+        // Completed replay preserves later local edits, while a new direct child conflicts.
+        QVERIFY(replaceLinkedContent(host.target, localId, linkedMime(8)));
+        const QByteArray localEdit = fileBytes(localPath);
+        QVERIFY(service->requestApplyUpdate(update, "target", localId));
+        QVERIFY(sharingSucceeded(service));
+        QCOMPARE(fileBytes(localPath), localEdit);
+        const QString next = makeLinkedSuccessor(exchange.path(), update, linkedMime(2));
+        QVERIFY(!next.isEmpty());
+        const int operationsBeforeConflict = sharingLedger().value("operations").toArray().size();
+        QVERIFY(service->requestApplyUpdate(next, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QCOMPARE(fileBytes(localPath), localEdit);
+        QCOMPARE(sharingLedger().value("operations").toArray().size(), operationsBeforeConflict);
+        // A fresh local edit equal to the incoming content is still a conflict,
+        // including on retry. No recoverable intent exists for that local edit.
+        QVERIFY(replaceLinkedContent(host.target, localId, linkedMime(2)));
+        const QByteArray coincidentContent = fileBytes(localPath);
+        for (int retry = 0; retry < 2; ++retry) {
+            QVERIFY(service->requestApplyUpdate(next, "target", localId));
+            QVERIFY(idle(service));
+            QVERIFY(!service->state().value("error").toString().isEmpty());
+            QCOMPARE(fileBytes(localPath), coincidentContent);
+            QCOMPARE(sharingLedger().value("operations").toArray().size(), operationsBeforeConflict);
+        }
+        // Restore the exact baseline, then reject a same-parent fork after applying.
+        QVERIFY(replaceLinkedContent(host.target, localId, linkedMime(1)));
+        QVERIFY(service->requestApplyUpdate(next, "target", localId));
+        QVERIFY(sharingSucceeded(service));
+        const QByteArray afterNext = fileBytes(localPath);
+        const QString fork = makeLinkedSuccessor(exchange.path(), update, linkedMime(3));
+        QVERIFY(service->requestApplyUpdate(fork, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QCOMPARE(fileBytes(localPath), afterNext);
+        QVERIFY(service->requestImport(fork, "target"));
+        QVERIFY(sharingSucceeded(service));
+        QVERIFY(service->state().value("importedItemId").toString() != localId);
+        QVERIFY(rawMimeMatches(host.target, localId, linkedMime(2)));
+
+        // Missing baseline and wrong lineage/parent are explicit, preserving local bytes.
+        const QString child = makeLinkedSuccessor(exchange.path(), next, linkedMime(4));
+        QVERIFY(!child.isEmpty());
+        const QString baselineManifest = QDir(exchange.path()).filePath(next + "/manifest.json");
+        const QByteArray baselineBytes = fileBytes(baselineManifest);
+        QVERIFY(QFile::remove(baselineManifest));
+        QVERIFY(service->requestApplyUpdate(child, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(service->state().value("error").toString().contains(next));
+        QCOMPARE(fileBytes(localPath), afterNext);
+        QVERIFY(writeBytes(baselineManifest, baselineBytes));
+        const QString childManifest = QDir(exchange.path()).filePath(child + "/manifest.json");
+        const QByteArray childBytes = fileBytes(childManifest);
+        QJsonObject wrong = QJsonDocument::fromJson(childBytes).object();
+        wrong.insert("parentVersionId", newId());
+        QVERIFY(writeBytes(childManifest, QJsonDocument(wrong).toJson()));
+        QVERIFY(service->requestApplyUpdate(child, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QCOMPARE(fileBytes(localPath), afterNext);
+        wrong = QJsonDocument::fromJson(childBytes).object();
+        wrong.insert("lineageId", newId());
+        QVERIFY(writeBytes(childManifest, QJsonDocument(wrong).toJson()));
+        QVERIFY(service->requestApplyUpdate(child, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QVERIFY(writeBytes(childManifest, childBytes));
+
+        // Strict v2 fields reject missing, malformed, extra and v1/v2 mixed schema.
+        const QJsonObject good = QJsonDocument::fromJson(childBytes).object();
+        QList<QJsonObject> malformed;
+        QJsonObject changed = good; changed.remove("originPublisherId"); malformed.append(changed);
+        changed = good; changed.insert("lineageId", "bad-uuid"); malformed.append(changed);
+        changed = good; changed.insert("parentVersionId", child); malformed.append(changed);
+        changed = good; changed.insert("unexpected", true); malformed.append(changed);
+        changed = good; changed.insert("version", 1); malformed.append(changed);
+        changed = good; changed.insert("parentVersionId", QJsonValue::Null); malformed.append(changed);
+        for (const QJsonObject &bad : malformed) {
+            QVERIFY(writeBytes(childManifest, QJsonDocument(bad).toJson()));
+            FolderShareBundle::Snapshot rejected;
+            QVERIFY(!FolderShareBundle::read(exchange.path(), child, &rejected, &error));
+            QCOMPARE(fileBytes(localPath), afterNext);
+        }
+        QVERIFY(writeBytes(childManifest, childBytes));
+        // Same ID with changed valid manifest or changed payload cannot replay completion.
+        const QString completeManifest = QDir(exchange.path()).filePath(next + "/manifest.json");
+        QJsonObject tampered = QJsonDocument::fromJson(baselineBytes).object();
+        tampered.insert("label", "P18 changed same-id label");
+        QVERIFY(writeBytes(completeManifest, QJsonDocument(tampered).toJson()));
+        QVERIFY(service->requestApplyUpdate(next, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QCOMPARE(fileBytes(localPath), afterNext);
+        QVERIFY(writeBytes(completeManifest, baselineBytes));
+        const QString payloadPath = QDir(exchange.path()).filePath(next + "/payload.bin");
+        const QByteArray payloadBytes = fileBytes(payloadPath);
+        QByteArray damaged = payloadBytes;
+        damaged[0] = char(damaged.at(0) ^ 1);
+        QVERIFY(writeBytes(payloadPath, damaged));
+        QVERIFY(service->requestApplyUpdate(next, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QVERIFY(writeBytes(payloadPath, payloadBytes));
+
+        // Completed replay must not resurrect deletion.
+        host.target.service()->deleteItemByPath(localPath);
+        const int row = host.target.model()->rowForName(localId);
+        if (row >= 0) host.target.model()->removeItemAt(row);
+        QVERIFY(!QFileInfo::exists(localPath));
+        QVERIFY(service->requestApplyUpdate(next, "target", localId));
+        QVERIFY(sharingSucceeded(service));
+        QVERIFY(!QFileInfo::exists(localPath));
+        QVERIFY(service->requestApplyUpdate(child, "target", localId));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QVERIFY(!QFileInfo::exists(localPath));
+
+        // Change source MIME before the queued publication completion can commit.
+        const ClipboardItem staleSource = fixtureItem(true);
+        QVERIFY(seed(host.history, staleSource));
+        QVERIFY(service->requestPublishLinkedRoot("history", staleSource.getName()));
+        QVERIFY(replaceLinkedContent(host.history, staleSource.getName(), linkedMime(6)));
+        QVERIFY(idle(service));
+        QVERIFY(!service->state().value("error").toString().isEmpty());
+        QVERIFY(rawMimeMatches(host.history, staleSource.getName(), linkedMime(6)));
+        QVERIFY(replaceLinkedContent(host.history, staleSource.getName(), linkedMime(0)));
+        QVERIFY(service->requestPublishLinkedRoot("history", staleSource.getName()));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+
+        // Cancelled workers retain busy until exit and never commit an unwanted manifest.
+        const ClipboardItem cancelledSource = fixtureItem(true);
+        QVERIFY(seed(host.history, cancelledSource));
+        QVERIFY(service->requestPublishLinkedRoot("history", cancelledSource.getName()));
+        service->cancel();
+        QVERIFY(service->state().value("busy").toBool());
+        QVERIFY(idle(service));
+        QVERIFY(service->requestPublishLinkedRoot("history", cancelledSource.getName()));
+        QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+        const QString resumed = service->state().value("shareId").toString();
+        QVERIFY(QFileInfo::exists(QDir(exchange.path()).filePath(resumed + "/manifest.json")));
+        QCOMPARE(sharingLedger().value("entries").toArray().size(), oldEntries.size() + 1);
+        // A legacy snapshot import obeys the combined v2 ledger record limit.
+        const QByteArray originalLedger = fileBytes(sharingLedgerPath());
+        {
+            const auto restoreLedger = qScopeGuard([&] { writeBytes(sharingLedgerPath(), originalLedger); });
+            QJsonObject fullLedger = sharingLedger();
+            QJsonArray entries = fullLedger.value("entries").toArray();
+            const int linkedCount = fullLedger.value("links").toArray().size()
+                + fullLedger.value("operations").toArray().size();
+            const QString digest(64, QLatin1Char('0'));
+            while (entries.size() + linkedCount < 10000) {
+                entries.append(QJsonObject{{"shareId", newId()}, {"targetBoardId", "x"},
+                    {"manifestSha256", digest}, {"payloadSha256", digest}, {"localItemId", newId()},
+                    {"state", "complete"}, {"importTime", "2025-01-01T00:00:00.000Z"}});
+            }
+            fullLedger.insert("entries", entries);
+            const QByteArray fullBytes = QJsonDocument(fullLedger).toJson(QJsonDocument::Compact);
+            QVERIFY(fullBytes.size() < 4 * 1024 * 1024);
+            QVERIFY(writeBytes(sharingLedgerPath(), fullBytes));
+            QVERIFY(service->requestImport(child, "history"));
+            QVERIFY(idle(service));
+            QVERIFY(!service->state().value("error").toString().isEmpty());
+            QCOMPARE(fileBytes(sharingLedgerPath()), fullBytes);
+            QVERIFY(service->requestRefresh());
+            QVERIFY2(sharingSucceeded(service), qPrintable(service->state().value("error").toString()));
+            QCOMPARE(fileBytes(sharingLedgerPath()), fullBytes);
+        }
+        QCOMPARE(fileBytes(sharingLedgerPath()), originalLedger);
+#ifdef Q_OS_WIN
+        QVERIFY(!host.publisher->payload);
+#endif
+        FolderShareDialog dialog(service, {{"history", "History"}, {"target", "Target"}}, "history", sourceId);
+        QVERIFY(dialog.findChild<QPushButton *>("publishLinkedRootButton"));
+        QVERIFY(dialog.findChild<QPushButton *>("importAndLinkButton"));
+        QVERIFY(dialog.findChild<QPushButton *>("publishLinkedUpdateButton"));
+        QVERIFY(dialog.findChild<QPushButton *>("applyLinkedUpdateButton"));
+        auto *relationNotice = dialog.findChild<QLabel *>("shareRelationNotice");
+        QVERIFY(relationNotice && relationNotice->textFormat() == Qt::PlainText);
+        // Open through the actual Widgets settings signal, then explicitly choose
+        // an unlinked saved source and publish its first linked root.
+        {
+            MPasteWidget widgets;
+            auto *controller = widgets.findChild<ClipboardAppController *>();
+            QVERIFY(controller);
+            controller->setCapturePaused(true);
+            QVERIFY(QTest::qWaitFor([&] {
+                for (const QString &id : controller->boardIds()) {
+                    if (!controller->board(id)->service()->isIndexReady()) return false;
+                }
+                return true;
+            }, 10000));
+            auto *widgetBoard = controller->board(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
+            QVERIFY(widgetBoard);
+            ClipboardItem widgetSource = fixtureItem(true);
+            widgetSource.setAlias(QStringLiteral("P18 Widgets first linked root"));
+            // The Widgets persistence signal reloads its paged model synchronously.
+            QVERIFY2(widgetBoard->service()->saveItemChecked(widgetSource, false, &error), qPrintable(error));
+            QVERIFY(widgetBoard->model()->rowForName(widgetSource.getName()) >= 0);
+            QVERIFY(rawMimeMatches(*widgetBoard, widgetSource.getName(), fixtureMime(true)));
+            auto *widgetService = controller->folderShareService();
+            QVERIFY(widgetService->configureFolder(exchange.path(), &error));
+            widgets.showSettingsPage(2);
+            auto *openSharing = widgets.findChild<QPushButton *>("openFolderSharing");
+            QVERIFY(openSharing);
+            openSharing->click();
+            auto *widgetDialog = widgets.findChild<FolderShareDialog *>();
+            QVERIFY(widgetDialog);
+            auto *sourceBoards = widgetDialog->findChild<QComboBox *>("shareSourceBoard");
+            auto *sourceItems = widgetDialog->findChild<QComboBox *>("shareSourceItem");
+            auto *publishRoot = widgetDialog->findChild<QPushButton *>("publishLinkedRootButton");
+            QVERIFY(sourceBoards && sourceItems && publishRoot);
+            QVERIFY(!publishRoot->isEnabled());
+            const int boardIndex = sourceBoards->findData(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
+            QVERIFY(boardIndex >= 0);
+            sourceBoards->setCurrentIndex(boardIndex);
+            const int itemIndex = sourceItems->findData(widgetSource.getName());
+            QVERIFY(itemIndex >= 0);
+            sourceItems->setCurrentIndex(itemIndex);
+            QVERIFY(publishRoot->isEnabled());
+            publishRoot->click();
+            QVERIFY2(sharingSucceeded(widgetService), qPrintable(widgetService->state().value("error").toString()));
+            const QJsonObject relation = linkedRelation(widgetService,
+                MPasteSettings::CLIPBOARD_CATEGORY_NAME, widgetSource.getName());
+            QVERIFY(!relation.isEmpty());
+            FolderShareBundle::Snapshot widgetVersion;
+            QVERIFY(FolderShareBundle::read(exchange.path(), relation.value("version").toString(),
+                                           &widgetVersion, &error));
+            QCOMPARE(widgetVersion.version, 2);
+            QVERIFY(widgetVersion.parentVersionId.isEmpty());
+            QCOMPARE(widgetVersion.mime, fixtureMime(true));
+            widgetDialog->close();
+            widgets.hide();
+        }
+        QVERIFY(service->configureFolder({}));
+    }
+
     void independentProfilesRoundtripAndRestart() {
         QVERIFY(isolated());
         const QString root = QDir(RuntimeProfile::rootDir()).filePath(
