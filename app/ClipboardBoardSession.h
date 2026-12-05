@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, stable item lookup, guarded text/rich-text edits and exact-MIME undo.
+// output: Shared board ownership, guarded text/image edits and exact-MIME one-step undo.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -10,6 +10,7 @@
 #include <optional>
 #include "widget/ClipboardBoardModel.h"
 #include "utils/ClipboardBoardService.h"
+#include "utils/ClipboardImageTransform.h"
 class ClipboardBoardSession : public QObject {
     Q_OBJECT
 public:
@@ -32,6 +33,9 @@ public:
     bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
     bool updateItemRichText(const QString &itemId, const QString &editedHtml,
                             const QByteArray &expectedRevision, QString *errorMessage = nullptr);
+    bool requestItemImageTransform(const QString &itemId, ClipboardImageTransformOperation operation,
+                                   QString *errorMessage = nullptr);
+    bool imageTransformBusy() const;
     bool canUndoItemEdit(const QString &itemId) const;
     bool undoItemEdit(const QString &itemId, QString *errorMessage = nullptr);
     Q_INVOKABLE QVariantMap itemEditDetails(const QString &itemId) const;
@@ -76,6 +80,8 @@ signals:
     void localPersistenceChanged();
     void itemEdited(const QString &itemId);
     void itemEditUndoChanged();
+    void imageTransformBusyChanged();
+    void itemImageTransformFinished(const QString &itemId, bool success, const QString &error);
     void ocrPendingChanged(const QString &,bool);
 private:
     struct ItemEditUndo {
@@ -84,6 +90,8 @@ private:
         QByteArray editedMimeRevision;
     };
     bool commitItemEdit(const ClipboardItem &original, const ClipboardItem &edited, QString *errorMessage);
+    QByteArray itemMimeRevisionForEdit(ClipboardItem &item) const;
+    bool hasOtherMatchingItemForEdit(const QByteArray &fingerprint, const QString &excludedName) const;
     ClipboardItem currentItemForEditUndo() const;
     void invalidateItemEditUndoIfChanged();
     ClipboardBoardModel *model_;
@@ -94,4 +102,6 @@ private:
     QSet<QByteArray> favorites_;
     std::optional<ItemEditUndo> itemEditUndo_;
     bool itemEditSaveInProgress_=false;
+    bool imageTransformBusy_=false;
+    quint64 imageTransformGeneration_=0;
 };

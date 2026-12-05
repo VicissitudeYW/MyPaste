@@ -27,3 +27,5 @@ P09c 增加 Widgets 粘贴队列的跨应用拖动提示译文。
 条目编辑器的按钮和会话、存储错误分别使用 PanelItemEditor、ClipboardBoardSession 和 ClipboardBoardService 翻译上下文。
 
 P10d 补充共享会话的富文本格式限制、内容版本冲突、保存与通用撤销错误译文。
+
+P10e 补充原图变换的读取、解码、资源边界、忙碌与版本冲突错误译文。

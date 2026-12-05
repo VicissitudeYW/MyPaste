@@ -352,14 +352,35 @@ ApplicationWindow {
         property var itemIds: []
         property bool globalResult: false
         property Item returnFocusItem: null
+        property bool imageTransformBusy: false
+        readonly property bool canTransformImage: contentType === 3 && itemId.length > 0
+            && !imageTransformBusy
         function refreshEditUndo() {
             undoItemEditMenuItem.enabled = panel.canUndoBoardItemEdit(sourceBoardId, itemId)
+                && (contentType !== 3 || !imageTransformBusy)
         }
-        onAboutToShow: refreshEditUndo()
+        function refreshImageTransformState() {
+            imageTransformBusy = panel.boardItemImageTransformBusy(sourceBoardId)
+            refreshEditUndo()
+        }
+        function transformImage(operation) {
+            const boardId = sourceBoardId
+            const targetItemId = itemId
+            const requestedOperation = operation
+            const previousFocus = returnFocusItem
+            Qt.callLater(function() {
+                panel.transformItemImage(boardId, targetItemId, requestedOperation)
+                if (root.visible && previousFocus) previousFocus.forceActiveFocus()
+            })
+        }
+        onAboutToShow: refreshImageTransformState()
         Connections {
             target: panel
             function onItemEditUndoChanged() {
                 if (itemContextMenu.visible) itemContextMenu.refreshEditUndo()
+            }
+            function onItemImageTransformStateChanged() {
+                if (itemContextMenu.visible) itemContextMenu.refreshImageTransformState()
             }
         }
         MenuItem {
@@ -391,11 +412,44 @@ ApplicationWindow {
             }
         }
         MenuItem {
+            objectName: "rotateImageClockwiseMenuItem"
+            text: qsTr("顺时针旋转 90°")
+            visible: itemContextMenu.contentType === 3
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.canTransformImage
+            onTriggered: itemContextMenu.transformImage("rotateClockwise")
+        }
+        MenuItem {
+            objectName: "rotateImageCounterclockwiseMenuItem"
+            text: qsTr("逆时针旋转 90°")
+            visible: itemContextMenu.contentType === 3
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.canTransformImage
+            onTriggered: itemContextMenu.transformImage("rotateCounterclockwise")
+        }
+        MenuItem {
+            objectName: "flipImageHorizontalMenuItem"
+            text: qsTr("水平翻转")
+            visible: itemContextMenu.contentType === 3
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.canTransformImage
+            onTriggered: itemContextMenu.transformImage("flipHorizontal")
+        }
+        MenuItem {
+            objectName: "flipImageVerticalMenuItem"
+            text: qsTr("垂直翻转")
+            visible: itemContextMenu.contentType === 3
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.canTransformImage
+            onTriggered: itemContextMenu.transformImage("flipVertical")
+        }
+        MenuItem {
             id: undoItemEditMenuItem
             objectName: "undoItemEditMenuItem"
-            text: qsTr("撤销正文编辑")
+            text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑") : qsTr("撤销正文编辑")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
-                || itemContextMenu.contentType === 4 || itemContextMenu.contentType === 6
+                || itemContextMenu.contentType === 3 || itemContextMenu.contentType === 4
+                || itemContextMenu.contentType === 6
             height: visible ? implicitHeight : 0
             enabled: false
             onTriggered: {

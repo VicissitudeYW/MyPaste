@@ -67,7 +67,9 @@ Paste Stack 条目通过独立队列 ID 发起复制拖放。应用层收到成�
 
 Quick 编辑命令按活动看板和条目 ID 寻址，持久化成功后刷新搜索和预览。托盘的暂停采集开关作用于共享监控器。
 
-`canUndoBoardItemEdit` 与 `undoBoardItemEdit` 将来源看板和条目 ID 交给共享会话的单步正文撤销。宿主转发会话撤销状态变化，卡片菜单打开时重新核对资格，失败通过现有状态栏反馈。
+`canUndoBoardItemEdit` 与 `undoBoardItemEdit` 将来源看板和条目 ID 交给共享会话的单步 MIME 撤销。宿主转发会话撤销状态变化，卡片菜单打开时重新核对资格，失败通过现有状态栏反馈。
+
+`QuickImageEdit` 将图片菜单的四种旋转与翻转操作交给来源看板的 `requestItemImageTransform`。`transformItemImage` 返回是否接受异步请求，`boardItemImageTransformBusy` 提供来源看板的处理状态。宿主在看板登记时连接状态和完成信号，按 application 中的看板 ID 转发，处理成功或失败后更新状态栏。图片菜单在处理期间禁用变换和撤销，保存后通过共享条目通知刷新图片预览。
 
 Quick 图片菜单通过共享 application 的 requestItemOcr(boardId,itemId) 发起识别。ocrResult 仅保留当前来源的处理中、纯文本与错误状态。结果关闭后清理，复制继续走共享发布确认，成功回调才标记 copied。搜索代理监听 localPersistenceChanged，侧车更新会刷新当前磁盘查询。
 

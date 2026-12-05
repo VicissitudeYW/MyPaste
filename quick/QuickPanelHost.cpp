@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with guarded rich-text editing, ordered multipaste and confirmed publication.
+// output: Independent QML window with guarded text/image edits, ordered multipaste and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -496,6 +496,15 @@ void QuickPanelHost::registerBoardModel(const QString &id) {
     models_.insert(id, model);
     connect(board, &ClipboardBoardSession::itemEditUndoChanged,
             this, &QuickPanelHost::itemEditUndoChanged);
+    connect(board, &ClipboardBoardSession::imageTransformBusyChanged,
+            this, &QuickPanelHost::itemImageTransformStateChanged);
+    connect(board, &ClipboardBoardSession::itemImageTransformFinished, this,
+            [this, id, board](const QString &, bool success, const QString &error) {
+        if (!application_ || application_->board(id) != board) return;
+        if (success) setStatus(tr("图片处理完成"));
+        else setStatus(error.isEmpty() ? tr("图片处理失败，请重试") : error);
+        emit itemImageTransformStateChanged();
+    });
     filter_->watchBoard(id, board, model);
     auto *service=board->service();
     const auto updateLoading=[this,id,service] {
@@ -799,9 +808,12 @@ bool QuickPanelHost::editItemRichText(const QString &boardId, const QString &ite
 
 bool QuickPanelHost::undoBoardItemEdit(const QString &boardId, const QString &itemId) {
     auto *board = activeBoard(boardId);
+    const auto *item = board ? board->model()->itemPtrAt(board->model()->rowForName(itemId)) : nullptr;
+    const bool imageEdit = item && item->getContentType() == Image;
     QString error;
     const bool restored = board && board->undoItemEdit(itemId, &error);
-    setStatus(restored ? tr("已撤销正文编辑") : board ? error : tr("看板已不可用"));
+    if (restored) setStatus(imageEdit ? tr("已撤销图片编辑") : tr("已撤销正文编辑"));
+    else setStatus(board ? error : tr("看板已不可用"));
     return restored;
 }
 

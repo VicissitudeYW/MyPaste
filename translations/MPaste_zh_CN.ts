@@ -760,6 +760,26 @@
 <context>
     <name>ClipboardBoardSession</name>
     <message>
+        <source>An image edit is still in progress. Please try again.</source>
+        <translation>图片编辑正在进行，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>Only image items can be rotated or flipped.</source>
+        <translation>只能旋转或翻转图片条目。</translation>
+    </message>
+    <message>
+        <source>Unable to read the full-resolution original image.</source>
+        <translation>无法读取完整分辨率的原图。</translation>
+    </message>
+    <message>
+        <source>The image changed or was removed. Please try again with its current content.</source>
+        <translation>图片已变化或被移除，请加载最新内容后重试。</translation>
+    </message>
+    <message>
+        <source>The decoded image exceeds the 64 MiB limit.</source>
+        <translation>原图解码后的内存超过 64 MiB 限制。</translation>
+    </message>
+    <message>
         <source>This item contains an unsupported MIME format: %1.</source>
         <translation>此条目包含暂不支持编辑的格式：%1。</translation>
     </message>
@@ -818,6 +838,49 @@
     <message>
         <source>Unable to read the original item.</source>
         <translation>无法读取原始正文。</translation>
+    </message>
+</context>
+<context>
+    <name>ClipboardImageTransform</name>
+    <message>
+        <source>The original image exceeds the 160 MiB read limit.</source>
+        <translation>原图编码数据超过 160 MiB 读取限制。</translation>
+    </message>
+    <message>
+        <source>Unable to read the original image.</source>
+        <translation>无法读取原图。</translation>
+    </message>
+    <message>
+        <source>Unable to determine the original image dimensions.</source>
+        <translation>无法确定原图尺寸。</translation>
+    </message>
+    <message>
+        <source>The decoded image exceeds the 64 MiB limit.</source>
+        <translation>原图解码后的内存超过 64 MiB 限制。</translation>
+    </message>
+    <message>
+        <source>Unable to decode the original image.</source>
+        <translation>无法解码原图。</translation>
+    </message>
+    <message>
+        <source>The transformed image exceeds the 64 MiB limit.</source>
+        <translation>变换后的图片内存超过 64 MiB 限制。</translation>
+    </message>
+    <message>
+        <source>The image operation is not supported.</source>
+        <translation>不支持此图片操作。</translation>
+    </message>
+    <message>
+        <source>Unable to transform the original image within the 64 MiB limit.</source>
+        <translation>无法在 64 MiB 限制内完成原图变换。</translation>
+    </message>
+    <message>
+        <source>Unable to generate the image thumbnail.</source>
+        <translation>无法生成图片缩略图。</translation>
+    </message>
+    <message>
+        <source>Unable to encode the transformed image as PNG.</source>
+        <translation>无法将变换后的图片编码为 PNG。</translation>
     </message>
 </context>
 <context>

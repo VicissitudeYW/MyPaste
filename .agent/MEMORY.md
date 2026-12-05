@@ -17,6 +17,7 @@
 - [x] P10b｜Quick 原图大预览与缩放。后台读取原始图片，关闭及条目变更使晚到结果失效；独立 64 MiB 解码缓存，支持缩放、拖动和适应窗口。三项离屏契约通过，证据与内存边界见 `docs/verification/p10b-original-image-preview.md`。
 - [x] P10c｜正文编辑后的单步撤销。共享会话保留完整 MIME 快照，核对模型/磁盘的指纹和精确字节后原子恢复，并保留最新元信息。Quick 菜单、失败重试与空白变更契约通过，见 `docs/verification/p10c-text-edit-undo.md`。
 - [x] P10d｜Quick 富文本编辑。复用编辑弹层保持 Qt 支持的 HTML 格式，同文档生成纯文本；精确 MIME 版本防止旧草稿覆盖，原始 CF_HTML 头尾及 MIME 可撤销恢复。构建、两项离屏契约和星驰审查通过，边界见 `docs/verification/p10d-rich-text-editing.md`。
+- [x] P10e｜Quick 原图旋转与翻转。后台执行双向 90° 旋转和水平/垂直翻转，分别核对模型及磁盘版本后保存一致 PNG，保留稳定 ID、最新元信息并复用原 MIME 撤销。构建、三项离屏契约和星驰审查通过，静态输出及内存边界见 `docs/verification/p10e-image-transform.md`。
 - [ ] P11｜OCR 与内容识别。P11a 独立颜色识别已完成。
 - [x] P11b｜Quick 图片文字识别与即时搜索。共享 OCR 绑定来源/指纹/代次，结果弹层支持查找和确认复制；侧车按保存事件持久化并刷新当前搜索。构建及两项定向离屏契约通过，真实引擎与图片词框仍待后续验收，见 `docs/verification/p11b-quick-ocr-search.md`。
 - [x] P11c｜Quick 内容保存。共享文本、HTML 和原图文件导出，统一默认文件名与后缀，文件选择器确认最终目标，失败保留已有文件。构建、定向离屏契约及星驰审查通过，原生选择器与焦点恢复仍待桌面验收，见 `docs/verification/p11c-quick-content-save.md`。
@@ -43,6 +44,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P10e 图片变换**：原图 worker 只接收值，完成后在 GUI 核对模型和磁盘各自的原始 MIME 版本，再用最新元信息提交。输出采用静态 PNG，原全部 MIME 可撤销恢复；保存器会重建卡片缩略图，定向测试需在轻量模型显式设置小缩略图以区分来源。
 
 - **P10d 富文本编辑**：常规 MIME 加载会清洗 CF_HTML 头尾，编辑快照与版本核对须用 `loadMimeSection(..., false, true)` 原始字节模式。实际修改由 Qt 重新序列化 HTML，资源型 HTML 和未知正文格式显示限制原因；旧已物化模型的兼容分支经源码审查，尚未单独强制覆盖。
 

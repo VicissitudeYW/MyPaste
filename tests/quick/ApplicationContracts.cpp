@@ -4363,6 +4363,287 @@ private slots:
         QCOMPARE(readFile(guardedPath), guardedFileBytes);
         QCOMPARE(saver.loadFromFile(guardedPath).getMimeData()->data(plainFormat), guardedBody.toUtf8());
     }
+    void quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo() {
+        const auto encodeImage = [](const QImage &image, const char *format) {
+            QByteArray bytes;
+            QBuffer buffer(&bytes);
+            if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, format)) return QByteArray();
+            return bytes;
+        };
+        const auto readFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto pixelsMatch = [](const QImage &actual, const QImage &expected) {
+            if (actual.isNull() || actual.size() != expected.size()) return false;
+            for (int y = 0; y < expected.height(); ++y) {
+                for (int x = 0; x < expected.width(); ++x) {
+                    if (actual.pixelColor(x, y) != expected.pixelColor(x, y)) return false;
+                }
+            }
+            return true;
+        };
+
+        QImage originalPixels(5, 3, QImage::Format_ARGB32);
+        for (int y = 0; y < originalPixels.height(); ++y) {
+            for (int x = 0; x < originalPixels.width(); ++x) {
+                const int pixel = y * originalPixels.width() + x;
+                // These channels also survive QPixmap's premultiplied-alpha round trip exactly.
+                originalPixels.setPixelColor(x, y, QColor(15 * (pixel + 1), 15 * (15 - pixel),
+                    pixel % 2 ? 255 : 0, 17 * (pixel + 1)));
+            }
+        }
+        const QByteArray originalPng = encodeImage(originalPixels, "PNG");
+        const QByteArray originalJpeg = encodeImage(originalPixels, "JPEG");
+        QVERIFY(!originalPng.isEmpty());
+        QVERIFY(!originalJpeg.isEmpty());
+        const QMap<QString, QByteArray> originalPayloads{
+            {QStringLiteral("image/png"), originalPng},
+            {QStringLiteral("image/jpeg"), originalJpeg},
+            {QStringLiteral("application/x-p10e-private"), QByteArray::fromHex("000102ff504e470d0a")}
+        };
+        QStringList originalFormats = originalPayloads.keys();
+        originalFormats.sort();
+        QStringList transformedFormats{
+            QStringLiteral("image/png"), QStringLiteral("application/x-qt-image"),
+            QStringLiteral("application/x-qt-windows-mime;value=\"PNG\"")
+        };
+        transformedFormats.sort();
+
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P10e-image-category-") + token);
+        const QString id = QStringLiteral("image-transform-original");
+        auto *originalMime = new QMimeData;
+        for (auto payload = originalPayloads.cbegin(); payload != originalPayloads.cend(); ++payload)
+            originalMime->setData(payload.key(), payload.value());
+        ClipboardItem original;
+        original.setMimeData(originalMime);
+        original.setName(id);
+        original.setTime(QDateTime::fromString(QStringLiteral("2026-12-05T08:00:00Z"), Qt::ISODate));
+        original.setAlias(QStringLiteral("原始图片别名"));
+        original.setSourceApp(QStringLiteral("P10e synthetic source"));
+        QImage smallThumbnail(2, 1, QImage::Format_RGB32);
+        smallThumbnail.fill(Qt::magenta);
+        original.setThumbnail(QPixmap::fromImage(smallThumbnail));
+        QCOMPARE(original.getContentType(), Image);
+        const QString path = history.service()->filePathForName(id);
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        LocalSaver saver;
+        QVERIFY(saver.saveToFile(original, path));
+        auto initial = saver.loadFromFileLight(path, true);
+        QVERIFY(!initial.isMimeDataLoaded());
+        // The saver rebuilds card thumbnails. Keep this deliberately tiny
+        // presentation thumbnail in the lazy model to distinguish it from the source.
+        initial.setThumbnail(QPixmap::fromImage(smallThumbnail));
+        QCOMPARE(initial.thumbnail().size(), QSize(2, 1));
+        QVERIFY(history.appendLoaded(initial));
+
+        // A unique 5x3 image cannot produce a no-op, so use one symmetric pixel on the same board.
+        const QString noOpId = QStringLiteral("image-transform-no-op");
+        QImage noOpPixels(1, 1, QImage::Format_ARGB32);
+        noOpPixels.fill(QColor(120, 60, 240, 255));
+        auto *noOpMime = new QMimeData;
+        noOpMime->setData(QStringLiteral("image/png"), encodeImage(noOpPixels, "PNG"));
+        noOpMime->setData(QStringLiteral("application/x-p10e-private"), QByteArray("keep no-op bytes"));
+        ClipboardItem noOpItem;
+        noOpItem.setMimeData(noOpMime);
+        noOpItem.setName(noOpId);
+        noOpItem.setThumbnail(QPixmap::fromImage(noOpPixels));
+        const QString noOpPath = history.service()->filePathForName(noOpId);
+        QVERIFY(saver.saveToFile(noOpItem, noOpPath));
+        QVERIFY(history.appendLoaded(saver.loadFromFileLight(noOpPath, true)));
+
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
+        auto *undoMenuItem = host.window()->findChild<QObject *>("undoItemEditMenuItem");
+        QVERIFY(menu && undoMenuItem);
+        QVERIFY(menu->setProperty("sourceBoardId", QStringLiteral("history")));
+        QVERIFY(menu->setProperty("itemId", id));
+        QVERIFY(menu->setProperty("contentType", int(Image)));
+        QSignalSpy finished(&history, &ClipboardBoardSession::itemImageTransformFinished);
+        QSignalSpy edited(&history, &ClipboardBoardSession::itemEdited);
+        QVERIFY(finished.isValid());
+        QVERIFY(edited.isValid());
+        std::function<void()> changeWhileBusy;
+        connect(&history, &ClipboardBoardSession::imageTransformBusyChanged, &history, [&] {
+            if (!history.imageTransformBusy() || !changeWhileBusy) return;
+            // Main.qml defers the request. Queue this before its worker starts, so it runs
+            // after request acceptance and before the worker's GUI completion callback.
+            QMetaObject::invokeMethod(&history, [change = changeWhileBusy] { change(); }, Qt::QueuedConnection);
+        });
+
+        const QStringList menuNames{
+            QStringLiteral("rotateImageClockwiseMenuItem"),
+            QStringLiteral("rotateImageCounterclockwiseMenuItem"),
+            QStringLiteral("flipImageHorizontalMenuItem"),
+            QStringLiteral("flipImageVerticalMenuItem")
+        };
+        for (int operation = 0; operation < menuNames.size(); ++operation) {
+            QImage expected(operation < 2 ? originalPixels.size().transposed() : originalPixels.size(),
+                QImage::Format_ARGB32);
+            for (int y = 0; y < originalPixels.height(); ++y) {
+                for (int x = 0; x < originalPixels.width(); ++x) {
+                    QPoint target;
+                    switch (operation) {
+                    case 0: target = QPoint(originalPixels.height() - 1 - y, x); break;
+                    case 1: target = QPoint(y, originalPixels.width() - 1 - x); break;
+                    case 2: target = QPoint(originalPixels.width() - 1 - x, y); break;
+                    case 3: target = QPoint(x, originalPixels.height() - 1 - y); break;
+                    }
+                    expected.setPixelColor(target, originalPixels.pixelColor(x, y));
+                }
+            }
+            const QString laterAlias = QStringLiteral("处理期间的新别名 %1").arg(operation);
+            const bool laterPinned = !history.resolve(id).isPinned();
+            bool busyObserved = false;
+            bool renamed = false;
+            bool pinned = false;
+            QString metadataError;
+            changeWhileBusy = [&] {
+                busyObserved = history.imageTransformBusy()
+                    && host.boardItemImageTransformBusy(QStringLiteral("history"));
+                renamed = history.renameItem(id, laterAlias, &metadataError);
+                const int row = history.model()->rowForName(id);
+                pinned = ClipboardBoardActionService::applyPinnedState(
+                    history.model(), history.service(), row, 0, laterPinned);
+            };
+            finished.clear();
+            auto *operationMenuItem = host.window()->findChild<QObject *>(menuNames.at(operation));
+            QVERIFY(operationMenuItem);
+            QVERIFY(QMetaObject::invokeMethod(menu, "refreshImageTransformState", Qt::DirectConnection));
+            QVERIFY(operationMenuItem->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(operationMenuItem, "triggered", Qt::DirectConnection));
+            QTRY_COMPARE(finished.count(), 1);
+            changeWhileBusy = {};
+            QCOMPARE(finished.at(0).at(0).toString(), id);
+            QVERIFY2(finished.at(0).at(1).toBool(), qPrintable(finished.at(0).at(2).toString()));
+            QVERIFY(finished.at(0).at(2).toString().isEmpty());
+            QVERIFY(busyObserved);
+            QVERIFY2(renamed, qPrintable(metadataError));
+            QVERIFY(pinned);
+            QVERIFY(!history.imageTransformBusy());
+            QVERIFY(!host.boardItemImageTransformBusy(QStringLiteral("history")));
+            QVERIFY(history.canUndoItemEdit(id));
+
+            auto transformed = saver.loadFromFileLight(path, true);
+            QVERIFY(LocalSaver::loadMimeSection(path, transformed.mimeDataFileOffset(), transformed, false, true));
+            QCOMPARE(transformed.getName(), original.getName());
+            QCOMPARE(transformed.getTime(), original.getTime());
+            QCOMPARE(transformed.getSourceApp(), original.getSourceApp());
+            QCOMPARE(transformed.getAlias(), laterAlias);
+            QCOMPARE(transformed.isPinned(), laterPinned);
+            QStringList diskFormats = transformed.getMimeData()->formats();
+            diskFormats.sort();
+            QCOMPARE(diskFormats, transformedFormats);
+            const QByteArray transformedPng = transformed.getMimeData()->data(QStringLiteral("image/png"));
+            QVERIFY(!transformedPng.isEmpty());
+            for (const QString &format : transformedFormats)
+                QCOMPARE(transformed.getMimeData()->data(format), transformedPng);
+            const QImage savedPixels = QImage::fromData(transformedPng, "PNG");
+            QCOMPARE(savedPixels.size(), expected.size());
+            QVERIFY(pixelsMatch(savedPixels, expected));
+            const auto modelItem = history.resolve(id);
+            QCOMPARE(modelItem.getName(), original.getName());
+            QCOMPARE(modelItem.getTime(), original.getTime());
+            QCOMPARE(modelItem.getSourceApp(), original.getSourceApp());
+            QCOMPARE(modelItem.getAlias(), laterAlias);
+            QCOMPARE(modelItem.isPinned(), laterPinned);
+            const std::unique_ptr<QMimeData> exported(ClipboardExportService::buildMimeData(modelItem));
+            QVERIFY(exported);
+            const QImage exportedPixels = QImage::fromData(exported->data(QStringLiteral("image/png")), "PNG");
+            QCOMPARE(exportedPixels.size(), expected.size());
+            QVERIFY(pixelsMatch(exportedPixels, expected));
+
+            if (operation == menuNames.size() - 1) {
+                const QByteArray beforeNoOp = readFile(noOpPath);
+                QVERIFY(!beforeNoOp.isEmpty());
+                finished.clear();
+                edited.clear();
+                QVERIFY(menu->setProperty("itemId", noOpId));
+                QVERIFY(QMetaObject::invokeMethod(menu, "refreshImageTransformState", Qt::DirectConnection));
+                auto *flip = host.window()->findChild<QObject *>("flipImageHorizontalMenuItem");
+                QVERIFY(flip && flip->property("enabled").toBool());
+                QVERIFY(QMetaObject::invokeMethod(flip, "triggered", Qt::DirectConnection));
+                QTRY_COMPARE(finished.count(), 1);
+                QCOMPARE(finished.at(0).at(0).toString(), noOpId);
+                QVERIFY2(finished.at(0).at(1).toBool(), qPrintable(finished.at(0).at(2).toString()));
+                QCOMPARE(edited.count(), 0);
+                QCOMPARE(readFile(noOpPath), beforeNoOp);
+                QVERIFY(!history.imageTransformBusy());
+                QVERIFY(!history.canUndoItemEdit(noOpId));
+                QVERIFY(history.canUndoItemEdit(id));
+                QVERIFY(menu->setProperty("itemId", id));
+            }
+
+            QVERIFY(QMetaObject::invokeMethod(menu, "refreshImageTransformState", Qt::DirectConnection));
+            QVERIFY(undoMenuItem->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(undoMenuItem, "triggered", Qt::DirectConnection));
+            QVERIFY(!history.canUndoItemEdit(id));
+            auto restored = saver.loadFromFileLight(path, true);
+            QVERIFY(LocalSaver::loadMimeSection(path, restored.mimeDataFileOffset(), restored, false, true));
+            QStringList restoredFormats = restored.getMimeData()->formats();
+            restoredFormats.sort();
+            QCOMPARE(restoredFormats, originalFormats);
+            const auto restoredModel = history.resolve(id);
+            QStringList restoredModelFormats = restoredModel.getMimeData()->formats();
+            restoredModelFormats.sort();
+            QCOMPARE(restoredModelFormats, originalFormats);
+            for (auto payload = originalPayloads.cbegin(); payload != originalPayloads.cend(); ++payload) {
+                QCOMPARE(restored.getMimeData()->data(payload.key()), payload.value());
+                QCOMPARE(restoredModel.getMimeData()->data(payload.key()), payload.value());
+            }
+            QCOMPARE(restored.getName(), original.getName());
+            QCOMPARE(restored.getTime(), original.getTime());
+            QCOMPARE(restored.getSourceApp(), original.getSourceApp());
+            QCOMPARE(restored.getAlias(), laterAlias);
+            QCOMPARE(restored.isPinned(), laterPinned);
+            QVERIFY(pixelsMatch(QImage::fromData(restored.getMimeData()->data(QStringLiteral("image/png")), "PNG"),
+                originalPixels));
+        }
+
+        QImage externalPixels = originalPixels;
+        externalPixels.setPixelColor(4, 2, QColor(15, 30, 45, 255));
+        const QByteArray externalPng = encodeImage(externalPixels, "PNG");
+        QVERIFY(!externalPng.isEmpty());
+        bool externalSaved = false;
+        QByteArray externalFileBytes;
+        changeWhileBusy = [&] {
+            ClipboardItem external = original;
+            const auto latest = history.resolve(id);
+            external.setAlias(latest.getAlias());
+            external.setPinned(latest.isPinned());
+            external.setMimeFormat(QStringLiteral("image/png"), externalPng);
+            externalSaved = saver.saveToFile(external, path);
+            externalFileBytes = readFile(path);
+        };
+        finished.clear();
+        edited.clear();
+        QVERIFY(QMetaObject::invokeMethod(menu, "refreshImageTransformState", Qt::DirectConnection));
+        auto *rotate = host.window()->findChild<QObject *>("rotateImageClockwiseMenuItem");
+        QVERIFY(rotate && rotate->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(rotate, "triggered", Qt::DirectConnection));
+        QTRY_COMPARE(finished.count(), 1);
+        changeWhileBusy = {};
+        QVERIFY(externalSaved);
+        QVERIFY(!externalFileBytes.isEmpty());
+        QCOMPARE(finished.at(0).at(0).toString(), id);
+        QVERIFY(!finished.at(0).at(1).toBool());
+        QVERIFY(!finished.at(0).at(2).toString().isEmpty());
+        QVERIFY(!history.imageTransformBusy());
+        QVERIFY(!host.boardItemImageTransformBusy(QStringLiteral("history")));
+        QCOMPARE(edited.count(), 0);
+        QCOMPARE(readFile(path), externalFileBytes);
+        QCOMPARE(history.resolve(id).getMimeData()->data(QStringLiteral("image/png")), originalPng);
+        auto external = saver.loadFromFileLight(path);
+        QVERIFY(LocalSaver::loadMimeSection(path, external.mimeDataFileOffset(), external, false, true));
+        QCOMPARE(external.getMimeData()->data(QStringLiteral("image/png")), externalPng);
+        QVERIFY(!history.canUndoItemEdit(id));
+    }
     void quickRichTextEditorPreservesMimeAndRejectsStaleRevision() {
         ClipboardBoardSession history(QStringLiteral("P10d-rich-") + QUuid::createUuid().toString(QUuid::Id128));
         const QString id = QStringLiteral("rich-editor");

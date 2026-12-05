@@ -236,6 +236,14 @@ bool hasOtherMatchingContent(const ClipboardBoardModel *model, const ClipboardBo
 }
 }
 
+QByteArray ClipboardBoardSession::itemMimeRevisionForEdit(ClipboardItem &item) const {
+    return itemMimeRevision(item);
+}
+bool ClipboardBoardSession::hasOtherMatchingItemForEdit(const QByteArray &fingerprint,
+                                                       const QString &excludedName) const {
+    return hasOtherMatchingContent(model_, service_, fingerprint, excludedName);
+}
+
 ClipboardBoardSession::ClipboardBoardSession(const QString &c,QObject *p)
     :QObject(p),model_(new ClipboardBoardModel(this)),service_(new ClipboardBoardService(c,this)) {
     connect(service_,&ClipboardBoardService::itemsLoaded,this,[this](const auto &items) {

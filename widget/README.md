@@ -221,6 +221,7 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 ## Native Wayland panel behavior
 
 - `ClipboardBoardSession` 统一保存纯文本和受支持的 HTML 正文，使用精确 MIME 版本核对并支持单步撤销，更新模型时显式刷新正文与缩略图。
+- 共享会话支持后台原图旋转与翻转，以一致 PNG 替换图片载荷并复用完整原 MIME 撤销。
 
 - `MPasteWidgetUI` applies X11 bypass-window-manager flags only in X11 sessions.
 - `MPasteWidget` skips unsupported top-level opacity animation with the native Wayland Qt plugin, while preserving show/hide selection behavior.

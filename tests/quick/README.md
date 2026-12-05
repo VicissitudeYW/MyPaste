@@ -81,3 +81,5 @@ P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临�
 P10c 的 `quickTextEditUndoRestoresMimeAndKeepsLaterMetadata` 在隔离历史中编辑并撤销文本，从磁盘核对原始双 text/plain MIME 字节、ID、时间、别名和来源应用，再验证编辑后修改的别名与置顶状态随撤销保留。契约初始化 Main.qml 并调用菜单刷新方法检查撤销项启用状态，同时核对宿主转发信号。Windows 使用可读但禁止删除共享的句柄阻止原子提交，确认失败保留文件与撤销机会，释放句柄后可重试。空白文本和链接原文在指纹相同的编辑后立即可撤销，模型与磁盘恢复原 MIME 格式及精确字节。外部磁盘正文或模型空白发生变化时，撤销失败且对应内容保留。
 
 P10d 的 `quickRichTextEditorPreservesMimeAndRejectsStaleRevision` 通过真实 Main.qml 富文本卡片右键入口验证未修改保存、取消和 IME 提交后的 Ctrl+Enter 保存。初始文件包含合规 CF_HTML 头、UTF-8 字节偏移与 HTML 后尾部数据，未修改保存时完整文件字节不变，编辑撤销后通过保留 MIME 字节的磁盘读取核对原始头尾精确恢复。持久化后使用 QTextDocument 核对粗体、颜色与链接语义，并比较同一文档生成的 HTML 和纯文本。契约还验证原始 MIME 完整撤销、编辑后别名和置顶保留、仅样式外部变化时旧版本拒绝，以及未知正文 MIME 与资源 HTML 的编辑拒绝。样本和窗口均使用隔离 profile，验证状态随该切片检查结果记录。
+
+P10e 的 `quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo` 初始化真实 Main.qml 并调用四个图片菜单项，使用 5×3 非方形、逐像素独立颜色与 alpha 的原图及 2×1 缩略图，按源坐标手算旋转与翻转结果。契约读取磁盘原始 MIME，核对输出三份相同 PNG、原图尺寸与像素、剪贴板导出，以及处理期间修改的别名和置顶状态。每次撤销均逐字节比较原始 PNG、JPEG 和私有 MIME。单个 1×1 对称辅助条目验证无损 no-op 保留既有撤销，处理期间外部修改磁盘原图时验证拒绝覆盖并清理 busy 状态。样本使用隔离 profile，契约调用共享导出构建器生成 MIME。

@@ -47,6 +47,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 - `OpenGraphFetcher.h` / `OpenGraphFetcher.cpp`：抓取网页 Open Graph 元数据，供链接卡片预览使用。
 - `PlatformRelated.h` / `PlatformRelated.cpp`：平台相关辅助能力，例如粘贴注入、窗口行为和系统交互。
 - `ClipboardExportService.h` / `ClipboardExportService.cpp`：剪贴板导出服务，提供 `buildMimeData()` 从条目构建导出载荷；`buildCombinedMimeData()` 接收展示顺序的多条快照，合并全部文本片段或本地文件URL。文件按首次出现顺序去重，混合类型与缺失载荷整体拒绝。
+- `ClipboardImageTransform.h` / `ClipboardImageTransform.cpp` 接收完整编码字节或 detached 原生 QImage，自动应用来源方向后执行顺/逆时针 90°、水平或垂直翻转。worker 生成 PNG 与卡片缩略图，使用原图预览已有的 160 MiB 编码载荷和 64 MiB 单份解码边界，解码前后及变换后核验。64 MiB 限制针对一份像素图，原图、结果、编码、撤销快照和预览缓存会同时占用内存，总量可能超过该数值。
 - `SingleApplication.h` / `SingleApplication.cpp`：单实例启动控制。
 
 ## 维护约定
