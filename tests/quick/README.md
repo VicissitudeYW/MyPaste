@@ -73,3 +73,5 @@ P14a 的 `widgetSearchFiltersLargeLightweightHistories` 生成 100、1,000 和 1
 P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。
 
 P10b 的 `quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests` 检查内存和磁盘图片的原始像素、预览关闭后的缓存释放，以及关闭前已发起的后台读取结果失效。`quickOriginalImagePreviewZoomsAndPans` 通过真实 QML 图片视口验证原尺寸、拖动、滚轮缩放、适应窗口及短窗操作可达。均使用离屏窗口和合成数据。
+
+P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 ID、不同看板和内容的合成图片侧车，验证缓存来源、QML 纯文本与查找、复制失败保留结果、短窗和关闭清理。quickOcrSidecarRefreshesActiveSearchAndRejectsStaleFingerprint 验证正在查询时侧车更新、过期指纹拒绝和旧侧车兼容。仅运行离屏缓存路径，系统 OCR 引擎和系统剪贴板均未访问。

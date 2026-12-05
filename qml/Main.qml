@@ -30,7 +30,7 @@ ApplicationWindow {
     readonly property real dismissedOffset: 8
     readonly property bool popupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || itemContextMenu.visible || pasteStackDialog.visible
-        || expandedPreviewDialog.visible || itemEditorDialog.visible || filters.popupOpen
+        || expandedPreviewDialog.visible || itemEditorDialog.visible || ocrResultDialog.visible || filters.popupOpen
     property var selectedItemIds: []
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
@@ -103,7 +103,10 @@ ApplicationWindow {
     palette.button: tokens.control
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
-    onVisibleChanged: if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
+    onVisibleChanged: {
+        if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
+        if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
+    }
     Shortcut {
         sequence: "Escape"
         enabled: !root.popupOpen
@@ -117,6 +120,23 @@ ApplicationWindow {
     }
     PanelItemEditor {
         id: itemEditorDialog
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        panelWidth: root.width
+        panelHeight: root.height
+        onRestoreFocusRequested: function(previousFocus) {
+            Qt.callLater(function() {
+                if (!root.visible || !root.presentationVisible || root.popupOpen) return
+                if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                    previousFocus.forceActiveFocus()
+                else
+                    toolbar.forceSearchFocus()
+            })
+        }
+    }
+    PanelOcrResultDialog {
+        id: ocrResultDialog
         parent: Overlay.overlay
         host: panel
         tokens: root.presentationTokens
@@ -358,6 +378,19 @@ ApplicationWindow {
                 const itemId = itemContextMenu.itemId
                 const previousFocus = itemContextMenu.returnFocusItem
                 Qt.callLater(function() { itemEditorDialog.openText(boardId, itemId, previousFocus) })
+            }
+        }
+        MenuItem {
+            objectName: "recognizeImageTextMenuItem"
+            text: qsTr("识别图片文字")
+            visible: itemContextMenu.contentType === 3
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0
+            onTriggered: {
+                const boardId = itemContextMenu.sourceBoardId
+                const itemId = itemContextMenu.itemId
+                const previousFocus = itemContextMenu.returnFocusItem
+                Qt.callLater(function() { ocrResultDialog.openForItem(boardId, itemId, previousFocus) })
             }
         }
         MenuItem {

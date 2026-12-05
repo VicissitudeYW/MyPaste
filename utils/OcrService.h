@@ -1,3 +1,7 @@
+// input: Image snapshots and opaque request identities supplied by the application layer.
+// output: Background OCR results and optional content-bound sidecar caches.
+// pos: Shared OCR backends; each Windows request owns its temporary directory.
+// update: Keep utils/README.md in sync.
 #ifndef MPASTE_OCR_SERVICE_H
 #define MPASTE_OCR_SERVICE_H
 
@@ -8,8 +12,7 @@
 
 /// Lightweight OCR service.
 ///
-/// V1 scope:
-///   - Manual trigger only (context menu "Extract Text").
+///   - Manual and optional automatic recognition share the same backends.
 ///   - Results stored in sidecar `.ocr.json` next to the `.mpaste` file.
 ///   - OCR text is merged into the search index but never into the
 ///     original MIME payload.
@@ -26,13 +29,14 @@ public:
         Status status = None;
         QString text;
         QString errorMessage;
+        QByteArray contentFingerprint;
     };
 
     explicit OcrService(QObject *parent = nullptr);
 
     /// Run OCR on \a image asynchronously.  The result is delivered via
-    /// the \c ocrFinished signal, tagged with \a itemName.
-    void requestOcr(const QString &itemName, const QImage &image);
+    /// the \c ocrFinished signal, tagged with the opaque \a requestId.
+    void requestOcr(const QString &requestId, const QImage &image);
 
     // ---- sidecar file helpers ----
 
@@ -71,7 +75,7 @@ public:
 
 signals:
     /// Emitted on the main thread when OCR completes or fails.
-    void ocrFinished(const QString &itemName, const OcrService::Result &result);
+    void ocrFinished(const QString &requestId, const OcrService::Result &result);
 
 private:
     static Result runOcrWindows(const QImage &image);

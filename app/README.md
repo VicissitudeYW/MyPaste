@@ -7,6 +7,12 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 - `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。编辑表单直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛仅接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
 - ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、同步服务，提供稳定board/item ID命令。
 
+`requestItemOcr(boardId, itemId)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，同一条目的自动识别尚在进行时返回忙碌错误。成功缓存命中也发送携带身份的完成信号。
+
+OCR 结果只向磁盘指纹仍匹配的来源或相同内容副本写入侧车，并刷新对应搜索索引。新侧车记录内容指纹，兼容旧侧车缺少该字段的缓存。Widgets 继续使用既有识别信号和 `lastOcrItem()`，被拒绝的请求不会覆盖当前手动来源。
+
+来源或同内容副本尚未首次落盘时，应用按目标 board/item 保存结果文本、来源指纹与请求代次，等待板服务的 `pendingItemReady` 或持久化变化后再写侧车。各目标分别完成保存，已落盘副本的成功不会取消来源的等待。写入成功、来源或目标失效、来源发起更新请求时清理对应待保存状态。完成核验允许从磁盘轻量条目找回已经移出当前分页模型的来源。
+
 窗口或测试调用者持有sessions，每个session是service/model的QObject父级。resolveItem返回当前条目值快照，缺少身份返回空；完整MIME留在C++，发布复用ClipboardPasteController，不引入第二套恢复/Windows会话。
 
 PasteStackSession在应用生命周期内持有临时队列。入队会物化独立MIME快照并使用独立entry ID；队列排序、消费与撤销不修改来源板块，进程退出后不恢复队列。

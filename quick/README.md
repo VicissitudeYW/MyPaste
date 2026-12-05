@@ -66,3 +66,5 @@ Paste Stack 条目通过独立队列 ID 发起复制拖放。应用层收到成�
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.
 
 Quick 编辑命令按活动看板和条目 ID 寻址，持久化成功后刷新搜索和预览。托盘的暂停采集开关作用于共享监控器。
+
+Quick 图片菜单通过共享 application 的 requestItemOcr(boardId,itemId) 发起识别。ocrResult 仅保留当前来源的处理中、纯文本与错误状态。结果关闭后清理，复制继续走共享发布确认，成功回调才标记 copied。搜索代理监听 localPersistenceChanged，侧车更新会刷新当前磁盘查询。

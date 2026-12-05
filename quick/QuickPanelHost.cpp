@@ -70,6 +70,9 @@ public:
         connect(service, &ClipboardBoardService::indexReady, this, [this, boardId] {
             refreshDiskSearch(boardId);
         });
+        connect(service, &ClipboardBoardService::localPersistenceChanged, this, [this, boardId] {
+            refreshDiskSearch(boardId);
+        });
         connect(service, &ClipboardBoardService::pendingItemReady, this,
                 [this, boardId](const QString &, const ClipboardItem &item) {
             // Large items can become lazy as soon as their pending save completes.
@@ -394,7 +397,31 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
         if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark());
     });
-    connect(application,&ClipboardApplication::publicationFailed,this,[this] { setStatus(tr("剪贴板暂时不可用，请按 Enter 重试")); });
+    connect(application,&ClipboardApplication::publicationFailed,this,[this] {
+        setStatus(tr("剪贴板暂时不可用，请重试"));
+        if (ocrResult_.value(QStringLiteral("copyPending")).toBool()) {
+            ocrResult_.insert(QStringLiteral("copyPending"), false);
+            ocrResult_.insert(QStringLiteral("copyError"), status_);
+            emit ocrResultChanged();
+        }
+    });
+    connect(application, &ClipboardApplication::ocrItemCompleted, this,
+            [this](const QString &boardId, const QString &itemId, const QString &text) {
+        if (ocrResult_.value(QStringLiteral("boardId")).toString() != boardId
+            || ocrResult_.value(QStringLiteral("itemId")).toString() != itemId) return;
+        ocrResult_.insert(QStringLiteral("pending"), false);
+        ocrResult_.insert(QStringLiteral("text"), text);
+        ocrResult_.insert(QStringLiteral("error"), QString());
+        emit ocrResultChanged();
+    });
+    connect(application, &ClipboardApplication::ocrItemFailed, this,
+            [this](const QString &boardId, const QString &itemId, const QString &error) {
+        if (ocrResult_.value(QStringLiteral("boardId")).toString() != boardId
+            || ocrResult_.value(QStringLiteral("itemId")).toString() != itemId) return;
+        ocrResult_.insert(QStringLiteral("pending"), false);
+        ocrResult_.insert(QStringLiteral("error"), error);
+        emit ocrResultChanged();
+    });
     connect(application->pasteStack(),&PasteStackSession::countChanged,this,[this] {
         emit pasteStackChanged();
     });
@@ -1321,4 +1348,57 @@ void QuickPanelHost::preparePreview(const QString &id) {
 
 void QuickPanelHost::prepareBoardPreview(const QString &boardId, const QString &itemId) {
     if (auto *model = models_.value(boardId)) model->ensurePreview(itemId);
+}
+
+bool QuickPanelHost::requestItemOcr(const QString &boardId, const QString &itemId) {
+    clearOcrResult();
+    ocrResult_ = {{QStringLiteral("boardId"), boardId}, {QStringLiteral("itemId"), itemId},
+                  {QStringLiteral("pending"), true}, {QStringLiteral("text"), QString()},
+                  {QStringLiteral("error"), QString()}};
+    const auto item = application_ ? application_->resolveItem(boardId, itemId) : ClipboardItem();
+    if (!activeBoard(boardId) || item.getName().isEmpty() || item.getContentType() != Image) {
+        ocrResult_.insert(QStringLiteral("pending"), false);
+        ocrResult_.insert(QStringLiteral("error"), tr("请选择可用的图片条目"));
+        emit ocrResultChanged();
+        return false;
+    }
+    emit ocrResultChanged();
+    return application_->requestItemOcr(boardId, itemId);
+}
+
+bool QuickPanelHost::copyOcrResult() {
+    const QString text = ocrResult_.value(QStringLiteral("text")).toString();
+    if (!application_ || text.isEmpty() || ocrResult_.value(QStringLiteral("pending")).toBool()
+        || ocrResult_.value(QStringLiteral("copyPending")).toBool()) return false;
+    setStatus({});
+    ocrResult_.insert(QStringLiteral("copyPending"), true);
+    ocrResult_.insert(QStringLiteral("copied"), false);
+    ocrResult_.insert(QStringLiteral("copyError"), QString());
+    emit ocrResultChanged();
+    const quint64 generation = ocrResultGeneration_;
+    QMimeData mime;
+    mime.setText(text);
+    application_->requestClipboard(ClipboardItem(QPixmap(), &mime), true, WId(0), this,
+        [this, generation] {
+            if (generation != ocrResultGeneration_ || ocrResult_.isEmpty()) return;
+            ocrResult_.insert(QStringLiteral("copyPending"), false);
+            ocrResult_.insert(QStringLiteral("copied"), true);
+            emit ocrResultChanged();
+        },
+        [this, generation] {
+            if (generation != ocrResultGeneration_ || ocrResult_.isEmpty()) return;
+            ocrResult_.insert(QStringLiteral("copyPending"), false);
+            ocrResult_.insert(QStringLiteral("copyError"), tr("复制已取消，请重试"));
+            emit ocrResultChanged();
+        });
+    return true;
+}
+
+void QuickPanelHost::clearOcrResult() {
+    ++ocrResultGeneration_;
+    if (ocrResult_.value(QStringLiteral("copyPending")).toBool() && application_)
+        application_->cancelPublication();
+    if (ocrResult_.isEmpty()) return;
+    ocrResult_.clear();
+    emit ocrResultChanged();
 }

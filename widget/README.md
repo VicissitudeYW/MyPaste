@@ -10,6 +10,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 P02：ClipboardAppController 已成为 app/ClipboardApplication 的兼容适配器；ScrollItemsWidget 的 model/service 由 ClipboardBoardSession 持有。共同去重、内容升级、收藏集合、过期历史清理、异步回补与 MIME 合并属于 session；Quick 自定义看板可选择跳过过期清理，分页、选择和预览策略仍由 Widgets 处理。首次装载完成后的当前剪贴板采集由共享 application 单次调度，窗口只观察 warmup 完成。索引构建期间到达的复制会按顺序暂存，并在历史可查后逐条处理。见 [共享应用层](../app/README.md)。
 
+Widgets OCR 弹窗继续观察共享应用的 `ocrStarted`、`ocrCompleted`、`ocrFailed` 与 `lastOcrItem()`。共享调度限制一个手动请求在途，被拒绝的新请求不会替换当前弹窗的来源，缓存命中与后台结果都会核对来源内容。
+
 P13 在 Widgets 面板菜单与托盘提供共享的暂停/恢复采集动作，勾选状态和托盘提示反映应用状态。暂停立即停止 Paste Stack 连续收集，保留已有历史与队列供粘贴；恢复后连续收集需再次主动开启。暂停状态只在本次运行生效。
 
 P13c 在 Windows 的设置 → 隐私提供可选的屏幕捕获排除开关。策略覆盖 Widgets 与 Quick 的 Qt 顶层窗口，并在开关改变时立即应用；系统版本及录屏/共享程序可能影响效果，界面说明了 API 限制。

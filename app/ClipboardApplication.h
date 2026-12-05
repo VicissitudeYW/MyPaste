@@ -1,5 +1,5 @@
 // input: Shared board sessions and stable board/item identities.
-// output: Host-independent pausable capture, publication, Paste Stack, OCR and sync orchestration.
+// output: Host-independent capture, publication, Paste Stack and identity-bound OCR orchestration.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QPair>
 #include <QList>
+#include <QHash>
 #include <optional>
 #include <memory>
 #include <QPointer>
@@ -38,7 +39,7 @@ class ClipboardApplication : public QObject {
     Q_OBJECT
 
 public:
-    // The item the latest OCR request was made for (its picture and source app).
+    // Source of the accepted manual OCR request, also used by the Widgets result dialog.
     const ClipboardItem &lastOcrItem() const { return lastOcrItem_; }
     explicit ClipboardApplication(
         const QMap<QString, ClipboardBoardSession*> &boardWidgetMap,
@@ -66,6 +67,7 @@ public:
     void clearPasteStack();
     bool requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,WId target,
                               QObject *context,std::function<void()> onPublished);
+    bool requestItemOcr(const QString &boardId, const QString &itemId);
     void setHostVisible(bool visible);
     // --- Sealed interface (no internal objects exposed) ---
     bool copiedWhenHide() const { return copiedWhenHide_; }
@@ -73,7 +75,8 @@ public:
 
     bool setClipboard(const ClipboardItem &item, bool plainText = false);
     void requestClipboard(const ClipboardItem &item, bool plainText, WId target,
-                          QObject *context, std::function<void()> onPublished);
+                          QObject *context, std::function<void()> onPublished,
+                          std::function<void()> onCancelled = {});
     void cancelPublication();
     void pasteToTarget(WId targetWindow);
     void primeCurrentClipboard();
@@ -101,6 +104,9 @@ signals:
     void ocrFailed(const QString &errorMessage);
     /// Manual OCR started — show loading indicator.
     void ocrStarted();
+    void ocrItemStarted(const QString &boardId, const QString &itemId);
+    void ocrItemCompleted(const QString &boardId, const QString &itemId, const QString &text);
+    void ocrItemFailed(const QString &boardId, const QString &itemId, const QString &errorMessage);
 
     /// Forwarded from boards so MPasteWidget can update the status bar.
     void boardItemCountChanged(const QString &category, int count);
@@ -115,7 +121,31 @@ private:
     void initClipboard();
     void initSound();
     void ensureOcrService();
-    void handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item);
+    bool handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item);
+    void startOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item,
+                         const QImage &image, bool manual, quint64 generation);
+    struct OcrRequest {
+        QString boardId;
+        QString itemId;
+        QByteArray fingerprint;
+        ClipboardItem source;
+        bool manual = false;
+        quint64 generation = 0;
+    };
+    struct PendingOcrPersistence {
+        QString sourceBoardId;
+        QString sourceItemId;
+        QByteArray fingerprint;
+        QString text;
+        quint64 generation = 0;
+    };
+    void persistOcrResult(const OcrRequest &request, const QString &text);
+    void flushPendingOcrPersistence();
+    QHash<QString, OcrRequest> ocrRequests_;
+    QHash<QPair<QString, QString>, quint64> ocrItemGenerations_;
+    QHash<QPair<QString, QString>, PendingOcrPersistence> pendingOcrPersistence_;
+    QString manualOcrRequest_;
+    quint64 ocrGeneration_ = 0;
     ClipboardItem lastOcrItem_;
 
     bool hostVisible_ = false;
@@ -152,7 +182,6 @@ private:
     OcrService *ocrService_ = nullptr;
     SyncWatcher *syncWatcher_ = nullptr;
 
-    QSet<QString> manualOcrItems_;
     bool copiedWhenHide_ = false;
 };
 

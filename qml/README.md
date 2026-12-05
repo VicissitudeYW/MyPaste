@@ -59,3 +59,5 @@ P09 的工具栏 Paste Stack 按钮显示当前临时队列数量；卡片右键
 导航视口使用最后一次延迟测得的完整内容宽度作为ListView缓存范围，确保被裁切的看板委托仍进入Tab焦点链；直接将contentWidth绑定到cacheBuffer会形成尺寸反馈，不采用该路径。
 
 Ctrl+N 在当前看板新建文本。也可在看板右键菜单新建；宽窗口的工具栏提供独立按钮。卡片右键可以改别名或编辑纯文本正文，Ctrl+Enter 保存，Esc 取消。
+
+PanelOcrResultDialog 从图片卡片右键的“识别图片文字”打开，显示来源绑定的加载、错误与可选纯文本。查找下一处会选择匹配文字并滚入视口，复制等待 host 的 copyPending/copied/copyError 反馈。弹层纳入 popupOpen，面板隐藏时关闭，关闭后恢复原焦点，支持短窗。

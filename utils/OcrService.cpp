@@ -1,3 +1,7 @@
+// input: Image snapshots, opaque request IDs and configured OCR backend settings.
+// output: Background OCR results with content-bound, atomically saved sidecars.
+// pos: Shared OCR backend implementation; Windows request files are independently owned.
+// update: Keep utils/README.md in sync.
 #include "OcrService.h"
 
 #include <QBuffer>
@@ -16,11 +20,13 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrlQuery>
 
 #include "MPasteSettings.h"
 #include <QTemporaryFile>
+#include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
 
@@ -33,16 +39,16 @@ OcrService::OcrService(QObject *parent)
 {
 }
 
-void OcrService::requestOcr(const QString &itemName, const QImage &image) {
-    if (itemName.isEmpty() || image.isNull()) {
+void OcrService::requestOcr(const QString &requestId, const QImage &image) {
+    if (requestId.isEmpty() || image.isNull()) {
         Result r;
         r.status = Failed;
         r.errorMessage = QStringLiteral("empty input");
-        emit ocrFinished(itemName, r);
+        emit ocrFinished(requestId, r);
         return;
     }
 
-    qInfo() << "[ocr] requestOcr item=" << itemName
+    qInfo() << "[ocr] requestOcr request=" << requestId
             << "imageSize=" << image.size();
 
     // Read backend config on the main thread before dispatching.
@@ -53,7 +59,7 @@ void OcrService::requestOcr(const QString &itemName, const QImage &image) {
     const QString localModel = settings->getOcrLocalModel();
 
     QPointer<OcrService> guard(this);
-    QThread *thread = QThread::create([guard, itemName, image, backend, baiduApiKey, baiduSecretKey, localModel]() {
+    QThread *thread = QThread::create([guard, requestId, image, backend, baiduApiKey, baiduSecretKey, localModel]() {
         Result result;
         if (backend == MPasteSettings::OcrBaiduApi
             && !baiduApiKey.isEmpty() && !baiduSecretKey.isEmpty()) {
@@ -66,14 +72,14 @@ void OcrService::requestOcr(const QString &itemName, const QImage &image) {
 #endif
         }
         if (guard) {
-            QMetaObject::invokeMethod(guard.data(), [guard, itemName, result]() {
+            QMetaObject::invokeMethod(guard.data(), [guard, requestId, result]() {
                 if (guard) {
-                    emit guard->ocrFinished(itemName, result);
+                    emit guard->ocrFinished(requestId, result);
                 }
             }, Qt::QueuedConnection);
         }
     });
-    thread->setObjectName(QStringLiteral("ocr-") + itemName);
+    thread->setObjectName(QStringLiteral("ocr-") + requestId);
     connect(thread, &QThread::finished, thread, &QThread::deleteLater);
     thread->start();
 }
@@ -109,24 +115,29 @@ OcrService::Result OcrService::readSidecar(const QString &mpastePath) {
     r.status = static_cast<Status>(obj.value(QStringLiteral("status")).toInt(0));
     r.text = obj.value(QStringLiteral("text")).toString();
     r.errorMessage = obj.value(QStringLiteral("error")).toString();
+    r.contentFingerprint = QByteArray::fromHex(obj.value(QStringLiteral("contentFingerprint")).toString().toLatin1());
     return r;
 }
 
 bool OcrService::writeSidecar(const QString &mpastePath, const Result &result) {
     const QString path = sidecarPath(mpastePath);
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    if (path.isEmpty()) return false;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
         return false;
     }
     QJsonObject obj;
-    obj[QStringLiteral("version")] = 1;
+    obj[QStringLiteral("version")] = 2;
     obj[QStringLiteral("status")] = static_cast<int>(result.status);
     obj[QStringLiteral("text")] = result.text;
     if (!result.errorMessage.isEmpty()) {
         obj[QStringLiteral("error")] = result.errorMessage;
     }
-    file.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
-    return true;
+    if (!result.contentFingerprint.isEmpty()) {
+        obj[QStringLiteral("contentFingerprint")] = QString::fromLatin1(result.contentFingerprint.toHex());
+    }
+    const QByteArray json = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    return file.write(json) == json.size() && file.commit();
 }
 
 bool OcrService::removeSidecar(const QString &mpastePath) {
@@ -177,53 +188,79 @@ QString removeCjkSpaces(const QString &text) {
 OcrService::Result OcrService::runOcrWindows(const QImage &image) {
     Result result;
 
-    // Save image to a regular temp file (not QTemporaryFile, which on
-    // Windows sets FILE_FLAG_DELETE_ON_CLOSE and removes the file
-    // as soon as it is closed — before PowerShell can read it).
-    const QString tempFilePath = QDir::tempPath() + QStringLiteral("/mpaste_ocr_")
-        + QString::number(QCoreApplication::applicationPid()) + QStringLiteral(".png");
+    QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/mpaste_ocr_XXXXXX"));
+    if (!directory.isValid()) {
+        result.status = Failed;
+        result.errorMessage = QStringLiteral("cannot create OCR temporary directory");
+        return result;
+    }
+    const QString tempFilePath = directory.filePath(QStringLiteral("input.png"));
     if (!image.save(tempFilePath, "PNG")) {
         result.status = Failed;
         result.errorMessage = QStringLiteral("cannot save image to temp file");
         return result;
     }
 
-    // Build PowerShell script and pass via -EncodedCommand (base64
-    // UTF-16LE) to avoid temp-file and escaping issues.
-    // Uses Windows.Media.Ocr (built-in since Windows 10 1809).
-    const QString imagePath = QDir::toNativeSeparators(tempFilePath);
-    const QString script = QStringLiteral(
-        "Add-Type -AssemblyName System.Runtime.WindowsRuntime\n"
-        "$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]\n"
-        "$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType=WindowsRuntime]\n"
-        "function Await {\n"
-        "    param($AsyncOp, [Type]$ResultType)\n"
-        "    $m = ([System.WindowsRuntimeSystemExtensions].GetMethods() |\n"
-        "        Where-Object { $_.Name -eq 'AsTask' -and\n"
-        "                       $_.GetParameters().Count -eq 1 -and\n"
-        "                       $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]\n"
-        "    $t = $m.MakeGenericMethod($ResultType).Invoke($null, @($AsyncOp))\n"
-        "    $t.Wait()\n"
-        "    return $t.Result\n"
-        "}\n"
-        "$stream = [System.IO.File]::OpenRead('%1')\n"
-        "$ras = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($stream)\n"
-        "$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ras)) ([Windows.Graphics.Imaging.BitmapDecoder])\n"
-        "$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])\n"
-        "# Try all available OCR languages, keep the result with the most text.\n"
-        "$bestText = ''\n"
-        "$langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages\n"
-        "foreach ($lang in $langs) {\n"
-        "    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)\n"
-        "    if ($engine -ne $null) {\n"
-        "        $r = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])\n"
-        "        if ($r.Text.Length -gt $bestText.Length) { $bestText = $r.Text }\n"
-        "    }\n"
-        "}\n"
-        "$stream.Dispose()\n"
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n"
-        "[Console]::Write($bestText)\n"
-    ).arg(imagePath);
+    // Windows 10 provides Windows.Media.Ocr. Encode the path separately so
+    // apostrophes and non-ASCII temporary directory names remain data.
+    const QString encodedPath = QString::fromLatin1(QDir::toNativeSeparators(tempFilePath).toUtf8().toBase64());
+    const QString script = QString::fromLatin1(R"PS(
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$stream = $null
+$bitmap = $null
+try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
+    $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType=WindowsRuntime]
+    $null = [Windows.Graphics.Imaging.BitmapTransform, Windows.Foundation, ContentType=WindowsRuntime]
+    function Await {
+        param($AsyncOp, [Type]$ResultType)
+        $method = ([System.WindowsRuntimeSystemExtensions].GetMethods() |
+            Where-Object { $_.Name -eq 'AsTask' -and
+                           $_.GetParameters().Count -eq 1 -and
+                           $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+        $task = $method.MakeGenericMethod($ResultType).Invoke($null, @($AsyncOp))
+        $task.Wait()
+        return $task.Result
+    }
+    $languages = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages)
+    if ($languages.Count -eq 0) { throw 'No Windows OCR recognition language is installed.' }
+    $path = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%1'))
+    $stream = [System.IO.File]::OpenRead($path)
+    $randomStream = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($stream)
+    $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($randomStream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $maximum = [double][Windows.Media.Ocr.OcrEngine]::MaxImageDimension
+    $scale = [Math]::Min(1.0, [Math]::Min($maximum / $decoder.PixelWidth, $maximum / $decoder.PixelHeight))
+    $transform = [Windows.Graphics.Imaging.BitmapTransform]::new()
+    $transform.ScaledWidth = [uint32][Math]::Max(1, [Math]::Floor($decoder.PixelWidth * $scale))
+    $transform.ScaledHeight = [uint32][Math]::Max(1, [Math]::Floor($decoder.PixelHeight * $scale))
+    $bitmap = Await ($decoder.GetSoftwareBitmapAsync(
+        [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,
+        [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied,
+        $transform,
+        [Windows.Graphics.Imaging.ExifOrientationMode]::IgnoreExifOrientation,
+        [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    $bestText = ''
+    $engineCount = 0
+    foreach ($language in $languages) {
+        $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
+        if ($null -ne $engine) {
+            $engineCount++
+            $recognized = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+            if ($recognized.Text.Length -gt $bestText.Length) { $bestText = $recognized.Text }
+        }
+    }
+    if ($engineCount -eq 0) { throw 'No Windows OCR engine could be created for the installed languages.' }
+    [Console]::Write($bestText)
+} catch {
+    [Console]::Error.Write($_.Exception.Message)
+    exit 1
+} finally {
+    if ($null -ne $bitmap) { $bitmap.Dispose() }
+    if ($null -ne $stream) { $stream.Dispose() }
+}
+)PS").arg(encodedPath);
 
     // -EncodedCommand expects base64 of UTF-16LE bytes.
     const QByteArray utf16(reinterpret_cast<const char *>(script.utf16()),
@@ -238,8 +275,16 @@ OcrService::Result OcrService::runOcrWindows(const QImage &image) {
         QStringLiteral("-EncodedCommand"), encoded
     });
     proc.start();
+    if (!proc.waitForStarted(5000)) {
+        result.status = Failed;
+        result.errorMessage = QStringLiteral("cannot start OCR process: %1").arg(proc.errorString());
+        return result;
+    }
     const bool finished = proc.waitForFinished(30000);
-    QFile::remove(tempFilePath);
+    if (!finished) {
+        proc.kill();
+        proc.waitForFinished(-1);
+    }
     const QString stderrOut = QString::fromUtf8(proc.readAllStandardError()).trimmed();
     if (!stderrOut.isEmpty()) {
         qInfo().noquote() << "[ocr] powershell:" << stderrOut;
@@ -251,7 +296,7 @@ OcrService::Result OcrService::runOcrWindows(const QImage &image) {
         return result;
     }
 
-    if (proc.exitCode() != 0) {
+    if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
         result.status = Failed;
         result.errorMessage = stderrOut.isEmpty()
             ? QStringLiteral("OCR process exited with code %1").arg(proc.exitCode())

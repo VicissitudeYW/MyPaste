@@ -43,6 +43,7 @@
 #include "app/UiHostSelection.h"
 #include "utils/ClipboardMonitor.h"
 #include "utils/ClipboardExportService.h"
+#include "utils/OcrService.h"
 #include "tests/windows/CapturePauseContract.h"
 #include "tests/windows/MultiPasteContract.h"
 #include "widget/ScrollItemsWidget.h"
@@ -3769,6 +3770,116 @@ private slots:
         QVERIFY(host.expandedPreview().isEmpty());
         QCOMPARE(image->property("source").toUrl(), QUrl());
         host.hidePanel();
+    }
+    void quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible() {
+        ClipboardBoardSession history("P11b-cache-history"), favorites("P11b-cache-favorites");
+        const QString id = QStringLiteral("shared-image-id");
+        const QString text = QStringLiteral("中文样本 <b>plain</b> 中文样本");
+        LocalSaver saver;
+        for (auto *board : {&history, &favorites}) {
+            QImage pixels(100, 80, QImage::Format_RGB32);
+            pixels.fill(board == &history ? Qt::blue : Qt::green);
+            QMimeData mime;
+            mime.setImageData(pixels);
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName(id);
+            const QString path = board->service()->filePathForName(id);
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QVERIFY(saver.saveToFile(item, path));
+            QVERIFY(board->appendLoaded(item));
+            OcrService::Result result;
+            result.status = OcrService::Ready;
+            result.text = board == &history ? text : QStringLiteral("other-board-only");
+            result.contentFingerprint = item.fingerprint();
+            QVERIFY(OcrService::writeSidecar(path, result));
+        }
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QSignalSpy completed(&application, &ClipboardApplication::ocrItemCompleted);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QVERIFY(host.requestItemOcr("favorites", id));
+        QCOMPARE(host.ocrResult().value("text").toString(), QStringLiteral("other-board-only"));
+        QCOMPARE(completed.constLast().at(0).toString(), QStringLiteral("favorites"));
+        QVERIFY(!application.findChild<OcrService *>()); // Cached results never launch an engine.
+        host.clearOcrResult();
+        host.showPanel();
+        auto *window = host.window();
+        auto *dialog = window->findChild<QObject *>("ocrResultDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openForItem", Qt::DirectConnection,
+            Q_ARG(QVariant, QVariant("history")), Q_ARG(QVariant, QVariant(id)),
+            Q_ARG(QVariant, QVariant::fromValue(window->contentItem()))));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        auto *body = visualItem(window->contentItem(), "ocrResultBody");
+        auto *query = visualItem(window->contentItem(), "ocrResultSearchField");
+        auto *copy = visualItem(window->contentItem(), "copyOcrResultButton");
+        QVERIFY(body && query && copy);
+        QCOMPARE(body->property("text").toString(), text);
+        QCOMPARE(body->property("textFormat").toInt(), int(Qt::PlainText));
+        QVERIFY(body->property("readOnly").toBool());
+        QVERIFY(query->setProperty("text", QStringLiteral("中文样本")));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "findNext"));
+        QCOMPARE(body->property("selectedText").toString(), QStringLiteral("中文样本"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "findNext"));
+        QVERIFY(body->property("selectionStart").toInt() > 0);
+        clickQuickItem(window, copy);
+        QTRY_VERIFY(!host.ocrResult().value("copyPending").toBool());
+        QVERIFY(!host.ocrResult().value("copied").toBool());
+        QVERIFY(!host.ocrResult().value("copyError").toString().isEmpty());
+        QCOMPARE(body->property("text").toString(), text);
+#ifdef Q_OS_WIN
+        QVERIFY(host.copyOcrResult());
+        QVERIFY(host.ocrResult().value("copyPending").toBool());
+        application.cancelPublication();
+        QTRY_VERIFY(!host.ocrResult().value("copyPending").toBool());
+        QVERIFY(!host.ocrResult().value("copied").toBool());
+        QVERIFY(!host.ocrResult().value("copyError").toString().isEmpty());
+#endif
+        window->resize(300, 200);
+        QTRY_VERIFY(visibleSceneRect(copy).height() > 10);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(host.ocrResult().isEmpty());
+        QVERIFY(!host.requestItemOcr("history", "missing"));
+        QVERIFY(!host.ocrResult().value("error").toString().isEmpty());
+        host.hidePanel();
+    }
+    void quickOcrSidecarRefreshesActiveSearchAndRejectsStaleFingerprint() {
+        ClipboardBoardSession history("P11b-search-" + QUuid::createUuid().toString(QUuid::Id128));
+        QImage pixels(100, 80, QImage::Format_RGB32);
+        pixels.fill(Qt::cyan);
+        QMimeData mime;
+        mime.setImageData(pixels);
+        ClipboardItem item(QPixmap(), &mime);
+        item.setName("ocr-search-image");
+        const QString path = history.service()->filePathForName(item.getName());
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        LocalSaver saver;
+        QVERIFY(saver.saveToFile(item, path));
+        QVERIFY(history.appendLoaded(saver.loadFromFileLight(path)));
+        history.service()->refreshIndexedItemForPath(path);
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        host.setSearch(QStringLiteral("ocr-needle-中文"));
+        QCOMPARE(host.displayModel()->rowCount(), 0);
+        OcrService::Result result;
+        result.status = OcrService::Ready;
+        result.text = QStringLiteral("ocr-needle-中文");
+        result.contentFingerprint = item.fingerprint();
+        QVERIFY(OcrService::writeSidecar(path, result));
+        history.service()->refreshIndexedItemForPath(path);
+        QTRY_COMPARE(host.displayModel()->rowCount(), 1);
+        QCOMPARE(host.resultItemId(0), item.getName());
+        result.contentFingerprint = QByteArrayLiteral("old-content");
+        QVERIFY(OcrService::writeSidecar(path, result));
+        history.service()->refreshIndexedItemForPath(path);
+        QTRY_COMPARE(host.displayModel()->rowCount(), 0);
+        // Existing sidecars without content fingerprints remain searchable.
+        result.contentFingerprint.clear();
+        QVERIFY(OcrService::writeSidecar(path, result));
+        history.service()->refreshIndexedItemForPath(path);
+        QTRY_COMPARE(host.displayModel()->rowCount(), 1);
     }
     void quickSearchFindsFullMemoryAndPersistedMime() {
         ClipboardBoardSession history("P06b-search-history"), favorites("P06b-search-favorites");
