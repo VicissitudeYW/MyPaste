@@ -1,5 +1,5 @@
 // input: Display-only model roles, theme tokens and stable-ID selection intents.
-// output: Type-specific cards with text and file multiselection intents.
+// output: Type-specific cards with single, toggle and range selection intents.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -15,6 +15,7 @@ Rectangle {
     property bool current: false
     property bool keyboardFocused: false
     property bool multiSelected: false
+    property bool selectionEnabled: true
     property bool compact: false
     property bool reorderEnabled: false
     property bool nativeDragEnabled: false
@@ -47,6 +48,7 @@ Rectangle {
         : wechatSource ? tokens.wechatMuted : tokens.muted
     signal chosen()
     signal selectionToggleRequested(string itemId)
+    signal selectionRangeRequested(string itemId)
     signal activated()
     signal reorderRequested(string itemId, string targetItemId, bool before)
     signal externalDragRequested(string boardId, string itemId)
@@ -297,10 +299,16 @@ Rectangle {
                 }
             }
             TapHandler {
-                enabled: card.supportsMultiSelect
+                enabled: card.selectionEnabled && card.supportsMultiSelect
                 acceptedButtons: Qt.LeftButton
                 acceptedModifiers: Qt.ControlModifier
                 onTapped: card.selectionToggleRequested(card.stableId)
+            }
+            TapHandler {
+                enabled: card.selectionEnabled
+                acceptedButtons: Qt.LeftButton
+                acceptedModifiers: Qt.ShiftModifier
+                onTapped: card.selectionRangeRequested(card.stableId)
             }
         }
 
@@ -384,13 +392,23 @@ Rectangle {
         onDoubleTapped: card.activated()
     }
     TapHandler {
-        enabled: card.supportsMultiSelect
+        enabled: card.selectionEnabled && card.supportsMultiSelect
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.ControlModifier
         onTapped: function(eventPoint) {
             if (viewport.contains(viewport.mapFromItem(card, eventPoint.position)))
                 return
             card.selectionToggleRequested(card.stableId)
+        }
+    }
+    TapHandler {
+        enabled: card.selectionEnabled
+        acceptedButtons: Qt.LeftButton
+        acceptedModifiers: Qt.ShiftModifier
+        onTapped: function(eventPoint) {
+            if (viewport.contains(viewport.mapFromItem(card, eventPoint.position)))
+                return
+            card.selectionRangeRequested(card.stableId)
         }
     }
     TapHandler {

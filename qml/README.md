@@ -30,6 +30,8 @@ PanelImagePreview.qml 消费展开预览的原图 URL、缩略图及加载状态
 
 卡片ListView持有键盘焦点时，Alt+1至Alt+9按当前过滤结果顺序读取条目稳定ID并复用QuickPanelHost粘贴命令；Alt+Shift+1至Alt+Shift+9请求纯文本。搜索框输入、IME预编辑、模态对话框或上下文菜单期间不触发数字粘贴，快捷序号超出过滤结果时无操作。
 
+P05f 的 Shift 点击与精确 Shift+Left/Right 按当前展示模型的闭区间替换显式多选，列表焦点下 Ctrl+A 选择当前结果中全部 Text、Link、RichText 和 File 条目，包含视口外已加载行。普通点击和无修饰左右键建立新锚点，Ctrl 点击切换条目并更新锚点，Shift 保留锚点以支持扩展和收缩。图片、颜色与 Office 行可以成为范围端点。锚点、lead 和选中项均使用来源看板与稳定条目 ID，模型插入、删除、移动、重排及重置后合并修剪并恢复有效 lead 的当前行。展示快照为空时，修剪入口同时将 currentIndex 设为 -1。搜索、筛选、看板或显示周期变化清空完整选择状态。PanelToolbar 的只读 selectionInputPending 与 searchText 供 Main 检查 IME、preeditText 和查询同步，新增命令还要求面板可操作且无弹层。ClipboardCard 在正文视口与外层分别发出范围意图，并用命中区域避免一次点击重复派发。
+
 ClipboardCard.qml承接P02c类型卡片：紧凑类型/相对时间/来源图标，文字与富文本纯文本分层、图片缓存预览、链接域名、文件图形/名称/数量、真实颜色及可读前景。微信、WeChat和Weixin来源名统一映射到PanelTokens中的微信绿主题色，不依赖图标像素；颜色卡继续显示内容真实颜色，未知来源继续使用类型色。品牌卡文字按深浅主题分别配色并保持AA对比度。所有别名/来源/文件名/标题显式PlainText，图像只用既有image provider URL，悬停/选中/键盘焦点一致。悬停遮罩和选中边框宽度也随系统动效偏好过渡。来源和完整时间保留在可纵滚内容中；小宽度卡片不超过列表视口。无新外网抓取或MIME解码路径。
 
 QInputMethodEvent只证明本层保护，真实选词须桌面观察。P02a完成外壳/排版基座，P02b完成工具栏；P02c/d实施与验证见[统一前端方案](../docs/superpowers/plans/2026-11-30-paste-cards-states.md)，原生材质与整屏桌面验收仍须单列，不称像素一致。见[P02a验证](../docs/verification/p02a-panel-typography.md)。

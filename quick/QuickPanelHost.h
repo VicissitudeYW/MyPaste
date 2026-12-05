@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with guarded edits, shared retention settings and related-item navigation.
+// output: Resizable Quick surface with stable selection metadata, guarded edits and shared retention settings.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -134,6 +134,7 @@ public:
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;
     Q_INVOKABLE QString resultBoardId(int row) const;
     Q_INVOKABLE QString resultItemId(int row) const;
+    Q_INVOKABLE QVariantList selectionEntries() const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE bool pasteBoardItem(const QString &boardId, const QString &itemId, bool plainText);
     Q_INVOKABLE bool pasteItems(const QStringList &itemIds);

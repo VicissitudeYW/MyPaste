@@ -9,6 +9,8 @@
 
 Quick 面板支持拖动上缘调整高度，底边锚定当前显示器工作区。宿主在本次运行内保留首选高度，并在较矮的工作区裁剪显示高度。低于 240 DIP 时使用紧凑布局。
 
+P05f 的 `QuickPanelHost.selectionEntries()` 按当前展示代理行序一次返回仅含 `boardId`、`itemId` 与 `contentType` 的轻量列表，使用已有 ResultBoardIdRole、ItemIdRole 和 TypeRole，供范围选择、列表全选和模型变化后的身份修剪使用。选择域覆盖当前模型内视口外的行。QML 以来源看板和稳定条目 ID 保存锚点与 lead，Text、Link、RichText、File 可进入显式多选，消费继续沿用 pasteItems 与 pasteSearchResults。新增选择输入检查面板显示、列表焦点、弹层、搜索预编辑与查询同步状态。两组定向契约及执行边界由 tests/quick/README.md 和主流程切片报告登记。
+
 P02a使用无边框透明Tool窗口，唤起仍按原有光标屏幕选择并在显示前固定外部目标；显示后的单次几何校正、当前窗口屏幕/工作区变化不重新捕获目标。QML基础参数见PanelTokens，小工作区的卡片内容可纵向滚动。P02b完成轻量搜索、胶囊导航和收起图标，268×168搜索展开后的导航滚轮、点击与正反Tab/Space契约已通过；显示名称/提示按纯文本，命令ID不变。实现和验证边界见[P02b](../docs/verification/p02b-toolbar-navigation.md)。类型卡片归P02c。原生字体探针与离屏布局证据分开，见[P02a](../docs/verification/p02a-panel-typography.md)。
 
 ClipboardCard按`sourceApp`稳定识别“微信”“WeChat”和“Weixin”，同名应用即使图标不同也使用相同的主题化品牌绿底色与高对比文字。未知来源保留内容类型颜色，颜色卡保留剪贴板真实色值；深浅主题截图和对比契约见[P02f6](../docs/verification/p02f6-source-brand-color.md)。

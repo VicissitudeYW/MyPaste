@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, local inference settings/results, shared retention settings and confirmed publication.
+// output: Independent QML window, ordered selection metadata, local inference, shared retention and confirmed publication.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -1181,6 +1181,20 @@ QString QuickPanelHost::resultBoardId(int row) const {
 QString QuickPanelHost::resultItemId(int row) const {
     if (row < 0 || row >= filter_->rowCount()) return {};
     return filter_->data(filter_->index(row, 0), ClipboardQuickModel::ItemIdRole).toString();
+}
+QVariantList QuickPanelHost::selectionEntries() const {
+    QVariantList entries;
+    const int count = filter_->rowCount();
+    entries.reserve(count);
+    for (int row = 0; row < count; ++row) {
+        const auto index = filter_->index(row, 0);
+        entries.append(QVariantMap{
+            {QStringLiteral("boardId"), filter_->data(index, QuickBoardSearchFilter::ResultBoardIdRole)},
+            {QStringLiteral("itemId"), filter_->data(index, ClipboardQuickModel::ItemIdRole)},
+            {QStringLiteral("contentType"), filter_->data(index, ClipboardQuickModel::TypeRole)}
+        });
+    }
+    return entries;
 }
 void QuickPanelHost::bindScreen(QScreen *screen) {
     if(geometryScreen_!=screen) {

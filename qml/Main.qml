@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards, explicit local related lookup, sharing actions and result previews.
+// output: Bottom-panel cards with stable range selection, scoped keys and result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -34,6 +34,9 @@ ApplicationWindow {
         || ocrResultDialog.visible || writingResultDialog.visible || relatedItemsDialog.visible
         || filters.popupOpen
     property var selectedItemIds: []
+    property var selectionAnchor: null
+    property var selectionLead: null
+    property bool selectionPruneScheduled: false
     property var pendingLocalInferenceDialog: null
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
@@ -91,8 +94,74 @@ ApplicationWindow {
     function clearSelectedItems() {
         if (selectedItemIds.length > 0)
             selectedItemIds = []
+        selectionAnchor = null
+        selectionLead = null
+    }
+    function selectionIdentity(entry) {
+        return entry && entry.boardId && entry.itemId
+            ? {boardId: entry.boardId, itemId: entry.itemId} : null
+    }
+    function selectionRow(entries, identity) {
+        if (!identity) return -1
+        return entries.findIndex(function(entry) {
+            return entry.boardId === identity.boardId && entry.itemId === identity.itemId
+        })
+    }
+    function selectionEligible(entry) {
+        return entry && (entry.contentType === 1 || entry.contentType === 2
+            || entry.contentType === 4 || entry.contentType === 5)
+    }
+    function canChangeSelection(requireListFocus) {
+        return root.visible && root.presentationVisible && !root.popupOpen
+            && !toolbar.selectionInputPending && toolbar.searchText === panel.searchQuery
+            && (!requireListFocus || cards.activeFocus)
+    }
+    function pruneSelection(entries) {
+        const selected = Object.create(null)
+        selectedItemIds.forEach(function(entry) {
+            selected[JSON.stringify([entry.boardId, entry.itemId])] = true
+        })
+        selectedItemIds = entries.filter(function(entry) {
+            return selectionEligible(entry) && selected[JSON.stringify([entry.boardId, entry.itemId])]
+        }).map(selectionIdentity)
+        if (selectionRow(entries, selectionAnchor) < 0) selectionAnchor = null
+        const leadRow = selectionRow(entries, selectionLead)
+        if (leadRow >= 0)
+            cards.currentIndex = leadRow
+        else {
+            selectionLead = null
+            if (entries.length === 0) cards.currentIndex = -1
+        }
+    }
+    function scheduleSelectionPrune() {
+        if (selectionPruneScheduled) return
+        selectionPruneScheduled = true
+        Qt.callLater(function() {
+            selectionPruneScheduled = false
+            pruneSelection(panel.selectionEntries())
+        })
+    }
+    function setSelectionCurrent(entries, row) {
+        selectionLead = selectionIdentity(entries[row])
+        cards.currentIndex = row
+        cards.positionViewAtIndex(row, ListView.Contain)
+    }
+    function chooseSelectionItem(boardId, itemId) {
+        if (!canChangeSelection(false)) return
+        const entries = panel.selectionEntries()
+        const row = selectionRow(entries, {boardId: boardId, itemId: itemId})
+        if (row < 0) return
+        clearSelectedItems()
+        setSelectionCurrent(entries, row)
+        selectionAnchor = selectionLead
+        toolbar.forceSearchFocus()
     }
     function toggleSelectedItem(boardId, itemId) {
+        if (!canChangeSelection(false)) return
+        const entries = panel.selectionEntries()
+        pruneSelection(entries)
+        const row = selectionRow(entries, {boardId: boardId, itemId: itemId})
+        if (row < 0 || !selectionEligible(entries[row])) return
         const next = selectedItemIds.slice()
         const selectedIndex = selectionIndex(boardId, itemId)
         if (selectedIndex >= 0)
@@ -100,6 +169,61 @@ ApplicationWindow {
         else
             next.push({boardId: boardId, itemId: itemId})
         selectedItemIds = next
+        setSelectionCurrent(entries, row)
+        selectionAnchor = selectionLead
+        // Consumers receive the same order as the displayed result model.
+        pruneSelection(entries)
+        cards.forceActiveFocus()
+    }
+    function selectRangeTo(entries, targetRow) {
+        if (targetRow < 0 || targetRow >= entries.length) return
+        let anchorRow = selectionRow(entries, selectionAnchor)
+        if (anchorRow < 0) {
+            anchorRow = cards.currentIndex >= 0 && cards.currentIndex < entries.length
+                ? cards.currentIndex : targetRow
+            selectionAnchor = selectionIdentity(entries[anchorRow])
+        }
+        const first = Math.min(anchorRow, targetRow)
+        const last = Math.max(anchorRow, targetRow)
+        selectedItemIds = entries.slice(first, last + 1).filter(selectionEligible).map(selectionIdentity)
+        setSelectionCurrent(entries, targetRow)
+    }
+    function selectRangeItem(boardId, itemId) {
+        if (!canChangeSelection(false)) return
+        const entries = panel.selectionEntries()
+        pruneSelection(entries)
+        selectRangeTo(entries, selectionRow(entries, {boardId: boardId, itemId: itemId}))
+        cards.forceActiveFocus()
+    }
+    function moveSelection(direction, extend) {
+        if (!canChangeSelection(true)) return
+        const entries = panel.selectionEntries()
+        pruneSelection(entries)
+        if (entries.length === 0) return
+        const leadRow = selectionRow(entries, selectionLead)
+        const currentRow = leadRow >= 0 ? leadRow : cards.currentIndex
+        const targetRow = currentRow >= 0 && currentRow < entries.length
+            ? Math.max(0, Math.min(entries.length - 1, currentRow + direction)) : 0
+        if (extend) {
+            selectRangeTo(entries, targetRow)
+        } else {
+            clearSelectedItems()
+            setSelectionCurrent(entries, targetRow)
+            selectionAnchor = selectionLead
+        }
+    }
+    function selectAllItems() {
+        if (!canChangeSelection(true)) return
+        const entries = panel.selectionEntries()
+        pruneSelection(entries)
+        selectedItemIds = entries.filter(selectionEligible).map(selectionIdentity)
+        if (!selectionAnchor) {
+            const currentRow = cards.currentIndex
+            selectionAnchor = selectionIdentity(currentRow >= 0 && currentRow < entries.length
+                ? entries[currentRow] : entries.find(selectionEligible))
+        }
+        if (!selectionLead && cards.currentIndex >= 0 && cards.currentIndex < entries.length)
+            selectionLead = selectionIdentity(entries[cards.currentIndex])
     }
     function pasteSelectedOrCurrent(plainText) {
         if (selectedItemIds.length > 1) {
@@ -125,6 +249,7 @@ ApplicationWindow {
     palette.highlight: accent
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
     onVisibleChanged: {
+        if (!visible) clearSelectedItems()
         if (!visible) pendingLocalInferenceDialog = null
         if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
         if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
@@ -1240,6 +1365,15 @@ ApplicationWindow {
     }
     onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
     Connections {
+        target: panel.itemModel
+        function onRowsInserted() { root.scheduleSelectionPrune() }
+        function onRowsRemoved() { root.scheduleSelectionPrune() }
+        function onRowsMoved() { root.scheduleSelectionPrune() }
+        function onModelReset() { root.scheduleSelectionPrune() }
+        function onLayoutChanged() { root.scheduleSelectionPrune() }
+        function onDataChanged() { root.scheduleSelectionPrune() }
+    }
+    Connections {
         target: panel
         ignoreUnknownSignals: true
         function onBoardChanged() {
@@ -1463,6 +1597,18 @@ ApplicationWindow {
             Keys.onReturnPressed: function(event) { pasteFromKey(event) }
             Keys.onEnterPressed: function(event) { pasteFromKey(event) }
             Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                    event.accepted = true
+                    if (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)
+                        root.moveSelection(event.key === Qt.Key_Left ? -1 : 1,
+                            event.modifiers === Qt.ShiftModifier)
+                    return
+                }
+                if (event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier) {
+                    event.accepted = true
+                    root.selectAllItems()
+                    return
+                }
                 if (!activeFocus || toolbar.inputMethodComposing || root.popupOpen)
                     return
                 if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
@@ -1492,6 +1638,7 @@ ApplicationWindow {
                     return board ? board.title : ""
                 }
                 multiSelected: root.selectionIndex(sourceBoardId, stableId) >= 0
+                selectionEnabled: root.canChangeSelection(false)
                 compact: root.shortPanel
                 reorderEnabled: !root.showingGlobalResults && root.boardKind === "board"
                 nativeDragEnabled: !!panel.nativeItemDragEnabled
@@ -1508,12 +1655,11 @@ ApplicationWindow {
                 Component.onCompleted: requestCardPreview()
                 onStableIdChanged: requestCardPreview()
                 onSourceBoardIdChanged: requestCardPreview()
-                onChosen: { root.clearSelectedItems(); cards.currentIndex = index; toolbar.forceSearchFocus() }
+                onChosen: root.chooseSelectionItem(sourceBoardId, stableId)
                 onSelectionToggleRequested: function(itemId) {
-                    cards.currentIndex = index
-                    cards.forceActiveFocus()
                     root.toggleSelectedItem(sourceBoardId, itemId)
                 }
+                onSelectionRangeRequested: function(itemId) { root.selectRangeItem(sourceBoardId, itemId) }
                 onActivated: root.pasteEntry({boardId: sourceBoardId, itemId: stableId}, false)
                 onExternalDragRequested: function(boardId, itemId) { panel.startNativeItemDrag(boardId, itemId) }
                 onReorderRequested: function(itemId,targetItemId,before) {

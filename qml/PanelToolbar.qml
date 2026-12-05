@@ -1,5 +1,5 @@
 // input: Safe navigation metadata, selected board and shared panel tokens.
-// output: Toolbar intent signals; preserves search/IME and keyboard focus.
+// output: Toolbar intents and read-only search synchronization/IME state for input gates.
 // pos: P02b compact Paste-style search and navigation, no data publication.
 // update: Keep qml/README.md and tests/quick/README.md in sync.
 import QtQuick
@@ -16,6 +16,8 @@ Item {
     readonly property bool searchExpanded: searchRequested || search.text.length > 0
         || search.preeditText.length > 0 || search.inputMethodComposing
     readonly property bool inputMethodComposing: search.inputMethodComposing
+    readonly property bool selectionInputPending: search.inputMethodComposing || search.preeditText.length > 0
+    readonly property string searchText: search.text
     readonly property string selectedBoardTitle: {
         for (let i = 0; i < navigationBoards.length; ++i)
             if (navigationBoards[i].boardId === selectedBoard) return navigationBoards[i].title
