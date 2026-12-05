@@ -1439,6 +1439,7 @@ ApplicationWindow {
         anchors.right: panelSurface.right
         height: panelContent.y
         acceptedButtons: Qt.LeftButton
+        hoverEnabled: true
         cursorShape: Qt.SizeVerCursor
         property real pressGlobalY: 0
         property int pressPanelHeight: 0
@@ -1452,13 +1453,17 @@ ApplicationWindow {
                 panel.resizePanelHeight(Math.round(pressPanelHeight + pressGlobalY - globalY))
             }
         }
-        Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(32, parent.width)
-            height: Math.min(3, parent.height)
-            radius: height / 2
-            color: resizeHandle.pressed ? tokens.accent : tokens.muted
-        }
+    }
+    Rectangle {
+        objectName: "quickPanelResizeGrip"
+        anchors.horizontalCenter: panelSurface.horizontalCenter
+        anchors.top: panelSurface.top
+        anchors.topMargin: Math.max(0, (panelContent.y - panelSurface.y - height) / 2)
+        width: Math.min(32, panelSurface.width)
+        height: Math.min(3, Math.max(0, panelContent.y - panelSurface.y))
+        radius: height / 2
+        color: resizeHandle.pressed ? tokens.accent : tokens.muted
+        visible: resizeHandle.containsMouse || resizeHandle.pressed
     }
     ColumnLayout {
         id: panelContent

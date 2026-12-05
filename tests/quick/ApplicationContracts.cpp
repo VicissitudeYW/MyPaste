@@ -3547,6 +3547,9 @@ private slots:
             host.showPanel();
             QTRY_VERIFY(host.window()->isVisible());
             QCoreApplication::processEvents();
+            auto *handle=visualItem(host.window()->contentItem(),"quickPanelResizeHandle"); QVERIFY(handle);
+            auto *grip=visualItem(host.window()->contentItem(),"quickPanelResizeGrip"); QVERIFY(grip);
+            auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
             for(const auto size:{QSize(1440,360),QSize(300,200)}) {
                 host.window()->resize(size);
                 QTRY_COMPARE(host.window()->size(),size);
@@ -3555,6 +3558,18 @@ private slots:
                 const qreal inset=qMin(8.0,qMin(size.width()/8.0,size.height()/8.0));
                 QTRY_COMPARE(surface->width(),size.width()-2*inset);
                 QTRY_COMPARE(surface->height(),size.height()-2*inset);
+                const auto gripInsideHeader=[&] {
+                    const QRectF header(0,0,surface->width(),toolbar->mapToItem(surface,QPointF()).y());
+                    return grip->height()>0 && header.contains(grip->mapRectToItem(surface,
+                        QRectF(0,0,grip->width(),grip->height())));
+                };
+                QTRY_VERIFY(gripInsideHeader());
+                QTRY_COMPARE(handle->height(),toolbar->mapToItem(handle->parentItem(),QPointF()).y());
+                QCOMPARE(handle->y(),0.0);
+                // Keep card hover overlays out of the thumbnail pixel check.
+                const QPoint restingPoint(1,size.height()/2);
+                QTest::mouseMove(host.window(),restingPoint);
+                QTRY_VERIFY(!grip->isVisible());
                 QTRY_VERIFY(!host.window()->grabWindow().isNull());
                 QImage frame;
                 const auto rendered=[&] {
@@ -3571,6 +3586,28 @@ private slots:
                 QTRY_VERIFY(rendered());
                 const auto name=QString("p02a-%1-%2.png").arg(theme==MPasteSettings::ThemeDark ? "dark" : "light").arg(size.width());
                 QVERIFY(frame.save(directory+"/"+name));
+                const QPoint hoverPoint=handle->mapToScene(QPointF(handle->width()/2,handle->height()/2)).toPoint();
+                QTest::mouseMove(host.window(),hoverPoint);
+                QTRY_VERIFY(grip->isVisible());
+                const auto gripRendered=[&] {
+                    frame=host.window()->grabWindow();
+                    if(frame.isNull()) return false;
+                    const QPointF center=grip->mapToScene(QPointF(grip->width()/2,grip->height()/2));
+                    const QPoint pixel(qRound(center.x()*frame.width()/size.width()),
+                        qRound(center.y()*frame.height()/size.height()));
+                    return frame.rect().contains(pixel)
+                        && frame.pixelColor(pixel)==grip->property("color").value<QColor>();
+                };
+                QTRY_VERIFY(gripRendered());
+                QVERIFY(frame.save(directory+"/"+name.chopped(4)+"-resize-hover.png"));
+                const QColor hoverColor=grip->property("color").value<QColor>();
+                QTest::mousePress(host.window(),Qt::LeftButton,Qt::NoModifier,hoverPoint);
+                QTRY_VERIFY(handle->property("pressed").toBool());
+                QVERIFY(grip->isVisible());
+                QVERIFY(grip->property("color").value<QColor>()!=hoverColor);
+                QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,hoverPoint);
+                QTest::mouseMove(host.window(),restingPoint);
+                QTRY_VERIFY(!grip->isVisible());
                 QVERIFY(surface->x()>=0 && surface->y()>=0);
                 QVERIFY(surface->x()+surface->width()<=size.width());
                 QVERIFY(surface->y()+surface->height()<=size.height());

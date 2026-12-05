@@ -68,7 +68,7 @@ P08a在同一Quick离屏契约中验证文本、富文本和仅URL MIME的链接
 
 P05f 新增 `quickSelectionRangesFollowStableDisplayedIdentities` 与 `quickSelectionKeysRespectTextFocusImeAndPopupScope` 两组聚合契约。前者通过真实 Host 的安全快照和 Main.qml 断言正反范围、键盘扩展收缩、Ctrl 锚点、视口外行、混合类型、插入/删除/重排修剪、同 ID 不同看板身份与筛选/切板清空，再复用合成命令探针核对本地及全局消费参数的展示顺序。后者用真实 Shift 点击检查单次意图，并覆盖列表 Ctrl+A、修饰符精确匹配、边界、搜索框与编辑器文本选择、IME 预编辑与提交同步、弹层和空结果。共享命令探针补充 selectionEntries 快照接口，并显式关闭 localRelatedItemsEnabled 以提供弹层布尔绑定的宿主字段，原 focusedSearchRoutesShiftEnterToPlainTextCommand 使用同一探针。精确过滤值为 `quickSelectionRangesFollowStableDisplayedIdentities,quickSelectionKeysRespectTextFocusImeAndPopupScope`。构建和这两组契约由主流程在正常 Debug 构建后执行并登记结果，物理 IME、原生桌面和目标应用接收留待相应验收。
 
-P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向顺序、右上图标和固定底部来源元信息，并检查常规卡片比例；`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色；`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。
+P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向顺序、右上图标和固定底部来源元信息，并检查常规卡片比例；`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色；`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。P03c 在该固定截图契约中补充上缘握柄的表面内定位、默认隐藏、悬停显现、按住变色和离开隐藏断言，等待实际像素后保存悬停截图，原高度命中区与工具栏上边缘保持一致。结果见[P03c验证](../../docs/verification/p03c-resize-grip.md)。
 
 P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste` 样本，确认超过 2 MiB 的文本载荷尾部及 HTML 内联标签间短语可由磁盘搜索找到；不打开桌面面板或访问系统剪贴板。
 
