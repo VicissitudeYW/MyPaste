@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with stable range selection, scoped keys and local result previews.
+// output: Bottom-panel cards with semantic status colors, stable range selection and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -1691,7 +1691,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             text: panel.status
             textFormat: Text.PlainText
-            color: panel.status ? tokens.error : root.muted
+            color: panel.statusIsError ? tokens.error : tokens.muted
             font.pixelSize: tokens.smallSize
             wrapMode: Text.Wrap
             maximumLineCount: 2

@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for current empty-board guidance, settings keyboard focus, stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for semantic panel status colors, current empty-board guidance, settings keyboard focus, stable scoped Quick selection, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -3106,15 +3106,55 @@ private slots:
         ClipboardBoardSession history("P02d-theme"); QVERIFY(history.appendLoaded(sample("theme","theme body")));
         ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
         QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        QCoreApplication::processEvents();
         auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
-        const auto before=surface->property("color").value<QColor>();
-        settings->setThemeMode(MPasteSettings::ThemeDark);
-        QTRY_VERIFY(surface->property("color").value<QColor>()!=before);
-        QVERIFY(host.pasteItem("theme")); QTRY_VERIFY(!host.status().isEmpty());
+        QColor lightSurface;
         auto *message=visualItem(host.window()->contentItem(),"panelStatus"); QVERIFY(message);
-        QVERIFY(message->isVisible());
-        QVERIFY(!message->property("text").toString().contains(QStringLiteral("Shift+Enter")));
-        host.setSearch("new query"); QVERIFY(host.status().isEmpty());
+        auto *tokens=host.window()->property("presentationTokens").value<QObject*>(); QVERIFY(tokens);
+        QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Info);
+        QVERIFY(!host.statusIsError());
+        QVERIFY(host.property("statusIsError").isValid());
+        QVERIFY(!host.property("statusIsError").toBool());
+        const auto artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        for(const auto mode:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(mode);
+            const bool dark=mode==MPasteSettings::ThemeDark;
+            QTRY_COMPARE(host.dark(),dark);
+            QTRY_COMPARE(tokens->property("dark").toBool(),dark);
+            QTRY_COMPARE(surface->property("color").value<QColor>(),tokens->property("surface").value<QColor>());
+            if(dark) QTRY_VERIFY(surface->property("color").value<QColor>()!=lightSurface);
+            else lightSurface=surface->property("color").value<QColor>();
+            const auto muted=tokens->property("muted").value<QColor>();
+            const auto errorColor=tokens->property("error").value<QColor>();
+            QVERIFY(muted!=errorColor);
+            host.setSearch({});
+            QCOMPARE(host.addItemsToPasteStack({QStringLiteral("theme")}),1);
+            QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Success);
+            QVERIFY(!host.statusIsError());
+            QVERIFY(!host.property("statusIsError").toBool());
+            QTRY_COMPARE(message->property("text").toString(),host.status());
+            QTRY_VERIFY(message->isVisible() && !visibleSceneRect(message).isEmpty());
+            QTRY_COMPARE(message->property("color").value<QColor>(),muted);
+            QVERIFY(host.window()->grabWindow().save(artifacts+QString("/p04g-%1-stack-success.png").arg(dark ? "dark" : "light")));
+
+            QVERIFY(host.pasteItem("theme"));
+            QTRY_COMPARE(host.statusTone(),QuickPanelHost::StatusTone::Error);
+            QVERIFY(!host.status().isEmpty());
+            QVERIFY(host.statusIsError());
+            QVERIFY(host.property("statusIsError").toBool());
+            QTRY_VERIFY(message->isVisible() && !visibleSceneRect(message).isEmpty());
+            QTRY_COMPARE(message->property("text").toString(),host.status());
+            QTRY_COMPARE(message->property("color").value<QColor>(),errorColor);
+            QVERIFY(!message->property("text").toString().contains(QStringLiteral("Shift+Enter")));
+            host.setSearch(QString("new query %1").arg(dark));
+            QVERIFY(host.status().isEmpty());
+            QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Info);
+            QVERIFY(!host.statusIsError());
+            QVERIFY(!host.property("statusIsError").toBool());
+            QTRY_VERIFY(!message->isVisible());
+            QTRY_COMPARE(message->property("text").toString(),QString());
+            QTRY_COMPARE(message->property("color").value<QColor>(),muted);
+        }
         host.hidePanel(); QVERIFY(!host.window()->isVisible());
     }
     void photoCardsKeepThumbnailEdgesAtDifferentHeights() {
@@ -4571,6 +4611,16 @@ private slots:
 
         auto *targetSession=application.board(targetBoardId); QVERIFY(targetSession);
         QTRY_COMPARE(targetSession->model()->rowCount(),1);
+        QTRY_VERIFY(!contextMenu->property("opened").toBool());
+        QTRY_VERIFY(!targetSubmenu->property("opened").toBool());
+        auto *message=visualItem(host.window()->contentItem(),"panelStatus"); QVERIFY(message);
+        auto *tokens=host.window()->property("presentationTokens").value<QObject*>(); QVERIFY(tokens);
+        QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Success);
+        QVERIFY(!host.statusIsError());
+        QTRY_VERIFY(host.window()->isVisible() && message->isVisible() && !visibleSceneRect(message).isEmpty());
+        QTRY_COMPARE(message->property("text").toString(),host.status());
+        QTRY_COMPARE(message->property("color").value<QColor>(),tokens->property("muted").value<QColor>());
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p04g-board-menu-success.png")));
         QCOMPARE(history.model()->rowCount(),2);
         auto sourceCopy=history.resolve(pinned.getName());
         QCOMPARE(sourceCopy.getText(),pinned.getText());
@@ -4604,6 +4654,11 @@ private slots:
         QVERIFY(invokeAdd(QStringLiteral("Clipboard"),pinned.getName(),targetBoardId,&addResult));
         QVERIFY(addResult);
         QCOMPARE(targetSession->model()->rowCount(),1);
+        QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Info);
+        QVERIFY(!host.statusIsError());
+        QTRY_VERIFY(message->isVisible() && !visibleSceneRect(message).isEmpty());
+        QTRY_COMPARE(message->property("text").toString(),host.status());
+        QTRY_COMPARE(message->property("color").value<QColor>(),tokens->property("muted").value<QColor>());
         QVERIFY(invokeAdd(QStringLiteral("Clipboard"),expired.getName(),targetBoardId,&addResult));
         QVERIFY(addResult);
         QTRY_COMPARE(targetSession->model()->rowCount(),2);
@@ -4618,6 +4673,11 @@ private slots:
                 archivedBoardId,targetBoardId.toUpper()}) {
             QVERIFY(invokeAdd(QStringLiteral("Clipboard"),expired.getName(),invalidTarget,&addResult));
             QVERIFY(!addResult);
+            QCOMPARE(host.statusTone(),QuickPanelHost::StatusTone::Error);
+            QVERIFY(host.statusIsError());
+            QTRY_VERIFY(message->isVisible() && !visibleSceneRect(message).isEmpty());
+            QTRY_COMPARE(message->property("text").toString(),host.status());
+            QTRY_COMPARE(message->property("color").value<QColor>(),tokens->property("error").value<QColor>());
         }
         QVERIFY(invokeAdd(targetBoardId,pinned.getName(),targetBoardId,&addResult));
         QVERIFY(!addResult);

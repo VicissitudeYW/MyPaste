@@ -1,5 +1,5 @@
 // input: Active board/item identity and an explicit user-selected export path.
-// output: Shared text, HTML and original-image exports with retained failure feedback.
+// output: Shared text, HTML and original-image exports with typed success and failure feedback.
 // pos: Quick file-save presentation, using the shared board action service.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -30,7 +30,7 @@ bool QuickPanelHost::exportBoardItemToFile(const QString &boardId, const QString
         setStatus(tr("保存失败，请检查目标文件和写入权限"));
         return false;
     }
-    setStatus(tr("文件已保存"));
+    setStatus(tr("文件已保存"), StatusTone::Success);
     return true;
 }
 

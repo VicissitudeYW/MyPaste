@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, ordered selection metadata, local inference, shared retention and local clipboard publication.
+// output: Independent QML window, typed status feedback, ordered selection metadata and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -504,7 +504,7 @@ void QuickPanelHost::registerBoardModel(const QString &id) {
     connect(board, &ClipboardBoardSession::itemImageTransformFinished, this,
             [this, id, board](const QString &, bool success, const QString &error) {
         if (!application_ || application_->board(id) != board) return;
-        if (success) setStatus(tr("图片处理完成"));
+        if (success) setStatus(tr("图片处理完成"), StatusTone::Success);
         else setStatus(error.isEmpty() ? tr("图片处理失败，请重试") : error);
         emit itemImageTransformStateChanged();
     });
@@ -816,9 +816,9 @@ bool QuickPanelHost::undoBoardItemEdit(const QString &boardId, const QString &it
     QString error;
     const bool restored = board && board->undoItemEdit(itemId, &error);
     if (restored) {
-        if (contentType == Image) setStatus(tr("已撤销图片编辑"));
-        else if (contentType == Color) setStatus(tr("已撤销颜色编辑"));
-        else setStatus(tr("已撤销正文编辑"));
+        if (contentType == Image) setStatus(tr("已撤销图片编辑"), StatusTone::Success);
+        else if (contentType == Color) setStatus(tr("已撤销颜色编辑"), StatusTone::Success);
+        else setStatus(tr("已撤销正文编辑"), StatusTone::Success);
     } else setStatus(board ? error : tr("看板已不可用"));
     return restored;
 }
@@ -875,7 +875,7 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
     const QByteArray fingerprint=item.fingerprint();
     if(targetSession->model()->rowForFingerprint(fingerprint)>=0
         || targetSession->service()->containsFingerprint(fingerprint)) {
-        setStatus(tr("此看板已包含该条目"));
+        setStatus(tr("此看板已包含该条目"), StatusTone::Info);
         return true;
     }
     if(!targetSession->addAndSaveItem(item)) {
@@ -883,7 +883,7 @@ bool QuickPanelHost::addItemToBoard(const QString &sourceBoardId,const QString &
         return false;
     }
 
-    setStatus(tr("已加入「%1」").arg(targetMetadata->title));
+    setStatus(tr("已加入「%1」").arg(targetMetadata->title), StatusTone::Success);
     return true;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
@@ -895,7 +895,13 @@ bool QuickPanelHost::animationsEnabled() const {
 #endif
     return true;
 }
-void QuickPanelHost::setStatus(const QString &status) { if(status_!=status) { status_=status; emit statusChanged(); } }
+void QuickPanelHost::setStatus(const QString &status, StatusTone tone) {
+    if (status.isEmpty()) tone = StatusTone::Info;
+    if (status_ == status && statusTone_ == tone) return;
+    status_ = status;
+    statusTone_ = tone;
+    emit statusChanged();
+}
 void QuickPanelHost::setPresentationVisible(bool visible) {
     if(presentationVisible_==visible) return;
     presentationVisible_=visible;
@@ -1417,7 +1423,7 @@ QStringList QuickPanelHost::itemIdsInDisplayOrder(const QStringList &itemIds) co
 int QuickPanelHost::addItemsToPasteStack(const QStringList &itemIds) {
     if(!application_ || selectedBoard_.isEmpty()) return 0;
     const int added=application_->addToPasteStack(selectedBoard_,itemIdsInDisplayOrder(itemIds));
-    if(added>0) setStatus(tr("已加入 %1 项到 Paste Stack").arg(added));
+    if(added>0) setStatus(tr("已加入 %1 项到 Paste Stack").arg(added), StatusTone::Success);
     else setStatus(tr("没有可加入 Paste Stack 的条目"));
     emit pasteStackChanged();
     return added;
@@ -1446,7 +1452,8 @@ int QuickPanelHost::addSearchResultsToPasteStack(const QVariantList &entries) {
     for (const auto &[boardId, itemId] : ordered)
         added += application_->addToPasteStack(boardId, {itemId});
     setStatus(added > 0 ? tr("已加入 %1 项到 Paste Stack").arg(added)
-                        : tr("没有可加入 Paste Stack 的条目"));
+                        : tr("没有可加入 Paste Stack 的条目"),
+              added > 0 ? StatusTone::Success : StatusTone::Error);
     return added;
 }
 
@@ -1532,7 +1539,7 @@ bool QuickPanelHost::startStackPaste(QStringList entryIds) {
         },
         [this, autoPaste](bool success) {
             if (!success) setStatus(tr("粘贴队列已停止，未处理的条目仍在队列中"));
-            else if (!autoPaste) setStatus(tr("已复制 Paste Stack 下一项"));
+            else if (!autoPaste) setStatus(tr("已复制 Paste Stack 下一项"), StatusTone::Success);
         });
 }
 

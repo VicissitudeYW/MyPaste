@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable selection metadata, guarded local edits and shared retention settings.
+// output: Resizable Quick surface with typed status tones, stable selection metadata and guarded local edits.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -36,6 +36,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QStringList boardPalette READ boardPalette CONSTANT)
     Q_PROPERTY(QString selectedBoard READ selectedBoard NOTIFY boardChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool statusIsError READ statusIsError NOTIFY statusChanged)
     Q_PROPERTY(QString searchQuery READ filterText NOTIFY searchChanged)
     Q_PROPERTY(bool globalSearchEnabled READ globalSearchEnabled NOTIFY globalSearchEnabledChanged)
     Q_PROPERTY(bool searchFiltersActive READ searchFiltersActive NOTIFY searchFiltersChanged)
@@ -54,6 +55,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
 public:
     enum SearchPeriod { AnyTime, Today, LastSevenDays };
+    enum class StatusTone { Error, Success, Info };
 
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});
     ~QuickPanelHost() override;
@@ -84,6 +86,8 @@ public:
     QStringList boardPalette() const { return QuickBoardMetadataStore::colorPalette(); }
     QString selectedBoard() const { return selectedBoard_; }
     QString status() const { return status_; }
+    StatusTone statusTone() const { return statusTone_; }
+    bool statusIsError() const { return statusTone_ == StatusTone::Error; }
     bool dark() const;
     bool loading() const { return loadingBoards_.value(selectedBoard_,false); }
     bool autoPasteEnabled() const;
@@ -194,7 +198,7 @@ protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
     static constexpr int kMotionDurationMs=140;
-    void setStatus(const QString &);
+    void setStatus(const QString &, StatusTone tone = StatusTone::Error);
     void invalidateLinkAction();
     bool boardMoveIndices(const QString &boardId,int direction,int *boardIndex,int *neighborIndex) const;
     void applyStoredBoardItemOrder(const QString &boardId);
@@ -229,6 +233,7 @@ private:
     bool metadataWritable_=true;
     QuickBoardSearchFilter *filter_;
     QString selectedBoard_,filterText_,status_;
+    StatusTone statusTone_ = StatusTone::Info;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QPointer<QQuickWindow> window_;
     QPointer<QDialog> historyRetentionDialog_;

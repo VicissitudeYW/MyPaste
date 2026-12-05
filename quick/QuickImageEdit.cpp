@@ -1,5 +1,5 @@
 // input: Active board/item identity and a supported image operation name.
-// output: Asynchronous image-transform acceptance and source-board busy state.
+// output: Asynchronous image-transform acceptance, informational progress and source-board busy state.
 // pos: Quick image-edit commands using the shared board session.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -32,7 +32,7 @@ bool QuickPanelHost::transformItemImage(const QString &boardId, const QString &i
         setStatus(error.isEmpty() ? tr("无法处理图片，请重试") : error);
         return false;
     }
-    setStatus(tr("正在处理图片…"));
+    setStatus(tr("正在处理图片…"), StatusTone::Info);
     return true;
 }
 

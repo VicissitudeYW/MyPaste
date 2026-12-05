@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04g 仅扩展 `liveThemeAndErrorRecoveryRefreshPresentation` 和 `quickPanelAddsCardToActiveCustomBoard`。前者在同一实际宿主中切换浅深主题，核对表面与当前 token 一致、加入 Paste Stack 的 Success/muted、发布失败的 Error/error，以及搜索清空后的 Info、空文案和隐藏状态，同时通过元对象读取 `statusIsError`。后者在真实右键加入菜单关闭后检查 Success 提示可见、指纹重复加入为 Info/muted、无效目标为 Error/error，保留来源数据和独立持久化保护。两组使用现有隔离 profile 与合成数据，保存带 `p04g` 标识的三张结果帧。源码扩展与定点静态检查由本分区交付，构建和执行结果由主流程记录。同文案切换语义的通知路径只做静态审查，现有公开 API 缺少低成本的动态复现入口。
+
 P04f 复用 `quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste`，在实际创建的自定义空看板中检查当前右键加入提示、PlainText、完整可见几何与无截断，沿用原有失败重试、中文输入和零粘贴检查及空态截图。
 
 P04c 扩展 `missingProviderImageShowsUnavailableInsteadOfBlank`，保留主预览失效断言，并在浅深主题依次设置空来源 URL、合成有效图标、非空失效 URL 和有效恢复。通过真实 provider 核对实际状态、互斥可见性、22/18 DIP 尺寸、右上位置及实际帧墨色，执行结果见 [P04c](../../docs/verification/p04c-source-icon-fallback.md)。
