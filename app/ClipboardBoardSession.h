@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, guarded edits, exact-MIME undo and checked sharing imports and exact-baseline content updates.
+// output: Shared board ownership, checked expiry, guarded edits and exact-baseline sharing updates.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -59,6 +59,7 @@ public:
     void applyItemOrder(const QStringList &);
     bool addAndSaveItem(const ClipboardItem &);
     QStringList trimExpiredItems();
+    ClipboardBoardService::ExpiryTrimResult trimExpiredItemsChecked();
     void loadFromSaveDirDeferred();
     void syncFromDiskIncremental();
     QSet<QByteArray> loadAllFingerprints() { return service_->loadAllFingerprints(); }

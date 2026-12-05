@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, MPasteSettings, and Qt IO/threading utilities.
-// output: Board index/loading, source-app-aware external snapshots and deferred load internals.
+// output: Board index/loading, filtered stable-name positions and checked expiry through GUI snapshot application.
 // pos: utils layer board service implementation (core).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -16,8 +16,11 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QMutexLocker>
 #include <QPointer>
+#include <QScopeGuard>
+#include <QScopedValueRollback>
 #include <QThread>
 #include <QThreadPool>
 #include <QTimer>
@@ -26,6 +29,7 @@
 #include "data/LocalSaver.h"
 #include "utils/MPasteSettings.h"
 #include "utils/OcrService.h"
+#include "utils/RuntimeProfile.h"
 
 namespace {
 
@@ -226,6 +230,8 @@ void ClipboardBoardService::applyPendingFileIndex(const QStringList &filePaths,
 }
 
 void ClipboardBoardService::refreshIndex() {
+    ++asyncLoadToken_;
+    indexSnapshotPending_ = true;
     deferredLoadActive_ = false;
     if (deferredLoadTimer_) {
         deferredLoadTimer_->stop();
@@ -233,6 +239,7 @@ void ClipboardBoardService::refreshIndex() {
     waitForDeferredRead();
     waitForIndexRefresh();
     deferredLoadedItems_.clear();
+    rawReadBatchesPending_ = 0;
     indexedItems_.clear();
     indexReady_ = false;
     indexedFilePaths_.clear();
@@ -244,6 +251,7 @@ void ClipboardBoardService::refreshIndex() {
     updateTotalItemCount(0);
     checkSaveDir();
     emit pendingCountChanged(0);
+    indexSnapshotPending_ = false;
 }
 
 ClipboardBoardService::IncrementalSyncResult ClipboardBoardService::syncIndexIncremental() {
@@ -312,12 +320,15 @@ ClipboardBoardService::IncrementalSyncResult ClipboardBoardService::syncIndexInc
 // --- Loading / scheduling ---
 
 void ClipboardBoardService::startAsyncLoad(int initialBatchSize, int deferredBatchSize) {
+    const quint64 token = ++asyncLoadToken_;
+    indexSnapshotPending_ = true;
     if (deferredLoadTimer_) {
         deferredLoadTimer_->stop();
     }
     deferredLoadActive_ = false;
     waitForDeferredRead();
     deferredLoadedItems_.clear();
+    rawReadBatchesPending_ = 0;
     indexedItems_.clear();
     indexReady_ = false;
     indexedFilePaths_.clear();
@@ -330,7 +341,6 @@ void ClipboardBoardService::startAsyncLoad(int initialBatchSize, int deferredBat
     emit pendingCountChanged(0);
     checkSaveDir();
 
-    const quint64 token = ++asyncLoadToken_;
     const QString directory = saveDir();
     QPointer<ClipboardBoardService> guard(this);
     QThread *thread = startTrackedThread([guard, directory, initialBatchSize, deferredBatchSize, token]() {
@@ -487,6 +497,9 @@ void ClipboardBoardService::startAsyncLoad(int initialBatchSize, int deferredBat
                 if (!guard || token != guard->asyncLoadToken_) {
                     return;
                 }
+                const auto finishSnapshot = qScopeGuard([guard, token] {
+                    if (guard && token == guard->asyncLoadToken_) guard->indexSnapshotPending_ = false;
+                });
                 // Preserve items added via saveItemQuiet() during the scan.
                 QList<IndexedItemMeta> locallyAdded;
                 QStringList locallyAddedPaths;
@@ -563,6 +576,7 @@ void ClipboardBoardService::loadNextBatch(int batchSize) {
     if (batchSize <= 0 || pendingLoadFilePaths_.isEmpty()) {
         return;
     }
+    const QScopedValueRollback<bool> applying(loadedItemsApplying_, true);
 
     QList<QPair<QString, ClipboardItem>> loadedItems;
     const int count = qMin(batchSize, pendingLoadFilePaths_.size());
@@ -596,6 +610,20 @@ void ClipboardBoardService::ensureAllItemsLoaded(int batchSize) {
         loadNextBatch(batchSize);
     }
 }
+
+#ifdef MPASTE_BUILD_TESTS
+bool ClipboardBoardService::waitForHistoryReadWorkersForTest() {
+    if (!RuntimeProfile::isTest() || QGuiApplication::platformName() != QStringLiteral("offscreen"))
+        return false;
+    // Leave queued callbacks untouched so contracts can inspect that exact boundary.
+    QElapsedTimer budget;
+    budget.start();
+    if (indexRefreshThread_ && !indexRefreshThread_->wait(5000)) return false;
+    const auto remaining = static_cast<unsigned long>(qMax<qint64>(0, 5000 - budget.elapsed()));
+    if (deferredLoadThread_ && !deferredLoadThread_->wait(remaining)) return false;
+    return true;
+}
+#endif
 
 void ClipboardBoardService::startDeferredLoad(int batchSize) {
     deferredLoadActive_ = true;
@@ -633,6 +661,27 @@ int ClipboardBoardService::filteredItemCount(ContentType type,
         }
     }
     return count;
+}
+
+int ClipboardBoardService::filteredItemIndex(const QString &name,
+                                             ContentType type,
+                                             const QString &keyword,
+                                             const QSet<QString> &matchedNames) const {
+    if (name.isEmpty()) {
+        return -1;
+    }
+
+    int matchedIndex = 0;
+    for (const auto &entry : indexedItems_) {
+        if (!indexedItemMatchesFilter(entry, type, keyword, matchedNames)) {
+            continue;
+        }
+        if (entry.name == name) {
+            return matchedIndex;
+        }
+        ++matchedIndex;
+    }
+    return -1;
 }
 
 QList<QPair<QString, ClipboardItem>> ClipboardBoardService::loadIndexedSlice(int offset, int count, bool includeThumbnail) {
@@ -813,25 +862,57 @@ void ClipboardBoardService::refreshIndexedItemForPath(const QString &filePath) {
 }
 
 QStringList ClipboardBoardService::trimExpiredItems(const QDateTime &cutoff) {
+    return trimExpiredItemsChecked(cutoff).removedPaths;
+}
+
+ClipboardBoardService::ExpiryTrimResult ClipboardBoardService::trimExpiredItemsChecked(
+        const QDateTime &cutoff) {
+    ExpiryTrimResult result;
     if (category_ == MPasteSettings::STAR_CATEGORY_NAME || !cutoff.isValid()) {
-        return {};
+        return result;
     }
 
-    QStringList removedPaths;
-    for (int i = indexedItems_.size() - 1; i >= 0; --i) {
-        const IndexedItemMeta &meta = indexedItems_.at(i);
-        if (meta.pinned) {
+    // Copy identities before notifications can synchronously rebuild a host's model.
+    QList<QPair<QString, QString>> candidates;
+    for (const IndexedItemMeta &meta : indexedItems_) {
+        if (!meta.pinned && meta.time < cutoff) {
+            candidates.append(qMakePair(meta.filePath, meta.name));
+        }
+    }
+
+    const bool snapshotsPending = indexSnapshotPending_ || rawReadBatchesPending_ > 0
+        || !deferredLoadedItems_.isEmpty() || loadedItemsApplying_;
+    const int previousPending = pendingLoadFilePaths_.size();
+    for (const auto &candidate : candidates) {
+        const QString &path = candidate.first;
+        if (snapshotsPending || isItemSavePending(candidate.second)) {
+            result.deferredPaths.append(path);
             continue;
         }
-        if (meta.time < cutoff) {
-            removedPaths << indexedFilePaths_.at(i);
+        bool sidecarCleanupFailed = false;
+        if (path != filePathForName(candidate.second)
+            || !removeExpiredItemFileChecked(path, &sidecarCleanupFailed)) {
+            result.failedPaths.append(path);
+            continue;
         }
+        const int index = indexedFilePaths_.indexOf(path);
+        if (index >= 0) {
+            indexedFilePaths_.removeAt(index);
+            indexedItems_.removeAt(index);
+        }
+        pendingLoadFilePaths_.removeAll(path);
+        result.removedPaths.append(path);
+        if (sidecarCleanupFailed) result.sidecarCleanupFailedPaths.append(path);
     }
-
-    for (const QString &path : removedPaths) {
-        deleteItemByPathInternal(path);
+    if (!result.removedPaths.isEmpty()) {
+        lastInternalWriteMs_ = QDateTime::currentMSecsSinceEpoch();
+        ++internalWriteGen_;
+        updateTotalItemCount(totalItemCount_ - result.removedPaths.size());
+        if (previousPending != pendingLoadFilePaths_.size())
+            emit pendingCountChanged(pendingLoadFilePaths_.size());
+        emit localPersistenceChanged();
     }
-    return removedPaths;
+    return result;
 }
 
 // --- Deferred load internals ---
@@ -857,6 +938,7 @@ void ClipboardBoardService::handleDeferredBatchRead(const QList<QPair<QString, Q
     if (!batchPayloads.isEmpty()) {
         deferredLoadedItems_.append(batchPayloads);
     }
+    rawReadBatchesPending_ = qMax(0, rawReadBatchesPending_ - 1);
 
     if (deferredLoadTimer_ && !deferredLoadTimer_->isActive()) {
         deferredLoadTimer_->start(visibleHint_ ? 0 : 8);
@@ -879,6 +961,8 @@ void ClipboardBoardService::startRawReadBatch(int batchSize) {
     if (batchSize <= 0 || deferredLoadThread_ || pendingLoadFilePaths_.isEmpty()) {
         return;
     }
+    ++rawReadBatchesPending_;
+    const quint64 token = asyncLoadToken_;
 
     const int count = qMin(batchSize, pendingLoadFilePaths_.size());
     QStringList batchPaths;
@@ -889,7 +973,7 @@ void ClipboardBoardService::startRawReadBatch(int batchSize) {
     emit pendingCountChanged(pendingLoadFilePaths_.size());
 
     QPointer<ClipboardBoardService> guard(this);
-    QThread *thread = startTrackedThread([guard, batchPaths]() {
+    QThread *thread = startTrackedThread([guard, batchPaths, token]() {
         QList<QPair<QString, QByteArray>> batchPayloads;
         batchPayloads.reserve(batchPaths.size());
         for (const QString &filePath : batchPaths) {
@@ -902,8 +986,8 @@ void ClipboardBoardService::startRawReadBatch(int batchSize) {
             batchPayloads.append(qMakePair(filePath, rawData));
         }
         if (guard) {
-            QMetaObject::invokeMethod(guard.data(), [guard, batchPayloads]() {
-                if (guard) {
+            QMetaObject::invokeMethod(guard.data(), [guard, batchPayloads, token]() {
+                if (guard && token == guard->asyncLoadToken_) {
                     guard->handleDeferredBatchRead(batchPayloads);
                 }
             }, Qt::QueuedConnection);
@@ -916,6 +1000,7 @@ void ClipboardBoardService::processDeferredLoadedItems() {
     if (deferredLoadedItems_.isEmpty()) {
         return;
     }
+    const QScopedValueRollback<bool> applying(loadedItemsApplying_, true);
 
     QElapsedTimer parseTimer;
     parseTimer.start();

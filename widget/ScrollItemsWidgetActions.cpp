@@ -1,6 +1,7 @@
 // input: Depends on ScrollItemsWidget.h, ClipboardBoardService, ClipboardBoardActionService, Qt model/view APIs.
-// output: Binds shared capture/reorder/retention rules to Widgets selection, previews and item actions.
+// output: Binds checked expiry to Widgets filtered-page stable-ID selection, caches and item actions.
 // pos: Split from ScrollItemsWidgetMV.cpp -- item mutation and reordering actions.
+// update: Keep widget/README.md and app/README.md in sync.
 #include <QDateTime>
 #include <QFileInfo>
 #include <QListView>
@@ -331,14 +332,52 @@ void ScrollItemsWidget::trimExpiredItems() {
         return;
     }
 
-    const QStringList removedPaths = boardSession_->trimExpiredItems();
+    QStringList selectedNames;
+    if (const ClipboardItem *item = currentSelectedItem()) selectedNames.append(item->getName());
+    for (const ClipboardItem &item : selectedItems()) {
+        if (!selectedNames.contains(item.getName())) selectedNames.append(item.getName());
+    }
+    const auto result = boardSession_->trimExpiredItemsChecked();
+    const QStringList &removedPaths = result.removedPaths;
     if (!removedPaths.isEmpty() && boardModel_) {
         for (const QString &path : removedPaths) {
             const QString name = QFileInfo(path).completeBaseName();
+            pendingThumbnailNames_.remove(name);
+            missingThumbnailNames_.remove(name);
+            desiredThumbnailNames_.remove(name);
+            managedThumbnailNames_.remove(name);
+            visibleLoadingThumbnailNames_.remove(name);
             if (cardDelegate_) cardDelegate_->invalidateCard(name);
         }
+        if (paginationEnabled()) {
+            // Count notifications can reload the old page before trim returns.
+            // Resolve the surviving selection in filtered index order before loading its page.
+            for (const QString &name : selectedNames) {
+                const int index = boardService_->filteredItemIndex(
+                    name, currentTypeFilter_, currentKeyword_, asyncKeywordMatchedNames_);
+                if (index < 0) continue;
+                currentPage_ = index / PAGE_SIZE;
+                break;
+            }
+        }
+        syncPageWindow(false);
+        if (listView_ && listView_->selectionModel()) {
+            bool restored = false;
+            for (const QString &name : selectedNames) {
+                const int row = boardModel_->rowForName(name);
+                if (row < 0 || boardModel_->itemAt(row).getName() != name) continue;
+                const QModelIndex index = proxyIndexForSourceRow(row);
+                if (!index.isValid()) continue;
+                if (!restored) {
+                    setCurrentProxyIndex(index);
+                    restored = true;
+                } else {
+                    listView_->selectionModel()->select(index, QItemSelectionModel::Select);
+                }
+            }
+        }
+        refreshContentWidthHint();
         emit itemCountChanged(itemCountForDisplay());
+        setFirstVisibleItemSelected();
     }
-
-    setFirstVisibleItemSelected();
 }

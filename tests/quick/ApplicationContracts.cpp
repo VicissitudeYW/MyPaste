@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Behavioral contracts for guarded edits, derived publication, OCR geometry and history search using isolated data.
+// output: Isolated contracts for checked expiry across filtered pages, guarded edits, OCR and history search.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -21,6 +21,8 @@
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QFileInfo>
+#include <QListView>
+#include <QScrollBar>
 #include <QFontMetrics>
 #include <QFontDatabase>
 #include <QFontInfo>
@@ -120,6 +122,50 @@ class BufferedCaptureMonitor final : public ClipboardMonitor {
 public:
     void primeCurrentClipboard() override {}
     void push(const ClipboardItem &item) { emit clipboardUpdated(item,0); }
+};
+struct HistoryExpirySettings {
+    MPasteSettings *settings = MPasteSettings::getInst();
+    MPasteSettings::HistoryViewMode mode = settings->getHistoryViewMode();
+    int retentionValue = settings->getHistoryRetentionValue();
+    MPasteSettings::HistoryRetentionUnit retentionUnit = settings->getHistoryRetentionUnit();
+    explicit HistoryExpirySettings(bool paged = false) {
+        settings->setHistoryViewMode(paged ? MPasteSettings::ViewModePaged
+                                         : MPasteSettings::ViewModeContinuous);
+        settings->setHistoryRetentionValue(1);
+        settings->setHistoryRetentionUnit(MPasteSettings::RetentionDays);
+    }
+    ~HistoryExpirySettings() {
+        settings->setHistoryViewMode(mode);
+        settings->setHistoryRetentionValue(retentionValue);
+        settings->setHistoryRetentionUnit(retentionUnit);
+    }
+};
+struct HistoryExpiryFixture {
+    std::unique_ptr<ScrollItemsWidget> view;
+    std::unique_ptr<ClipboardBoardSession> standalone;
+    ClipboardBoardSession *board = nullptr;
+    explicit HistoryExpiryFixture(bool widgets = false) {
+        const QString category = QStringLiteral("P12c-") + QUuid::createUuid().toString(QUuid::Id128);
+        if (widgets) {
+            view = std::make_unique<ScrollItemsWidget>(category, QStringLiteral("#456789"));
+            board = view->boardSession();
+        } else {
+            standalone = std::make_unique<ClipboardBoardSession>(category);
+            board = standalone.get();
+        }
+    }
+    ClipboardBoardService *service() const { return board->service(); }
+    bool put(const ClipboardItem &item) {
+        service()->saveItem(item);
+        if (board->model()->rowForName(item.getName()) < 0) board->appendLoaded(item);
+        return QFileInfo::exists(service()->filePathForName(item.getName()))
+            && board->model()->rowForName(item.getName()) >= 0;
+    }
+    static ClipboardItem expired(const QString &name) {
+        auto item = sample(name, QStringLiteral("synthetic expiry ") + name);
+        item.setTime(QDateTime::currentDateTime().addDays(-3));
+        return item;
+    }
 };
 #ifdef MPASTE_ENABLE_QUICK_UI
 QQuickItem *visualItem(QQuickItem *parent,const QString &name) {
@@ -1380,6 +1426,419 @@ private slots:
             QVERIFY(board->model()->rowForName(pinned.getName())>=0);
             QVERIFY(QFileInfo::exists(board->service()->filePathForName(recent.getName())));
         }
+    }
+    void checkedHistoryExpiryKeepsLockedItemsAndRetries_data() {
+        QTest::addColumn<bool>("widgets");
+        QTest::addColumn<bool>("paged");
+        QTest::newRow("standalone") << false << false;
+        QTest::newRow("widgets-continuous") << true << false;
+        QTest::newRow("widgets-paged") << true << true;
+    }
+    void checkedHistoryExpiryKeepsLockedItemsAndRetries() {
+#ifdef Q_OS_WIN
+        QFETCH(bool, widgets);
+        QFETCH(bool, paged);
+        HistoryExpirySettings settings(paged);
+        HistoryExpiryFixture fixture(widgets);
+        auto *board = fixture.board;
+        auto *service = fixture.service();
+        const auto lockedItem = HistoryExpiryFixture::expired("locked");
+        const auto removable = HistoryExpiryFixture::expired("removable");
+        auto pinned = HistoryExpiryFixture::expired("pinned");
+        pinned.setPinned(true);
+        const auto recent = sample("recent", "synthetic recent");
+        for (const auto &item : {lockedItem, removable, pinned, recent}) QVERIFY(fixture.put(item));
+        QCOMPARE(service->totalItemCount(), 4);
+        QVERIFY(!service->isIndexReady());
+        const QString path = service->filePathForItem(lockedItem);
+        OcrService::Result ocr;
+        ocr.status = OcrService::Ready;
+        ocr.text = QStringLiteral("synthetic cached OCR");
+        QVERIFY(OcrService::writeSidecar(path, ocr));
+        QFile main(path), sidecar(OcrService::sidecarPath(path));
+        QVERIFY(main.open(QIODevice::ReadOnly));
+        const QByteArray original = main.readAll();
+        main.close();
+        QVERIFY(sidecar.open(QIODevice::ReadOnly));
+        const QByteArray originalSidecar = sidecar.readAll();
+        sidecar.close();
+
+        HANDLE locked = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY2(locked != INVALID_HANDLE_VALUE,
+            qPrintable(QStringLiteral("CreateFileW failed: %1").arg(GetLastError())));
+        const auto closeLocked = qScopeGuard([&] {
+            if (locked != INVALID_HANDLE_VALUE) CloseHandle(locked);
+        });
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(!QFile::remove(path));
+
+        QListView *list = nullptr;
+        if (fixture.view) {
+            list = fixture.view->findChild<QListView *>(QStringLiteral("boardListView"));
+            QVERIFY(list);
+            for (int row = 0; row < list->model()->rowCount(); ++row) {
+                const QModelIndex index = list->model()->index(row, 0);
+                if (index.data(ClipboardBoardModel::NameRole).toString() == lockedItem.getName())
+                    list->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+            }
+            QCOMPARE(list->currentIndex().data(ClipboardBoardModel::NameRole).toString(), lockedItem.getName());
+        }
+        QSignalSpy counts(service, &ClipboardBoardService::totalItemCountChanged);
+        QSignalSpy persistence(service, &ClipboardBoardService::localPersistenceChanged);
+        QSignalSpy pending(service, &ClipboardBoardService::pendingCountChanged);
+        const quint64 generation = service->internalWriteGeneration();
+        if (fixture.view) {
+            // A scrolled history keeps its selected old item while a normal capture triggers trim.
+            auto *bar = fixture.view->horizontalScrollbar();
+            bar->setRange(0, 100);
+            bar->setValue(100);
+            const auto keepScrolled = connect(service, &ClipboardBoardService::totalItemCountChanged,
+                fixture.view.get(), [&] {
+                    auto *bar = fixture.view->horizontalScrollbar();
+                    bar->setRange(0, 100);
+                    bar->setValue(100);
+                });
+            const auto incoming = sample("incoming", "synthetic incoming");
+            const quint64 beforeCapture = service->internalWriteGeneration();
+            QVERIFY(board->addOneItem(incoming));
+            QCOMPARE(service->internalWriteGeneration(), beforeCapture + 1);
+            disconnect(keepScrolled);
+        } else {
+            const auto result = board->trimExpiredItemsChecked();
+            QCOMPARE(result.removedPaths, QStringList{service->filePathForItem(removable)});
+            QCOMPARE(result.failedPaths, QStringList{path});
+            QVERIFY(result.deferredPaths.isEmpty());
+            QVERIFY(result.sidecarCleanupFailedPaths.isEmpty());
+            QCOMPARE(service->internalWriteGeneration(), generation + 1);
+        }
+        QCOMPARE(counts.count(), widgets && !paged ? 2 : 1);
+        QCOMPARE(persistence.count(), 1);
+        QCOMPARE(pending.count(), 0);
+        QCOMPARE(service->totalItemCount(), widgets && !paged ? 4 : 3);
+        QVERIFY(!QFileInfo::exists(service->filePathForItem(removable)));
+        QVERIFY(board->model()->rowForName(removable.getName()) < 0);
+        QVERIFY(service->containsFingerprint(lockedItem.fingerprint()));
+        QVERIFY(board->model()->rowForName(lockedItem.getName()) >= 0);
+        QVERIFY(board->model()->rowForName(pinned.getName()) >= 0);
+        QVERIFY(board->model()->rowForName(recent.getName()) >= 0);
+        if (list) QCOMPARE(list->currentIndex().data(ClipboardBoardModel::NameRole).toString(), lockedItem.getName());
+        QVERIFY(main.open(QIODevice::ReadOnly));
+        QCOMPARE(main.readAll(), original);
+        main.close();
+        QVERIFY(sidecar.open(QIODevice::ReadOnly));
+        QCOMPARE(sidecar.readAll(), originalSidecar);
+        sidecar.close();
+
+        counts.clear();
+        persistence.clear();
+        const quint64 failedGeneration = service->internalWriteGeneration();
+        const auto failed = board->trimExpiredItemsChecked();
+        QCOMPARE(failed.failedPaths, QStringList{path});
+        QVERIFY(failed.removedPaths.isEmpty());
+        QCOMPARE(counts.count(), 0);
+        QCOMPARE(persistence.count(), 0);
+        QCOMPARE(service->internalWriteGeneration(), failedGeneration);
+        if (list) QCOMPARE(list->currentIndex().data(ClipboardBoardModel::NameRole).toString(), lockedItem.getName());
+
+        CloseHandle(locked);
+        locked = INVALID_HANDLE_VALUE;
+        const auto retried = board->trimExpiredItemsChecked();
+        QCOMPARE(retried.removedPaths, QStringList{path});
+        QVERIFY(retried.failedPaths.isEmpty());
+        QVERIFY(!QFileInfo::exists(path));
+        QVERIFY(!QFileInfo::exists(OcrService::sidecarPath(path)));
+        QVERIFY(!service->containsFingerprint(lockedItem.fingerprint()));
+        QVERIFY(board->model()->rowForName(lockedItem.getName()) < 0);
+        QCOMPARE(counts.count(), 1);
+        QCOMPARE(persistence.count(), 1);
+        QCOMPARE(service->totalItemCount(), widgets && !paged ? 3 : 2);
+        const quint64 removedGeneration = service->internalWriteGeneration();
+        QVERIFY(board->trimExpiredItems().isEmpty());
+        QCOMPARE(service->internalWriteGeneration(), removedGeneration);
+        QCOMPARE(counts.count(), 1);
+
+        ClipboardBoardSession restarted(service->category());
+        restarted.loadFromSaveDirDeferred();
+        QTRY_VERIFY(restarted.service()->isIndexReady());
+        QVERIFY(restarted.model()->rowForName(lockedItem.getName()) < 0);
+        QVERIFY(!restarted.service()->containsFingerprint(lockedItem.fingerprint()));
+#else
+        QSKIP("Windows delete-sharing semantics are required for the locked-file contract");
+#endif
+    }
+    void checkedHistoryExpiryRestoresLockedSelectionAcrossPages_data() {
+        QTest::addColumn<int>("filterMode");
+        QTest::newRow("unfiltered") << 0;
+        QTest::newRow("keyword") << 1;
+        QTest::newRow("type") << 2;
+    }
+    void checkedHistoryExpiryRestoresLockedSelectionAcrossPages() {
+#ifdef Q_OS_WIN
+        QFETCH(int, filterMode);
+        HistoryExpirySettings settings(true);
+        HistoryExpiryFixture fixture(true);
+        auto *view = fixture.view.get();
+        auto *service = fixture.service();
+        const QDateTime now = QDateTime::currentDateTime();
+        QList<ClipboardItem> expiredItems;
+        for (const QString &name : {QStringLiteral("removable"), QStringLiteral("locked-b"),
+                                    QStringLiteral("locked-c"), QStringLiteral("locked-d")}) {
+            auto item = sample(name, QStringLiteral("expiry-page-match ") + name);
+            item.setTime(now.addDays(-3).addSecs(-expiredItems.size()));
+            QVERIFY(fixture.put(item));
+            expiredItems.append(item);
+        }
+        for (int i = 0; i < 49; ++i) {
+            const QString name = QStringLiteral("recent-%1").arg(i);
+            auto item = sample(name, QStringLiteral("expiry-page-match ") + name);
+            item.setTime(now.addSecs(-i - 1));
+            QVERIFY(fixture.put(item));
+        }
+        // Filtered positions must differ from positions in the complete index.
+        const int excludedCount = filterMode == 0 ? 0 : 3;
+        for (int i = 0; i < excludedCount; ++i) {
+            QMimeData mime;
+            mime.setColorData(QColor(100 + i, 110, 120));
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName(QStringLiteral("excluded-%1").arg(i));
+            item.setTime(now.addSecs(i + 1));
+            QCOMPARE(item.getContentType(), Color);
+            QVERIFY(fixture.put(item));
+        }
+
+        view->loadFromSaveDir();
+        QTRY_VERIFY(service->isIndexReady() && !view->boardIsLoading());
+        const QString keyword = filterMode == 1 ? QStringLiteral("expiry-page-match") : QString();
+        const ContentType type = filterMode == 2 ? Text : All;
+        if (filterMode == 1) view->filterByKeyword(keyword);
+        if (filterMode == 2) view->filterByType(type);
+        const QString selectedName = expiredItems.at(1).getName();
+        QCOMPARE(service->filteredItemCount(type, keyword, {}), 53);
+        QCOMPARE(service->filteredItemIndex(selectedName, All, {}, {}), 50 + excludedCount);
+        QCOMPARE(service->filteredItemIndex(selectedName, type, keyword, {}), 50);
+        view->setCurrentPageNumber(2);
+        QCOMPARE(view->currentPageNumber(), 2);
+        QCOMPARE(view->boardModel()->rowCount(), 3);
+        auto *list = view->findChild<QListView *>(QStringLiteral("boardListView"));
+        QVERIFY(list);
+        const QModelIndex selected = list->model()->index(0, 0);
+        QCOMPARE(selected.data(ClipboardBoardModel::NameRole).toString(), selectedName);
+        list->selectionModel()->setCurrentIndex(selected, QItemSelectionModel::ClearAndSelect);
+
+        QList<HANDLE> lockedFiles;
+        const auto closeLocked = qScopeGuard([&] {
+            for (HANDLE handle : lockedFiles) CloseHandle(handle);
+        });
+        for (int i = 1; i < expiredItems.size(); ++i) {
+            const QString path = service->filePathForItem(expiredItems.at(i));
+            HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            QVERIFY2(handle != INVALID_HANDLE_VALUE,
+                qPrintable(QStringLiteral("CreateFileW failed: %1").arg(GetLastError())));
+            lockedFiles.append(handle);
+            QVERIFY(!QFile::remove(path));
+        }
+
+        auto *bar = view->horizontalScrollbar();
+        bar->setRange(0, 100);
+        bar->setValue(100);
+        QVERIFY(bar->value() > bar->minimum());
+        QSignalSpy counts(service, &ClipboardBoardService::totalItemCountChanged);
+        QVERIFY(view->addOneItem(sample("incoming", "expiry-page-match incoming")));
+
+        QCOMPARE(counts.count(), 1);
+        QCOMPARE(service->totalItemCount(), 52 + excludedCount);
+        QCOMPARE(service->filteredItemCount(type, keyword, {}), 52);
+        QCOMPARE(service->filteredItemIndex(selectedName, type, keyword, {}), 49);
+        QCOMPARE(view->totalPageCount(), 2);
+        QCOMPARE(view->currentPageNumber(), 1);
+        QCOMPARE(list->currentIndex().data(ClipboardBoardModel::NameRole).toString(), selectedName);
+        QCOMPARE(view->boardModel()->rowForName(selectedName), 49);
+        QVERIFY(!QFileInfo::exists(service->filePathForItem(expiredItems.first())));
+        for (int i = 1; i < expiredItems.size(); ++i) {
+            QVERIFY(QFileInfo::exists(service->filePathForItem(expiredItems.at(i))));
+            QVERIFY(service->containsFingerprint(expiredItems.at(i).fingerprint()));
+        }
+#else
+        QSKIP("Windows delete-sharing semantics are required for the locked-file contract");
+#endif
+    }
+    void checkedHistoryExpiryHandlesMissingMainAndSidecarFailure() {
+        HistoryExpirySettings settings;
+        HistoryExpiryFixture fixture;
+        auto *board = fixture.board;
+        auto *service = fixture.service();
+        const auto absent = HistoryExpiryFixture::expired("absent");
+        QVERIFY(fixture.put(absent));
+        const QString absentPath = service->filePathForItem(absent);
+        OcrService::Result ocr;
+        ocr.status = OcrService::Ready;
+        ocr.text = QStringLiteral("synthetic sidecar");
+        QVERIFY(OcrService::writeSidecar(absentPath, ocr));
+        QVERIFY(QFile::remove(absentPath));
+        QSignalSpy counts(service, &ClipboardBoardService::totalItemCountChanged);
+        QSignalSpy persistence(service, &ClipboardBoardService::localPersistenceChanged);
+        const auto result = board->trimExpiredItemsChecked();
+        QCOMPARE(result.removedPaths, QStringList{absentPath});
+        QVERIFY(result.failedPaths.isEmpty());
+        QVERIFY(result.sidecarCleanupFailedPaths.isEmpty());
+        QVERIFY(!QFileInfo::exists(OcrService::sidecarPath(absentPath)));
+        QCOMPARE(service->totalItemCount(), 0);
+        QCOMPARE(board->model()->rowCount(), 0);
+        QCOMPARE(counts.count(), 1);
+        QCOMPARE(persistence.count(), 1);
+        QVERIFY(service->trimExpiredItems(settings.settings->historyRetentionCutoff()).isEmpty());
+        QCOMPARE(counts.count(), 1);
+
+        const auto sidecarBlocked = HistoryExpiryFixture::expired("sidecar-blocked");
+        QVERIFY(fixture.put(sidecarBlocked));
+        const QString sidecarBlockedPath = service->filePathForItem(sidecarBlocked);
+        const QString sidecarDirectory = OcrService::sidecarPath(sidecarBlockedPath);
+        QVERIFY(QDir().mkpath(sidecarDirectory));
+        const auto cleanup = board->trimExpiredItemsChecked();
+        QCOMPARE(cleanup.removedPaths, QStringList{sidecarBlockedPath});
+        QCOMPARE(cleanup.sidecarCleanupFailedPaths, QStringList{sidecarBlockedPath});
+        QVERIFY(cleanup.failedPaths.isEmpty());
+        QVERIFY(!QFileInfo::exists(sidecarBlockedPath));
+        QVERIFY(QFileInfo(sidecarDirectory).isDir());
+        QCOMPARE(board->model()->rowCount(), 0);
+        QCOMPARE(service->totalItemCount(), 0);
+
+        const auto invalid = HistoryExpiryFixture::expired("inspection-failure");
+        QVERIFY(fixture.put(invalid));
+        const QString invalidPath = service->filePathForItem(invalid);
+        QVERIFY(OcrService::writeSidecar(invalidPath, ocr));
+        QVERIFY(QFile::remove(invalidPath));
+        QVERIFY(QDir().mkpath(invalidPath));
+        const quint64 generation = service->internalWriteGeneration();
+        const auto invalidResult = board->trimExpiredItemsChecked();
+        QCOMPARE(invalidResult.failedPaths, QStringList{invalidPath});
+        QVERIFY(invalidResult.removedPaths.isEmpty());
+        QVERIFY(QFileInfo::exists(OcrService::sidecarPath(invalidPath)));
+        QCOMPARE(service->totalItemCount(), 1);
+        QCOMPARE(service->internalWriteGeneration(), generation);
+        QVERIFY(board->model()->rowForName(invalid.getName()) >= 0);
+
+        ClipboardBoardSession retained(QStringLiteral("P12c-retained-") + QUuid::createUuid().toString(QUuid::Id128));
+        retained.setRetainAfterHistoryExpiry(true);
+        retained.service()->saveItem(absent);
+        QVERIFY(retained.appendLoaded(absent));
+        QVERIFY(retained.trimExpiredItemsChecked().removedPaths.isEmpty());
+        QVERIFY(QFileInfo::exists(retained.service()->filePathForItem(absent)));
+        ClipboardBoardSession favorites(MPasteSettings::STAR_CATEGORY_NAME);
+        auto favorite = HistoryExpiryFixture::expired(QUuid::createUuid().toString(QUuid::Id128));
+        favorites.service()->saveItem(favorite);
+        QVERIFY(favorites.appendLoaded(favorite));
+        QVERIFY(favorites.trimExpiredItemsChecked().removedPaths.isEmpty());
+        QVERIFY(QFileInfo::exists(favorites.service()->filePathForItem(favorite)));
+    }
+    void checkedHistoryExpiryDefersPendingAndInflightSaves_data() {
+        QTest::addColumn<bool>("inFlight");
+        QTest::newRow("pending-queue") << false;
+        QTest::newRow("in-flight") << true;
+    }
+    void checkedHistoryExpiryDefersPendingAndInflightSaves() {
+        QFETCH(bool, inFlight);
+        HistoryExpirySettings settings;
+        HistoryExpiryFixture fixture;
+        auto *board = fixture.board;
+        auto *service = fixture.service();
+        const auto item = HistoryExpiryFixture::expired("saving");
+        QVERIFY(fixture.put(item));
+        if (inFlight) service->processPendingItemAsync(item, item.getName());
+        else service->scheduleDeferredSave(item);
+        QVERIFY(service->isItemSavePending(item.getName()));
+        const quint64 generation = service->internalWriteGeneration();
+        QSignalSpy counts(service, &ClipboardBoardService::totalItemCountChanged);
+        QSignalSpy persistence(service, &ClipboardBoardService::localPersistenceChanged);
+        const QString path = service->filePathForItem(item);
+        const auto deferred = board->trimExpiredItemsChecked();
+        QCOMPARE(deferred.deferredPaths, QStringList{path});
+        QVERIFY(deferred.removedPaths.isEmpty());
+        QVERIFY(deferred.failedPaths.isEmpty());
+        QCOMPARE(service->internalWriteGeneration(), generation);
+        QCOMPARE(counts.count(), 0);
+        QCOMPARE(persistence.count(), 0);
+        QCOMPARE(service->totalItemCount(), 1);
+        QVERIFY(board->model()->rowForName(item.getName()) >= 0);
+        QVERIFY(QFileInfo::exists(path));
+        QTRY_VERIFY(!service->isItemSavePending(item.getName()));
+        const auto removed = board->trimExpiredItemsChecked();
+        QCOMPARE(removed.removedPaths, QStringList{path});
+        QCOMPARE(counts.count(), 1);
+        QCOMPARE(persistence.count(), 1);
+        QCOMPARE(service->totalItemCount(), 0);
+        QCoreApplication::processEvents();
+        QVERIFY(!QFileInfo::exists(path));
+        QVERIFY(board->model()->rowForName(item.getName()) < 0);
+        QVERIFY(!service->containsFingerprint(item.fingerprint()));
+        QVERIFY(board->trimExpiredItems().isEmpty());
+        QCOMPARE(counts.count(), 1);
+    }
+    void checkedHistoryExpiryWaitsForIndexAndRawApplication() {
+        HistoryExpirySettings settings;
+        HistoryExpiryFixture scanner;
+        auto *service = scanner.service();
+        for (const QString &name : {QStringLiteral("scan-a"), QStringLiteral("scan-b"), QStringLiteral("scan-c")})
+            QVERIFY(scanner.put(HistoryExpiryFixture::expired(name)));
+        service->startAsyncLoad(1, 0);
+        const auto synchronous = HistoryExpiryFixture::expired("scan-c");
+        service->saveItem(synchronous);
+        QVERIFY(service->waitForHistoryReadWorkersForTest());
+        const auto queuedIndex = scanner.board->trimExpiredItemsChecked();
+        QCOMPARE(queuedIndex.deferredPaths, QStringList{service->filePathForItem(synchronous)});
+        QVERIFY(queuedIndex.removedPaths.isEmpty());
+        bool blockedInsideFinal = false;
+        connect(service, &ClipboardBoardService::indexReady, service, [&] {
+            const auto applying = scanner.board->trimExpiredItemsChecked();
+            blockedInsideFinal = applying.removedPaths.isEmpty() && applying.deferredPaths.size() == 3;
+        });
+        QTRY_VERIFY(service->isIndexReady());
+        QVERIFY(blockedInsideFinal);
+        const auto afterIndex = scanner.board->trimExpiredItemsChecked();
+        QCOMPARE(afterIndex.removedPaths.size(), 3);
+        QCOMPARE(service->totalItemCount(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(service->indexedItemsMeta().size(), 0);
+        QCOMPARE(scanner.board->model()->rowCount(), 0);
+
+        HistoryExpiryFixture raw;
+        service = raw.service();
+        for (const QString &name : {QStringLiteral("raw-a"), QStringLiteral("raw-b"), QStringLiteral("raw-c")})
+            QVERIFY(raw.put(HistoryExpiryFixture::expired(name)));
+        service->startAsyncLoad(1, 0);
+        QTRY_VERIFY(service->isIndexReady());
+        QCOMPARE(service->pendingCount(), 2);
+        service->startDeferredLoad(40);
+        QVERIFY(service->waitForHistoryReadWorkersForTest());
+        service->stopDeferredLoad();
+        QCOMPARE(service->pendingCount(), 0);
+        const auto queuedRaw = raw.board->trimExpiredItemsChecked();
+        QCOMPARE(queuedRaw.deferredPaths.size(), 3);
+        QVERIFY(queuedRaw.removedPaths.isEmpty());
+        QCoreApplication::sendPostedEvents(service, QEvent::MetaCall);
+        service->stopDeferredLoad();
+        const auto bufferedRaw = raw.board->trimExpiredItemsChecked();
+        QCOMPARE(bufferedRaw.deferredPaths.size(), 3);
+        QVERIFY(bufferedRaw.removedPaths.isEmpty());
+        int appliedBatches = 0;
+        bool blockedInsideRaw = true;
+        connect(service, &ClipboardBoardService::itemsLoaded, service, [&] {
+            ++appliedBatches;
+            const auto applying = raw.board->trimExpiredItemsChecked();
+            blockedInsideRaw = blockedInsideRaw && applying.removedPaths.isEmpty()
+                && applying.deferredPaths.size() == 3;
+        });
+        service->ensureAllItemsLoaded(40);
+        QVERIFY(appliedBatches > 0);
+        QVERIFY(blockedInsideRaw);
+        const auto afterRaw = raw.board->trimExpiredItemsChecked();
+        QCOMPARE(afterRaw.removedPaths.size(), 3);
+        QCOMPARE(service->totalItemCount(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(service->indexedItemsMeta().size(), 0);
+        QCOMPARE(raw.board->model()->rowCount(), 0);
     }
     void pagedInsertionRemainsVisibleBeforePersistenceCompletes() {
         auto *settings=MPasteSettings::getInst();

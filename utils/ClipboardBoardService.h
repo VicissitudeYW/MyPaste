@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, MPaste settings, and Qt threading/timer APIs.
-// output: Board persistence, source-app snapshots and cancellable privacy-checked related text reads.
+// output: Board persistence, checked expiry, filtered stable-name positions and cancellable related text reads.
 // pos: utils layer board service.
 // update: If I change, update this header block and my folder README.md.
 // note: Adds async thumbnail fetch for on-demand UI loading with bounded worker concurrency.
@@ -126,6 +126,12 @@ public:
         bool truncated = false;
         qint64 sourcePayloadBytes = 0;
     };
+    struct ExpiryTrimResult {
+        QStringList removedPaths;
+        QStringList failedPaths;
+        QStringList deferredPaths;
+        QStringList sidecarCleanupFailedPaths;
+    };
 
     explicit ClipboardBoardService(const QString &category, QObject *parent = nullptr);
     ~ClipboardBoardService() override;
@@ -149,6 +155,9 @@ public:
     void startAsyncLoad(int initialBatchSize, int deferredBatchSize);
     void loadNextBatch(int batchSize);
     void ensureAllItemsLoaded(int batchSize);
+#ifdef MPASTE_BUILD_TESTS
+    bool waitForHistoryReadWorkersForTest();
+#endif
 
     void startDeferredLoad(int batchSize);
     void stopDeferredLoad();
@@ -172,6 +181,12 @@ public:
     int filteredItemCount(ContentType type,
                           const QString &keyword,
                           const QSet<QString> &matchedNames) const;
+    // Zero-based position in the same filtered order used by loadFilteredIndexedSlice, or -1.
+    // Reads existing index metadata only and never loads item MIME or files.
+    int filteredItemIndex(const QString &name,
+                          ContentType type,
+                          const QString &keyword,
+                          const QSet<QString> &matchedNames) const;
     QList<QPair<QString, ClipboardItem>> loadIndexedSlice(int offset, int count, bool includeThumbnail = false);
     QList<QPair<QString, ClipboardItem>> loadFilteredIndexedSlice(ContentType type,
                                                                   const QString &keyword,
@@ -191,6 +206,7 @@ public:
     bool moveIndexedItemToFront(const QString &name);
     void updateIndexedItemTime(const QString &name, const QDateTime &time);
     QStringList trimExpiredItems(const QDateTime &cutoff);
+    ExpiryTrimResult trimExpiredItemsChecked(const QDateTime &cutoff);
     void processPendingItemAsync(const ClipboardItem &item, const QString &expectedName);
     void requestThumbnailAsync(const QString &expectedName, const QString &filePath);
     void startAsyncKeywordSearch(const QList<QPair<QString, quint64>> &candidates,
@@ -230,6 +246,7 @@ private:
     void applyPendingFileIndex(const QStringList &filePaths, int initialBatchSize, int deferredBatchSize, quint64 token);
     bool saveItemInternal(const ClipboardItem &item);
     void deleteItemByPathInternal(const QString &filePath);
+    bool removeExpiredItemFileChecked(const QString &filePath, bool *sidecarCleanupFailed);
     void checkSaveDir();
     void updateTotalItemCount(int total);
     void decrementTotalItemCount();
@@ -251,6 +268,10 @@ private:
     mutable QReadWriteLock indexLock_;
     QList<IndexedItemMeta> indexedItems_;
     bool indexReady_ = false;
+    // These span worker dispatch through GUI application, including queued results.
+    bool indexSnapshotPending_ = false;
+    int rawReadBatchesPending_ = 0;
+    bool loadedItemsApplying_ = false;
     QStringList indexedFilePaths_;
     QStringList pendingLoadFilePaths_;
     QList<QPair<QString, QByteArray>> deferredLoadedItems_;

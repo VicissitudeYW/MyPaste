@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared edits, exact-MIME undo and checked sharing updates preserving full local icons.
+// output: Shared edits, checked expiry and exact-baseline sharing updates preserving full local icons.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -10,6 +10,7 @@
 #include "utils/FolderShareBundle.h"
 #include <QCryptographicHash>
 #include <QDataStream>
+#include <QDebug>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QScopedValueRollback>
@@ -784,13 +785,22 @@ bool ClipboardBoardSession::addOneItem(const ClipboardItem &source) {
     return true;
 }
 QStringList ClipboardBoardSession::trimExpiredItems() {
+    return trimExpiredItemsChecked().removedPaths;
+}
+ClipboardBoardService::ExpiryTrimResult ClipboardBoardSession::trimExpiredItemsChecked() {
     if(retainAfterHistoryExpiry_) return {};
-    const auto removed=service_->trimExpiredItems(MPasteSettings::getInst()->historyRetentionCutoff());
-    for(const auto &path:removed) {
-        const int row=model_->rowForName(QFileInfo(path).completeBaseName());
-        if(row>=0) model_->removeItemAt(row);
+    const auto result=service_->trimExpiredItemsChecked(MPasteSettings::getInst()->historyRetentionCutoff());
+    for(const auto &path:result.removedPaths) {
+        const QString name=QFileInfo(path).completeBaseName();
+        const int row=model_->rowForName(name);
+        if(row>=0 && model_->itemAt(row).getName()==name) model_->removeItemAt(row);
     }
-    return removed;
+    if(!result.failedPaths.isEmpty() || !result.sidecarCleanupFailedPaths.isEmpty())
+        qWarning() << "[history-expiry] failed=" << result.failedPaths.size()
+                   << "sidecarCleanupFailed=" << result.sidecarCleanupFailedPaths.size();
+    if(!result.deferredPaths.isEmpty())
+        qInfo() << "[history-expiry] deferred=" << result.deferredPaths.size();
+    return result;
 }
 void ClipboardBoardSession::loadFromSaveDirDeferred() {
     if(presentation_.load) { presentation_.load(); return; }

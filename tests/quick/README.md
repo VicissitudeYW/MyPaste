@@ -4,6 +4,12 @@ P02c增加文件名/数量、安全域名及磁盘轻MIME未加载断言；真�
 
 ApplicationContracts编入测试主程序，通过--application-contracts在主窗口/IPC/桌面集成前执行，需要隔离profile并拒绝系统剪贴板许可。
 
+P12c 增加五项共享合成历史契约。`checkedHistoryExpiryKeepsLockedItemsAndRetries` 在 Windows 通过真实禁止删除共享的句柄覆盖 standalone、Widgets 连续视图与分页视图，先确认删除确实受阻，再检查部分成功、失败项文件与 OCR 侧车保留、选择、释放后重试及重建读取。`checkedHistoryExpiryHandlesMissingMainAndSidecarFailure` 覆盖主文件已缺失的幂等清理、侧车单独失败、主文件检查失败及收藏板和保留看板保护。`checkedHistoryExpiryDefersPendingAndInflightSaves` 使用数据行覆盖尚未启动与 in-flight 保存，验证本次暂缓、保存正常完成后重试及完成事件后条目保持已删除。
+
+`checkedHistoryExpiryRestoresLockedSelectionAcrossPages` 复用同一合成夹具，覆盖未筛选、关键词筛选和类型筛选三行。53 个匹配条目跨越实际每页 50 条的边界，正常 `addOneItem` 捕获删除第 50 个可删过期项，另三个锁定过期项保留。验证原选中项从筛选位置 50 移到 49 后加载第 1 页并继续选中，且总页数仍为 2。筛选数据行额外包含三个更靠前的非匹配颜色条目，使完整索引位置与筛选坐标不同。
+
+`checkedHistoryExpiryWaitsForIndexAndRawApplication` 覆盖 scanner 和 raw 的排队 GUI 回调、raw 缓冲与同步信号重入阶段。唯一辅助接口 `waitForHistoryReadWorkersForTest` 同时受 `MPASTE_BUILD_TESTS`、隔离 test profile 和 offscreen 门禁限制，5 秒总预算内仅等待 worker 计算完成，GUI 应用仍由契约控制交付。新组与既有 `captureAppliesRetentionAndPreservesPinnedAndFavoritesInBothHosts` 共同验证自动过期清理。执行结果由主流程构建和隔离契约记录提供，普通删除及取消收藏仍属于 P12d。
+
 Windows入口契约还验证原生剪贴板检查缺少显式系统许可时立即退出2，且不创建设置或启动宿主。真实跨进程MIME检查使用独立的显式入口，说明见 `tests/windows/README.md`。
 
 全平台契约入口也覆盖 Windows 虚拟键映射的纯函数规则，验证 F1/F12/F24、常见导航键和未知键，不注册系统热键或注入输入。

@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, and Qt IO utilities.
-// output: Implements board persistence: save, delete, and file-path operations.
+// output: Board persistence and main-file-first checked automatic expiry deletion.
 // pos: utils layer board service implementation (IO / persistence).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -9,11 +9,54 @@
 #include <QDebug>
 #include <QDir>
 #include <QTimer>
+#include <QFile>
 #include <QFileInfo>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
+#include <cerrno>
+#include <sys/stat.h>
+#endif
 
 #include "data/LocalSaver.h"
 #include "utils/MPasteSettings.h"
+#include "utils/OcrService.h"
 #include "utils/ThumbnailBuilder.h"
+
+namespace {
+bool expiryPathExists(const QString &path, bool *exists) {
+#ifdef Q_OS_WIN
+    const QString nativePath = QDir::toNativeSeparators(path);
+    const DWORD attributes = GetFileAttributesW(reinterpret_cast<LPCWSTR>(nativePath.utf16()));
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD code = GetLastError();
+        if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) return false;
+        *exists = false;
+        return true;
+    }
+    if (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) return false;
+#else
+    const QByteArray encoded = QFile::encodeName(path);
+    struct stat information{};
+    if (::lstat(encoded.constData(), &information) != 0) {
+        if (errno != ENOENT) return false;
+        *exists = false;
+        return true;
+    }
+    if (!S_ISREG(information.st_mode)) return false;
+#endif
+    *exists = true;
+    return true;
+}
+
+bool removeExpiryFile(const QString &path) {
+    bool exists = false;
+    if (!expiryPathExists(path, &exists)) return false;
+    if (!exists || QFile::remove(path)) return true;
+    // Another writer may have removed it between inspection and deletion.
+    return expiryPathExists(path, &exists) && !exists;
+}
+}
 
 // --- Persistence ---
 
@@ -153,6 +196,19 @@ void ClipboardBoardService::deleteItemByPath(const QString &filePath) {
 
 void ClipboardBoardService::deleteItemByPathQuiet(const QString &filePath) {
     deleteItemByPathInternal(filePath);
+}
+
+bool ClipboardBoardService::removeExpiredItemFileChecked(const QString &filePath,
+                                                        bool *sidecarCleanupFailed) {
+    *sidecarCleanupFailed = false;
+    const QFileInfo info(filePath);
+    const QString name = info.completeBaseName();
+    if (name.isEmpty() || filePath != filePathForName(name)
+        || info.absolutePath() != QDir(saveDir()).absolutePath()
+        || !indexedFilePaths_.contains(filePath)) return false;
+    if (!removeExpiryFile(filePath)) return false;
+    *sidecarCleanupFailed = !removeExpiryFile(OcrService::sidecarPath(filePath));
+    return true;
 }
 
 void ClipboardBoardService::deleteItemByPathInternal(const QString &filePath) {
