@@ -160,7 +160,12 @@ Item {
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
                 Accessible.name: qsTr("清除搜索")
-                contentItem: PanelIcon { name: "clear"; color: toolbar.tokens.muted; size: toolbar.tokens.toolbarIconSize }
+                contentItem: PanelIcon {
+                    name: "clear"
+                    color: toolbar.tokens.muted
+                    size: toolbar.tokens.toolbarIconSize
+                    opacity: clearSearch.enabled ? 1 : toolbar.tokens.disabledOpacity
+                }
                 padding: 5
                 background: Rectangle {
                     radius: height / 2
@@ -230,6 +235,7 @@ Item {
                 }
                 contentItem: Row {
                     spacing: boardButton.spacing
+                    opacity: boardButton.enabled ? 1 : toolbar.tokens.disabledOpacity
                     PanelIcon {
                         visible: boardButton.modelData.kind === "history"
                         anchors.verticalCenter: parent.verticalCenter
@@ -328,6 +334,7 @@ Item {
                 name: "file"
                 color: toolbar.tokens.muted
                 size: toolbar.tokens.toolbarIconSize
+                opacity: createTextButton.enabled ? 1 : toolbar.tokens.disabledOpacity
             }
             background: Rectangle {
                 radius: height / 2

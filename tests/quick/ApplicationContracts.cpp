@@ -5030,6 +5030,77 @@ private slots:
                 QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,visibleSceneRect(button).center().toPoint());
                 QTRY_COMPARE(host.selectedBoard(),QString("Stared"));
                 host.selectBoard("Clipboard");
+
+                auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
+                auto *clear=visualItem(toolbar,"clearSearchButton"); QVERIFY(clear);
+                auto *historyButton=visualItem(toolbar,"boardButton:Clipboard"); QVERIFY(historyButton);
+                auto *create=visualItem(toolbar,"createTextItemButton"); QVERIFY(create);
+                auto *historyContent=historyButton->property("contentItem").value<QQuickItem*>();
+                QVERIFY(historyContent);
+                auto *historyTitle=visualText(historyButton,historyButton->property("text").toString());
+                QVERIFY(historyTitle);
+                search->forceActiveFocus();
+                search->setProperty("text",QStringLiteral("合成"));
+                QTRY_COMPARE(host.filterText(),QStringLiteral("合成"));
+                QTest::mouseMove(host.window(),QPoint(1,size.height()/2));
+                QTRY_VERIFY(visibleSceneRect(clear).width()>10);
+                QTRY_VERIFY(visibleSceneRect(historyContent).width()>20);
+                const QColor ink=historyTitle->property("color").value<QColor>();
+                const auto inkPixels=[&](const QImage &frame) {
+                    if(frame.isNull()) return 0;
+                    const auto rect=visibleSceneRect(historyContent);
+                    const qreal sx=qreal(frame.width())/host.window()->width();
+                    const qreal sy=qreal(frame.height())/host.window()->height();
+                    const auto pixels=QRectF(rect.x()*sx,rect.y()*sy,rect.width()*sx,rect.height()*sy)
+                        .toAlignedRect().intersected(frame.rect());
+                    int count=0;
+                    for(int y=pixels.top();y<=pixels.bottom();++y)
+                        for(int x=pixels.left();x<=pixels.right();++x) {
+                            const auto pixel=frame.pixelColor(x,y);
+                            if(qAbs(pixel.red()-ink.red())<20 && qAbs(pixel.green()-ink.green())<20
+                                && qAbs(pixel.blue()-ink.blue())<20) ++count;
+                        }
+                    return count;
+                };
+                QTRY_VERIFY(inkPixels(host.window()->grabWindow())>8);
+                const auto historyRect=visibleSceneRect(historyContent);
+                const auto clearRect=visibleSceneRect(clear);
+                QSignalSpy boardCommands(toolbar,SIGNAL(boardSelected(QString)));
+                QSignalSpy createCommands(toolbar,SIGNAL(createTextItemRequested()));
+                QVERIFY(boardCommands.isValid()); QVERIFY(createCommands.isValid());
+                QInputMethodEvent composing(QStringLiteral("中"),{});
+                QCoreApplication::sendEvent(search,&composing);
+                QTRY_VERIFY(toolbar->property("inputMethodComposing").toBool());
+                for(auto *control:{clear,historyButton,button,create}) {
+                    QVERIFY(!control->isEnabled());
+                    auto *content=control->property("contentItem").value<QQuickItem*>(); QVERIFY(content);
+                    QCOMPARE(content->opacity(),0.4);
+                    if(control->isVisible() && visibleSceneRect(control).width()>10)
+                        clickQuickItem(host.window(),control);
+                }
+                QCOMPARE(host.selectedBoard(),QString("Clipboard"));
+                QCOMPARE(search->property("text").toString(),QStringLiteral("合成"));
+                QCOMPARE(boardCommands.count(),0);
+                QCOMPARE(createCommands.count(),0);
+                QCOMPARE(visibleSceneRect(historyContent),historyRect);
+                QCOMPARE(visibleSceneRect(clear),clearRect);
+                QImage disabledFrame;
+                QTRY_VERIFY(([&] {
+                    disabledFrame=host.window()->grabWindow();
+                    return !disabledFrame.isNull() && inkPixels(disabledFrame)==0;
+                })());
+                QVERIFY(disabledFrame.save(directory+QString("/p03d-%1-%2-disabled.png").arg(mode).arg(size.width())));
+                QInputMethodEvent finish;
+                QCoreApplication::sendEvent(search,&finish);
+                QTRY_VERIFY(!toolbar->property("inputMethodComposing").toBool());
+                for(auto *control:{clear,historyButton,button,create}) {
+                    QVERIFY(control->isEnabled());
+                    auto *content=control->property("contentItem").value<QQuickItem*>(); QVERIFY(content);
+                    QCOMPARE(content->opacity(),1.0);
+                }
+                QTRY_VERIFY(inkPixels(host.window()->grabWindow())>8);
+                clickQuickItem(host.window(),clear);
+                QTRY_COMPARE(host.filterText(),QString());
             }
             host.hidePanel();
         }
