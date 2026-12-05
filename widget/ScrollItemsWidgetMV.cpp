@@ -1,5 +1,5 @@
 // input: Depends on ScrollItemsWidget.h, shared ClipboardBoardSession, Qt model/view APIs and card painting.
-// output: Implements board loading/filtering and activation requests; controller gates paste reorder.
+// output: Board loading/filtering and activation, with checked-removal refresh coalescing.
 // pos: Widget-layer board implementation driving clipboard and favorites history lists.
 // update: If I change, update this header block and my folder README.md (arrow navigation no longer forces center + hover action bar + main-card save/export + multi-select batch actions + data-layer preview kind + board paint FPS logging + hidden-stage light prewarm).
 // note: Context menu methods in BoardContextMenu.cpp, hover action bar in BoardHoverActions.cpp, pagination in BoardPagination.cpp, widget classes in BoardViewWidgets.h.
@@ -136,7 +136,9 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
     };
     presentation.load=[this] { loadFromSaveDirDeferred(); };
     presentation.sync=[this] { syncFromDiskIncremental(); };
-    presentation.remove=[this](const ClipboardItem &item) { removeItemByContent(item); };
+    presentation.remove=[this](const ClipboardItem &item, QString *error) {
+        return removeItemByContent(item, error);
+    };
     presentation.alias=[this](const QByteArray &fp,const QString &alias) { syncAlias(fp,alias); };
     presentation.move=[this](const QString &name) { moveItemByNameToFirst(name); };
     boardSession_->bindPresentation(std::move(presentation));
@@ -165,8 +167,10 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
 
     // Invalidate card cache when model data changes (pin, favorite, etc.)
     connect(boardModel_, &QAbstractItemModel::dataChanged, this,
-            [this](const QModelIndex &topLeft, const QModelIndex &bottomRight) {
+            [this](const QModelIndex &topLeft, const QModelIndex &bottomRight, const QList<int> &roles) {
         if (!cardDelegate_) return;
+        // Page refill restores the same surviving preview state and cached pixels.
+        if (itemRemovalInProgress_ && roles == QList<int>{ClipboardBoardModel::PreviewStateRole}) return;
         for (int row = topLeft.row(); row <= bottomRight.row(); ++row) {
             const QString name = boardModel_->data(boardModel_->index(row, 0),
                                                    ClipboardBoardModel::NameRole).toString();
@@ -288,6 +292,7 @@ ScrollItemsWidget::ScrollItemsWidget(const QString &category, const QString &bor
     connect(boardService_, &ClipboardBoardService::deferredLoadCompleted, this, &ScrollItemsWidget::handleDeferredLoadCompleted);
     connect(boardService_, &ClipboardBoardService::localPersistenceChanged, this, [this]() {
         emit localPersistenceChanged();
+        if (itemRemovalInProgress_) return;
         if (!paginationEnabled()) {
             return;
         }
@@ -824,6 +829,7 @@ void ScrollItemsWidget::handleKeywordMatched(const QSet<QString> &matchedNames, 
 
 void ScrollItemsWidget::handleTotalItemCountChanged(int total) {
     Q_UNUSED(total);
+    if (itemRemovalInProgress_) return;
     syncPageWindow(false);
     emit itemCountChanged(itemCountForDisplay());
 }

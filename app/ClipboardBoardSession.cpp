@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Shared edits, checked expiry and exact-baseline sharing updates preserving full local icons.
+// output: Shared checked deletion results, edits and exact-baseline sharing updates preserving local icons.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -831,9 +831,11 @@ void ClipboardBoardSession::setItemFavorite(const ClipboardItem &item,bool favor
     if(favorite) favorites_.insert(item.fingerprint()); else favorites_.remove(item.fingerprint());
     model_->setFavoriteByFingerprint(item.fingerprint(),favorite);
 }
-void ClipboardBoardSession::removeItemByContent(const ClipboardItem &item) {
-    if(presentation_.remove) { presentation_.remove(item); return; }
-    ClipboardBoardActionService::removeItem(service_,model_,item);
+bool ClipboardBoardSession::removeItemByContent(const ClipboardItem &item, QString *errorMessage) {
+    if(presentation_.remove) return presentation_.remove(item, errorMessage);
+    const bool removed = ClipboardBoardActionService::removeItem(service_, model_, item, nullptr, errorMessage);
+    if(removed) emit itemCountChanged(service_->totalItemCount());
+    return removed;
 }
 void ClipboardBoardSession::syncAlias(const QByteArray &fp,const QString &alias) {
     if(presentation_.alias) { presentation_.alias(fp,alias); return; }

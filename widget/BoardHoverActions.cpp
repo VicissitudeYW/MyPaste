@@ -1,5 +1,5 @@
 // input: Depends on ScrollItemsWidget.h, BoardInternalHelpers.h, BoardViewWidgets.h, Qt Widgets.
-// output: Creates hover tools with centered, padding-free buttons in the existing header position.
+// output: Hover actions retaining favorite state and retry controls until checked removal succeeds.
 // pos: Split from ScrollItemsWidgetMV.cpp -- hover action bar creation and positioning.
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
@@ -144,13 +144,15 @@ void ScrollItemsWidget::createHoverActionBar() {
         // using the item, so they must get a copy, not the model's entry.
         const ClipboardItem item = *itemPtr;
         const bool isFavorite = boardModel_->isFavorite(sourceRow);
-        setItemFavorite(item, !isFavorite);
         if (isFavorite) {
             emit itemUnstared(item);
         } else {
+            setItemFavorite(item, true);
             emit itemStared(item);
         }
-        updateHoverFavoriteButton(!isFavorite);
+        const int currentRow = boardModel_->rowForName(item.getName());
+        if (currentRow >= 0 && boardModel_->itemAt(currentRow).getName() == item.getName())
+            updateHoverFavoriteButton(boardModel_->isFavorite(currentRow));
     });
 
     connect(hoverDeleteBtn_, &QToolButton::clicked, this, [this]() {
@@ -168,9 +170,10 @@ void ScrollItemsWidget::createHoverActionBar() {
             // Clipboard board drops its star too.
             emit itemUnstared(item);
         } else {
-            removeItemByContent(item);
+            if (!removeItemByContent(item)) return;
         }
-        hideHoverActionBar(false);
+        const int remaining = boardModel_->rowForName(item.getName());
+        if (remaining < 0) hideHoverActionBar(false);
     });
 
     hoverActionBar_->hide();

@@ -1,11 +1,13 @@
 // input: Depends on ScrollItemsWidget.h, ClipboardBoardService, ClipboardBoardActionService, Qt model/view APIs.
-// output: Binds checked expiry to Widgets filtered-page stable-ID selection, caches and item actions.
+// output: Commits checked deletion/expiry using stable IDs and preserves failed selection/cache state.
 // pos: Split from ScrollItemsWidgetMV.cpp -- item mutation and reordering actions.
 // update: Keep widget/README.md and app/README.md in sync.
 #include <QDateTime>
 #include <QFileInfo>
 #include <QListView>
 #include <QScrollBar>
+#include <QScopedValueRollback>
+#include <QDebug>
 
 #include <utils/MPasteSettings.h>
 
@@ -28,68 +30,97 @@ bool ScrollItemsWidget::addAndSaveItem(const ClipboardItem &item) {
     return boardSession_->addAndSaveItem(item);
 }
 
-void ScrollItemsWidget::removeItems(const QList<ClipboardItem> &items) {
-    if (!boardModel_ || items.isEmpty()) {
-        return;
+int ScrollItemsWidget::removeItems(const QList<ClipboardItem> &items, bool selectNextAfterRemoval,
+                                    QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    if (!boardModel_ || items.isEmpty() || itemRemovalInProgress_) return 0;
+    const QScopedValueRollback<bool> removing(itemRemovalInProgress_, true);
+    const auto rows = ClipboardBoardActionService::resolveRowsForItems(boardModel_, items);
+    const int rowBefore = rows.isEmpty() ? -1 : rows.first();
+    QStringList selectedNames;
+    if (const auto *current = currentSelectedItem()) selectedNames.append(current->getName());
+    for (const auto &selected : selectedItems()) {
+        if (!selectedNames.contains(selected.getName())) selectedNames.append(selected.getName());
     }
+    const auto pendingBefore = pendingThumbnailNames_;
+    const auto missingBefore = missingThumbnailNames_;
+    const auto desiredBefore = desiredThumbnailNames_;
+    const auto managedBefore = managedThumbnailNames_;
+    const auto loadingBefore = visibleLoadingThumbnailNames_;
+    QHash<QString, ClipboardBoardModel::PreviewState> previewsBefore;
+    for (int row = 0; row < boardModel_->rowCount(); ++row)
+        previewsBefore.insert(boardModel_->itemAt(row).getName(), boardModel_->previewState(row));
+    auto *scrollBar = horizontalScrollbar();
+    const int scrollValue = scrollBar ? scrollBar->value() : 0;
+    QStringList removedNames;
+    QString error;
+    const int removedCount = ClipboardBoardActionService::removeItems(
+        boardService_, boardModel_, items, &removedNames, &error);
+    if (errorMessage) *errorMessage = error;
+    else if (!error.isEmpty()) qWarning() << "[explicit-delete]" << error;
+    if (removedCount == 0) return 0;
 
-    for (const ClipboardItem &item : items) {
-        if (item.getName().isEmpty()) {
-            continue;
+    // A successful single-item command keeps the removed position as its selection anchor.
+    if (selectNextAfterRemoval && rowBefore >= 0) selectedNames.clear();
+
+    for (const auto &name : removedNames) {
+        pendingThumbnailNames_.remove(name);
+        missingThumbnailNames_.remove(name);
+        desiredThumbnailNames_.remove(name);
+        managedThumbnailNames_.remove(name);
+        visibleLoadingThumbnailNames_.remove(name);
+        if (cardDelegate_) cardDelegate_->invalidateCard(name);
+        boardSession_->setOcrPending(name, false);
+    }
+    if (paginationEnabled()) {
+        // A surviving focus may move across a page boundary after partial success.
+        for (const auto &name : selectedNames) {
+            if (removedNames.contains(name)) continue;
+            const int position = boardService_->filteredItemIndex(
+                name, currentTypeFilter_, currentKeyword_, asyncKeywordMatchedNames_);
+            if (position < 0) continue;
+            currentPage_ = position / PAGE_SIZE;
+            break;
         }
-        pendingThumbnailNames_.remove(item.getName());
-        missingThumbnailNames_.remove(item.getName());
-        desiredThumbnailNames_.remove(item.getName());
     }
-
-    const int removedCount = ClipboardBoardActionService::removeItems(boardService_, boardModel_, items);
-    if (removedCount <= 0) {
-        return;
+    syncPageWindow(false);
+    for (int row = 0; row < boardModel_->rowCount(); ++row) {
+        const QString name = boardModel_->itemAt(row).getName();
+        if (removedNames.contains(name)) continue;
+        if (pendingBefore.contains(name)) pendingThumbnailNames_.insert(name);
+        if (missingBefore.contains(name)) missingThumbnailNames_.insert(name);
+        if (desiredBefore.contains(name)) desiredThumbnailNames_.insert(name);
+        if (managedBefore.contains(name)) managedThumbnailNames_.insert(name);
+        if (loadingBefore.contains(name)) visibleLoadingThumbnailNames_.insert(name);
+        if (previewsBefore.contains(name)) boardModel_->setPreviewState(row, previewsBefore.value(name));
     }
-
-    syncPageWindow(true);
+    bool restored = false;
+    if (listView_ && listView_->selectionModel()) {
+        listView_->selectionModel()->clearSelection();
+        for (const auto &name : selectedNames) {
+            if (removedNames.contains(name)) continue;
+            const int row = boardModel_->rowForName(name);
+            if (row < 0 || boardModel_->itemAt(row).getName() != name) continue;
+            const auto index = proxyIndexForSourceRow(row);
+            if (!index.isValid()) continue;
+            if (!restored) setCurrentProxyIndex(index);
+            else listView_->selectionModel()->select(index, QItemSelectionModel::Select);
+            restored = true;
+        }
+    }
+    if (!restored && selectNextAfterRemoval && rowBefore >= 0) {
+        const int nextRow = qMin(rowBefore, boardModel_->rowCount() - 1);
+        if (nextRow >= 0) setCurrentProxyIndex(proxyIndexForSourceRow(nextRow));
+    }
+    setFirstVisibleItemSelected();
+    if (scrollBar) scrollBar->setValue(qMin(scrollValue, scrollBar->maximum()));
     refreshContentWidthHint();
     emit itemCountChanged(itemCountForDisplay());
+    return removedCount;
 }
 
-void ScrollItemsWidget::removeItemByContent(const ClipboardItem &item) {
-    if (!item.getName().isEmpty()) {
-        pendingThumbnailNames_.remove(item.getName());
-        missingThumbnailNames_.remove(item.getName());
-        desiredThumbnailNames_.remove(item.getName());
-    }
-
-    // Remember the position so we can select the next item after removal.
-    const int rowBefore = boardModel_ ? boardModel_->rowForName(item.getName()) : -1;
-
-    if (ClipboardBoardActionService::removeItem(boardService_, boardModel_, item)) {
-        // Select the item that now occupies the deleted position (i.e. the
-        // next item), or the last item if we deleted the tail.
-        if (boardModel_ && rowBefore >= 0) {
-            const int nextRow = qMin(rowBefore, boardModel_->rowCount() - 1);
-            if (nextRow >= 0) {
-                setCurrentProxyIndex(proxyIndexForSourceRow(nextRow));
-            }
-        }
-
-        if (paginationEnabled() && loadedPageTotalItems_ > 0) {
-            loadedPageTotalItems_ = totalItemCountForPagination();
-        }
-        // A paged board is now one row short while later pages have moved up
-        // by one: refill it, or the item that slid into this page's last slot
-        // would be on no page at all. Same as removeItems(), selection kept.
-        if (paginationEnabled()) {
-            QScrollBar *scrollBar = horizontalScrollbar();
-            const int scrollValue = scrollBar ? scrollBar->value() : 0;
-            syncPageWindow(false);
-            if (scrollBar) {
-                scrollBar->setValue(qMin(scrollValue, scrollBar->maximum()));
-            }
-        }
-        refreshContentWidthHint();
-        emit itemCountChanged(itemCountForDisplay());
-        emit pageStateChanged(currentPageNumber(), totalPageCount());
-    }
+bool ScrollItemsWidget::removeItemByContent(const ClipboardItem &item, QString *errorMessage) {
+    return removeItems({item}, true, errorMessage) > 0;
 }
 
 void ScrollItemsWidget::applyFavoriteToItems(const QList<ClipboardItem> &items, bool favorite) {
@@ -110,8 +141,8 @@ void ScrollItemsWidget::applyFavoriteToItems(const QList<ClipboardItem> &items, 
             continue;
         }
 
-        setItemFavorite(currentItem, favorite);
         if (favorite) {
+            setItemFavorite(currentItem, true);
             emit itemStared(currentItem);
         } else {
             emit itemUnstared(currentItem);

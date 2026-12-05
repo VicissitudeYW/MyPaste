@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for checked expiry across filtered pages, guarded edits, OCR, search and shared retention with spontaneous visibility draft preservation.
+// output: Isolated contracts for checked deletion/unfavorite, filtered-page expiry, guarded edits, OCR, search and shared retention with spontaneous visibility draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -7,6 +7,7 @@
 #include <QtTest/qtestspontaneevent.h>
 #include <QHideEvent>
 #include <QShowEvent>
+#include <QMouseEvent>
 #include <QApplication>
 #include <QAccessible>
 #include <QMimeData>
@@ -25,6 +26,8 @@
 #include <QTemporaryDir>
 #include <QFileInfo>
 #include <QListView>
+#include <QMenu>
+#include <QToolButton>
 #include <QScrollBar>
 #include <QFontMetrics>
 #include <QFontDatabase>
@@ -68,6 +71,7 @@
 #include "widget/ClipboardBoardActionService.h"
 #include "widget/ClipboardBoardModel.h"
 #include "widget/ClipboardBoardProxyModel.h"
+#include "widget/ClipboardCardDelegate.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
 #include "quick/QuickBoardMetadataStore.h"
@@ -249,8 +253,9 @@ struct HistoryExpiryFixture {
     std::unique_ptr<ScrollItemsWidget> view;
     std::unique_ptr<ClipboardBoardSession> standalone;
     ClipboardBoardSession *board = nullptr;
-    explicit HistoryExpiryFixture(bool widgets = false) {
-        const QString category = QStringLiteral("P12c-") + QUuid::createUuid().toString(QUuid::Id128);
+    explicit HistoryExpiryFixture(bool widgets = false, const QString &categoryName = QString()) {
+        const QString category = categoryName.isEmpty()
+            ? QStringLiteral("P12c-") + QUuid::createUuid().toString(QUuid::Id128) : categoryName;
         if (widgets) {
             view = std::make_unique<ScrollItemsWidget>(category, QStringLiteral("#456789"));
             board = view->boardSession();
@@ -1844,6 +1849,450 @@ private slots:
             QVERIFY(board->model()->rowForName(pinned.getName())>=0);
             QVERIFY(QFileInfo::exists(board->service()->filePathForName(recent.getName())));
         }
+    }
+    void explicitDeletionCommitsActualResults_data() {
+        QTest::addColumn<bool>("widgets");
+        QTest::addColumn<bool>("paged");
+        QTest::newRow("standalone") << false << false;
+        QTest::newRow("widgets-continuous") << true << false;
+        QTest::newRow("widgets-paged") << true << true;
+    }
+    void explicitDeletionCommitsActualResults() {
+#ifdef Q_OS_WIN
+        QFETCH(bool, widgets);
+        QFETCH(bool, paged);
+        HistoryExpirySettings settings(paged);
+        HistoryExpiryFixture fixture(widgets);
+        auto *board = fixture.board;
+        auto *service = fixture.service();
+        const auto lockedItem = sample("explicit-locked", "synthetic explicit locked");
+        const auto removable = sample("explicit-removable", "synthetic explicit removable");
+        QVERIFY(fixture.put(lockedItem));
+        QVERIFY(fixture.put(removable));
+        const QString path = service->filePathForItem(lockedItem);
+        HANDLE locked = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(locked != INVALID_HANDLE_VALUE);
+        const auto closeLocked = qScopeGuard([&] {
+            if (locked != INVALID_HANDLE_VALUE) CloseHandle(locked);
+        });
+        QVERIFY(!QFile::remove(path));
+        QSignalSpy counts(service, &ClipboardBoardService::totalItemCountChanged);
+        QSignalSpy persistence(service, &ClipboardBoardService::localPersistenceChanged);
+        const quint64 generation = service->internalWriteGeneration();
+        QString error;
+        QStringList removedNames;
+        QVERIFY(!board->removeItemByContent(lockedItem, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!service->deleteItemByPath(path, &error));
+        QVERIFY(!service->deleteItemByPathQuiet(path, &error));
+        service->removeItemFile(path);
+        QCOMPARE(counts.count(), 0);
+        QCOMPARE(persistence.count(), 0);
+        QCOMPARE(service->internalWriteGeneration(), generation);
+        QCOMPARE(service->totalItemCount(), 2);
+        QVERIFY(board->model()->rowForName(lockedItem.getName()) >= 0);
+        QCOMPARE(ClipboardBoardActionService::removeItems(service, board->model(),
+            {lockedItem, removable, removable}, &removedNames, &error), 1);
+        QCOMPARE(removedNames, QStringList{removable.getName()});
+        QCOMPARE(service->totalItemCount(), 1);
+        QCOMPARE(counts.count(), 1);
+        QCOMPARE(persistence.count(), 0);
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(board->model()->rowForName(lockedItem.getName()) >= 0);
+        CloseHandle(locked);
+        locked = INVALID_HANDLE_VALUE;
+        QVERIFY(board->removeItemByContent(lockedItem, &error));
+        QVERIFY(error.isEmpty());
+        QCOMPARE(service->totalItemCount(), 0);
+        QVERIFY(!board->removeItemByContent(lockedItem));
+        QVERIFY(!service->deleteItemByPath(path));
+        QCOMPARE(counts.count(), 2);
+        QCOMPARE(persistence.count(), 0);
+
+        // Saving defers both the normal command and every public wrapper.
+        const auto saving = sample("explicit-saving", "synthetic explicit saving");
+        QVERIFY(fixture.put(saving));
+        service->scheduleDeferredSave(saving);
+        counts.clear();
+        persistence.clear();
+        const QString savingPath = service->filePathForItem(saving);
+        QVERIFY(!board->removeItemByContent(saving, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!service->deleteItemByPathQuiet(savingPath));
+        QVERIFY(!service->deleteItemByPath(savingPath));
+        service->removeItemFile(savingPath);
+        QVERIFY(service->isItemSavePending(saving.getName()));
+        QCOMPARE(counts.count(), 0);
+        QCOMPARE(persistence.count(), 0);
+        QVERIFY(board->model()->rowForName(saving.getName()) >= 0);
+        QTRY_VERIFY(!service->isItemSavePending(saving.getName()));
+        QVERIFY(board->removeItemByContent(saving));
+        QCoreApplication::processEvents();
+        QVERIFY(!QFileInfo::exists(savingPath));
+
+        // A missing model row still resolves the actual differently named copy.
+        auto copy = sample("actual-indexed-copy", "synthetic copied content");
+        auto request = copy;
+        request.setName("different-source-name");
+        service->saveItem(copy);
+        board->model()->clear();
+        QVERIFY(board->model()->rowForName(copy.getName()) < 0);
+        QVERIFY(ClipboardBoardActionService::removeItem(
+            service, board->model(), request, &removedNames, &error));
+        QCOMPARE(removedNames, QStringList{copy.getName()});
+        QVERIFY(!QFileInfo::exists(service->filePathForItem(copy)));
+
+        ClipboardBoardModel modelOnly;
+        QCOMPARE(modelOnly.appendItem(copy, false), 0);
+        QVERIFY(ClipboardBoardActionService::removeItem(
+            nullptr, &modelOnly, request, &removedNames, &error));
+        QCOMPARE(removedNames, QStringList{copy.getName()});
+        QCOMPARE(modelOnly.rowCount(), 0);
+        QVERIFY(!ClipboardBoardActionService::removeItem(nullptr, &modelOnly, request));
+        QCOMPARE(modelOnly.appendItem(copy, false), 0);
+        QCOMPARE(modelOnly.appendItem(removable, false), 1);
+        QCOMPARE(ClipboardBoardActionService::removeItems(
+            nullptr, &modelOnly, {request, request, removable}, &removedNames), 2);
+        QCOMPARE(removedNames, (QStringList{copy.getName(), removable.getName()}));
+
+        // Direct wrappers retain quiet/nonquiet notification and pending-only semantics.
+        HistoryExpiryFixture wrappers;
+        auto *wrapperService = wrappers.service();
+        for (int i = 0; i < 4; ++i)
+            QVERIFY(wrappers.put(sample(QStringLiteral("wrapper-%1").arg(i), QStringLiteral("wrapper body %1").arg(i))));
+        wrappers.board->model()->clear();
+        wrapperService->startAsyncLoad(1, 0);
+        QTRY_VERIFY(wrapperService->isIndexReady() && wrappers.board->model()->rowCount() == 1);
+        QSignalSpy wrapperCounts(wrapperService, &ClipboardBoardService::totalItemCountChanged);
+        QSignalSpy wrapperPersistence(wrapperService, &ClipboardBoardService::localPersistenceChanged);
+        QSignalSpy wrapperPending(wrapperService, &ClipboardBoardService::pendingCountChanged);
+        QStringList pendingPaths;
+        const QString loadedName = wrappers.board->model()->itemAt(0).getName();
+        for (const auto &meta : wrapperService->indexedItemsMeta())
+            if (meta.name != loadedName) pendingPaths.append(meta.filePath);
+        QCOMPARE(pendingPaths.size(), 3);
+        const QString pendingPath = pendingPaths.first();
+        HANDLE pendingLock = CreateFileW(reinterpret_cast<LPCWSTR>(pendingPath.utf16()), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(pendingLock != INVALID_HANDLE_VALUE);
+        const auto closePending = qScopeGuard([&] {
+            if (pendingLock != INVALID_HANDLE_VALUE) CloseHandle(pendingLock);
+        });
+        QVERIFY(!QFile::remove(pendingPath));
+        QVERIFY(!wrapperService->deletePendingItemByPath(pendingPath));
+        QCOMPARE(wrapperCounts.count(), 0);
+        QCOMPARE(wrapperPending.count(), 0);
+        QCOMPARE(wrapperPersistence.count(), 0);
+        CloseHandle(pendingLock);
+        pendingLock = INVALID_HANDLE_VALUE;
+        QVERIFY(wrapperService->deletePendingItemByPath(pendingPath));
+        QVERIFY(!wrapperService->deletePendingItemByPath(pendingPath));
+        QCOMPARE(wrapperPersistence.count(), 1);
+        QVERIFY(wrapperService->deleteItemByPathQuiet(pendingPaths.at(1)));
+        QCOMPARE(wrapperPersistence.count(), 1);
+        QVERIFY(wrapperService->deleteItemByPath(pendingPaths.at(2)));
+        QVERIFY(!wrapperService->deleteItemByPath(pendingPaths.at(2)));
+        QCOMPARE(wrapperPersistence.count(), 2);
+        wrapperService->removeItemFile(wrapperService->filePathForName(loadedName));
+        wrapperService->removeItemFile(wrapperService->filePathForName(loadedName));
+        QCOMPARE(wrapperPersistence.count(), 3);
+        QCOMPARE(wrapperCounts.count(), 4);
+        QCOMPARE(wrapperPending.count(), 3);
+        QCOMPARE(wrapperService->totalItemCount(), 0);
+
+        if (widgets) {
+            HistoryExpiryFixture selection(true);
+            auto *view = selection.view.get();
+            auto *selectionService = selection.service();
+            const auto now = QDateTime::currentDateTime();
+            auto firstItem = sample("single-selection-a", "synthetic single selection A");
+            auto middleItem = sample("single-selection-b", "synthetic single selection B");
+            auto nextItem = sample("single-selection-c", "synthetic single selection C");
+            firstItem.setTime(now);
+            middleItem.setTime(now.addSecs(-1));
+            nextItem.setTime(now.addSecs(-2));
+            QList<ClipboardItem> insertionOrder{firstItem, middleItem, nextItem};
+            // New paged index entries are prepended by saveItem.
+            if (paged) std::reverse(insertionOrder.begin(), insertionOrder.end());
+            for (const auto &item : insertionOrder) QVERIFY(selection.put(item));
+            auto *list = view->findChild<QListView *>(QStringLiteral("boardListView"));
+            QVERIFY(list);
+            QCOMPARE(list->model()->rowCount(), 3);
+            QCOMPARE(list->model()->index(0, 0).data(ClipboardBoardModel::NameRole).toString(), firstItem.getName());
+            QCOMPARE(list->model()->index(1, 0).data(ClipboardBoardModel::NameRole).toString(), middleItem.getName());
+            QCOMPARE(list->model()->index(2, 0).data(ClipboardBoardModel::NameRole).toString(), nextItem.getName());
+            list->selectionModel()->setCurrentIndex(list->model()->index(0, 0), QItemSelectionModel::ClearAndSelect);
+            const QString middlePath = selectionService->filePathForItem(middleItem);
+            QVERIFY(QFileInfo::exists(middlePath));
+            QSignalSpy selectionCounts(selectionService, &ClipboardBoardService::totalItemCountChanged);
+            QSignalSpy selectionPersistence(selectionService, &ClipboardBoardService::localPersistenceChanged);
+            QSignalSpy selectionViewCounts(view, &ScrollItemsWidget::itemCountChanged);
+            QString selectionError;
+            QVERIFY(view->removeItemByContent(middleItem, &selectionError));
+            QVERIFY(selectionError.isEmpty());
+            QVERIFY(!QFileInfo::exists(middlePath));
+            QVERIFY(QFileInfo::exists(selectionService->filePathForItem(firstItem)));
+            QVERIFY(QFileInfo::exists(selectionService->filePathForItem(nextItem)));
+            QCOMPARE(selectionService->totalItemCount(), 2);
+            QCOMPARE(selectionCounts.count(), 1);
+            QCOMPARE(selectionPersistence.count(), 0);
+            QCOMPARE(selectionViewCounts.count(), 1);
+            QCOMPARE(list->model()->rowCount(), 2);
+            QCOMPARE(list->currentIndex().data(ClipboardBoardModel::NameRole).toString(), nextItem.getName());
+            const auto selectedRows = list->selectionModel()->selectedRows();
+            QCOMPARE(selectedRows.size(), 1);
+            QCOMPARE(selectedRows.first().data(ClipboardBoardModel::NameRole).toString(), nextItem.getName());
+        }
+
+        if (widgets && paged) {
+            HistoryExpiryFixture pages(true);
+            auto *view = pages.view.get();
+            auto *pageService = pages.service();
+            const auto now = QDateTime::currentDateTime();
+            for (int i = 0; i < 55; ++i) {
+                auto item = sample(QStringLiteral("page-%1").arg(i), QStringLiteral("explicit page body %1").arg(i));
+                item.setTime(now.addSecs(-i));
+                pageService->saveItemQuiet(item);
+                QFile file(pageService->filePathForItem(item));
+                QVERIFY(file.exists());
+                QVERIFY(file.open(QIODevice::ReadWrite));
+                QVERIFY(file.setFileTime(item.getTime(), QFileDevice::FileModificationTime));
+                file.close();
+            }
+            view->loadFromSaveDir();
+            QTRY_VERIFY(pageService->isIndexReady() && !view->boardIsLoading());
+            auto *list = view->findChild<QListView *>(QStringLiteral("boardListView"));
+            QVERIFY(list);
+            QCOMPARE(list->model()->rowCount(), 50);
+            const auto first = list->model()->index(0, 0);
+            const auto failed = list->model()->index(49, 0);
+            QCOMPARE(failed.data(ClipboardBoardModel::NameRole).toString(), QStringLiteral("page-49"));
+            list->selectionModel()->setCurrentIndex(failed, QItemSelectionModel::ClearAndSelect);
+            list->selectionModel()->select(first, QItemSelectionModel::Select);
+            const QString failedPath = pageService->filePathForName("page-49");
+            HANDLE pageLock = CreateFileW(reinterpret_cast<LPCWSTR>(failedPath.utf16()), GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            QVERIFY(pageLock != INVALID_HANDLE_VALUE);
+            const auto closePage = qScopeGuard([&] {
+                if (pageLock != INVALID_HANDLE_VALUE) CloseHandle(pageLock);
+            });
+            QVERIFY(!QFile::remove(failedPath));
+            const int failedRow = pages.board->model()->rowForName("page-49");
+            pages.board->model()->setPreviewState(failedRow, ClipboardBoardModel::PreviewLoading);
+            pages.board->setOcrPending("page-49", true);
+            auto *delegate = static_cast<ClipboardCardDelegate *>(list->itemDelegate());
+            QStyleOptionViewItem option;
+            option.rect = QRect(0, 0, 240, 200);
+            delegate->preRenderAll(list->model(), option);
+            QVERIFY(delegate->isCardCached("page-49"));
+            QSignalSpy pageCounts(pageService, &ClipboardBoardService::totalItemCountChanged);
+            QTest::keyClick(list, Qt::Key_Delete);
+            QCOMPARE(pageCounts.count(), 1);
+            QCOMPARE(pageService->totalItemCount(), 54);
+            QCOMPARE(list->model()->rowCount(), 50);
+            QCOMPARE(list->currentIndex().data(ClipboardBoardModel::NameRole).toString(), QStringLiteral("page-49"));
+            QCOMPARE(list->selectionModel()->selectedRows().size(), 1);
+            QCOMPARE(list->model()->index(49, 0).data(ClipboardBoardModel::NameRole).toString(), QStringLiteral("page-50"));
+            QCOMPARE(pages.board->model()->previewState(pages.board->model()->rowForName("page-49")),
+                ClipboardBoardModel::PreviewLoading);
+            QVERIFY(delegate->isCardCached("page-49"));
+            QVERIFY(delegate->isOcrPending("page-49"));
+            CloseHandle(pageLock);
+            pageLock = INVALID_HANDLE_VALUE;
+            QTest::keyClick(list, Qt::Key_Delete);
+            QCOMPARE(pageService->totalItemCount(), 53);
+            QVERIFY(!delegate->isOcrPending("page-49"));
+            QVERIFY(!delegate->isCardCached("page-49"));
+        }
+#else
+        QSKIP("Windows delete-sharing semantics are required for checked explicit deletion");
+#endif
+    }
+    void unfavoriteWaitsForCheckedCopyRemovalInBothHosts_data() {
+        QTest::addColumn<bool>("widgets");
+        QTest::addColumn<bool>("favoritesSource");
+        QTest::newRow("standalone-history") << false << false;
+        QTest::newRow("standalone-favorites") << false << true;
+        QTest::newRow("widgets-history") << true << false;
+        QTest::newRow("widgets-favorites") << true << true;
+    }
+    void unfavoriteWaitsForCheckedCopyRemovalInBothHosts() {
+#ifdef Q_OS_WIN
+        QFETCH(bool, widgets);
+        QFETCH(bool, favoritesSource);
+        HistoryExpirySettings settings;
+        HistoryExpiryFixture history(widgets);
+        HistoryExpiryFixture favorites(widgets, MPasteSettings::STAR_CATEGORY_NAME);
+        ClipboardApplication application({{"history", history.board}, {"favorites", favorites.board}},
+            history.board, favorites.board, std::make_unique<BufferedCaptureMonitor>());
+        const QString suffix = QUuid::createUuid().toString(QUuid::Id128);
+        const auto sourceItem = sample("unfavorite-source-" + suffix, "synthetic unfavorite " + suffix);
+        auto copy = sourceItem;
+        copy.setName("unfavorite-copy-" + suffix);
+        QVERIFY(history.put(sourceItem));
+        QVERIFY(favorites.put(copy));
+        history.board->setItemFavorite(sourceItem, true);
+        favorites.board->setItemFavorite(copy, true);
+        auto *source = favoritesSource ? favorites.board : history.board;
+        const ClipboardItem request = favoritesSource ? copy : sourceItem;
+        const QString path = favorites.service()->filePathForItem(copy);
+        HANDLE locked = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(locked != INVALID_HANDLE_VALUE);
+        const auto closeLocked = qScopeGuard([&] {
+            if (locked != INVALID_HANDLE_VALUE) CloseHandle(locked);
+        });
+        QVERIFY(!QFile::remove(path));
+        QSignalSpy counts(favorites.service(), &ClipboardBoardService::totalItemCountChanged);
+        QSignalSpy requests(source, &ClipboardBoardSession::itemUnstared);
+        QVERIFY(requests.isValid());
+        QListView *sourceList = nullptr;
+        QWidget *favoriteBar = nullptr;
+        QToolButton *favoriteButton = nullptr;
+        const auto hoverRequestedItem = [&] {
+            const QPoint position = sourceList->visualRect(sourceList->currentIndex()).center();
+            const QModelIndex hit = sourceList->indexAt(position);
+            QMouseEvent move(QEvent::MouseMove, position, sourceList->viewport()->mapToGlobal(position),
+                Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(sourceList->viewport(), &move);
+            return hit.data(ClipboardBoardModel::NameRole).toString();
+        };
+        ScrollItemsWidget *sourceView = favoritesSource ? favorites.view.get() : history.view.get();
+        if (widgets) {
+            sourceView->resize(900, 300);
+            sourceView->show();
+            sourceList = sourceView->findChild<QListView *>(QStringLiteral("boardListView"));
+            QVERIFY(sourceList);
+            const auto index = sourceList->model()->index(0, 0);
+            sourceList->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+            bool menuTriggered = false;
+            QTimer::singleShot(0, sourceView, [&] {
+                auto *menu = sourceView->findChild<QMenu *>();
+                if (!menu) return;
+                const auto actions = menu->actions();
+                if (actions.size() >= 2) {
+                    actions.at(actions.size() - 2)->trigger();
+                    menuTriggered = true;
+                }
+                menu->close();
+            });
+            emit sourceList->customContextMenuRequested(sourceList->visualRect(index).center());
+            QVERIFY(menuTriggered);
+            QCOMPARE(requests.count(), 1);
+            QCOMPARE(qvariant_cast<ClipboardItem>(requests.last().at(0)).getName(), request.getName());
+            QVERIFY(source->model()->isFavorite(source->model()->rowForName(request.getName())));
+            QCOMPARE(hoverRequestedItem(), request.getName());
+            favoriteBar = sourceView->findChild<QWidget *>(QStringLiteral("cardActionBar"));
+            QVERIFY(favoriteBar);
+            QVERIFY(favoriteBar->isVisible());
+            const auto buttons = favoriteBar->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly);
+            QCOMPARE(buttons.size(), 5);
+            favoriteButton = buttons.at(3);
+            QVERIFY(favoriteButton->isEnabled());
+            const QString tooltip = favoriteButton->toolTip();
+            QTest::mouseClick(favoriteButton, Qt::LeftButton);
+            QCOMPARE(favoriteButton->toolTip(), tooltip);
+            QVERIFY(favoriteButton->isEnabled());
+        } else {
+            // The session path also resolves a copy absent from the current model.
+            favorites.board->model()->clear();
+            emit source->itemUnstared(request);
+        }
+        QCOMPARE(requests.count(), widgets ? 2 : 1);
+        QCOMPARE(qvariant_cast<ClipboardItem>(requests.last().at(0)).getName(), request.getName());
+        QCOMPARE(counts.count(), 0);
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(source->favoriteFingerprints().contains(request.fingerprint()));
+        QVERIFY(history.board->model()->isFavorite(history.board->model()->rowForName(sourceItem.getName())));
+        QVERIFY(history.board->favoriteFingerprints().contains(sourceItem.fingerprint()));
+        CloseHandle(locked);
+        locked = INVALID_HANDLE_VALUE;
+        favorites.service()->scheduleDeferredSave(copy);
+        QVERIFY(favorites.service()->isItemSavePending(copy.getName()));
+        if (widgets) {
+            QCOMPARE(hoverRequestedItem(), request.getName());
+            QVERIFY(favoriteBar->isVisible());
+            QVERIFY(favoriteButton->isEnabled());
+            QTest::mouseClick(favoriteButton, Qt::LeftButton);
+        } else {
+            emit source->itemUnstared(request);
+        }
+        QCOMPARE(requests.count(), widgets ? 3 : 2);
+        QCOMPARE(qvariant_cast<ClipboardItem>(requests.last().at(0)).getName(), request.getName());
+        QCOMPARE(counts.count(), 0);
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(source->favoriteFingerprints().contains(request.fingerprint()));
+        QVERIFY(history.board->favoriteFingerprints().contains(sourceItem.fingerprint()));
+        QTRY_VERIFY(!favorites.service()->isItemSavePending(copy.getName()));
+        if (widgets) {
+            QCOMPARE(hoverRequestedItem(), request.getName());
+            QVERIFY(favoriteBar->isVisible());
+            QVERIFY(favoriteButton->isEnabled());
+            QTest::mouseClick(favoriteButton, Qt::LeftButton);
+        } else {
+            emit source->itemUnstared(request);
+        }
+        QCOMPARE(requests.count(), widgets ? 4 : 3);
+        QCOMPARE(qvariant_cast<ClipboardItem>(requests.last().at(0)).getName(), request.getName());
+        QCOMPARE(counts.count(), 1);
+        QVERIFY(!QFileInfo::exists(path));
+        QVERIFY(!history.board->favoriteFingerprints().contains(sourceItem.fingerprint()));
+        QVERIFY(!favorites.board->favoriteFingerprints().contains(sourceItem.fingerprint()));
+        QVERIFY(!history.board->model()->isFavorite(history.board->model()->rowForName(sourceItem.getName())));
+        emit source->itemUnstared(request);
+        QCOMPARE(counts.count(), 1);
+
+        // A batch keeps the locked copy and its source star independently.
+        auto failedSource = sample("batch-failed-" + suffix, "synthetic unfavorite batch failed " + suffix);
+        auto goodSource = sample("batch-good-" + suffix, "synthetic unfavorite batch good " + suffix);
+        auto failedCopy = failedSource;
+        auto goodCopy = goodSource;
+        failedCopy.setName("batch-failed-copy-" + suffix);
+        goodCopy.setName("batch-good-copy-" + suffix);
+        QVERIFY(history.put(failedSource));
+        QVERIFY(history.put(goodSource));
+        QVERIFY(favorites.put(failedCopy));
+        QVERIFY(favorites.put(goodCopy));
+        history.board->setItemFavorite(failedSource, true);
+        history.board->setItemFavorite(goodSource, true);
+        favorites.board->setItemFavorite(failedCopy, true);
+        favorites.board->setItemFavorite(goodCopy, true);
+        const QString failedPath = favorites.service()->filePathForItem(failedCopy);
+        HANDLE batchLock = CreateFileW(reinterpret_cast<LPCWSTR>(failedPath.utf16()), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(batchLock != INVALID_HANDLE_VALUE);
+        const auto closeBatch = qScopeGuard([&] {
+            if (batchLock != INVALID_HANDLE_VALUE) CloseHandle(batchLock);
+        });
+        QVERIFY(!QFile::remove(failedPath));
+        if (widgets) {
+            auto *list = favorites.view->findChild<QListView *>(QStringLiteral("boardListView"));
+            QVERIFY(list);
+            list->selectionModel()->clearSelection();
+            for (int row = 0; row < list->model()->rowCount(); ++row) {
+                const auto index = list->model()->index(row, 0);
+                const auto name = index.data(ClipboardBoardModel::NameRole).toString();
+                if (name == failedCopy.getName() || name == goodCopy.getName())
+                    list->selectionModel()->select(index, QItemSelectionModel::Select);
+            }
+            QTest::keyClick(list, Qt::Key_Delete);
+        } else {
+            emit history.board->itemUnstared(failedSource);
+            emit history.board->itemUnstared(goodSource);
+        }
+        QVERIFY(QFileInfo::exists(failedPath));
+        QVERIFY(!QFileInfo::exists(favorites.service()->filePathForItem(goodCopy)));
+        QVERIFY(history.board->favoriteFingerprints().contains(failedSource.fingerprint()));
+        QVERIFY(!history.board->favoriteFingerprints().contains(goodSource.fingerprint()));
+        CloseHandle(batchLock);
+        batchLock = INVALID_HANDLE_VALUE;
+        emit history.board->itemUnstared(failedSource);
+        QVERIFY(!QFileInfo::exists(failedPath));
+        QVERIFY(!history.board->favoriteFingerprints().contains(failedSource.fingerprint()));
+#else
+        QSKIP("Windows delete-sharing semantics are required for coordinated unfavorite");
+#endif
     }
     void checkedHistoryExpiryKeepsLockedItemsAndRetries_data() {
         QTest::addColumn<bool>("widgets");

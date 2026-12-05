@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, MPaste settings, and Qt threading/timer APIs.
-// output: Board persistence, checked expiry, filtered stable-name positions and cancellable related text reads.
+// output: Board persistence, checked explicit/expiry deletion, stable-name positions and related text reads.
 // pos: utils layer board service.
 // update: If I change, update this header block and my folder README.md.
 // note: Adds async thumbnail fetch for on-demand UI loading with bounded worker concurrency.
@@ -171,9 +171,9 @@ public:
     bool updateMetadataChecked(const ClipboardItem &item, QString *errorMessage = nullptr);
     void scheduleDeferredSave(const ClipboardItem &item);
     void removeItemFile(const QString &filePath);
-    void deleteItemByPath(const QString &filePath);
-    void deleteItemByPathQuiet(const QString &filePath);
-    bool deletePendingItemByPath(const QString &filePath);
+    bool deleteItemByPath(const QString &filePath, QString *errorMessage = nullptr);
+    bool deleteItemByPathQuiet(const QString &filePath, QString *errorMessage = nullptr);
+    bool deletePendingItemByPath(const QString &filePath, QString *errorMessage = nullptr);
     QString filePathForItem(const ClipboardItem &item) const;
     QString filePathForName(const QString &name) const;
     ClipboardItem loadItemLight(const QString &filePath, bool includeThumbnail = false);
@@ -245,7 +245,7 @@ private:
     void startRawReadBatch(int batchSize);
     void applyPendingFileIndex(const QStringList &filePaths, int initialBatchSize, int deferredBatchSize, quint64 token);
     bool saveItemInternal(const ClipboardItem &item);
-    void deleteItemByPathInternal(const QString &filePath);
+    bool deleteItemByPathInternal(const QString &filePath, QString *errorMessage);
     bool removeExpiredItemFileChecked(const QString &filePath, bool *sidecarCleanupFailed);
     void checkSaveDir();
     void updateTotalItemCount(int total);

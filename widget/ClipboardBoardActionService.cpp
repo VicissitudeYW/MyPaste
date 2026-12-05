@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardActionService.h, ClipboardBoardModel, ClipboardBoardService, and LocalSaver persistence helpers.
-// output: Implements non-visual board item actions and file export policy shared by Widgets and Quick.
+// output: Resolves deletion targets once and commits actual successful IDs, plus shared item/export actions.
 // pos: Widget-layer action helper implementation for persistence-aware board mutations.
 // update: If I change, update widget/README.md.
 #include "ClipboardBoardActionService.h"
@@ -138,45 +138,50 @@ QList<int> resolveRowsForItems(ClipboardBoardModel *boardModel,
 
 int removeItems(ClipboardBoardService *boardService,
                 ClipboardBoardModel *boardModel,
-                const QList<ClipboardItem> &items) {
-    if (!boardModel || items.isEmpty()) {
-        return 0;
-    }
+                const QList<ClipboardItem> &items,
+                QStringList *removedNames,
+                QString *errorMessage) {
+    if (removedNames) removedNames->clear();
+    if (errorMessage) errorMessage->clear();
+    if (!boardModel || items.isEmpty()) return 0;
 
-    QList<int> rowsToRemove = resolveRowsForItems(boardModel, items);
-    if (rowsToRemove.isEmpty()) {
-        return 0;
-    }
-
-    std::sort(rowsToRemove.begin(), rowsToRemove.end(), std::greater<int>());
-    for (const int row : rowsToRemove) {
-        if (boardService) {
-            // Use quiet delete: the model row is removed directly below,
-            // no need for localPersistenceChanged → full page reload.
-            boardService->deleteItemByPathQuiet(boardService->filePathForItem(boardModel->itemAt(row)));
+    QStringList candidates;
+    for (const ClipboardItem &item : items) {
+        const auto rows = resolveRowsForItems(boardModel, {item});
+        QString name;
+        if (!rows.isEmpty()) {
+            name = boardModel->itemAt(rows.first()).getName();
+        } else if (boardService) {
+            const auto *meta = boardService->indexedItemForFingerprint(item.fingerprint());
+            if (meta) name = meta->name;
         }
-        boardModel->removeItemAt(row);
+        if (!name.isEmpty() && !candidates.contains(name)) candidates.append(name);
     }
-    return rowsToRemove.size();
+
+    QStringList successful;
+    for (const QString &name : candidates) {
+        QString error;
+        if (boardService && !boardService->deleteItemByPathQuiet(
+                boardService->filePathForName(name), &error)) {
+            if (errorMessage && errorMessage->isEmpty()) *errorMessage = error;
+            continue;
+        }
+        // Count notifications may already have replaced every model row.
+        const int row = boardModel->rowForName(name);
+        if (!boardService && (row < 0 || boardModel->itemAt(row).getName() != name)) continue;
+        if (row >= 0 && boardModel->itemAt(row).getName() == name) boardModel->removeItemAt(row);
+        successful.append(name);
+    }
+    if (removedNames) *removedNames = successful;
+    return successful.size();
 }
 
 bool removeItem(ClipboardBoardService *boardService,
                 ClipboardBoardModel *boardModel,
-                const ClipboardItem &item) {
-    if (!boardModel || item.getName().isEmpty()) {
-        return false;
-    }
-
-    const int removed = removeItems(boardService, boardModel, {item});
-    if (removed > 0) {
-        return true;
-    }
-
-    if (boardService) {
-        const QString filePath = boardService->filePathForItem(item);
-        return boardService->deletePendingItemByPath(filePath);
-    }
-    return false;
+                const ClipboardItem &item,
+                QStringList *removedNames,
+                QString *errorMessage) {
+    return removeItems(boardService, boardModel, {item}, removedNames, errorMessage) > 0;
 }
 
 bool setFavorite(ClipboardBoardModel *boardModel,

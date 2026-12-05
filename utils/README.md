@@ -1,17 +1,19 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录说明，记录 checked 历史过期清理、共享历史保留设置、共享包、身份保护及本地服务职责。
+output: 提供 utils 目录说明，记录 checked 删除与过期清理、共享日历保留设置、本地服务及共享身份职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
 
 # utils
 
+P12d 的普通删除包装复用 P12c 的路径归属、原生不存在判定和主文件先于 OCR 侧车删除原语，并遵循相同保存与待应用读取门禁。`deleteItemByPath`、`deleteItemByPathQuiet` 和 `deletePendingItemByPath` 返回实际成功，`removeItemFile` 保留 void 兼容包装。仅成功删除已索引条目时提交索引、pending、计数及内部写入代次，重复或暂缓命令返回 false。quiet 由调用者维护模型并且不发持久化通知，其他包装在成功后各发一次持久化通知。侧车单独失败保留成功的主文件删除结果，并输出计数诊断。
+
 P12c 的 `ClipboardBoardService::trimExpiredItemsChecked` 返回实际删除、失败、暂缓及侧车清理失败的路径。自动过期清理先校验本服务的已知条目路径，以原生文件检查区分确认缺失和检查失败，主 `.mpaste` 删除成功或确认缺失后才处理 OCR 侧车。主文件失败保留索引、pending、计数及内部写入代次，侧车清理失败则完成已删除主文件的逻辑移除并单独报告。旧 `trimExpiredItems` 接口返回实际删除路径。
 
 `filteredItemIndex(name, type, keyword, matchedNames)` 按稳定名称返回当前筛选结果中的零基位置，缺失或不匹配时返回 -1。它与 `filteredItemCount`、`loadFilteredIndexedSlice` 复用同一匹配规则，线性遍历现有完整轻索引，不读取磁盘或物化 MIME。Widgets 在部分过期清理成功后用此坐标定位仍存在的选中项页面。
 
-初始扫描的门禁从 worker 派发持续到整个 GUI 回调结束，raw 读取还覆盖排队回调、未解析缓冲及同步装载信号重入。保存队列或 in-flight 保存中的候选暂缓到下一次正常采集清理机会。仅成功批次更新一次计数和持久化通知，pending 数量变化时通知一次。测试构建的 `waitForHistoryReadWorkersForTest` 同时要求隔离测试 profile 和 offscreen，在 5 秒总预算内仅等待 worker 计算，保留尚未应用的 GUI 回调供契约检查。普通显式删除与取消收藏的删除失败一致性由 P12d 后续处理。
+初始扫描的门禁从 worker 派发持续到整个 GUI 回调结束，raw 读取还覆盖排队回调、未解析缓冲及同步装载信号重入。保存队列或 in-flight 保存中的候选暂缓到下一次正常采集清理机会。仅成功批次更新一次计数和持久化通知，pending 数量变化时通知一次。测试构建的 `waitForHistoryReadWorkersForTest` 同时要求隔离测试 profile 和 offscreen，在 5 秒总预算内仅等待 worker 计算，保留尚未应用的 GUI 回调供契约检查。普通显式删除与取消收藏的删除失败一致性见上述 P12d 实施说明。
 
 `LocalMcpCredentialStore.h/.cpp` 提供应用与独立 bridge 共用的凭据路径、IPC 名和原子存储。日常记录位于 GenericConfigLocation/MyPaste/mcp，隔离记录位于 profile/mcp，均独立于历史同步目录。Windows 使用当前用户 DPAPI 与私有可继承 DACL，两个目标链接 crypt32、advapi32。其他平台使用当前用户所有权及 0700/0600 权限。损坏、保护失败或超过 1 MiB 的记录返回错误。
 

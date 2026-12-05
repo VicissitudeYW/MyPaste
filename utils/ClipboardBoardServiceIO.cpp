@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, and Qt IO utilities.
-// output: Board persistence and main-file-first checked automatic expiry deletion.
+// output: Board persistence and checked explicit/expiry deletion with actual-result notifications.
 // pos: utils layer board service implementation (IO / persistence).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -171,31 +171,17 @@ bool ClipboardBoardService::saveItemInternal(const ClipboardItem &item) {
 }
 
 void ClipboardBoardService::removeItemFile(const QString &filePath) {
-    if (filePath.isEmpty()) {
-        return;
-    }
-    if (inFlightSavePaths_.contains(filePath)) {
-        cancelledSavePaths_.insert(filePath);
-    }
-    saver_->removeItem(filePath);
-    const int index = indexedFilePaths_.indexOf(filePath);
-    if (index >= 0) {
-        indexedFilePaths_.removeAt(index);
-        if (index < indexedItems_.size()) {
-            indexedItems_.removeAt(index);
-        }
-    }
-    pendingLoadFilePaths_.removeAll(filePath);
-    emit localPersistenceChanged();
+    deleteItemByPath(filePath);
 }
 
-void ClipboardBoardService::deleteItemByPath(const QString &filePath) {
-    deleteItemByPathInternal(filePath);
+bool ClipboardBoardService::deleteItemByPath(const QString &filePath, QString *errorMessage) {
+    if (!deleteItemByPathInternal(filePath, errorMessage)) return false;
     emit localPersistenceChanged();
+    return true;
 }
 
-void ClipboardBoardService::deleteItemByPathQuiet(const QString &filePath) {
-    deleteItemByPathInternal(filePath);
+bool ClipboardBoardService::deleteItemByPathQuiet(const QString &filePath, QString *errorMessage) {
+    return deleteItemByPathInternal(filePath, errorMessage);
 }
 
 bool ClipboardBoardService::removeExpiredItemFileChecked(const QString &filePath,
@@ -211,55 +197,44 @@ bool ClipboardBoardService::removeExpiredItemFileChecked(const QString &filePath
     return true;
 }
 
-void ClipboardBoardService::deleteItemByPathInternal(const QString &filePath) {
-    if (filePath.isEmpty()) {
-        return;
+bool ClipboardBoardService::deleteItemByPathInternal(const QString &filePath, QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    // Values must outlive count signals, which can synchronously rebuild a host.
+    const QString path = filePath;
+    const QString name = QFileInfo(path).completeBaseName();
+    if (path.isEmpty() || !indexedFilePaths_.contains(path)) return false;
+    if (indexSnapshotPending_ || rawReadBatchesPending_ > 0
+        || !deferredLoadedItems_.isEmpty() || loadedItemsApplying_ || isItemSavePending(name)) {
+        if (errorMessage) *errorMessage = tr("The item is busy. Please try again.");
+        return false;
     }
-
+    bool sidecarCleanupFailed = false;
+    if (!removeExpiredItemFileChecked(path, &sidecarCleanupFailed)) {
+        if (errorMessage) *errorMessage = tr("Unable to delete the item. Please try again.");
+        return false;
+    }
+    const int index = indexedFilePaths_.indexOf(path);
+    if (index >= 0) {
+        indexedFilePaths_.removeAt(index);
+        if (index < indexedItems_.size()) {
+            indexedItems_.removeAt(index);
+        }
+    }
+    const int previousPending = pendingLoadFilePaths_.size();
+    pendingLoadFilePaths_.removeAll(path);
     lastInternalWriteMs_ = QDateTime::currentMSecsSinceEpoch();
     ++internalWriteGen_;
-    // A worker may still be writing this item; its result must not bring it back.
-    if (inFlightSavePaths_.contains(filePath)) {
-        cancelledSavePaths_.insert(filePath);
-    }
-    saver_->removeItem(filePath);
-    const int index = indexedFilePaths_.indexOf(filePath);
-    if (index >= 0) {
-        indexedFilePaths_.removeAt(index);
-        if (index < indexedItems_.size()) {
-            indexedItems_.removeAt(index);
-        }
-    }
-    const int pendingIndex = pendingLoadFilePaths_.indexOf(filePath);
-    if (pendingIndex >= 0) {
-        pendingLoadFilePaths_.removeAt(pendingIndex);
-    }
-    totalItemCount_ = qMax(0, totalItemCount_ - 1);
+    updateTotalItemCount(totalItemCount_ - 1);
+    if (previousPending != pendingLoadFilePaths_.size())
+        emit pendingCountChanged(pendingLoadFilePaths_.size());
+    if (sidecarCleanupFailed) qWarning() << "[explicit-delete] sidecarCleanupFailed=1";
+    return true;
 }
 
-bool ClipboardBoardService::deletePendingItemByPath(const QString &filePath) {
-    if (filePath.isEmpty()) {
-        return false;
-    }
-
-    const int pendingIndex = pendingLoadFilePaths_.indexOf(filePath);
-    if (pendingIndex < 0) {
-        return false;
-    }
-
-    const int index = indexedFilePaths_.indexOf(filePath);
-    if (index >= 0) {
-        indexedFilePaths_.removeAt(index);
-        if (index < indexedItems_.size()) {
-            indexedItems_.removeAt(index);
-        }
-    }
-    pendingLoadFilePaths_.removeAt(pendingIndex);
-    saver_->removeItem(filePath);
-    emit localPersistenceChanged();
-    emit pendingCountChanged(pendingLoadFilePaths_.size());
-    decrementTotalItemCount();
-    return true;
+bool ClipboardBoardService::deletePendingItemByPath(const QString &filePath, QString *errorMessage) {
+    if (errorMessage) errorMessage->clear();
+    if (!pendingLoadFilePaths_.contains(filePath)) return false;
+    return deleteItemByPath(filePath, errorMessage);
 }
 
 QString ClipboardBoardService::filePathForItem(const ClipboardItem &item) const {

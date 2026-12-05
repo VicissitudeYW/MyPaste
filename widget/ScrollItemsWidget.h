@@ -1,5 +1,5 @@
 // input: Depends on Qt Widgets, shared ClipboardBoardSession, ClipboardItem data and item widgets.
-// output: Exposes one board with lazy loading, filtering, fixed-page browsing, selection and Paste Stack collection signals.
+// output: Lazy board browsing, checked removal results, surviving selections and Paste Stack signals.
 // pos: Widget-layer horizontal board declaration for clipboard/favorites views.
 // update: If I change, update this header block and my folder README.md (main-card context menu save/export + multi-select batch actions + diff-based thumbnail visibility tracking + hidden-stage light prewarm).
 // note: Added theme application entry point, alias sync hooks, on-demand thumbnail loading with prefetch, loading overlay, diff-based thumbnail visibility tracking, hidden-stage light prewarm, and switchable paged-vs-continuous history loading.
@@ -87,7 +87,7 @@ public:
     void scrollToFirst();
     void scrollToLast();
     QString getCategory() const;
-    void removeItemByContent(const ClipboardItem &item);
+    bool removeItemByContent(const ClipboardItem &item, QString *errorMessage = nullptr);
     void setItemFavorite(const ClipboardItem &item, bool favorite);
     void syncAlias(const QByteArray &fingerprint, const QString &alias);
     QList<ClipboardItem> allItems();
@@ -191,7 +191,8 @@ private:
     void startAsyncKeywordSearch();
     void appendModelItem(const ClipboardItem &item);
     bool appendLoadedItem(const QString &filePath, const ClipboardItem &item);
-    void removeItems(const QList<ClipboardItem> &items);
+    int removeItems(const QList<ClipboardItem> &items, bool selectNextAfterRemoval = false,
+                    QString *errorMessage = nullptr);
     void applyFavoriteToItems(const QList<ClipboardItem> &items, bool favorite);
     QList<QModelIndex> shortcutVisibleIndexes() const;
     int pinnedInsertRow() const;
@@ -261,6 +262,7 @@ private:
     QSet<QString> desiredThumbnailNames_;
     QSet<QString> managedThumbnailNames_;
     QSet<QString> visibleLoadingThumbnailNames_;
+    bool itemRemovalInProgress_ = false;
     QTimer *thumbnailUpdateTimer_ = nullptr;
     QTimer *thumbnailPulseTimer_ = nullptr;
     int thumbnailLoadingPhase_ = 0;

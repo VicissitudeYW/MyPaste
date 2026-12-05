@@ -1,11 +1,12 @@
 // input: Depends on ClipboardBoardModel, ClipboardBoardService, and ClipboardItem identity semantics.
-// output: Exposes board-level item actions that are independent from widget presentation.
+// output: Board-level item actions with actual-success deletion names/counts and export policy.
 // pos: Widget-layer action helper bridging board model persistence and mutation.
 // update: If I change, update widget/README.md.
 #ifndef MPASTE_CLIPBOARDACTIONSERVICE_H
 #define MPASTE_CLIPBOARDACTIONSERVICE_H
 
 #include <QList>
+#include <QStringList>
 
 #include "data/ClipboardItem.h"
 
@@ -28,11 +29,15 @@ QList<int> resolveRowsForItems(ClipboardBoardModel *boardModel,
 
 int removeItems(ClipboardBoardService *boardService,
                 ClipboardBoardModel *boardModel,
-                const QList<ClipboardItem> &items);
+                const QList<ClipboardItem> &items,
+                QStringList *removedNames = nullptr,
+                QString *errorMessage = nullptr);
 
 bool removeItem(ClipboardBoardService *boardService,
                 ClipboardBoardModel *boardModel,
-                const ClipboardItem &item);
+                const ClipboardItem &item,
+                QStringList *removedNames = nullptr,
+                QString *errorMessage = nullptr);
 
 bool setFavorite(ClipboardBoardModel *boardModel,
                  const ClipboardItem &item,

@@ -1,5 +1,5 @@
 // input: Boards, runtime profile, services and optional isolated publication backends.
-// output: Capture, publication, OCR and application-owned local MCP/writing/sharing lifecycles.
+// output: Capture, checked unfavorite coordination, publication, OCR and local service lifecycles.
 // pos: Host-independent application orchestration shared by both UI hosts.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
@@ -322,11 +322,15 @@ void ClipboardApplication::connectBoardSignals(ClipboardBoardSession *boardWidge
     });
 
     connect(boardWidget, &ClipboardBoardSession::itemUnstared,
-            this, [this, boardWidget](const ClipboardItem &item) {
-        staredWidget_->removeItemByContent(item);
-        if (boardWidget == staredWidget_) {
-            clipboardWidget_->setItemFavorite(item, false);
+            this, [this, boardWidget](ClipboardItem item) {
+        if (!staredWidget_) return;
+        QString error;
+        if (!staredWidget_->removeItemByContent(item, &error)) {
+            if (!error.isEmpty()) qWarning() << "[unfavorite]" << error;
+            return;
         }
+        const QSet<ClipboardBoardSession *> affected{boardWidget, clipboardWidget_, staredWidget_};
+        for (auto *board : affected) if (board) board->setItemFavorite(item, false);
     });
 
     connect(boardWidget, &ClipboardBoardSession::aliasChanged,

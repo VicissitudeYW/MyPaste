@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P12d 增加两组复用 `HistoryExpiryFixture` 和既有 Windows 无删除共享句柄探针的业务契约。`explicitDeletionCommitsActualResults` 覆盖 standalone、Widgets 连续/分页入口的真实锁失败和重试、已匹配失败、去重部分成功、延迟保存、未物化同内容不同名副本、纯模型兼容及公开包装的通知/重复命令语义。连续和分页 Widgets 还以 A/B/C 合成条目验证选中 A 后从单项入口成功删除 B，磁盘与计数确认完成后选择 C。分页数据在 55 条合成历史上通过实际 Delete 入口验证失败选择、预览状态、卡片缓存、OCR pending 与页尾补入。`unfavoriteWaitsForCheckedCopyRemovalInBothHosts` 覆盖双宿主的历史/Favorites 来源、锁失败、保存暂缓、未物化副本及部分失败批量取消收藏，Widgets 还经现有菜单与 hover 控件验证失败星标和重试。源码实施与静态检查由切片工作树交付，实际构建和这些组的执行结果由主流程记录。
+
+P12d 分页合成文件的修改时间与条目头时间一致，hover 夹具向实际列表视口发送显式 MouseMove，并在锁失败、保存暂缓和成功重试的按钮点击后分别核对请求信号数与稳定名称。
+
 P02c增加文件名/数量、安全域名及磁盘轻MIME未加载断言；真实宿主验证类型布局、标题字面显示、原MIME/稳定ID与文件/链接图标实际像素。36/2 RED→38/0，Canvas异步绘制完成后保存类型截图；见[P02c](../../docs/verification/p02c-type-cards.md)。
 
 ApplicationContracts编入测试主程序，通过--application-contracts在主窗口/IPC/桌面集成前执行，需要隔离profile并拒绝系统剪贴板许可。
@@ -8,7 +12,7 @@ P12c 增加五项共享合成历史契约。`checkedHistoryExpiryKeepsLockedItem
 
 `checkedHistoryExpiryRestoresLockedSelectionAcrossPages` 复用同一合成夹具，覆盖未筛选、关键词筛选和类型筛选三行。53 个匹配条目跨越实际每页 50 条的边界，正常 `addOneItem` 捕获删除第 50 个可删过期项，另三个锁定过期项保留。验证原选中项从筛选位置 50 移到 49 后加载第 1 页并继续选中，且总页数仍为 2。筛选数据行额外包含三个更靠前的非匹配颜色条目，使完整索引位置与筛选坐标不同。
 
-`checkedHistoryExpiryWaitsForIndexAndRawApplication` 覆盖 scanner 和 raw 的排队 GUI 回调、raw 缓冲与同步信号重入阶段。唯一辅助接口 `waitForHistoryReadWorkersForTest` 同时受 `MPASTE_BUILD_TESTS`、隔离 test profile 和 offscreen 门禁限制，5 秒总预算内仅等待 worker 计算完成，GUI 应用仍由契约控制交付。新组与既有 `captureAppliesRetentionAndPreservesPinnedAndFavoritesInBothHosts` 共同验证自动过期清理。执行结果由主流程构建和隔离契约记录提供，普通删除及取消收藏仍属于 P12d。
+`checkedHistoryExpiryWaitsForIndexAndRawApplication` 覆盖 scanner 和 raw 的排队 GUI 回调、raw 缓冲与同步信号重入阶段。唯一辅助接口 `waitForHistoryReadWorkersForTest` 同时受 `MPASTE_BUILD_TESTS`、隔离 test profile 和 offscreen 门禁限制，5 秒总预算内仅等待 worker 计算完成，GUI 应用仍由契约控制交付。新组与既有 `captureAppliesRetentionAndPreservesPinnedAndFavoritesInBothHosts` 共同验证自动过期清理。执行结果由主流程构建和隔离契约记录提供，普通删除及取消收藏的业务契约见上述 P12d 说明。
 
 Windows入口契约还验证原生剪贴板检查缺少显式系统许可时立即退出2，且不创建设置或启动宿主。真实跨进程MIME检查使用独立的显式入口，说明见 `tests/windows/README.md`。
 

@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, checked expiry, guarded edits and exact-baseline sharing updates.
+// output: Shared board ownership, checked deletion results, guarded edits and exact-baseline sharing updates.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -18,7 +18,7 @@ public:
         std::function<void(const QString &,bool)> captured;
         std::function<bool()> shouldNotifyAdded,onFirstPage;
         std::function<void()> load, sync;
-        std::function<void(const ClipboardItem &)> remove;
+        std::function<bool(const ClipboardItem &, QString *)> remove;
         std::function<void(const QByteArray &,const QString &)> alias;
         std::function<void(const QString &)> move;
     };
@@ -66,7 +66,7 @@ public:
     void setFavoriteFingerprints(const QSet<QByteArray> &);
     const QSet<QByteArray> &favoriteFingerprints() const { return favorites_; }
     void setItemFavorite(const ClipboardItem &,bool);
-    void removeItemByContent(const ClipboardItem &);
+    bool removeItemByContent(const ClipboardItem &, QString *errorMessage = nullptr);
     void syncAlias(const QByteArray &,const QString &);
     void mergeDeferredMimeFormats(const QString &,const QMap<QString,QByteArray> &);
     void moveItemByNameToFirst(const QString &);

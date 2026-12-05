@@ -1,5 +1,5 @@
 // input: Depends on board models, selection commands, and Qt Widgets menus.
-// output: Builds single/multi-item actions including temporary Paste Stack collection.
+// output: Single/batch actions, coordinated unfavorite requests and temporary Paste Stack collection.
 // pos: Context-menu behavior split from ScrollItemsWidgetMV.cpp.
 // update: Keep the Widgets component list in widget/README.md synchronized.
 #include <QFileDialog>
@@ -234,7 +234,6 @@ void ScrollItemsWidget::populateSingleSelectionMenu(QMenu *menu, const QModelInd
                     favoriteActionLabel(isFavorite),
                     [this, item, isFavorite]() {
                         if (isFavorite) {
-                            setItemFavorite(item, false);
                             emit itemUnstared(item);
                         } else {
                             setItemFavorite(item, true);

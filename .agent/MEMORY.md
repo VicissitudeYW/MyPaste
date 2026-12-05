@@ -27,7 +27,7 @@
 - [x] P12a｜旧 `.mpaste` v4–v6 读取并迁移回写 v7。契约覆盖历史字段默认值、正文/自定义 MIME 读回与 v7 重写，结果见 `docs/verification/p12a-legacy-format-roundtrip.md`。
 - [x] P12b｜历史索引尚未完成时，将启动期间到达的复制内容按序暂存，并在索引完成后全部处理；暂停时清空队列。RED/GREEN 结果见 `docs/verification/p12b-startup-capture-queue.md`。
 - [x] P12c｜自动过期清理仅移除磁盘确认成功的条目，主文件失败保留 OCR、索引、模型和选择；保存中或旧扫描结果待应用时暂缓，成功结果按稳定 ID 贯通双宿主。正常 Debug、原契约 10/0/0、跨页修复契约 8/0/0、星驰分组审查和独立复审通过，见 `docs/verification/p12c-checked-history-expiry.md`。L1 初始提交指针 `c3dcd77`（最终提交含本指针回填）。
-- [ ] P12d｜普通删除与取消收藏按实际磁盘结果提交，处理 pending fallback、同内容不同 ID 及批量部分失败；待 P12c checked 原语冻结后实施。
+- [x] P12d｜普通删除与取消收藏按实际磁盘结果提交，贯通 pending fallback、同内容不同 ID、批量部分失败及单项下一位置选择。Debug、两新增组 9/0/0、最终删除组 5/0/0、星驰分组审查及独立复审通过，见 `docs/verification/p12d-checked-explicit-deletion.md`。 L1 初始提交指针 `42bae9c`（最终提交含本指针回填）。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
 - [ ] P13｜偏好设置与隐私。P13a 托盘暂停/恢复、P13b GNOME 快照代次和 P13c Windows 捕获排除均已完成隔离实现；GNOME Shell 51 与屏幕共享程序桌面联验仍待完成。
 - [x] P13d1｜历史保留设置支持日、周、日历月、年和永久，双宿主共享草稿、缩短确认和 checked 保存。旧合法 30 天保留，新 profile 缺省 1 日历月，下一次正常 capture 应用策略。Debug、两组契约 4/0/0、修复后 3/0/0、星驰分组审查及独立复审通过，边界见 `docs/verification/p13d1-history-retention-settings.md`。L1 初始提交指针 `16e7c20`（最终提交含本指针回填）。
@@ -65,6 +65,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P12d 普通删除**：同步通知前复制实际名称，通知后重新定位行；成功单项使用被删位置作为选择锚点，批量保留失败项。分页实时索引 prepend 与连续 append 的夹具准备需分别处理，既有早期窗口成员保留边界见正式报告。
 
 - **P13d1 历史保留**：系统恢复窗口会产生 spontaneous show/hide，初始化草稿和取消确认都须区分会话关闭与系统映射。四键 QSettings 使用专用 backend 与 sync/status，跨键回滚为尽力恢复；旧永久投影及同位编辑不可辨边界见正式报告。
 

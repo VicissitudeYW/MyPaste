@@ -1,15 +1,17 @@
 <!--
 input: 各宿主共享的看板、应用服务和本地持久化状态。
-output: 共享编排、checked 历史过期清理、本地相关查找与人工配对身份事务说明。
+output: 共享编排、checked 删除与取消收藏、历史过期清理、本地相关查找与身份事务说明。
 pos: application 目录职责与接口维护入口。
 update: 修改共享应用接口时同步本目录 README。
 -->
 
 # 共享应用层
 
+P12d 将 `ClipboardBoardSession::removeItemByContent` 和 presentation 的 remove 回调改为返回 bool 并传递错误，standalone 与 Widgets 都消费实际删除结果。Application 接受取消收藏请求的条目值副本，先删除 Favorites 的实际同内容副本，成功后清除来源、历史和 Favorites 会话的星标集合，失败或保存/读取暂缓时保留原状态供正常命令重试。
+
 P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 
-P12c 的 `ClipboardBoardSession::trimExpiredItemsChecked` 将服务的实际删除、失败、暂缓及 OCR 侧车清理失败结果传给调用者。服务通知可能同步触发 Widgets 分页模型重建，因此 session 在通知完成后重新按稳定条目名称查找并移除成功项。失败和暂缓只记录数量诊断，保留下一次正常采集清理的重试机会。置顶、收藏板与 `retainAfterHistoryExpiry` 继续由共享规则保护，旧 `trimExpiredItems` 返回实际删除路径。普通显式删除和取消收藏的删除失败一致性仍归后续 P12d。
+P12c 的 `ClipboardBoardSession::trimExpiredItemsChecked` 将服务的实际删除、失败、暂缓及 OCR 侧车清理失败结果传给调用者。服务通知可能同步触发 Widgets 分页模型重建，因此 session 在通知完成后重新按稳定条目名称查找并移除成功项。失败和暂缓只记录数量诊断，保留下一次正常采集清理的重试机会。置顶、收藏板与 `retainAfterHistoryExpiry` 继续由共享规则保护，旧 `trimExpiredItems` 返回实际删除路径。普通显式删除和取消收藏的删除失败一致性见上述 P12d 实施说明。
 
 - UiHostSelection：GUI/设置/IPC前校验--ui=widgets|quick，默认Widgets，缺Quick时明确拒绝。
 - ClipboardBoardSession：category的service/model所有者，共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <!-- input: Qt translatable UI/service messages and explicit sharing identity errors.
-     output: Simplified Chinese strings including shared calendar retention, manual identity and trust operations.
+  output: 提供 checked 删除错误、共享日历保留设置、人工身份配对与信任管理的简体中文界面文案。
      update: Keep translations/README.md in sync and preserve existing message state. -->
 <TS version="2.1" language="zh_CN">
 <context>
@@ -1088,6 +1088,14 @@
 </context>
 <context>
     <name>ClipboardBoardService</name>
+    <message>
+        <source>The item is busy. Please try again.</source>
+        <translation>条目正忙，请稍后重试。</translation>
+    </message>
+    <message>
+        <source>Unable to delete the item. Please try again.</source>
+        <translation>条目删除失败，请重试。</translation>
+    </message>
     <message>
         <source>The item is no longer available.</source>
         <translation>条目已不可用。</translation>
