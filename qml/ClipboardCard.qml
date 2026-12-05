@@ -1,4 +1,4 @@
-// input: Display-only model roles, theme tokens and stable-ID selection intents.
+// input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
 // output: Type-specific cards with single, toggle and range selection intents.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
@@ -20,6 +20,7 @@ Rectangle {
     property bool reorderEnabled: false
     property bool nativeDragEnabled: false
     property string sourceBoardTitle: ""
+    property real displayTimeMs: Date.now()
     readonly property bool shortCard: compact || height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
@@ -87,7 +88,7 @@ Rectangle {
     }
 
     function relativeTime(stamp) {
-        const seconds = Math.max(0, (Date.now() - new Date(stamp).getTime()) / 1000)
+        const seconds = Math.max(0, (card.displayTimeMs - new Date(stamp).getTime()) / 1000)
         if (!isFinite(seconds)) return ""
         if (seconds < 60) return qsTr("刚刚")
         if (seconds < 3600) return qsTr("%1 分钟").arg(Math.floor(seconds / 60))

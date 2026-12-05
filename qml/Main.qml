@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with semantic status colors, stable selection, scoped edit keys and local result previews.
+// output: Bottom-panel cards with shared relative time, semantic status colors, stable selection, scoped edit keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -24,6 +24,7 @@ ApplicationWindow {
     property bool motionEnabled: panel.animationsEnabled && GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool shortPanel: height < 240
     readonly property bool presentationVisible: panel.presentationVisible
+    property real displayTimeMs: Date.now()
     readonly property bool entering: motionEnabled && presentationVisible
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
     readonly property real dismissedOpacity: 0.9
@@ -299,6 +300,14 @@ ApplicationWindow {
         if (!visible && writingResultDialog.visible) writingResultDialog.close()
         if (!visible && relatedItemsDialog.visible) relatedItemsDialog.close()
         if (!visible && colorEditorDialog.visible) colorEditorDialog.close()
+    }
+    Timer {
+        objectName: "cardTimeClock"
+        interval: 60000
+        repeat: true
+        running: root.visible && root.presentationVisible
+        triggeredOnStart: true
+        onTriggered: root.displayTimeMs = Date.now()
     }
     Shortcut {
         sequence: "Escape"
@@ -1660,6 +1669,7 @@ ApplicationWindow {
                 required property var model
                 required property int index
                 entry: model
+                displayTimeMs: root.displayTimeMs
                 sourceBoardId: model.resultBoardId || panel.selectedBoard
                 sourceBoardTitle: {
                     if (!root.showingGlobalResults) return ""

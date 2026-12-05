@@ -1,5 +1,7 @@
 # Quick底部面板
 
+P04h 由 Main 的单个 `cardTimeClock` 每 60 秒更新可观察的 `displayTimeMs`，并传入所有 `ClipboardCard`。窗口可见且 `presentationVisible` 为真时运行，每次开始运行立即刷新，隐藏时停止。卡片的相对时间按共享毫秒值计算刚刚、分钟、小时、天和日期分档，独立卡片实例默认使用创建时的当前时间。
+
 P04g 的 `panelStatus` 通过宿主 `statusIsError` 选择提示色。错误使用 `tokens.error`，成功和中性状态使用 `tokens.muted`，两者随现有浅深主题更新。状态文本非空时显示，空文本时隐藏，创建、归档和编辑弹层继续使用各自的局部错误反馈。
 
 P04c 按来源 Image 的实际 `Ready` 状态显示应用图标。空地址、加载中或加载失败时显示既有通用剪贴板图标，成功后恢复应用图标。沿用右上角布局与 22/18 DIP 尺寸，验证见 [P04c](../docs/verification/p04c-source-icon-fallback.md)。

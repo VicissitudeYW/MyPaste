@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P04h 的相对时间由 Main 的共享 `displayTimeMs` 驱动，各卡片使用模型的 `copiedAt` 计算显示。单个 `cardTimeClock` 在窗口可见且宿主 `presentationVisible` 为真时每分钟更新，每次开始运行立即刷新，隐藏时停止。显示时钟由 QML 展示层持有。
+
 P04g 的主面板状态同时保存文本与 `StatusTone`。成功完成加入看板、撤销、Paste Stack 入队或复制、图片处理和文件保存时使用 `Success`，图片处理中与重复加入看板使用 `Info`，其余非空调用默认 `Error`。空文本统一复位为 `Info`，文本或语义变化均发送 `statusChanged`。C++ 可读取 `statusTone()`，QML 通过只读 `statusIsError` 选择已有错误色或中性色。
 
 P04c 让卡片来源图标按 provider 实际加载状态切换。非 `Ready` 状态使用既有通用图标，真实缓存与失效 token 的浅深主题回归见 [P04c](../docs/verification/p04c-source-icon-fallback.md)。

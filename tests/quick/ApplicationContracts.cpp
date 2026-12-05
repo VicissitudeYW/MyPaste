@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for shared card time, stable scoped Quick selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR, search and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -2984,6 +2984,7 @@ private slots:
         const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(theme); });
         settings->setThemeMode(MPasteSettings::ThemeLight);
         ClipboardBoardSession board("P02c-card-layout");
+        const auto copiedAt=QDateTime::fromString("2026-11-30T08:00:00Z",Qt::ISODate);
         auto text=sample("text",QStringLiteral("正文以清晰的层级呈现\n保留完整原始格式"));
         text.setAlias(QStringLiteral("<b>旅行计划</b>")); text.setSourceApp("Notes");
         auto link=sample("link","https://example.com/reading"); link.setTitle(QStringLiteral("阅读清单")); link.setUrl("https://example.com/reading");
@@ -2992,11 +2993,13 @@ private slots:
         QMimeData urls; urls.setUrls({QUrl::fromLocalFile("C:/synthetic/设计规范.pdf"),QUrl::fromLocalFile("C:/synthetic/a.txt")});
         ClipboardItem file(QPixmap(),&urls); file.setName("file");
         QMimeData swatch; swatch.setColorData(QColor("#d7edbf")); ClipboardItem color(QPixmap(),&swatch); color.setName("color");
-        for(auto item:{text,link,image,file,color}) { item.setTime(QDateTime::currentDateTime().addSecs(-3600)); QVERIFY(board.appendLoaded(item)); }
+        for(auto item:{text,link,image,file,color}) { item.setTime(copiedAt); QVERIFY(board.appendLoaded(item)); }
         ClipboardApplication app({{"Clipboard",&board}},&board,nullptr); QuickPanelHost host(&app);
         QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
         QCoreApplication::processEvents(); host.window()->resize(1440,360);
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(30).toMSecsSinceEpoch())));
+        const int copiedAtRole=host.displayModel()->roleNames().key("copiedAt",-1); QVERIFY(copiedAtRole>=0);
         const QStringList types={QStringLiteral("文本"),QStringLiteral("链接"),QStringLiteral("图片"),QStringLiteral("文件"),QStringLiteral("颜色")};
         for(int i=0;i<types.size();++i) {
             list->setProperty("currentIndex",i);
@@ -3008,6 +3011,7 @@ private slots:
             QVERIFY(visibleSceneRect(type).height()>0);
             auto *time=visualItem(card,"cardTime"); QVERIFY(time);
             QVERIFY(!time->property("text").toString().isEmpty());
+            QCOMPARE(card->property("displayTimeMs").toReal(),host.window()->property("displayTimeMs").toReal());
             QVERIFY(visibleSceneRect(time).top()>=visibleSceneRect(type).bottom()-0.5);
             auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
             auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
@@ -3030,6 +3034,23 @@ private slots:
                 auto *preview=visualItem(card,"cardText"); QVERIFY(preview);
                 QCOMPARE(preview->property("text").toString(),text.getNormalizedText());
                 QVERIFY(preview->property("visible").toBool());
+                const QPointer<QQuickItem> retainedCard(card);
+                const QList<QPair<qint64,QString>> ages={
+                    {59000,QStringLiteral("刚刚")},{60000,QStringLiteral("1 分钟")},
+                    {3599000,QStringLiteral("59 分钟")},{3600000,QStringLiteral("1 小时")}
+                };
+                for(const auto &age:ages) {
+                    const qreal displayTimeMs=copiedAt.toMSecsSinceEpoch()+age.first;
+                    QVERIFY(host.window()->setProperty("displayTimeMs",displayTimeMs));
+                    QTRY_COMPARE(time->property("text").toString(),age.second);
+                    QVERIFY(retainedCard);
+                    QCOMPARE(qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()),retainedCard.data());
+                    QCOMPARE(card->property("displayTimeMs").toReal(),displayTimeMs);
+                    QCOMPARE(card->property("stableId").toString(),QStringLiteral("text"));
+                    QCOMPARE(card->property("sourceBoardId").toString(),host.selectedBoard());
+                    QCOMPARE(host.displayModel()->data(host.displayModel()->index(0,0),copiedAtRole).toDateTime(),copiedAt);
+                    QCOMPARE(board.resolve("text").getTime(),copiedAt);
+                }
             }
             if(i==1) QVERIFY(visualText(card,"example.com"));
             if(i==2) { auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),1); }
@@ -3062,6 +3083,28 @@ private slots:
                 QTRY_VERIFY(strokesVisible());
             }
         }
+        const QPointer<QQuickItem> textCard(visualItem(list,"clipboardCard:text"));
+        const QPointer<QQuickItem> linkCard(visualItem(list,"clipboardCard:link"));
+        QVERIFY(textCard); QVERIFY(linkCard);
+        auto *clock=host.window()->findChild<QObject*>("cardTimeClock"); QVERIFY(clock);
+        QCOMPARE(host.window()->findChildren<QObject*>("cardTimeClock").size(),1);
+        QCOMPARE(clock->property("interval").toInt(),60000);
+        QVERIFY(clock->property("repeat").toBool()); QVERIFY(clock->property("running").toBool());
+        QSignalSpy ticks(clock,SIGNAL(triggered())); QVERIFY(ticks.isValid());
+        const auto restoreInterval=qScopeGuard([&] { clock->setProperty("interval",60000); });
+        const auto tickStartedAt=QDateTime::currentMSecsSinceEpoch();
+        QVERIFY(clock->setProperty("interval",10));
+        QTRY_VERIFY(ticks.count()>0 && host.window()->property("displayTimeMs").toReal()>=tickStartedAt);
+        QVERIFY(clock->setProperty("interval",60000));
+        QCOMPARE(clock->property("interval").toInt(),60000);
+        QVERIFY(textCard); QVERIFY(linkCard);
+        QCOMPARE(visualItem(list,"clipboardCard:text"),textCard.data());
+        QCOMPARE(visualItem(list,"clipboardCard:link"),linkCard.data());
+        for(auto *retainedCard:{textCard.data(),linkCard.data()}) {
+            QCOMPARE(retainedCard->property("displayTimeMs").toReal(),host.window()->property("displayTimeMs").toReal());
+            QCOMPARE(board.resolve(retainedCard->property("stableId").toString()).getTime(),copiedAt);
+        }
+        QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(3600).toMSecsSinceEpoch())));
         QCOMPARE(board.resolve("text").getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
         QTRY_VERIFY(!host.window()->grabWindow().isNull());
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02c-types-light.png")));
@@ -3924,7 +3967,18 @@ private slots:
         QuickPanelHost host(&application);
         QString error;
         QVERIFY2(host.initialize(&error),qPrintable(error));
+        auto *window=host.window(); QVERIFY(window);
+        auto *clock=window->findChild<QObject*>("cardTimeClock"); QVERIFY(clock);
+        QCOMPARE(window->findChildren<QObject*>("cardTimeClock").size(),1);
+        QCOMPARE(clock->property("interval").toInt(),60000);
+        QVERIFY(clock->property("repeat").toBool()); QVERIFY(!clock->property("running").toBool());
+        const qreal staleDisplayTime=item.getTime().toMSecsSinceEpoch();
+        QVERIFY(window->setProperty("displayTimeMs",staleDisplayTime));
+        const auto firstShownAt=QDateTime::currentMSecsSinceEpoch();
         host.showPanel();
+        QVERIFY(clock->property("running").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("displayTimeMs").toReal()>=firstShownAt,1000);
+        QVERIFY(window->property("displayTimeMs").toReal()<=QDateTime::currentMSecsSinceEpoch());
         QTRY_VERIFY(host.window()->isVisible());
         QCoreApplication::processEvents();
         host.window()->resize(268,168);
@@ -3933,6 +3987,7 @@ private slots:
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         QQuickItem *card=nullptr;
         QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+        const QPointer<QQuickItem> retainedCard(card);
         // Delegates can be outside the window's QObject tree. Traverse the
         // actual visual item tree and identify displayed text, not test hooks.
         std::function<QQuickItem*(QQuickItem*,const std::function<bool(QQuickItem*)>&)> findItem;
@@ -3948,7 +4003,9 @@ private slots:
         });
         QVERIFY(preview); QVERIFY(time); QVERIFY(viewport);
         QCOMPARE(preview->property("text").toString(),body);
-        QVERIFY(!time->property("text").toString().isEmpty());
+        QVERIFY(window->setProperty("displayTimeMs",qreal(item.getTime().addSecs(30).toMSecsSinceEpoch())));
+        QTRY_COMPARE(time->property("text").toString(),QStringLiteral("刚刚"));
+        QVERIFY(!time->property("truncated").toBool());
         bool bodyInsideViewport=false;
         for(auto *ancestor=preview;ancestor;ancestor=ancestor->parentItem()) {
             if(ancestor==viewport) { bodyInsideViewport=true; break; }
@@ -3984,8 +4041,32 @@ private slots:
         }
         QVERIFY(bodyVisible);
         if(!bodyVisibleAtStart) QVERIFY(viewport->property("contentY").toReal()>0.0);
+        QVERIFY(window->setProperty("displayTimeMs",qreal(item.getTime().addSecs(120).toMSecsSinceEpoch())));
+        QTRY_COMPARE(time->property("text").toString(),QStringLiteral("2 分钟"));
+        QVERIFY(fullyVisible(time)); QVERIFY(!time->property("truncated").toBool());
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png")));
         host.hidePanel();
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(!host.presentationVisible()); QVERIFY(!clock->property("running").toBool());
+        QVERIFY(window->setProperty("displayTimeMs",staleDisplayTime));
+        QCoreApplication::processEvents();
+        QCOMPARE(window->property("displayTimeMs").toReal(),staleDisplayTime);
+        const auto reopenedAt=QDateTime::currentMSecsSinceEpoch();
+        host.showPanel();
+        QVERIFY(clock->property("running").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("displayTimeMs").toReal()>=reopenedAt,1000);
+        QVERIFY(window->property("displayTimeMs").toReal()<=QDateTime::currentMSecsSinceEpoch());
+        QVERIFY(retainedCard);
+        QTRY_COMPARE(qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()),retainedCard.data());
+        window->resize(268,168);
+        QTRY_COMPARE(surface->height(),152.0);
+        QCOMPARE(card->property("displayTimeMs").toReal(),window->property("displayTimeMs").toReal());
+        QCOMPARE(card->property("stableId").toString(),QStringLiteral("short-card"));
+        QCOMPARE(history.resolve("short-card").getTime(),item.getTime());
+        QVERIFY(!time->property("text").toString().isEmpty());
+        QVERIFY(fullyVisible(time)); QVERIFY(!time->property("truncated").toBool());
+        host.hidePanel();
+        QVERIFY(!clock->property("running").toBool());
     }
     void quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste() {
         QTemporaryDir temporary; QVERIFY(temporary.isValid());

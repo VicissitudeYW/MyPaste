@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P04h 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 和 `shortCardsKeepHeaderTimeAndBodyVisible`。前者通过 Main 的正常 `displayTimeMs` 属性，在同一持久 delegate 上推进固定复制时间后的 59 秒、60 秒、3599 秒和 3600 秒，核对“刚刚”“1 分钟”“59 分钟”“1 小时”、稳定 ID、来源看板及模型和会话中的原复制时间。随后检查唯一共享 `cardTimeClock` 的默认 60000ms 与 repeat/running，将同一 Timer 间隔暂改为 10ms，等待实际 `triggered` 调度更新根时间和两张既有 delegate，再恢复 60000ms，沿用原类型卡片合成截图。
+
+短卡组检查首次显示前停止、显示时立即刷新、隐藏后停止及再次展示时立即刷新。启动刷新用不超过 1000ms 的 QTRY 预算等待正常事件循环的首触发。在 268×168 合成窗口中通过正常时间属性核对“刚刚”和“2 分钟”的完整头部几何与无截断、正文滚动可达，并沿用原短卡截图。重新展示还检查同一 delegate、原复制时间和短卡时间完整可见。两组使用隔离 profile，源码和定点静态检查由契约分区交付，构建及隐藏 offscreen/software 的执行结果由主流程记录，真实桌面和物理 DPI 验收继续开放。
+
 P05g 仅新增 `quickEditKeysUseStableItemTargets` 和 `quickEditKeysRespectFocusImeAndSelection`。前者先将真实纯文本与 HTML 合成 MIME 保存至 GUID 分类，再等待异步索引与载入完成，验证 F2 读取并保存已有别名、Ctrl+E 保存纯文本及 Ctrl+Z 从磁盘逐字节恢复原始 MIME。全局结果含两个看板的同名 ID，检查单项显式选择优先于当前行、富文本能力、实际右键并点击重命名/编辑/撤销菜单后的命中身份与原搜索焦点恢复，以及派发前重排、移除或过滤离开展示域后的稳定目标。既有 P05f 的快照精确键断言同步增加轻量 `alias`，保留原有身份断言。
 
 后一组扩展既有 `selectionCommandProbeSource` 的编辑命令边界计数，使用真实 Main.qml 合成按键聚合搜索焦点、正文局部 Ctrl+Z、IME/preedit、查询尚未同步、弹层、空结果、多选/单选、额外修饰符、自动重复、图片忙门禁及取消后列表焦点。正文局部撤销先由真实按键产生可撤销输入，F2 额外检查零正文读取。probe 的合成条目仅用于 UI 派发计数，真实持久化与原始 MIME 由前一组覆盖。两组使用隔离 profile，不访问系统剪贴板，源码静态检查由契约分区完成，构建及 hidden/offscreen 执行结果由主流程记录，原生输入法、物理按键与桌面焦点验收仍待后续验证。

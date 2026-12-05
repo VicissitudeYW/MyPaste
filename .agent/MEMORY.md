@@ -4,9 +4,9 @@
 
 ## 当前工作区与交接
 
-- 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P05g 编辑快捷键。Quick Debug exit0，两组定向契约连同初始化和清理共 4 PASS / 0 FAIL，617 ms，PID 15624 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、新增业务确认缺陷 0 项，报告见 `docs/verification/p05g-quick-edit-shortcuts.md`。
-- P05g 已局部迁移暂停源码并补齐稳定目标、轻量 alias、菜单共享派发与焦点恢复。F2、Ctrl+E、Ctrl+Z 的精确映射由 Agent 在持续授权下确定。实际覆盖及 probe/原生边界按正式报告保留，原暂停树仍只读保存。
-- 下一片为 P04h 卡片相对时间刷新。既有 P02d 报告的共享时钟 Minor 在当前源码仍存在，审计见 `build/p05g/next-core-scope-audit.md`，实施简报见 `build/p04h-brief.md`。P03/P04 整体样式与真实桌面验收继续开放。
+- 本轮在主工作区 `D:/Projects/Cpp/MyPaste` 完成 P04h 卡片相对时间刷新。Quick Debug exit0，两组定向契约连同初始化和清理共 4 PASS / 0 FAIL，855 ms，PID 51984 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS、确认缺陷 0 项，报告见 `docs/verification/p04h-card-relative-time.md`。
+- P04h 使用一个展示期 60 秒共享时钟，并在每次开始运行的事件循环首触发刷新。持久 delegate 的刚刚/分钟/小时与短窗呈现已核对，未真实等待一分钟。P05g 已提交，原暂停树仍只读保存。
+- 下一片为 C01 精确清理命令交付，再推进 P14e 持久化检索与载荷驻留基线。范围审计见 `build/p04h/following-scope-audit.md`。P03/P04 整体样式及真实桌面验收继续开放。P15 本地许可审计未找到新增原件候选，见 `build/p04h/p15-following-scope-audit.md`。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
 - S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
 
@@ -24,7 +24,7 @@
   - [x] P04e｜Widgets 完整设置侧栏与外观分段按钮的键盘焦点反馈。2026-12-06 完成原生按钮组键盘导航与等外尺寸焦点轮廓，浅深主题实际表面、六页及主题切换契约和独立审查通过，边界见正式报告。
   - [x] P04f｜自定义空看板提示改为当前可用的右键加入看板入口。2026-12-06 完成单条提示及翻译同步，既有创建契约的 PlainText、无截断和可见几何与独立审查通过，边界见正式报告。
   - [x] P04g｜主面板成功/中性状态使用对应提示色。2026-12-06 完成宿主状态语义和现有 error/muted 配色，浅深主题及真实右键菜单契约和独立审查通过，动态与静态覆盖边界见正式报告。
-  - [ ] P04h｜卡片相对时间随面板展示刷新。既有“刚刚/分钟/小时”缺少共享显示时钟，下一片用单个展示期分钟时钟与重新唤起刷新修复。
+  - [x] P04h｜卡片相对时间随面板展示刷新。2026-12-06 完成单个展示期分钟时钟和首显/重显刷新，两组定向契约、合成帧及独立审查通过，调度与原生边界见正式报告。
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
 - [ ] C01｜前端完成后统一提供清理命令，仅处理 P02b/c/d 临时文件及全 DONE CSV。保留正式报告、源码、可用构建、手工 profile、运行包、日常数据及来源未明记录。
 
@@ -61,6 +61,7 @@
 
 ## 历史决策与踩坑索引
 
+- 2026-12-06 P04h 卡片相对时间刷新 -> commit `e3ede4c`（收尾 amend 前），`docs/verification/p04h-card-relative-time.md`。所有卡片绑定根时间，首显/重显等待正常事件循环首触发，运行门禁同时检查窗口与 presentation 可见性。
 - 2026-12-06 P05g 列表编辑快捷键 -> commit `0e0aeaf`（收尾 amend 前），`docs/verification/p05g-quick-edit-shortcuts.md`。重命名只读轻量 alias，菜单和键盘分开核对关闭/输入状态，延后操作按完整身份重定位。
 - 2026-12-06 P04g 主面板状态提示色 -> commit `07eef0a`（收尾 amend 前），`docs/verification/p04g-panel-status-tones.md`。文本和语义任一变化发通知，空文本恢复 Info，成功及处理中复用既有 muted 色。
 - 2026-12-06 P04f 空看板提示 -> commit `56e3ff4`（收尾 amend 前），`docs/verification/p04f-empty-board-guidance.md`。提示对齐现有 P07e 右键入口，复用实际创建空板契约检查完整可见呈现。
