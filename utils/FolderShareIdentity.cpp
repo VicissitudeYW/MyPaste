@@ -1,5 +1,5 @@
 // input: Explicit public-key pairing and profile-local identity operations.
-// output: CNG signatures, protected identity/trust state and actionable native/platform errors.
+// output: CNG signatures, separate protected recipient state and actionable native errors.
 // pos: Sharing-only Windows backend. Private bytes never leave this translation unit.
 // update: Keep utils/README.md and tests/sharing/README.md in sync.
 #include "FolderShareIdentity.h"
@@ -202,6 +202,8 @@ bool transformRecord(const QByteArray &input, QByteArray *output, bool protect, 
 #endif
 #ifdef Q_OS_WIN
 struct CngKey {
+    explicit CngKey(bool agreement = false) : agreement(agreement) {}
+    const bool agreement;
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     BCRYPT_KEY_HANDLE key = nullptr;
     ~CngKey() {
@@ -209,16 +211,21 @@ struct CngKey {
         if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
     }
     bool open(QString *error) {
-        return BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_ECDSA_P256_ALGORITHM, nullptr, 0) >= 0
-            || fail(error, QStringLiteral("Windows could not open the sharing signature provider."));
+        return BCryptOpenAlgorithmProvider(&algorithm, agreement ? BCRYPT_ECDH_P256_ALGORITHM
+            : BCRYPT_ECDSA_P256_ALGORITHM, nullptr, 0) >= 0
+            || fail(error, agreement
+                ? QStringLiteral("Windows could not open the recipient key provider.")
+                : QStringLiteral("Windows could not open the sharing signature provider."));
     }
     bool import(const QByteArray &blob, bool privatePart, QString *error) {
         BCRYPT_ECCKEY_BLOB header{};
         if (blob.size() != (privatePart ? 104 : FolderShareIdentity::PublicKeyBytes))
             return fail(error, QStringLiteral("The sharing key has an invalid size or algorithm."));
         std::memcpy(&header, blob.constData(), sizeof(header));
-        if (header.cbKey != 32 || header.dwMagic != (privatePart
-                ? BCRYPT_ECDSA_PRIVATE_P256_MAGIC : BCRYPT_ECDSA_PUBLIC_P256_MAGIC))
+        const ULONG magic = agreement
+            ? (privatePart ? BCRYPT_ECDH_PRIVATE_P256_MAGIC : BCRYPT_ECDH_PUBLIC_P256_MAGIC)
+            : (privatePart ? BCRYPT_ECDSA_PRIVATE_P256_MAGIC : BCRYPT_ECDSA_PUBLIC_P256_MAGIC);
+        if (header.cbKey != 32 || header.dwMagic != magic)
             return fail(error, QStringLiteral("The sharing key has an invalid size or algorithm."));
         return open(error) && (BCryptImportKeyPair(algorithm, nullptr,
             privatePart ? BCRYPT_ECCPRIVATE_BLOB : BCRYPT_ECCPUBLIC_BLOB, &key,
@@ -240,6 +247,39 @@ struct CngKey {
         return true;
     }
 };
+
+// Verify the scalar's agreement against the bound public point as well as its exported blob.
+// These ephemeral proof values stay private to production key validation.
+bool consistentRecipientKey(CngKey &imported, const QByteArray &publicKey, QString *error) {
+    CngKey peer(true);
+    CngKey publicPart(true);
+    if (!peer.open(error) || BCryptGenerateKeyPair(peer.algorithm, &peer.key, 256, 0) < 0
+        || BCryptFinalizeKeyPair(peer.key, 0) < 0 || !publicPart.import(publicKey, false, error))
+        return fail(error, QStringLiteral("Windows could not validate the recipient key pair."));
+    BCRYPT_SECRET_HANDLE firstSecret = nullptr;
+    BCRYPT_SECRET_HANDLE secondSecret = nullptr;
+    const auto destroy = qScopeGuard([&] {
+        if (firstSecret) BCryptDestroySecret(firstSecret);
+        if (secondSecret) BCryptDestroySecret(secondSecret);
+    });
+    QByteArray first(32, '\0');
+    QByteArray second(32, '\0');
+    const auto wipe = qScopeGuard([&] { first.fill('\0'); second.fill('\0'); });
+    wchar_t algorithm[] = BCRYPT_SHA256_ALGORITHM;
+    BCryptBuffer hashAlgorithm{sizeof(algorithm), KDF_HASH_ALGORITHM, algorithm};
+    BCryptBufferDesc parameters{BCRYPTBUFFER_VERSION, 1, &hashAlgorithm};
+    ULONG firstBytes = 0;
+    ULONG secondBytes = 0;
+    if (BCryptSecretAgreement(imported.key, peer.key, &firstSecret, 0) < 0
+        || BCryptSecretAgreement(peer.key, publicPart.key, &secondSecret, 0) < 0
+        || BCryptDeriveKey(firstSecret, BCRYPT_KDF_HASH, &parameters,
+            reinterpret_cast<PUCHAR>(first.data()), ULONG(first.size()), &firstBytes, 0) < 0
+        || BCryptDeriveKey(secondSecret, BCRYPT_KDF_HASH, &parameters,
+            reinterpret_cast<PUCHAR>(second.data()), ULONG(second.size()), &secondBytes, 0) < 0
+        || firstBytes != 32 || secondBytes != 32 || first != second)
+        return fail(error, QStringLiteral("The recipient private key does not match its bound public key. Restore its original profile backup."));
+    return true;
+}
 #endif
 
 bool validPublicKey(const QByteArray &key, QString *error) {
@@ -388,6 +428,156 @@ bool lockState(QLockFile &lock, QString *error) {
     return unsupported(error);
 #endif
 }
+
+const QByteArray recipientRecordHeader("MyPaste recipient DPAPI v1\n");
+QString recipientStatePath() {
+    return QDir(FolderShareIdentity::storageDirectory()).filePath("recipient-state.dat");
+}
+QString recipientMarkerPath() {
+    return QDir(FolderShareIdentity::storageDirectory()).filePath("recipient-public.json");
+}
+QByteArray recipientBinding(const QJsonObject &card) {
+    return QJsonDocument(QJsonObject{{"schema", "mpaste.folder-share.recipient"}, {"version", 1},
+        {"profileId", card.value("profileId")}, {"signingPublicKey", card.value("signingPublicKey")},
+        {"algorithm", card.value("algorithm")}, {"encryptionPublicKey", card.value("encryptionPublicKey")}})
+        .toJson(QJsonDocument::Compact);
+}
+QString recipientDigest(const QByteArray &binding, const QByteArray &domain) {
+    return FolderShareIdentity::fingerprint(domain + binding);
+}
+QVariantMap recipientPublic(const QString &card, const QJsonObject &object) {
+    return {{"profileId", object.value("profileId").toString()},
+        {"signingPublicKey", QByteArray::fromBase64(object.value("signingPublicKey").toString().toLatin1())},
+        {"encryptionPublicKey", QByteArray::fromBase64(object.value("encryptionPublicKey").toString().toLatin1())},
+        {"algorithm", object.value("algorithm").toString()}, {"keyId", object.value("keyId").toString()},
+        {"fingerprint", object.value("fingerprint").toString()}, {"publicCard", card}};
+}
+bool recipientUnsupported(QString *error) {
+    return fail(error, QStringLiteral("Recipient identity requires Windows CNG on this platform."));
+}
+bool recipientRecovery(QString *error) {
+    return fail(error, QStringLiteral("The protected recipient identity or recovery marker is missing, damaged or inconsistent. Restore its original profile backup."));
+}
+QJsonObject emptyRecipientState() {
+    return {{"version", 1}, {"localCard", ""}, {"privateKey", ""}, {"recipients", QJsonArray{}}};
+}
+bool validRecipientState(const QJsonObject &state, QString *error) {
+    if (!keys(state, {"version", "localCard", "privateKey", "recipients"})
+        || !state.value("version").isDouble() || state.value("version").toDouble() != 1
+        || !state.value("localCard").isString() || !state.value("privateKey").isString()
+        || !state.value("recipients").isArray() || state.value("recipients").toArray().size() > 256)
+        return recipientRecovery(error);
+    const QString text = state.value("localCard").toString();
+    QVariantMap localIdentity;
+    if (text.isEmpty()) {
+        if (!state.value("privateKey").toString().isEmpty()) return recipientRecovery(error);
+    } else {
+        QByteArray privateKey;
+        const auto wipe = qScopeGuard([&] { privateKey.fill('\0'); });
+        if (!FolderShareIdentity::parseRecipientCard(text, &localIdentity, error)
+            || !base64(state.value("privateKey"), &privateKey, 104)) return recipientRecovery(error);
+#ifdef Q_OS_WIN
+        CngKey imported(true);
+        QByteArray publicKey;
+        if (!imported.import(privateKey, true, error) || !imported.exportBlob(false, &publicKey, error)
+            || publicKey != localIdentity.value("encryptionPublicKey").toByteArray()
+            || !consistentRecipientKey(imported, publicKey, error)) return recipientRecovery(error);
+#else
+        return recipientUnsupported(error);
+#endif
+    }
+    QSet<QString> profiles;
+    for (const QJsonValue &value : state.value("recipients").toArray()) {
+        const QJsonObject entry = value.toObject();
+        QVariantMap identity;
+        if (!value.isObject() || !keys(entry, {"card", "label"}) || !entry.value("card").isString()
+            || !entry.value("label").isString() || entry.value("label").toString().size() > 256
+            || entry.value("label").toString().contains(QChar::Null)
+            || !FolderShareIdentity::parseRecipientCard(entry.value("card").toString(), &identity, error)
+            || (identity.value("profileId") == localIdentity.value("profileId")
+                && identity.value("keyId") != localIdentity.value("keyId"))
+            || profiles.contains(identity.value("profileId").toString())) return recipientRecovery(error);
+        profiles.insert(identity.value("profileId").toString());
+    }
+    return true;
+}
+// Caller holds state.lock. Recipient persistence never writes state.dat or public.json.
+bool readRecipientState(QJsonObject *state, QString *error) {
+#ifdef Q_OS_WIN
+    bool exists = false;
+    bool markerExists = false;
+    if (!FolderShareBundle::safePath(recipientStatePath(), true, error)
+        || !FolderShareBundle::safePath(recipientMarkerPath(), true, error)
+        || !credentialPathExists(recipientStatePath(), &exists, error)
+        || !credentialPathExists(recipientMarkerPath(), &markerExists, error)) return false;
+    if (!exists) {
+        if (markerExists) return recipientRecovery(error);
+        *state = emptyRecipientState();
+        return true;
+    }
+    QByteArray descriptor = privateSecurityDescriptor(error);
+    if (descriptor.isEmpty() || !makePrivate(recipientStatePath(), false, descriptor, error)) return false;
+    QFile file(recipientStatePath());
+    if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > MaxStateBytes)
+        return recipientRecovery(error);
+    const QByteArray stored = file.read(MaxStateBytes + 1);
+    if (file.error() != QFileDevice::NoError || stored.size() > MaxStateBytes
+        || !stored.startsWith(recipientRecordHeader)) return recipientRecovery(error);
+    QByteArray plain;
+    const auto wipe = qScopeGuard([&] { plain.fill('\0'); });
+    if (!transformRecord(stored.mid(recipientRecordHeader.size()), &plain, false, error)) return false;
+    QJsonParseError parse;
+    const QJsonDocument document = QJsonDocument::fromJson(plain, &parse);
+    if (parse.error != QJsonParseError::NoError || !document.isObject()
+        || document.toJson(QJsonDocument::Compact) != plain || !validRecipientState(document.object(), error))
+        return recipientRecovery(error);
+    *state = document.object();
+    const QString card = state->value("localCard").toString();
+    if (card.isEmpty()) return !markerExists || recipientRecovery(error);
+    if (!markerExists || !makePrivate(recipientMarkerPath(), false, descriptor, error))
+        return recipientRecovery(error);
+    QFile marker(recipientMarkerPath());
+    if (!marker.open(QIODevice::ReadOnly) || marker.size() > FolderShareIdentity::MaxRecipientCardBytes
+        || marker.read(FolderShareIdentity::MaxRecipientCardBytes + 1) != card.toUtf8()
+        || marker.error() != QFileDevice::NoError) return recipientRecovery(error);
+    QVariantMap identity;
+    QJsonObject signingState;
+    if (!FolderShareIdentity::parseRecipientCard(card, &identity, error) || !readState(&signingState, error)) return false;
+    if (identity.value("profileId").toString() != signingState.value("publisherId").toString()
+        || encoded(identity.value("signingPublicKey").toByteArray()) != signingState.value("publicKey").toString())
+        return recipientRecovery(error);
+    return true;
+#else
+    Q_UNUSED(state);
+    return recipientUnsupported(error);
+#endif
+}
+bool writeRecipientState(const QJsonObject &state, QString *error) {
+#ifdef Q_OS_WIN
+    if (!validRecipientState(state, error)) return false;
+    QByteArray plain = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    const auto wipe = qScopeGuard([&] { plain.fill('\0'); });
+    QByteArray protectedBytes;
+    if (plain.size() > MaxStateBytes) return fail(error, QStringLiteral("The recipient directory exceeds its size limit."));
+    if (!transformRecord(plain, &protectedBytes, true, error)) return false;
+    const QByteArray stored = recipientRecordHeader + protectedBytes;
+    if (stored.size() > MaxStateBytes) return fail(error, QStringLiteral("The recipient directory exceeds its size limit."));
+    QByteArray descriptor = privateSecurityDescriptor(error);
+    bool exists = false;
+    if (descriptor.isEmpty() || !FolderShareBundle::safePath(recipientStatePath(), true, error)
+        || !prepareDirectory(FolderShareIdentity::storageDirectory(), descriptor, error)
+        || !credentialPathExists(recipientStatePath(), &exists, error)
+        || (exists && !makePrivate(recipientStatePath(), false, descriptor, error))) return false;
+    QSaveFile file(recipientStatePath());
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly) || file.write(stored) != stored.size() || !file.commit())
+        return fail(error, QStringLiteral("The protected recipient directory update could not be committed."));
+    return true;
+#else
+    Q_UNUSED(state);
+    return recipientUnsupported(error);
+#endif
+}
 }
 
 namespace FolderShareIdentity {
@@ -534,6 +724,187 @@ bool trustedPublishers(QVariantList *publishers, QString *error) {
     if (!readState(&state, error)) return false;
     *publishers = state.value("trusted").toArray().toVariantList();
     return true;
+}
+bool parseRecipientCard(const QString &text, QVariantMap *identity, QString *error) {
+    *identity = {};
+    const QByteArray bytes = text.toUtf8();
+    if (bytes.isEmpty() || bytes.size() > MaxRecipientCardBytes)
+        return fail(error, QStringLiteral("The recipient card exceeds its size limit or is empty."));
+    QJsonParseError parse;
+    const QJsonDocument document = QJsonDocument::fromJson(bytes, &parse);
+    const QJsonObject card = document.object();
+    QByteArray signingKey;
+    QByteArray encryptionKey;
+    QByteArray signature;
+    if (parse.error != QJsonParseError::NoError || !document.isObject()
+        || document.toJson(QJsonDocument::Compact) != bytes
+        || !keys(card, {"schema", "version", "profileId", "signingPublicKey", "algorithm",
+                       "encryptionPublicKey", "keyId", "fingerprint", "signature"})
+        || card.value("schema").toString() != "mpaste.folder-share.recipient"
+        || !card.value("version").isDouble() || card.value("version").toDouble() != 1
+        || !card.value("profileId").isString() || !FolderShareBundle::isUuid(card.value("profileId").toString())
+        || card.value("algorithm").toString() != "ECDH-P256"
+        || !base64(card.value("signingPublicKey"), &signingKey, PublicKeyBytes)
+        || !base64(card.value("encryptionPublicKey"), &encryptionKey, PublicKeyBytes)
+        || !base64(card.value("signature"), &signature, SignatureBytes))
+        return fail(error, QStringLiteral("The signed recipient card is invalid."));
+    const QByteArray binding = recipientBinding(card);
+    if (!card.value("keyId").isString() || !card.value("fingerprint").isString()
+        || card.value("keyId").toString() != recipientDigest(binding, "MyPaste recipient key ID v1\n")
+        || card.value("fingerprint").toString() != recipientDigest(binding, "MyPaste recipient fingerprint v1\n"))
+        return fail(error, QStringLiteral("The recipient key ID or complete fingerprint does not match its binding."));
+#ifdef Q_OS_WIN
+    CngKey imported(true);
+    if (!imported.import(encryptionKey, false, error)
+        || !verify(signingKey, QByteArray("MyPaste recipient binding v1\n") + binding, signature, error)) return false;
+    *identity = recipientPublic(text, card);
+    return true;
+#else
+    return recipientUnsupported(error);
+#endif
+}
+bool localRecipientIdentity(QVariantMap *identity, QString *error) {
+    *identity = {};
+    QLockFile lock(QDir(storageDirectory()).filePath("state.lock"));
+    if (!lockState(lock, error)) return false;
+    QJsonObject state;
+    if (!readRecipientState(&state, error)) return false;
+    const QString text = state.value("localCard").toString();
+    return text.isEmpty() || parseRecipientCard(text, identity, error);
+}
+bool createRecipientIdentity(const QString &profile, QString *error) {
+#ifdef Q_OS_WIN
+    if (!FolderShareBundle::isUuid(profile)) return fail(error, QStringLiteral("The local publisher UUID is invalid."));
+    // Release the common lock before the normal signing creation path takes it.
+    {
+        QLockFile lock(QDir(storageDirectory()).filePath("state.lock"));
+        if (!lockState(lock, error)) return false;
+        QJsonObject existing;
+        if (!readRecipientState(&existing, error)) return false;
+    }
+    QVariantMap signing;
+    if (!localIdentity(&signing, error)) return false;
+    if (signing.isEmpty() && !createLocalIdentity(profile, error)) return false;
+    QLockFile lock(QDir(storageDirectory()).filePath("state.lock"));
+    if (!lockState(lock, error)) return false;
+    QJsonObject state;
+    QJsonObject signingState;
+    if (!readRecipientState(&state, error) || !readState(&signingState, error)) return false;
+    if (signingState.value("publisherId").toString() != profile)
+        return fail(error, QStringLiteral("The local publisher UUID changed. Restore its original profile identity."));
+    if (!state.value("localCard").toString().isEmpty()) return true;
+    for (const QJsonValue &value : state.value("recipients").toArray()) {
+        QVariantMap paired;
+        if (!parseRecipientCard(value.toObject().value("card").toString(), &paired, error)) return false;
+        if (paired.value("profileId").toString() == profile)
+            return fail(error, QStringLiteral("This profile UUID is already in the recipient directory. Remove that pairing explicitly before creating its local recipient key."));
+    }
+    CngKey generated(true);
+    if (!generated.open(error) || BCryptGenerateKeyPair(generated.algorithm, &generated.key, 256, 0) < 0
+        || BCryptFinalizeKeyPair(generated.key, 0) < 0)
+        return fail(error, QStringLiteral("Windows could not generate the recipient identity."));
+    QByteArray encryptionKey;
+    QByteArray privateKey;
+    const auto wipe = qScopeGuard([&] { privateKey.fill('\0'); });
+    if (!generated.exportBlob(false, &encryptionKey, error) || !generated.exportBlob(true, &privateKey, error)) return false;
+    QJsonObject card{{"schema", "mpaste.folder-share.recipient"}, {"version", 1}, {"profileId", profile},
+        {"signingPublicKey", signingState.value("publicKey")}, {"algorithm", "ECDH-P256"},
+        {"encryptionPublicKey", encoded(encryptionKey)}};
+    const QByteArray binding = recipientBinding(card);
+    card.insert("keyId", recipientDigest(binding, "MyPaste recipient key ID v1\n"));
+    card.insert("fingerprint", recipientDigest(binding, "MyPaste recipient fingerprint v1\n"));
+    QByteArray signingKey;
+    QByteArray signature;
+    if (!sign(profile, QByteArray("MyPaste recipient binding v1\n") + binding, &signingKey, &signature, error)
+        || encoded(signingKey) != signingState.value("publicKey").toString()) return false;
+    card.insert("signature", encoded(signature));
+    const QByteArray text = QJsonDocument(card).toJson(QJsonDocument::Compact);
+    state.insert("localCard", QString::fromUtf8(text));
+    state.insert("privateKey", encoded(privateKey));
+    if (!writeRecipientState(state, error)) return false;
+    QSaveFile marker(recipientMarkerPath());
+    marker.setDirectWriteFallback(false);
+    if (!FolderShareBundle::safePath(recipientMarkerPath(), true, error) || !marker.open(QIODevice::WriteOnly)
+        || marker.write(text) != text.size() || !marker.commit())
+        return fail(error, QStringLiteral("The recipient private identity was saved, but its public recovery marker could not be committed. Restore the matching recipient card from the profile backup."));
+    QJsonObject verified;
+    return readRecipientState(&verified, error);
+#else
+    Q_UNUSED(profile);
+    return recipientUnsupported(error);
+#endif
+}
+bool pairRecipient(const QString &text, const QString &confirmed, const QString &label, QString *error) {
+    QVariantMap identity;
+    if (!parseRecipientCard(text, &identity, error)) return false;
+    if (confirmed != identity.value("fingerprint").toString())
+        return fail(error, QStringLiteral("Enter the complete matching fingerprint confirmed through a separately trusted channel."));
+    if (label.size() > 256 || label.contains(QChar::Null))
+        return fail(error, QStringLiteral("The local recipient label exceeds 256 characters or contains invalid text."));
+    QLockFile lock(QDir(storageDirectory()).filePath("state.lock"));
+    if (!lockState(lock, error)) return false;
+    QJsonObject state;
+    if (!readRecipientState(&state, error)) return false;
+    QJsonObject signingState;
+    if (!readState(&signingState, error)) return false;
+    if (identity.value("profileId").toString() == signingState.value("publisherId").toString()
+        && encoded(identity.value("signingPublicKey").toByteArray()) != signingState.value("publicKey").toString())
+        return fail(error, QStringLiteral("This profile UUID is already bound to a different local signing key."));
+    const QString localCard = state.value("localCard").toString();
+    if (!localCard.isEmpty()) {
+        QVariantMap local;
+        if (!parseRecipientCard(localCard, &local, error)) return false;
+        if (local.value("profileId") == identity.value("profileId") && local.value("keyId") != identity.value("keyId"))
+            return fail(error, QStringLiteral("This profile UUID is already bound to a different local recipient key."));
+    }
+    QJsonArray recipients = state.value("recipients").toArray();
+    for (int index = 0; index < recipients.size(); ++index) {
+        const QJsonObject entry = recipients.at(index).toObject();
+        QVariantMap existing;
+        if (!parseRecipientCard(entry.value("card").toString(), &existing, error)) return false;
+        if (existing.value("profileId") != identity.value("profileId")) continue;
+        if (existing.value("keyId") != identity.value("keyId"))
+            return fail(error, QStringLiteral("This recipient UUID is already paired to a different bound key. Remove its existing pairing explicitly before pairing the replacement."));
+        if (entry.value("label").toString() == label) return true;
+        recipients.replace(index, QJsonObject{{"card", entry.value("card")}, {"label", label}});
+        state.insert("recipients", recipients);
+        return writeRecipientState(state, error);
+    }
+    if (recipients.size() >= 256) return fail(error, QStringLiteral("The recipient directory exceeds its size limit."));
+    recipients.append(QJsonObject{{"card", text}, {"label", label}});
+    state.insert("recipients", recipients);
+    return writeRecipientState(state, error);
+}
+bool pairedRecipients(QVariantList *recipients, QString *error) {
+    recipients->clear();
+    QLockFile lock(QDir(storageDirectory()).filePath("state.lock"));
+    if (!lockState(lock, error)) return false;
+    QJsonObject state;
+    if (!readRecipientState(&state, error)) return false;
+    for (const QJsonValue &value : state.value("recipients").toArray()) {
+        const QJsonObject entry = value.toObject();
+        QVariantMap identity;
+        if (!parseRecipientCard(entry.value("card").toString(), &identity, error)) return false;
+        identity.insert("label", entry.value("label").toString());
+        recipients->append(identity);
+    }
+    return true;
+}
+bool removeRecipient(const QString &profile, QString *error) {
+    QLockFile lock(QDir(storageDirectory()).filePath("state.lock"));
+    if (!lockState(lock, error)) return false;
+    QJsonObject state;
+    if (!readRecipientState(&state, error)) return false;
+    QJsonArray recipients = state.value("recipients").toArray();
+    for (int index = 0; index < recipients.size(); ++index) {
+        QVariantMap identity;
+        if (!parseRecipientCard(recipients.at(index).toObject().value("card").toString(), &identity, error)) return false;
+        if (identity.value("profileId").toString() != profile) continue;
+        recipients.removeAt(index);
+        state.insert("recipients", recipients);
+        return writeRecipientState(state, error);
+    }
+    return fail(error, QStringLiteral("Select a paired recipient to remove from this directory."));
 }
 bool accepts(const QString &publisher, const QByteArray &key, QString *error) {
     QJsonObject state;

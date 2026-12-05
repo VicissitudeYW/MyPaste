@@ -1,5 +1,5 @@
 // input: Application-owned folder sharing service and existing board display names.
-// output: Shared content and bounded public identity/pairing/revocation pages with plain feedback.
+// output: Shared content, publisher trust and bounded signed recipient pairing pages.
 // pos: Shared Widgets presentation used by both panel hosts.
 // update: Keep widget/README.md and translations/README.md in sync.
 #pragma once
@@ -53,6 +53,7 @@ private:
     void importSnapshot();
     void cancelWork();
     void refreshIdentity();
+    void refreshRecipientIdentity();
 
     QPointer<FolderShareService> service_;
     QString sourceBoard_;
@@ -86,4 +87,13 @@ private:
     QPushButton *pair_;
     QComboBox *trustedPublishers_;
     QPushButton *revoke_;
+    QPushButton *createRecipient_;
+    QLabel *recipientFingerprint_;
+    QPlainTextEdit *recipientCard_;
+    QLineEdit *pairRecipientCard_;
+    QLineEdit *pairRecipientFingerprint_;
+    QLineEdit *pairRecipientLabel_;
+    QPushButton *pairRecipient_;
+    QComboBox *recipients_;
+    QPushButton *removeRecipient_;
 };

@@ -1,6 +1,6 @@
 <!--
 input: 各宿主共享的看板、应用服务和本地持久化状态。
-output: 共享编排、checked 删除与取消收藏、历史过期清理、本地相关查找与身份事务说明。
+output: 共享编排、checked 删除与取消收藏、历史过期清理、本地相关查找及签名与接收者配对事务说明。
 pos: application 目录职责与接口维护入口。
 update: 修改共享应用接口时同步本目录 README。
 -->
@@ -79,3 +79,7 @@ related 使用专用 worker reader 检查完整有界 MIME 目录及当前仍保
 P18c 增加 `createIdentity`、`localIdentity`、`pairPublisher`、`trustedPublishers` 和 `revokePublisher`。配对须提供公开身份及经独立可信渠道确认的完整 SHA-256 指纹，同一发布 UUID 的不同公钥被拒绝。专用 `requestPublishAuthenticated` 与 `requestPublishLinkedRootAuthenticated` 显式发布认证版本，更新沿持久化关联的原认证模式执行。签名包在 worker 解码时验证，在正常导入、关联、应用、已完成重放与 GUI 最终提交前重新读取本地持久化信任。认证关联拒绝未签名后继，当前接受的实际签名者 UUID 和公钥随每次基线保存。
 
 签名清单的完整字节先写入 pending 意图，发布重试与重启恢复继续使用原版本和签名。认证独立快照复用该事务路径，完成后只记录操作。撤销先原子保存，再推进请求代次并取消尚未提交的工作。内容已进入持久化收尾时等待账本完成后再变更信任。撤销作用于本接收 profile 未来接受该发布者的内容，既有副本和其他接收端的目录读取能力仍由各自权限管理。
+
+P18d1 为 `FolderShareService` 增加显式创建本机接收身份、读取公开接收卡、配对、列出和移除接收者的接口，以及 `recipientIdentityChanged`。公开 map 仅携带 profile UUID、公钥、算法、key ID、完整指纹和公开卡片，列表追加本地备注。创建操作在后端先检查接收记录，再经正常路径创建缺失的签名身份，成功后保存 profile UUID。读失败通过 error map 或输出参数传递，变更失败走已有状态反馈，忙碌时拒绝新的身份变更。
+
+配对与移除修改独立接收者目录，成功后递增 service 请求代次并刷新共享窗口。创建接收密钥也刷新签名身份页。移除反馈说明目录项已删除，内容加密交付和内容撤权由后续共享更新实现。两个宿主继续使用同一 application service 和共享对话框。

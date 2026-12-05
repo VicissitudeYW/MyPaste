@@ -1893,6 +1893,60 @@ Fingerprint %2
         <source>Unsigned relation</source>
         <translation>未签名关联</translation>
     </message>
+    <message>
+        <source>Create a recipient key explicitly to export this profile's public card.</source>
+        <translation>请显式创建接收密钥，以导出本配置档的公开接收卡。</translation>
+    </message>
+    <message>
+        <source>Create a recipient key for this profile and exchange its signed public card through a trusted channel. Confirm every character of the full fingerprint before pairing. Encrypted content delivery will be added in a later sharing update.</source>
+        <translation>为本配置档创建接收密钥，并经可信渠道交换签名公开接收卡。配对前请逐字核对完整指纹。内容加密交付将在后续共享更新中提供。</translation>
+    </message>
+    <message>
+        <source>Create this profile's recipient key</source>
+        <translation>创建本配置档的接收密钥</translation>
+    </message>
+    <message>
+        <source>Local recipient label</source>
+        <translation>接收者本地备注</translation>
+    </message>
+    <message>
+        <source>Pair confirmed recipient</source>
+        <translation>配对已确认的接收者</translation>
+    </message>
+    <message>
+        <source>Paired recipients in this profile's directory</source>
+        <translation>本配置档目录中的已配对接收者</translation>
+    </message>
+    <message>
+        <source>Paste the recipient's signed public card</source>
+        <translation>粘贴接收者的签名公开接收卡</translation>
+    </message>
+    <message>
+        <source>Profile %1
+Full recipient fingerprint %2</source>
+        <translation>配置档 %1
+完整接收指纹 %2</translation>
+    </message>
+    <message>
+        <source>Recipient pairing</source>
+        <translation>接收者配对</translation>
+    </message>
+    <message>
+        <source>Recipient public card</source>
+        <translation>公开接收卡</translation>
+    </message>
+    <message>
+        <source>Remove selected recipient pairing</source>
+        <translation>移除所选接收者配对</translation>
+    </message>
+    <message>
+        <source>Remove this directory entry before pairing a replacement key for the same profile.</source>
+        <translation>配对同一配置档的替换密钥前，请先移除此目录项。</translation>
+    </message>
+    <message>
+        <source>This profile's public recipient card</source>
+        <translation>本配置档的公开接收卡</translation>
+    </message>
 </context>
 <context>
     <name>FolderShareBundle</name>
@@ -2335,6 +2389,18 @@ Fingerprint %2
         <source>Authenticated snapshot published. It has no local linked relation.</source>
         <translation>认证快照已发布，未创建本地关联。</translation>
     </message>
+    <message>
+        <source>Recipient key saved. Exchange this public card and confirm its full fingerprint before pairing.</source>
+        <translation>接收密钥已保存，请交换此公开接收卡并核对完整指纹后配对。</translation>
+    </message>
+    <message>
+        <source>Recipient paired in this profile's directory.</source>
+        <translation>接收者已在本配置档的目录中配对。</translation>
+    </message>
+    <message>
+        <source>Recipient pairing removed from this directory. Encrypted delivery and content revocation will be added in later sharing updates.</source>
+        <translation>已从此目录移除接收者配对。加密交付和内容撤权将在后续共享更新中提供。</translation>
+    </message>
 </context>
 <context>
     <name>PanelRelatedItemsDialog</name>
@@ -2588,6 +2654,78 @@ Fingerprint %2
     <message>
         <source>The sharing signature does not match the complete original statement.</source>
         <translation>共享签名与完整原始声明不匹配。</translation>
+    </message>
+    <message>
+        <source>Recipient identity requires Windows CNG on this platform.</source>
+        <translation>此平台的接收身份需要 Windows CNG。</translation>
+    </message>
+    <message>
+        <source>Select a paired recipient to remove from this directory.</source>
+        <translation>请选择已配对的接收者以从此目录移除。</translation>
+    </message>
+    <message>
+        <source>The local recipient label exceeds 256 characters or contains invalid text.</source>
+        <translation>接收者本地备注超出 256 字符或含无效文本。</translation>
+    </message>
+    <message>
+        <source>The protected recipient directory update could not be committed.</source>
+        <translation>无法提交受保护的接收者目录更新。</translation>
+    </message>
+    <message>
+        <source>The protected recipient identity or recovery marker is missing, damaged or inconsistent. Restore its original profile backup.</source>
+        <translation>受保护的接收身份或恢复标记缺失、损坏或不一致，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The recipient card exceeds its size limit or is empty.</source>
+        <translation>接收卡为空或超出大小限制。</translation>
+    </message>
+    <message>
+        <source>The recipient directory exceeds its size limit.</source>
+        <translation>接收者目录超出大小限制。</translation>
+    </message>
+    <message>
+        <source>The recipient key ID or complete fingerprint does not match its binding.</source>
+        <translation>接收密钥 ID 或完整指纹与其身份绑定不匹配。</translation>
+    </message>
+    <message>
+        <source>The recipient private identity was saved, but its public recovery marker could not be committed. Restore the matching recipient card from the profile backup.</source>
+        <translation>接收者私有身份已保存，但公开恢复标记提交失败，请从配置档备份恢复与其匹配的接收卡。</translation>
+    </message>
+    <message>
+        <source>The recipient private key does not match its bound public key. Restore its original profile backup.</source>
+        <translation>接收私钥与绑定的公钥不匹配，请恢复原配置档备份。</translation>
+    </message>
+    <message>
+        <source>The signed recipient card is invalid.</source>
+        <translation>签名接收卡无效。</translation>
+    </message>
+    <message>
+        <source>This profile UUID is already bound to a different local recipient key.</source>
+        <translation>此配置档 UUID 已绑定其他本地接收密钥。</translation>
+    </message>
+    <message>
+        <source>This profile UUID is already bound to a different local signing key.</source>
+        <translation>此配置档 UUID 已绑定其他本地签名密钥。</translation>
+    </message>
+    <message>
+        <source>This profile UUID is already in the recipient directory. Remove that pairing explicitly before creating its local recipient key.</source>
+        <translation>此配置档 UUID 已在接收者目录中，请先显式移除该配对，再创建本地接收密钥。</translation>
+    </message>
+    <message>
+        <source>This recipient UUID is already paired to a different bound key. Remove its existing pairing explicitly before pairing the replacement.</source>
+        <translation>此接收者 UUID 已与其他绑定密钥配对，请先显式移除现有配对，再配对替换密钥。</translation>
+    </message>
+    <message>
+        <source>Windows could not generate the recipient identity.</source>
+        <translation>Windows 无法生成接收身份。</translation>
+    </message>
+    <message>
+        <source>Windows could not open the recipient key provider.</source>
+        <translation>Windows 无法打开接收密钥提供程序。</translation>
+    </message>
+    <message>
+        <source>Windows could not validate the recipient key pair.</source>
+        <translation>Windows 无法校验接收密钥对。</translation>
     </message>
 </context>
 <context>

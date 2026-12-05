@@ -1,5 +1,5 @@
 // input: Explicit UI requests, profile-local settings and bounded portable snapshot bundles.
-// output: Verified publisher trust, immutable signed/unsigned versions and exact durable-intent recovery.
+// output: Publisher trust, separate recipient pairing and exact signed/unsigned intent recovery.
 // pos: Application service. Workers handle bundle/ledger I/O, GUI owns items and model changes.
 // update: Keep app/README.md and folder-sharing verification documentation in sync.
 #include "FolderShareService.h"
@@ -905,6 +905,74 @@ bool FolderShareService::revokePublisher(const QString &publisher)
     d->message = tr("Trust revoked on this receiving profile. Future acceptance is blocked here. Existing copies and other profiles' access remain available.");
     emit identityChanged();
     emit availableChanged();
+    emit stateChanged();
+    return true;
+}
+
+QVariantMap FolderShareService::localRecipientIdentity() const
+{
+    QVariantMap identity;
+    QString error;
+    if (!FolderShareIdentity::localRecipientIdentity(&identity, &error)) identity.insert("error", error);
+    return identity;
+}
+
+QVariantList FolderShareService::pairedRecipients(QString *error) const
+{
+    QVariantList recipients;
+    if (error) error->clear();
+    FolderShareIdentity::pairedRecipients(&recipients, error);
+    return recipients;
+}
+
+bool FolderShareService::createRecipientIdentity()
+{
+    if (d->busy) return d->reject(tr("Wait for the current folder-sharing operation to finish."));
+    auto *settings = MPasteSettings::getInst();
+    QString profile = settings->getFolderSharePublisherId();
+    QString error;
+    if (!FolderShareBundle::isUuid(profile)) {
+        QVariantMap signing;
+        if (!FolderShareIdentity::localIdentity(&signing, &error)) return d->reject(error);
+        profile = signing.value("publisherId").toString();
+        if (!FolderShareBundle::isUuid(profile)) profile = newUuid();
+    }
+    if (!FolderShareIdentity::createRecipientIdentity(profile, &error)) return d->reject(error);
+    if (settings->getFolderSharePublisherId() != profile) {
+        settings->setFolderSharePublisherId(profile);
+        settings->saveSettings();
+    }
+    ++d->generation;
+    d->error.clear();
+    d->message = tr("Recipient key saved. Exchange this public card and confirm its full fingerprint before pairing.");
+    emit identityChanged();
+    emit recipientIdentityChanged();
+    emit stateChanged();
+    return true;
+}
+
+bool FolderShareService::pairRecipient(const QString &text, const QString &fingerprint, const QString &label)
+{
+    if (d->busy) return d->reject(tr("Wait for the current folder-sharing operation to finish."));
+    QString error;
+    if (!FolderShareIdentity::pairRecipient(text, fingerprint, label, &error)) return d->reject(error);
+    ++d->generation;
+    d->error.clear();
+    d->message = tr("Recipient paired in this profile's directory.");
+    emit recipientIdentityChanged();
+    emit stateChanged();
+    return true;
+}
+
+bool FolderShareService::removeRecipient(const QString &profile)
+{
+    if (d->busy) return d->reject(tr("Wait for the current folder-sharing operation to finish."));
+    QString error;
+    if (!FolderShareIdentity::removeRecipient(profile, &error)) return d->reject(error);
+    ++d->generation;
+    d->error.clear();
+    d->message = tr("Recipient pairing removed from this directory. Encrypted delivery and content revocation will be added in later sharing updates.");
+    emit recipientIdentityChanged();
     emit stateChanged();
     return true;
 }

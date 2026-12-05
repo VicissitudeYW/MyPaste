@@ -1,5 +1,5 @@
 // input: Synthetic saved MIME, independent profile processes and an in-memory publisher.
-// output: Paired signatures, bounded identity input, exact MIME and isolated trust/restart recovery.
+// output: Paired signing/recipient identities, bounded input and isolated trust/restart recovery.
 // pos: Optional folder-sharing tests, before normal desktop host initialization.
 // update: Keep tests/sharing/README.md and folder-sharing verification reports in sync.
 #include "FolderShareContracts.h"
@@ -30,6 +30,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLockFile>
 #include <QPointer>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -47,6 +48,7 @@
 #endif
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <wincrypt.h>
 #endif
 
 namespace {
@@ -178,6 +180,36 @@ bool writeBytes(const QString &path, const QByteArray &bytes) {
     QSaveFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
+
+#ifdef Q_OS_WIN
+// Synthetic profile fault injection only. Production never exposes decrypted records.
+bool recipientRecordPlain(const QByteArray &record, QByteArray *plain) {
+    const QByteArray header("MyPaste recipient DPAPI v1\n");
+    if (!record.startsWith(header)) return false;
+    const QByteArray protectedBytes = record.mid(header.size());
+    DATA_BLOB input{DWORD(protectedBytes.size()),
+        reinterpret_cast<BYTE *>(const_cast<char *>(protectedBytes.constData()))};
+    DATA_BLOB output{};
+    if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)) return false;
+    *plain = QByteArray(reinterpret_cast<char *>(output.pbData), output.cbData);
+    SecureZeroMemory(output.pbData, output.cbData);
+    LocalFree(output.pbData);
+    return true;
+}
+bool writeRecipientRecord(const QString &path, const QJsonObject &object) {
+    QByteArray plain = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    const auto wipe = qScopeGuard([&] { plain.fill('\0'); });
+    DATA_BLOB input{DWORD(plain.size()), reinterpret_cast<BYTE *>(plain.data())};
+    DATA_BLOB output{};
+    if (!CryptProtectData(&input, L"MyPaste sharing identity", nullptr, nullptr, nullptr,
+            CRYPTPROTECT_UI_FORBIDDEN, &output)) return false;
+    const QByteArray stored = QByteArray("MyPaste recipient DPAPI v1\n")
+        + QByteArray(reinterpret_cast<char *>(output.pbData), output.cbData);
+    SecureZeroMemory(output.pbData, output.cbData);
+    LocalFree(output.pbData);
+    return writeBytes(path, stored);
+}
+#endif
 
 QByteArray utf16Bytes(const QString &text, bool littleEndian) {
     QByteArray bytes = QByteArray::fromHex(littleEndian ? "fffe" : "feff");
@@ -481,6 +513,123 @@ int execute(QObject *tests, const QString &name) {
 class FolderShareContractPeer final : public QObject {
     Q_OBJECT
 private:
+    void recipientOperation() {
+#ifdef Q_OS_WIN
+        const QString action = qEnvironmentVariable("MPASTE_SHARE_PEER_ACTION");
+        const QString resultPath = qEnvironmentVariable("MPASTE_SHARE_PEER_RESULT");
+        QCOMPARE(QFileInfo(resultPath).absolutePath(), QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        Host host;
+        QVERIFY(host.ready());
+        auto *service = host.application.folderShareService();
+        const QString identityDirectory = FolderShareIdentity::storageDirectory();
+        const QString signingPath = QDir(identityDirectory).filePath("state.dat");
+        const QString markerPath = QDir(identityDirectory).filePath("public.json");
+        if (action == "recipient-damaged-new-signing") {
+            const QString profileBefore = MPasteSettings::getInst()->getFolderSharePublisherId();
+            QVERIFY(!FolderShareBundle::isUuid(profileBefore));
+            QVERIFY(QDir().mkpath(identityDirectory));
+            QVERIFY(writeBytes(QDir(identityDirectory).filePath("recipient-state.dat"), "damaged recipient state"));
+            QSignalSpy signingChanged(service, &FolderShareService::identityChanged);
+            QSignalSpy recipientChanged(service, &FolderShareService::recipientIdentityChanged);
+            QVERIFY(!service->createRecipientIdentity());
+            QVERIFY(!QFileInfo::exists(signingPath) && !QFileInfo::exists(markerPath));
+            QCOMPARE(MPasteSettings::getInst()->getFolderSharePublisherId(), profileBefore);
+            QCOMPARE(signingChanged.count(), 0);
+            QCOMPARE(recipientChanged.count(), 0);
+            QVERIFY(!host.publisher->payload);
+            QVERIFY(writeBytes(resultPath, QJsonDocument(QJsonObject{{"rejectedDamage", true}}).toJson()));
+            return;
+        }
+        const bool newSigning = action == "recipient-create-new-signing";
+        const bool creating = action == "recipient-create" || newSigning;
+        if (creating) {
+            const QString profile = qEnvironmentVariable("MPASTE_SHARE_PEER_SOURCE_ID");
+            if (!profile.isEmpty()) {
+                QVERIFY(FolderShareBundle::isUuid(profile));
+                MPasteSettings::getInst()->setFolderSharePublisherId(profile);
+                MPasteSettings::getInst()->saveSettings();
+            }
+            QVERIFY(service->localRecipientIdentity().isEmpty());
+            QVERIFY(!QFileInfo::exists(QDir(identityDirectory).filePath("recipient-state.dat")));
+            if (!newSigning) QVERIFY(service->createIdentity());
+        }
+        const QByteArray signingBefore = fileBytes(signingPath);
+        const QByteArray markerBefore = fileBytes(markerPath);
+        if (newSigning) QVERIFY(signingBefore.isEmpty() && markerBefore.isEmpty());
+        else QVERIFY(!signingBefore.isEmpty() && !markerBefore.isEmpty());
+        FolderShareDialog dialog(service);
+        if (creating) {
+            auto *create = dialog.findChild<QPushButton *>("createShareRecipientButton");
+            QVERIFY(create && create->isEnabled());
+            create->click();
+            QVERIFY2(service->state().value("error").toString().isEmpty(), qPrintable(service->state().value("error").toString()));
+        } else if (action == "recipient-pair" || action == "recipient-reject-replacement") {
+            const QString text = qEnvironmentVariable("MPASTE_SHARE_PEER_PUBLIC_IDENTITY");
+            const QString fingerprint = qEnvironmentVariable("MPASTE_SHARE_PEER_FINGERPRINT");
+            QVERIFY(!service->pairRecipient(text, QString(64, QLatin1Char('0')), "synthetic recipient"));
+            if (action == "recipient-reject-replacement") {
+                const QByteArray before = fileBytes(QDir(identityDirectory).filePath("recipient-state.dat"));
+                QVERIFY(!service->pairRecipient(text, fingerprint, "synthetic recipient"));
+                QCOMPARE(fileBytes(QDir(identityDirectory).filePath("recipient-state.dat")), before);
+            } else {
+                auto *card = dialog.findChild<QLineEdit *>("pairShareRecipientCard");
+                auto *confirmation = dialog.findChild<QLineEdit *>("pairShareRecipientFingerprint");
+                auto *label = dialog.findChild<QLineEdit *>("pairShareRecipientLabel");
+                auto *pair = dialog.findChild<QPushButton *>("pairShareRecipientButton");
+                QVERIFY(card && confirmation && label && pair && pair->isEnabled());
+                card->setText(text);
+                confirmation->setText(fingerprint);
+                label->setText("synthetic recipient");
+                pair->click();
+                QVERIFY2(service->state().value("error").toString().isEmpty(), qPrintable(service->state().value("error").toString()));
+                const QByteArray before = fileBytes(QDir(identityDirectory).filePath("recipient-state.dat"));
+                QVERIFY(service->pairRecipient(text, fingerprint, "synthetic recipient"));
+                QCOMPARE(fileBytes(QDir(identityDirectory).filePath("recipient-state.dat")), before);
+            }
+        } else if (action == "recipient-remove") {
+            QVERIFY(service->removeRecipient(qEnvironmentVariable("MPASTE_SHARE_PEER_SOURCE_ID")));
+        } else QVERIFY(action == "recipient-restart");
+        const QVariantMap identity = service->localRecipientIdentity();
+        QVERIFY(identity.value("error").toString().isEmpty());
+        QVERIFY(!identity.value("publicCard").toString().isEmpty());
+        QVariantMap parsed;
+        QString error;
+        QVERIFY2(FolderShareIdentity::parseRecipientCard(identity.value("publicCard").toString(), &parsed, &error), qPrintable(error));
+        QCOMPARE(parsed, identity);
+        auto *publicCard = dialog.findChild<QPlainTextEdit *>("shareRecipientCard");
+        auto *display = dialog.findChild<QLabel *>("shareRecipientFingerprint");
+        QVERIFY(publicCard && publicCard->isReadOnly() && display);
+        QCOMPARE(publicCard->toPlainText(), identity.value("publicCard").toString());
+        QVERIFY(display->text().contains(identity.value("fingerprint").toString()));
+        if (!newSigning) {
+            QCOMPARE(fileBytes(signingPath), signingBefore);
+            QCOMPARE(fileBytes(markerPath), markerBefore);
+        } else {
+            QVERIFY(!fileBytes(signingPath).isEmpty() && !fileBytes(markerPath).isEmpty());
+            QCOMPARE(MPasteSettings::getInst()->getFolderSharePublisherId(), identity.value("profileId").toString());
+        }
+        const QVariantList recipients = service->pairedRecipients(&error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QJsonArray recipientResults;
+        for (const QVariant &value : recipients) {
+            const QVariantMap recipient = value.toMap();
+            recipientResults.append(QJsonObject{{"profileId", recipient.value("profileId").toString()},
+                {"keyId", recipient.value("keyId").toString()}, {"fingerprint", recipient.value("fingerprint").toString()},
+                {"publicCard", recipient.value("publicCard").toString()}, {"label", recipient.value("label").toString()}});
+        }
+        const QVariantMap signing = service->localIdentity();
+        QJsonObject result{{"publicCard", identity.value("publicCard").toString()},
+            {"profileId", identity.value("profileId").toString()}, {"keyId", identity.value("keyId").toString()},
+            {"fingerprint", identity.value("fingerprint").toString()},
+            {"publicIdentity", signing.value("publicIdentity").toString()},
+            {"signingFingerprint", signing.value("fingerprint").toString()},
+            {"recipients", recipientResults}};
+        QVERIFY(!host.publisher->payload);
+        QVERIFY(writeBytes(resultPath, QJsonDocument(result).toJson()));
+#else
+        QFAIL("Recipient identity requires Windows CNG");
+#endif
+    }
     void authenticatedOperation() {
 #ifdef Q_OS_WIN
         const QString action = qEnvironmentVariable("MPASTE_SHARE_PEER_ACTION");
@@ -699,6 +848,10 @@ private slots:
         const QString action = qEnvironmentVariable("MPASTE_SHARE_PEER_ACTION");
         const QString exchange = qEnvironmentVariable("MPASTE_SHARE_PEER_EXCHANGE");
         const QString resultPath = qEnvironmentVariable("MPASTE_SHARE_PEER_RESULT");
+        if (action.startsWith(QStringLiteral("recipient-"))) {
+            recipientOperation();
+            return;
+        }
         if (action.startsWith(QStringLiteral("auth-"))) {
             authenticatedOperation();
             return;
@@ -793,6 +946,238 @@ private slots:
 class FolderShareContracts final : public QObject {
     Q_OBJECT
 private slots:
+    void recipientIdentityPairingAndRestart() {
+#ifdef Q_OS_WIN
+        QVERIFY(isolated());
+        const QString root = QDir(RuntimeProfile::rootDir()).filePath("artifacts/recipient-profiles-" + newId());
+        const QString a = QDir(root).filePath("A");
+        const QString b = QDir(root).filePath("B");
+        const QString replacement = QDir(root).filePath("replacement-B");
+        const QJsonObject identityA = runPeer(a, {}, "recipient-create-new-signing");
+        const QJsonObject identityB = runPeer(b, {}, "recipient-create");
+        QVERIFY(!identityA.isEmpty() && !identityB.isEmpty());
+        QVERIFY(identityA.value("keyId") != identityB.value("keyId"));
+        QVERIFY(identityA.value("fingerprint") != identityA.value("signingFingerprint"));
+        const QJsonObject pairedA = runPeer(a, {}, "recipient-pair", {}, {}, {},
+            identityB.value("publicCard").toString(), identityB.value("fingerprint").toString());
+        QVERIFY(!pairedA.isEmpty());
+        QCOMPARE(pairedA.value("publicCard"), identityA.value("publicCard"));
+        QCOMPARE(pairedA.value("recipients").toArray().size(), 1);
+        const QJsonObject pairedB = runPeer(b, {}, "recipient-pair", {}, {}, {},
+            identityA.value("publicCard").toString(), identityA.value("fingerprint").toString());
+        QVERIFY(!pairedB.isEmpty());
+        QCOMPARE(pairedB.value("recipients").toArray().size(), 1);
+        for (const auto &profile : {qMakePair(a, pairedA), qMakePair(b, pairedB)}) {
+            const QJsonObject restarted = runPeer(profile.first, {}, "recipient-restart");
+            QVERIFY(!restarted.isEmpty());
+            QCOMPARE(restarted, profile.second);
+        }
+        const QJsonObject replacementB = runPeer(replacement, {}, "recipient-create", {}, {},
+            identityB.value("profileId").toString());
+        QVERIFY(!replacementB.isEmpty());
+        QCOMPARE(replacementB.value("profileId"), identityB.value("profileId"));
+        QVERIFY(replacementB.value("keyId") != identityB.value("keyId"));
+        const QJsonObject selfRejected = runPeer(b, {}, "recipient-reject-replacement", {}, {}, {},
+            replacementB.value("publicCard").toString(), replacementB.value("fingerprint").toString());
+        QCOMPARE(selfRejected, pairedB);
+        const QJsonObject rejected = runPeer(a, {}, "recipient-reject-replacement", {}, {}, {},
+            replacementB.value("publicCard").toString(), replacementB.value("fingerprint").toString());
+        QCOMPARE(rejected, pairedA);
+        const QJsonObject removed = runPeer(a, {}, "recipient-remove", {}, {}, identityB.value("profileId").toString());
+        QVERIFY(!removed.isEmpty());
+        QVERIFY(removed.value("recipients").toArray().isEmpty());
+        const QJsonObject repaired = runPeer(a, {}, "recipient-pair", {}, {}, {},
+            replacementB.value("publicCard").toString(), replacementB.value("fingerprint").toString());
+        QVERIFY(!repaired.isEmpty());
+        QCOMPARE(repaired.value("recipients").toArray().at(0).toObject().value("keyId"), replacementB.value("keyId"));
+#else
+        QSKIP("Recipient identity requires Windows CNG");
+#endif
+    }
+
+    void recipientIdentityRejectsDamageAndPreservesCompatibility() {
+#ifdef Q_OS_WIN
+        QVERIFY(isolated());
+        const QString root = QDir(RuntimeProfile::rootDir()).filePath("artifacts/recipient-boundaries-" + newId());
+        const QJsonObject damagedFresh = runPeer(QDir(root).filePath("damaged-fresh"), {}, "recipient-damaged-new-signing");
+        QVERIFY(damagedFresh.value("rejectedDamage").toBool());
+        const QJsonObject remote = runPeer(QDir(root).filePath("remote"), {}, "recipient-create");
+        QVERIFY(!remote.isEmpty());
+        Host host;
+        QVERIFY(host.ready());
+        auto *service = host.application.folderShareService();
+        QVERIFY(service->createIdentity());
+        QVERIFY(service->pairPublisher(remote.value("publicIdentity").toString(),
+            remote.value("signingFingerprint").toString(), "existing publisher"));
+        const QString directory = FolderShareIdentity::storageDirectory();
+        const QString statePath = QDir(directory).filePath("state.dat");
+        const QString publicPath = QDir(directory).filePath("public.json");
+        const QString recipientPath = QDir(directory).filePath("recipient-state.dat");
+        const QString markerPath = QDir(directory).filePath("recipient-public.json");
+        const QByteArray signingBefore = fileBytes(statePath);
+        const QByteArray publicBefore = fileBytes(publicPath);
+        const QVariantList trustBefore = service->trustedPublishers();
+        QVERIFY(service->createRecipientIdentity());
+        const QVariantMap identity = service->localRecipientIdentity();
+        QVERIFY(identity.value("error").toString().isEmpty());
+        const QString card = remote.value("publicCard").toString();
+        const QString fingerprint = remote.value("fingerprint").toString();
+        QString error;
+        QVariantMap parsed;
+        QVERIFY(FolderShareIdentity::parseRecipientCard(card, &parsed, &error));
+        const auto signedLocalCard = [&](const QByteArray &encryptionKey) {
+            QJsonObject binding{{"schema", "mpaste.folder-share.recipient"}, {"version", 1},
+                {"profileId", identity.value("profileId").toString()},
+                {"signingPublicKey", QString::fromLatin1(identity.value("signingPublicKey").toByteArray().toBase64())},
+                {"algorithm", "ECDH-P256"}, {"encryptionPublicKey", QString::fromLatin1(encryptionKey.toBase64())}};
+            const QByteArray bytes = QJsonDocument(binding).toJson(QJsonDocument::Compact);
+            QByteArray signingKey;
+            QByteArray signature;
+            if (!FolderShareIdentity::sign(identity.value("profileId").toString(),
+                    QByteArray("MyPaste recipient binding v1\n") + bytes, &signingKey, &signature, &error)) return QString();
+            binding.insert("keyId", FolderShareIdentity::fingerprint(QByteArray("MyPaste recipient key ID v1\n") + bytes));
+            binding.insert("fingerprint", FolderShareIdentity::fingerprint(QByteArray("MyPaste recipient fingerprint v1\n") + bytes));
+            binding.insert("signature", QString::fromLatin1(signature.toBase64()));
+            return QString::fromUtf8(QJsonDocument(binding).toJson(QJsonDocument::Compact));
+        };
+        QByteArray invalidKey = identity.value("encryptionPublicKey").toByteArray();
+        for (int index = 8; index < invalidKey.size(); ++index) invalidKey[index] = '\0';
+        const QString invalidPoint = signedLocalCard(invalidKey);
+        QVERIFY(!invalidPoint.isEmpty());
+        QVERIFY(!FolderShareIdentity::parseRecipientCard(invalidPoint, &parsed, &error));
+        const QString replacedLocal = signedLocalCard(QByteArray::fromBase64(
+            QJsonDocument::fromJson(card.toUtf8()).object().value("encryptionPublicKey").toString().toLatin1()));
+        QVERIFY(FolderShareIdentity::parseRecipientCard(replacedLocal, &parsed, &error));
+        const QByteArray beforeSelfRejection = fileBytes(recipientPath);
+        QVERIFY(!service->pairRecipient(replacedLocal, parsed.value("fingerprint").toString(), "local replacement"));
+        QCOMPARE(fileBytes(recipientPath), beforeSelfRejection);
+        QVERIFY(!service->pairRecipient(card, fingerprint.left(63), "remote"));
+        const QJsonObject original = QJsonDocument::fromJson(card.toUtf8()).object();
+        for (const QString &field : {QStringLiteral("encryptionPublicKey"), QStringLiteral("signingPublicKey"),
+                QStringLiteral("profileId"), QStringLiteral("algorithm"), QStringLiteral("signature")}) {
+            QJsonObject changed = original;
+            if (field == "profileId") changed.insert(field, newId());
+            else if (field == "algorithm") changed.insert(field, "ECDH-P384");
+            else if (field == "signature") changed.insert(field, QString::fromLatin1(QByteArray(64, '\0').toBase64()));
+            else changed.insert(field, QJsonDocument::fromJson(identity.value("publicCard").toString().toUtf8()).object().value(field));
+            QVERIFY(!FolderShareIdentity::parseRecipientCard(QString::fromUtf8(QJsonDocument(changed).toJson(QJsonDocument::Compact)), &parsed, &error));
+        }
+        QJsonObject changed = original;
+        changed.insert("version", 1e100);
+        QVERIFY(!FolderShareIdentity::parseRecipientCard(QString::fromUtf8(QJsonDocument(changed).toJson(QJsonDocument::Compact)), &parsed, &error));
+        changed = original;
+        changed.insert("encryptionPublicKey", original.value("encryptionPublicKey").toString() + "=");
+        QVERIFY(!FolderShareIdentity::parseRecipientCard(QString::fromUtf8(QJsonDocument(changed).toJson(QJsonDocument::Compact)), &parsed, &error));
+        const QString duplicate = card.left(card.size() - 1) + ",\"version\":1}";
+        QVERIFY(!FolderShareIdentity::parseRecipientCard(duplicate, &parsed, &error));
+        QVERIFY(!FolderShareIdentity::parseRecipientCard(card + " ", &parsed, &error));
+        QVERIFY(!FolderShareIdentity::parseRecipientCard(QString(FolderShareIdentity::MaxRecipientCardBytes + 1, QLatin1Char('x')), &parsed, &error));
+        QVERIFY(!service->pairRecipient(card, fingerprint, QString(257, QLatin1Char('x'))));
+        QVERIFY(!service->pairRecipient(card, fingerprint, QString(QChar::Null)));
+        QVERIFY(service->pairRecipient(card, fingerprint, "remote"));
+        QCOMPARE(service->pairedRecipients(&error).size(), 1);
+        QVERIFY(error.isEmpty());
+        FolderShareDialog dialog(service);
+        auto *input = dialog.findChild<QLineEdit *>("pairShareRecipientCard");
+        QVERIFY(input);
+        QCOMPARE(input->maxLength(), FolderShareIdentity::MaxRecipientCardBytes);
+        input->setText(QString(FolderShareIdentity::MaxRecipientCardBytes + 20, QLatin1Char('x')));
+        QCOMPARE(input->text().size(), FolderShareIdentity::MaxRecipientCardBytes);
+        input->clear();
+        input->insert(QString(FolderShareIdentity::MaxRecipientCardBytes + 20, QLatin1Char('x')));
+        QCOMPARE(input->text().size(), FolderShareIdentity::MaxRecipientCardBytes);
+        const QByteArray recipientBefore = fileBytes(recipientPath);
+        const QByteArray markerBefore = fileBytes(markerPath);
+        QSignalSpy changedSignal(service, &FolderShareService::recipientIdentityChanged);
+        {
+            QLockFile held(QDir(directory).filePath("state.lock"));
+            QVERIFY(held.tryLock(0));
+            QVERIFY(!service->createRecipientIdentity());
+            QVERIFY(!service->pairRecipient(card, fingerprint, "remote"));
+            QVERIFY(!service->localRecipientIdentity().value("error").toString().isEmpty());
+            QVERIFY(service->pairedRecipients(&error).isEmpty());
+            QVERIFY(!error.isEmpty());
+        }
+        QCOMPARE(fileBytes(recipientPath), recipientBefore);
+        const auto restore = qScopeGuard([&] {
+            QDir().rmdir(recipientPath);
+            QDir().rmdir(markerPath);
+            writeBytes(recipientPath, recipientBefore);
+            writeBytes(markerPath, markerBefore);
+        });
+        QVERIFY(QFile::remove(recipientPath));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(!service->removeRecipient(remote.value("profileId").toString()));
+        QVERIFY(QDir().mkdir(recipientPath));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(QDir().rmdir(recipientPath));
+        QVERIFY(writeBytes(recipientPath, "damaged recipient state"));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(writeBytes(recipientPath, recipientBefore));
+        QVERIFY(QFile::remove(markerPath));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(QDir().mkdir(markerPath));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(QDir().rmdir(markerPath));
+        QVERIFY(writeBytes(markerPath, card.toUtf8()));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(writeBytes(markerPath, markerBefore));
+        QByteArray plain;
+        QVERIFY(recipientRecordPlain(recipientBefore, &plain));
+        const auto clearPlain = qScopeGuard([&] { plain.fill('\0'); });
+        QJsonObject protectedState = QJsonDocument::fromJson(plain).object();
+        QByteArray privateKey = QByteArray::fromBase64(protectedState.value("privateKey").toString().toLatin1());
+        const auto clearKey = qScopeGuard([&] { privateKey.fill('\0'); });
+        QCOMPARE(privateKey.size(), 104);
+        privateKey[103] = char(privateKey.at(103) ^ 1);
+        protectedState.insert("privateKey", QString::fromLatin1(privateKey.toBase64()));
+        QVERIFY(writeRecipientRecord(recipientPath, protectedState));
+        QVERIFY(!service->createRecipientIdentity());
+        QVERIFY(!service->localRecipientIdentity().value("error").toString().isEmpty());
+        QVERIFY(writeBytes(recipientPath, recipientBefore));
+        QVERIFY(service->localRecipientIdentity().value("error").toString().isEmpty());
+        QCOMPARE(changedSignal.count(), 0);
+        QCOMPARE(fileBytes(statePath), signingBefore);
+        QCOMPARE(fileBytes(publicPath), publicBefore);
+        QCOMPARE(service->trustedPublishers(), trustBefore);
+        const QVariantMap signing = service->localIdentity();
+        QString publisher;
+        QByteArray publicKey;
+        QVERIFY(FolderShareIdentity::parsePublicText(signing.value("publicIdentity").toString(), &publisher, &publicKey, &error));
+        QCOMPARE(publicKey, signing.value("publicKey").toByteArray());
+        QTemporaryDir exchange(QDir(root).filePath("packages-XXXXXX"));
+        QVERIFY(exchange.isValid());
+        for (int mode : {1, 2, 3}) {
+            FolderShareBundle::Snapshot snapshot;
+            snapshot.id = newId();
+            snapshot.publisherId = publisher;
+            snapshot.sourceTime = QDateTime::currentDateTimeUtc();
+            snapshot.type = Text;
+            snapshot.mime = fixtureMime(false);
+            if (mode == 2) {
+                snapshot.version = 2;
+                snapshot.originPublisherId = publisher;
+                snapshot.lineageId = newId();
+            }
+            FolderShareBundle::Prepared prepared;
+            QVERIFY2(FolderShareBundle::serialize(exchange.path(), snapshot, &prepared, &error), qPrintable(error));
+            if (mode == 3) QVERIFY(FolderShareBundle::authenticate(&prepared, &error));
+            QVERIFY(FolderShareBundle::stage(exchange.path(), prepared, &error));
+            QVERIFY(FolderShareBundle::commit(exchange.path(), prepared, &error));
+            FolderShareBundle::Snapshot decoded;
+            QVERIFY(FolderShareBundle::read(exchange.path(), snapshot.id, &decoded, &error));
+            QCOMPARE(decoded.version, snapshot.version);
+            QCOMPARE(decoded.authenticated, mode == 3);
+            QCOMPARE(decoded.mime, snapshot.mime);
+        }
+        QCOMPARE(fileBytes(statePath), signingBefore);
+        QCOMPARE(fileBytes(publicPath), publicBefore);
+        QVERIFY(!host.publisher->payload);
+#else
+        QSKIP("Recipient identity requires Windows CNG");
+#endif
+    }
+
     void authenticatedProfilesRoundtripAndRestart() {
 #ifdef Q_OS_WIN
         QVERIFY(isolated());
@@ -961,7 +1346,7 @@ private slots:
 
         FolderShareDialog dialog(service, {{"history", "History"}, {"target", "Target"}});
         auto *pages = dialog.findChild<QTabWidget *>("sharePages");
-        QVERIFY(pages && pages->count() == 2);
+        QVERIFY(pages && pages->count() == 3);
         auto *fingerprint = dialog.findChild<QLabel *>("shareIdentityFingerprint");
         QVERIFY(fingerprint && fingerprint->textFormat() == Qt::PlainText);
         QVERIFY(fingerprint->text().contains(localIdentity.value("fingerprint").toString()));

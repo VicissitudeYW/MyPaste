@@ -1,5 +1,5 @@
 // input: Frozen FolderShareService API, board names and explicit user actions.
-// output: Source/version controls and publisher trust pages with bounded public identity input.
+// output: Source/version controls, publisher trust and signed recipient pairing with bounded input.
 // pos: Shared modeless folder snapshot dialog, opened only on user action.
 // update: Keep widget/README.md and translations/README.md in sync.
 #include "FolderShareDialog.h"
@@ -104,6 +104,73 @@ FolderShareDialog::FolderShareDialog(FolderShareService *service,
     identityLayout->addLayout(trustRow);
     identityPageLayout->addWidget(identityGroup);
     identityPageLayout->addStretch();
+    auto *recipientPage = new QWidget(tabs);
+    tabs->addTab(recipientPage, tr("Recipient pairing"));
+    auto *recipientLayout = new QVBoxLayout(recipientPage);
+    auto *recipientNotice = new QLabel(tr("Create a recipient key for this profile and exchange its signed public card through a trusted channel. Confirm every character of the full fingerprint before pairing. Encrypted content delivery will be added in a later sharing update."), recipientPage);
+    recipientNotice->setTextFormat(Qt::PlainText);
+    recipientNotice->setWordWrap(true);
+    recipientLayout->addWidget(recipientNotice);
+    createRecipient_ = new QPushButton(tr("Create this profile's recipient key"), recipientPage);
+    createRecipient_->setObjectName(QStringLiteral("createShareRecipientButton"));
+    createRecipient_->setAutoDefault(false);
+    recipientLayout->addWidget(createRecipient_);
+    recipientFingerprint_ = new QLabel(recipientPage);
+    recipientFingerprint_->setObjectName(QStringLiteral("shareRecipientFingerprint"));
+    recipientFingerprint_->setTextFormat(Qt::PlainText);
+    recipientFingerprint_->setWordWrap(true);
+    recipientFingerprint_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+    recipientLayout->addWidget(recipientFingerprint_);
+    recipientCard_ = new QPlainTextEdit(recipientPage);
+    recipientCard_->setObjectName(QStringLiteral("shareRecipientCard"));
+    recipientCard_->setReadOnly(true);
+    recipientCard_->setMaximumHeight(110);
+    recipientCard_->setAccessibleName(tr("This profile's public recipient card"));
+    recipientLayout->addWidget(recipientCard_);
+    auto *recipientForm = new QFormLayout;
+    pairRecipientCard_ = new QLineEdit(recipientPage);
+    pairRecipientCard_->setObjectName(QStringLiteral("pairShareRecipientCard"));
+    pairRecipientCard_->setMaxLength(FolderShareIdentity::MaxRecipientCardBytes);
+    pairRecipientCard_->setPlaceholderText(tr("Paste the recipient's signed public card"));
+    recipientForm->addRow(tr("Recipient public card"), pairRecipientCard_);
+    pairRecipientFingerprint_ = new QLineEdit(recipientPage);
+    pairRecipientFingerprint_->setObjectName(QStringLiteral("pairShareRecipientFingerprint"));
+    pairRecipientFingerprint_->setMaxLength(64);
+    pairRecipientFingerprint_->setPlaceholderText(tr("All 64 fingerprint characters confirmed through a separately trusted channel"));
+    recipientForm->addRow(tr("Confirmed full fingerprint"), pairRecipientFingerprint_);
+    pairRecipientLabel_ = new QLineEdit(recipientPage);
+    pairRecipientLabel_->setObjectName(QStringLiteral("pairShareRecipientLabel"));
+    pairRecipientLabel_->setMaxLength(256);
+    recipientForm->addRow(tr("Local recipient label"), pairRecipientLabel_);
+    recipientLayout->addLayout(recipientForm);
+    pairRecipient_ = new QPushButton(tr("Pair confirmed recipient"), recipientPage);
+    pairRecipient_->setObjectName(QStringLiteral("pairShareRecipientButton"));
+    pairRecipient_->setAutoDefault(false);
+    recipientLayout->addWidget(pairRecipient_);
+    recipients_ = new QComboBox(recipientPage);
+    recipients_->setObjectName(QStringLiteral("pairedShareRecipients"));
+    recipients_->setAccessibleName(tr("Paired recipients in this profile's directory"));
+    recipientLayout->addWidget(recipients_);
+    removeRecipient_ = new QPushButton(tr("Remove selected recipient pairing"), recipientPage);
+    removeRecipient_->setObjectName(QStringLiteral("removeShareRecipientButton"));
+    removeRecipient_->setAutoDefault(false);
+    removeRecipient_->setToolTip(tr("Remove this directory entry before pairing a replacement key for the same profile."));
+    recipientLayout->addWidget(removeRecipient_);
+    recipientLayout->addStretch();
+    connect(createRecipient_, &QPushButton::clicked, this, [this] {
+        localError_.clear();
+        if (service_) service_->createRecipientIdentity();
+    });
+    connect(pairRecipient_, &QPushButton::clicked, this, [this] {
+        localError_.clear();
+        if (service_) service_->pairRecipient(pairRecipientCard_->text(),
+            pairRecipientFingerprint_->text(), pairRecipientLabel_->text());
+    });
+    connect(removeRecipient_, &QPushButton::clicked, this, [this] {
+        localError_.clear();
+        if (service_) service_->removeRecipient(recipients_->currentData().toString());
+    });
+    connect(recipients_, &QComboBox::currentIndexChanged, this, &FolderShareDialog::refreshState);
     authenticated_ = new QCheckBox(tr("Sign new snapshots and linked roots with this profile's identity"), this);
     authenticated_->setObjectName(QStringLiteral("authenticatedSharePublication"));
     authenticated_->setToolTip(tr("Authenticated relations keep their signed mode for every update. Pair each incoming publisher explicitly."));
@@ -248,6 +315,9 @@ FolderShareDialog::FolderShareDialog(FolderShareService *service,
     connect(publishLinked_, &QPushButton::clicked, this, &FolderShareDialog::publishLinkedRoot);
     if (service_) connect(service_, &FolderShareService::identityChanged, this, &FolderShareDialog::refreshIdentity);
     refreshIdentity();
+    if (service_) connect(service_, &FolderShareService::recipientIdentityChanged,
+        this, &FolderShareDialog::refreshRecipientIdentity);
+    refreshRecipientIdentity();
     connect(importLinked_, &QPushButton::clicked, this, &FolderShareDialog::importAndLink);
     connect(publishUpdate_, &QPushButton::clicked, this, &FolderShareDialog::publishUpdate);
     connect(applyUpdate_, &QPushButton::clicked, this, &FolderShareDialog::applyUpdate);
@@ -390,6 +460,32 @@ void FolderShareDialog::refreshIdentity() {
     refreshState();
 }
 
+void FolderShareDialog::refreshRecipientIdentity() {
+    const QVariantMap identity = service_ ? service_->localRecipientIdentity() : QVariantMap();
+    recipientCard_->setPlainText(identity.value(QStringLiteral("publicCard")).toString());
+    QString error = identity.value(QStringLiteral("error")).toString();
+    QString directoryError;
+    const QVariantList recipients = service_ ? service_->pairedRecipients(&directoryError) : QVariantList();
+    if (error.isEmpty()) error = directoryError;
+    recipientFingerprint_->setText(!error.isEmpty() ? error : identity.isEmpty()
+        ? tr("Create a recipient key explicitly to export this profile's public card.")
+        : tr("Profile %1\nFull recipient fingerprint %2").arg(
+            identity.value(QStringLiteral("profileId")).toString(), identity.value(QStringLiteral("fingerprint")).toString()));
+    const QString selected = recipients_->currentData().toString();
+    const QSignalBlocker block(recipients_);
+    recipients_->clear();
+    for (const QVariant &value : recipients) {
+        const QVariantMap recipient = value.toMap();
+        const QString id = recipient.value(QStringLiteral("profileId")).toString();
+        const QString label = recipient.value(QStringLiteral("label")).toString();
+        recipients_->addItem((label.isEmpty() ? id : label) + QStringLiteral(" · ")
+            + recipient.value(QStringLiteral("fingerprint")).toString(), id);
+    }
+    const int index = recipients_->findData(selected);
+    if (index >= 0) recipients_->setCurrentIndex(index);
+    refreshState();
+}
+
 void FolderShareDialog::refreshAvailable() {
     const auto *selected = available_->currentItem();
     const QString selectedId = selected ? selected->data(Qt::UserRole).toString() : QString();
@@ -464,6 +560,13 @@ void FolderShareDialog::refreshState() {
     const QVariantMap state = service_ ? service_->state() : QVariantMap();
     const bool busy = state.value(QStringLiteral("busy")).toBool();
     const bool enabled = service_ && !busy;
+    createRecipient_->setEnabled(enabled);
+    pairRecipient_->setEnabled(enabled);
+    pairRecipientCard_->setEnabled(enabled);
+    pairRecipientFingerprint_->setEnabled(enabled);
+    pairRecipientLabel_->setEnabled(enabled);
+    recipients_->setEnabled(enabled);
+    removeRecipient_->setEnabled(enabled && recipients_->currentIndex() >= 0);
     createIdentity_->setEnabled(enabled);
     pair_->setEnabled(enabled);
     pairIdentity_->setEnabled(enabled);

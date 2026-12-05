@@ -1,6 +1,6 @@
 <!--
 input: 依赖所属目录的真实结构、职责与文件变化。
-output: 提供翻译目录说明，记录 checked 删除错误、共享日历保留设置与人工身份配对的翻译同步规则。
+output: 提供翻译目录说明，记录 checked 删除、共享日历保留、本地推理与签名及接收者配对身份的译文同步规则。
 pos: 目录级维护文档与变更约束入口。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
@@ -53,3 +53,5 @@ P17b 在 Main、QuickPanelHost、LocalWritingSettingsDialog、PanelRelatedItemsD
 ## P13d1 历史保留设置
 
 在 `HistoryRetentionSettingsWidget` 独立 context 定向新增共享内容、单位、明确保存、缩短确认、延后生效与保存反馈译文，在 `MPasteSettings` 新增输入/日期/配置异常/checked 保存错误，在 `QuickPanelHost` 新增托盘标题。新字符串清单由 `build/p13d1-new-strings.json` 提供，保留原条目状态与位置。
+
+P18d1 在 FolderShareIdentity、FolderShareService 和 FolderShareDialog 三个上下文定点插入 34 条简中译文，覆盖接收卡创建与导出、完整指纹配对、目录移除、本机及已知 UUID 换钥拒绝、原生接收密钥校验和记录恢复错误。动态错误源字符串按本片前后源码差异提取并核对。保留全部既有 XML 消息、位置和状态，源字符串清单位于 `build/p18d1-strings.json`。lrelease 与实际界面验收由主任务执行。

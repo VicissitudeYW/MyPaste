@@ -1,5 +1,5 @@
-<!-- input: Isolated sharing entry points, synthetic MIME and genuine Windows signing identities.
-     output: Sharing contract scope, bounded identity input and recorded runtime verification.
+<!-- input: Isolated sharing entry points, synthetic MIME and Windows signing/recipient identities.
+     output: Sharing contract scope, bounded public cards, protected-key faults and recorded runtime verification.
      update: Keep contract function names and owning verification reports in sync. -->
 # 文件夹共享契约
 
@@ -34,3 +34,11 @@ P18c 新增两组 Windows CNG 认证契约，可用 `MPASTE_SHARING_CONTRACTS_FI
 保护存储负例使用私钥状态单独缺失、状态路径变为目录、受保护记录损坏三个条件，核对身份创建或配对拒绝且无 `identityChanged`。这些源码未注入 QSaveFile 实际 commit 失败，也未单独合成认证 `publishUpdate` 的 pending 重启。两组复用 offscreen、CREATE_NO_WINDOW 和内存发布边界。
 
 2026-12-05 主任务在首轮修复前完成 Debug 构建与 lrelease。两个认证组及两个既有关联组均通过，QtTest 合计 6 passed、0 failed、0 skipped，包含 init/cleanup，用时 6518 ms。证据位于 `build/p18c-build.txt`、`build/p18c-lrelease.txt` 和 `build/p18c-contract-20261205-193053-515523/`。独立审查确认原生错误覆盖与公开身份输入上限两项 P2，首轮修复已补入源码，新增输入断言及修复后的运行结果待主任务复验。非 Windows 运行与真实桌面验收待独立执行。
+
+P18d1 增加两个 Windows 接收身份契约组，通过 `MPASTE_SHARING_CONTRACTS_FILTER=recipientIdentityPairingAndRestart,recipientIdentityRejectsDamageAndPreservesCompatibility` 定向选择。实现代理仅做静态检查，实际构建、lrelease 与契约执行由主任务记录。
+
+`recipientIdentityPairingAndRestart` 通过独立隐藏 A/B profile 检查显式创建的不同签名绑定和接收指纹。A 从无签名身份状态经真实共享对话框的创建按钮生成身份，B 在既有签名身份上创建接收密钥。两端经实际对话框输入并配对，错误完整指纹拒绝，相同卡片与备注重复配对保留记录字节。重启比较公开卡片与目录，同 UUID 的替换密钥同时对已知远端和本机身份拒绝，显式移除远端目录项后才接受替换卡。
+
+`recipientIdentityRejectsDamageAndPreservesCompatibility` 先用无签名身份的损坏 profile 检查创建失败及 UUID 和签名文件保持原值，再用正常 service 创建本机身份并保留既有发布者信任，检查规范卡片、原生无效曲线点、有效签名但本机接收公钥失配、签名或绑定篡改、未知算法、版本溢出、畸形 Base64、重复 JSON 字段、尾随字节、输入超限、备注与指纹错误。卡片控件的 `setText` 和 `insert` 均检查 2048 字符截断。同组持有共用 `state.lock` 检查拒绝，并在合成 profile 内注入接收记录或标记缺失、目录路径、受保护记录损坏、标记失配和重新 DPAPI 保护的错误私钥标量，确认读取和显式创建失败且无接收身份成功信号。检查原 `state.dat`、`public.json` 和发布者信任字节，随后经既有序列化、stage、commit、read 检查 v1、v2 和签名 v3 的 MIME 与格式解释。
+
+新增 peer action 为 `recipient-damaged-new-signing`、`recipient-create-new-signing`、`recipient-create`、`recipient-pair`、`recipient-reject-replacement`、`recipient-remove` 与 `recipient-restart`，复用已有 `--sharing-contract-peer` 和公开身份/指纹参数。结果 JSON 仅包含公开身份、公开接收卡和公开目录，合成证据位于 `artifacts/recipient-profiles-<UUID>/` 与 `artifacts/recipient-boundaries-<UUID>/`。所有进程复用 offscreen、CREATE_NO_WINDOW 和空内存发布边界。实际 QSaveFile commit 失败、非 Windows 执行、真实桌面视觉和人工跨设备指纹核对待独立验证。两个接收文件同时丢失的历史无法从剩余状态识别。

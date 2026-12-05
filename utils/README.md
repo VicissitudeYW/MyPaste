@@ -1,6 +1,6 @@
 <!--
 input: 依赖 utils 目录的实际结构、工具职责与近期实现变化。
-output: 提供 utils 目录说明，记录 checked 删除与过期清理、共享日历保留设置、本地服务及共享身份职责。
+output: 提供 utils 目录说明，记录 checked 删除与过期清理、共享日历保留、签名与接收密钥保护及本地服务职责。
 pos: 工具层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -142,6 +142,12 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 P18c 的 `FolderShareIdentity.h/.cpp` 使用 Windows CNG ECDSA P-256，公钥 blob 固定 72 字节、私钥 blob 104 字节、原始签名 64 字节。签名摘要为 `SHA256("MyPaste folder-share signature v1\n" || publicKeyBlob || exactStatement)`。v3 envelope 严格限定 `schema/version/id/publicKey/statement/signature`，其中后三项为规范填充 Base64，statement 为完整 compact v1/v2 JSON 字节。校验先验证签名，再沿原始包 decoder 核对全部元数据、版本关系、MIME 描述和载荷摘要，拒绝嵌套认证与错误认证回退。
 
 共享身份位于当前配置或隔离 profile 的 `folder-sharing/identity/`，专用 `state.dat` 通过当前用户 DPAPI、私有 DACL、独立锁和原子提交保存密钥及最多 256 个本地信任记录，总记录上限 256 KiB。公开身份文本为有界 2 KiB 的严格 v1 JSON，包含 publisher UUID 与公钥，完整指纹为公钥 blob 的 64 位小写 SHA-256 十六进制。`public.json` 恢复标记用于识别私钥文件单独缺失。状态损坏、保护失败和 UUID 换钥均拒绝使用，创建失败后的显式重试复用已保存密钥。整个身份目录及恢复标记同时丢失时无法识别先前身份。私钥只用于本地签名，包、公开身份、MIME 和测试结果仅携带公钥信息。公开身份解析及 v3 envelope 解码保留原生密钥校验与验签返回的明确错误。其他平台的身份 API 返回明确的 Windows CNG 依赖错误，原有 v1/v2 共享继续可用。
+
+P18d1 由 `FolderShareIdentity` 显式创建独立的 Windows CNG ECDH P-256 接收密钥。公开接收卡为严格 compact JSON，绑定 profile UUID、签名公钥、`ECDH-P256` 与接收公钥，现有 ECDSA 身份签署带域前缀的规范绑定。key ID 和完整指纹分别通过独立域前缀计算 SHA-256，指纹须逐字确认。解析核对精确字段、规范 Base64、72 字节原生公钥、64 字节签名与完整绑定，输入上限为 2048 UTF-8 字节。
+
+独立 `recipient-state.dat` 使用当前用户 DPAPI、私有 DACL、256 KiB 上限与原子提交，保存本地接收私钥和最多 256 个接收者目录项。`recipient-public.json` 是本地公开接收卡恢复标记，全部读写共用已有 `state.lock`，创建签名身份前释放并重新取得锁。加载私钥时核对原生导出的公钥，并用临时双向 ECDH 与显式 SHA-256 KDF 校验私钥和绑定公钥一致，临时结果只在内部比较后清零并销毁句柄。标记或记录单独缺失、损坏、路径异常和绑定失配均返回错误，显式创建也拒绝重新生成。两份接收文件同时丢失时无法识别既有接收身份。
+
+配对目录按 UUID 绑定完整 key ID，同一 UUID 换钥需先显式移除目录项再重新配对。本机已绑定的签名或接收密钥冲突同样拒绝。相同绑定和备注的重复配对保持记录字节，更新备注保留原签名接收卡。公开接口返回卡片、公钥、指纹和目录信息，接收私钥及临时派生结果留在后端。接收目录操作仅更新独立记录，原签名身份和本地信任记录使用原格式。内容加密交付与发布端撤权由后续切片实现。
 
 P17b 由 `MPasteSettings` 独立保存 `localWriting/relatedEnabled`，默认关闭。`configureLocalWriting` 同时 sync 写作开关、相关查找开关、引擎与模型路径，保存失败返回错误并保持旧内存值，对已写设置执行尽力回退。`privacySettingsChanged` 和 `localWritingConfigurationChanged` 在 setter 变化时立即通知，调用方据此取消待处理推理。原 `LocalWritingService::configure` API 保留当前相关查找授权。
 

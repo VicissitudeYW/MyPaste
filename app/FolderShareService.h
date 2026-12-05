@@ -1,5 +1,5 @@
 // input: Application-owned boards, isolated settings and an explicit exchange directory.
-// output: Explicit signed/unsigned versions, manual profile trust and cancellable linked transactions.
+// output: Signed/unsigned versions, manual publisher trust and separate recipient pairing.
 // pos: Shared non-visual application service for Widgets and Quick hosts.
 // update: Keep app/README.md and folder-sharing verification documentation in sync.
 #pragma once
@@ -27,6 +27,11 @@ public:
     bool createIdentity();
     bool pairPublisher(const QString &publicIdentity, const QString &confirmedFingerprint, const QString &label);
     bool revokePublisher(const QString &publisherId);
+    QVariantMap localRecipientIdentity() const;
+    QVariantList pairedRecipients(QString *error = nullptr) const;
+    bool createRecipientIdentity();
+    bool pairRecipient(const QString &publicCard, const QString &confirmedFingerprint, const QString &label);
+    bool removeRecipient(const QString &profileId);
     bool requestPublishAuthenticated(const QString &boardId, const QString &itemId);
     bool requestPublishLinkedRootAuthenticated(const QString &boardId, const QString &itemId);
     bool requestPublishLinkedRoot(const QString &boardId, const QString &itemId);
@@ -43,6 +48,7 @@ signals:
     void availableChanged();
     void configurationChanged();
     void identityChanged();
+    void recipientIdentityChanged();
 
 private:
     bool requestLinked(const QString &action, const QString &boardId,

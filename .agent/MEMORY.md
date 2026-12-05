@@ -50,6 +50,7 @@
 - [ ] P17c｜Windows 标准 Win32 Edit 主动上下文查找已实现，初始功能契约通过；UI-01 窄窗可达性三轮修复后，最终仍在 `LocalWritingContracts.cpp:453` 焦点/可见性断言失败，按上限暂停。业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`，需新会话接管，见 `docs/verification/p17c-current-application-context.md`。主工作区继续 P12c/d。
 - [x] P17b｜Quick 选中纯文本主动查找来源看板相关条目。独立默认关闭，完整有界 MIME/来源预检、至多 8 条候选与 3 条本地 ID 结果、取消及导航复核已贯通。Debug 构建、单项离屏契约 3/0/0、三组星驰审查与独立复核通过；真实模型及屏幕上下文边界见 `docs/verification/p17b-local-related-items.md`。L1 初始提交指针 `1cfbe6c`（最终提交含本指针回填）。
 - [x] P17a｜Quick 选中纯文本的本地润色。默认关闭，自建 llama.cpp 与 GGUF、来源绑定、结果预览及确认复制；构建、真实双语模型契约 4/0/0 和星驰独立复审通过。资源与剩余验收边界见 `docs/verification/p17a-local-writing.md`。L1 初始提交指针 `03c9704`（最终提交含本指针回填）。
+- [x] P18d1｜Windows 独立接收人身份与显式配对。ECDH 公钥绑定既有签名身份，独立 DPAPI 记录、完整指纹确认和共享 modeless 窗口已贯通。Debug、新增两组 4/0/0、既有兼容四组 6/0/0、星驰分组核验及独立复核通过，边界见 `docs/verification/p18d1-recipient-identity-pairing.md`。内容加密交付与发布者撤权归后续 P18d2/d3，按用户要求完成本片后暂停。 L1 初始提交指针 `76a426e`（最终提交含本指针回填）。
 - [ ] P18｜同步与共享等效能力。P18a–c 已完成快照、双向关联和发布者认证，逐接收人读取授权及发布者撤销读权仍待后续切片。
 - [x] P18c｜每个 profile 的完整公钥指纹人工配对与发布者身份认证。Windows CNG 签名和 DPAPI 私钥保护、v3 认证包、拒绝关联降级、本地撤销及原签名 pending 恢复已贯通。Debug 构建、四业务组 6/0/0、修复后两认证组 4/0/0、星驰分组审查与独立复审通过；权限与并发边界见 `docs/verification/p18c-publisher-identity.md`。L1 初始提交指针 `9ca7bcd`（最终提交含本指针回填）。
 - [x] P18b｜显式关联共享与双向直接后继更新。v2 版本链、完整原始 MIME 基线、稳定本地 UUID、最新完整元信息、冲突/重放和 pending 恢复已贯通；Widgets 支持来源选择。Debug 构建、两组离屏契约 4/0/0、星驰分组审查与独立修复复核通过，可信身份和接收人撤销留在 P18，见 `docs/verification/p18b-linked-folder-updates.md`。L1 初始提交指针 `2a6790c`（最终提交含本指针回填）。
@@ -66,6 +67,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P18d1 接收身份**：ECDH 导入除规范 blob 和签名外，生产读取路径还核对原生公钥导出与双向派生结果，秘密仅在内部清零。接收 record/marker 同时丢失的历史不可辨、真实 commit 失败未注入及 settings 无返回值保存边界见正式报告。
 
 - **P05f 范围选择**：行变化后按 boardId/itemId 重找 lead，空快照须显式写 currentIndex=-1，因为命令赋值已解除初始绑定。延迟修剪读取最新状态，合成探针的销毁期 null-context 警告及条件分支覆盖限制见正式报告。
 
