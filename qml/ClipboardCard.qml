@@ -339,12 +339,13 @@ Rectangle {
         }
     }
     Rectangle {
+        objectName: "cardKeyboardFocusRing"
         anchors.fill: parent
         radius: card.radius
         color: hover.hovered ? tokens.cardHover : "transparent"
         Behavior on color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
         border.width: card.keyboardFocused && card.current ? 1 : 0
-        border.color: tokens.ink
+        border.color: card.swatch ? card.foreground : tokens.ink
         anchors.margins: 5
     }
     HoverHandler { id: hover }

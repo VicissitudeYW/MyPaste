@@ -1,5 +1,7 @@
 # Quick底部面板
 
+P04i 的颜色卡键盘焦点内圈复用色块的黑白 `foreground`，使焦点反馈随实际底色保持可见。普通卡片继续使用主题文字色，内圈在当前卡片持有列表键盘焦点时显示。
+
 P04h 由 Main 的单个 `cardTimeClock` 每 60 秒更新可观察的 `displayTimeMs`，并传入所有 `ClipboardCard`。窗口可见且 `presentationVisible` 为真时运行，每次开始运行立即刷新，隐藏时停止。卡片的相对时间按共享毫秒值计算刚刚、分钟、小时、天和日期分档，独立卡片实例默认使用创建时的当前时间。
 
 P04g 的 `panelStatus` 通过宿主 `statusIsError` 选择提示色。错误使用 `tokens.error`，成功和中性状态使用 `tokens.muted`，两者随现有浅深主题更新。状态文本非空时显示，空文本时隐藏，创建、归档和编辑弹层继续使用各自的局部错误反馈。

@@ -3316,31 +3316,85 @@ private slots:
         }
     }
     void normalPhotoCaptionAndSwatchesRemainReadable() {
+        auto *settings=MPasteSettings::getInst(); const auto originalTheme=settings->getThemeMode();
+        const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(originalTheme); });
         ClipboardBoardSession history("P02d-fit");
         QImage pixels(200,140,QImage::Format_ARGB32); pixels.fill(QColor("#60a49c"));
         QMimeData mime; mime.setImageData(pixels); ClipboardItem photo(QPixmap(),&mime); photo.setName("fit-photo");
         photo.setAlias(QStringLiteral("完整显示的图片说明")); photo.setThumbnail(QPixmap::fromImage(pixels)); QVERIFY(history.appendLoaded(photo));
-        for(const auto &hex:{"#00b900","#777777","#ffd200","#121212","#3300b900"}) {
+        for(const auto &hex:{"#00b900","#777777","#ffd200","#121212","#3300b900","#26262c","#f6f6f8"}) {
             QMimeData color; color.setColorData(QColor(hex)); ClipboardItem item(QPixmap(),&color); item.setName(hex); QVERIFY(history.appendLoaded(item));
         }
         ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
         QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel(); QCoreApplication::processEvents(); host.window()->resize(1440,360);
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
-        auto *card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()); QVERIFY(card);
-        auto *caption=visualText(card,QStringLiteral("完整显示的图片说明")); QVERIFY(caption);
-        const auto fullyVisible=[&] { return visibleSceneRect(caption).height()>=caption->height()-0.5; };
-        QTRY_VERIFY(fullyVisible());
+        auto *search=host.window()->findChild<QQuickItem*>("searchField"); QVERIFY(search);
+        auto *tokens=host.window()->property("presentationTokens").value<QObject*>(); QVERIFY(tokens);
+        const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        QVERIFY(QDir().mkpath(artifacts));
+        QTest::mouseMove(host.window(),QPoint(1,180));
         const auto luminance=[](QColor c) {
             const auto linear=[](double x) { return x<=0.04045 ? x/12.92 : std::pow((x+0.055)/1.055,2.4); };
             return 0.2126*linear(c.redF())+0.7152*linear(c.greenF())+0.0722*linear(c.blueF());
         };
-        for(int i=1;i<history.model()->rowCount();++i) {
-            list->setProperty("currentIndex",i);
-            QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())) && card->property("stableId").toString()==history.model()->itemAt(i).getName());
-            const auto background=card->property("color").value<QColor>();
-            QVERIFY2(background.alpha()==255,"Translucent swatches must have a known display backing");
-            const auto a=luminance(background),b=luminance(card->property("foreground").value<QColor>());
-            QVERIFY2((qMax(a,b)+0.05)/(qMin(a,b)+0.05)>=4.5,qPrintable(history.model()->itemAt(i).getName()));
+        for(const auto theme:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(theme);
+            const bool dark=theme==MPasteSettings::ThemeDark;
+            QTRY_COMPARE(host.dark(),dark);
+            QTRY_COMPARE(tokens->property("dark").toBool(),dark);
+            for(int i=0;i<history.model()->rowCount();++i) {
+                list->setProperty("currentIndex",i);
+                QQuickItem *card=nullptr;
+                const QString id=history.model()->itemAt(i).getName();
+                QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())) && card->property("stableId").toString()==id);
+                const auto background=card->property("color").value<QColor>();
+                const auto foreground=card->property("foreground").value<QColor>();
+                if(i==0) {
+                    auto *caption=visualText(card,QStringLiteral("完整显示的图片说明")); QVERIFY(caption);
+                    QTRY_VERIFY(visibleSceneRect(caption).height()>=caption->height()-0.5);
+                    QCOMPARE(foreground,tokens->property("ink").value<QColor>());
+                } else {
+                    QVERIFY2(background.alpha()==255,"Translucent swatches must have a known display backing");
+                    const auto a=luminance(background),b=luminance(foreground);
+                    QVERIFY2((qMax(a,b)+0.05)/(qMin(a,b)+0.05)>=4.5,qPrintable(id));
+                }
+                auto *ring=visualItem(card,"cardKeyboardFocusRing"); QVERIFY(ring);
+                QTRY_COMPARE(QQmlProperty(ring,"border.color").read().value<QColor>(),foreground);
+                QImage frame;
+                const auto edgeRendered=[&](bool focused) {
+                    // The left straight edge is outside the content inset and rounded corners.
+                    const auto edge=ring->mapRectToScene(QRectF(0,ring->height()/2-4,1.5,8));
+                    if(!visibleSceneRect(ring).contains(edge)) return false;
+                    frame=host.window()->grabWindow();
+                    if(frame.isNull()) return false;
+                    const qreal sx=qreal(frame.width())/host.window()->width();
+                    const qreal sy=qreal(frame.height())/host.window()->height();
+                    const QRect probe(QPoint(int(std::floor(edge.left()*sx)),int(std::floor(edge.top()*sy))),
+                        QPoint(int(std::ceil(edge.right()*sx))-1,int(std::ceil(edge.bottom()*sy))-1));
+                    if(!frame.rect().contains(probe)) return false;
+                    int inkPixels=0,backingPixels=0;
+                    const auto matches=[](QColor a,QColor b) {
+                        return qAbs(a.red()-b.red())<=2 && qAbs(a.green()-b.green())<=2 && qAbs(a.blue()-b.blue())<=2;
+                    };
+                    for(int y=probe.top();y<=probe.bottom();++y)
+                        for(int x=probe.left();x<=probe.right();++x) {
+                            const auto pixel=frame.pixelColor(x,y);
+                            inkPixels+=matches(pixel,foreground);
+                            backingPixels+=matches(pixel,background);
+                        }
+                    return focused ? inkPixels>=4 : inkPixels==0 && backingPixels>=4;
+                };
+                list->forceActiveFocus();
+                QTRY_VERIFY(list->hasActiveFocus() && card->property("current").toBool() && card->property("keyboardFocused").toBool());
+                QTRY_COMPARE(QQmlProperty(ring,"border.width").read().toReal(),1.0);
+                QTRY_VERIFY2(edgeRendered(true),qPrintable(QString("Focused inner edge theme=%1 swatch=%2").arg(dark).arg(id)));
+                if(id==tokens->property("ink").value<QColor>().name())
+                    QVERIFY(frame.save(artifacts+QString("/p04i-%1-swatch-focus.png").arg(dark ? "dark" : "light")));
+                search->forceActiveFocus();
+                QTRY_VERIFY(search->hasActiveFocus() && card->property("current").toBool() && !card->property("keyboardFocused").toBool());
+                QTRY_COMPARE(QQmlProperty(ring,"border.width").read().toReal(),0.0);
+                QTRY_VERIFY2(edgeRendered(false),qPrintable(QString("Unfocused inner edge theme=%1 swatch=%2").arg(dark).arg(id)));
+            }
         }
         host.hidePanel();
     }

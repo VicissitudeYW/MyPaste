@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04i 复用 `normalPhotoCaptionAndSwatchesRemainReadable`，在同一真实 Main.qml 宿主中切换浅深主题，保留完整图片说明、原五色色块正文至少 4.5 的对比度和透明色不透明 backing 检查，并加入与两种主题 ink 相同的 `#26262c`、`#f6f6f8`。通过正常 `clipList.forceActiveFocus()` 和 `searchField.forceActiveFocus()`，检查当前卡片的 current/keyboardFocused、内圈宽度 1/0，以及普通图片卡沿用 ink、颜色卡复用黑白 foreground。鼠标停在透明留边，实际 `grabWindow` 帧按 surface 比例采样内圈左边中段的 1.5×8 DIP 区域，入焦点须出现对比前景像素，失焦须清除前景并恢复 backing，避开文字与圆角。两张 `p04i` 截图保存主题同色色块的聚焦帧，主题由 scope guard 恢复。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=normalPhotoCaptionAndSwatchesRemainReadable`，源码及定点静态检查由契约分区交付，构建和 hidden/offscreen/software 执行结果由主流程记录。
+
 P14g 新增 `asyncKeywordCancellationKeepsOriginalCompletionAndQueuedBoundary` 与 `quickKeywordSearchCancelsObsoleteFileScans`。服务组使用三个仅额外 XML MIME 尾词命中的小型持久化文件和一个空路径候选，检查预取消零文件读取、原 token 空集合完成，在 worker 的 `finished` 直接连接屏障后、GUI queued 结果交付前取消仍为空，以及取消后同一服务的三参数兼容调用完整命中。正常完整正文、长 MIME/HTML 与跨板同 ID 保护继续复用 `quickSearchFindsFullMemoryAndPersistedMime`、`persistedSearchScansLargeMimeAndHtmlAcrossTags`、`quickGlobalSearchKeepsDuplicateItemIdsScopedToTheirBoards`。
 
 Quick 组包含替换查询、清空查询、切换范围、正在扫描看板刷新、其他看板刷新与销毁宿主六个数据行。两个看板各三个合成持久化文件，包含同名 ID、短纯文本头和额外 XML 尾词。清空查询且没有其他筛选条件时，预期集合由实际 `selectedBoard()` 生成，展示当前看板的三项；随后重新输入查询仍按已启用的全局范围搜索。读后 hook 的快照在旧扫描完成第一个文件后暂停，后续请求替换 hook 以独立计数。屏障期间推进正常事件循环跨过防抖，核对全板最多一个扫描；释放后检查取消行只读一个文件、其他看板刷新时旧扫描继续读完三个，原 token 完成、完整看板/条目结果身份、无旧命中回填，以及清空或销毁后新查询可继续。正在扫描看板刷新还先替换已读文件的 XML 尾词，防止旧命中重新出现。worker 屏障最多等待五秒，失败退出的 scope guard 在会话析构前释放。测试 hook 仅测试构建可用，并受隔离 test profile 和实际 offscreen 平台门禁保护。

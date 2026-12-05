@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P04i 的颜色卡键盘焦点内圈使用已有合成底色对应的黑白前景，普通卡片使用主题文字色。稳定定位名 `cardKeyboardFocusRing` 供既有色块可读性契约核对正常列表焦点及实际帧。
+
 P04h 的相对时间由 Main 的共享 `displayTimeMs` 驱动，各卡片使用模型的 `copiedAt` 计算显示。单个 `cardTimeClock` 在窗口可见且宿主 `presentationVisible` 为真时每分钟更新，每次开始运行立即刷新，隐藏时停止。显示时钟由 QML 展示层持有。
 
 P04g 的主面板状态同时保存文本与 `StatusTone`。成功完成加入看板、撤销、Paste Stack 入队或复制、图片处理和文件保存时使用 `Success`，图片处理中与重复加入看板使用 `Info`，其余非空调用默认 `Error`。空文本统一复位为 `Info`，文本或语义变化均发送 `statusChanged`。C++ 可读取 `statusTone()`，QML 通过只读 `statusIsError` 选择已有错误色或中性色。
