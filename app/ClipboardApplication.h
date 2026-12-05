@@ -1,5 +1,5 @@
 // input: Shared board sessions, stable identities and optional isolated publication backends.
-// output: Capture, request-scoped publication callbacks, Paste Stack and identity-bound OCR.
+// output: Capture, publication, Paste Stack and source-bound OCR image/text presentations.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -19,12 +19,12 @@
 #include "widget/ClipboardPasteController.h"
 #include "ClipboardBoardSession.h"
 #include "PasteStackSession.h"
+#include "utils/OcrService.h"
 
 class QDialog;
 class ClipboardMonitor;
 class ClipboardPasteController;
 class CopySoundPlayer;
-class OcrService;
 class SyncWatcher;
 class ClipboardBoardSession;
 class ClipboardCardDelegate;
@@ -39,6 +39,17 @@ class ClipboardApplication : public QObject {
     Q_OBJECT
 
 public:
+    struct OcrPresentation {
+        QString boardId;
+        QString itemId;
+        QByteArray fingerprint;
+        quint64 viewGeneration = 0;
+        OcrService::Result result;
+        QImage image;
+        bool imageLoading = false;
+        QString imageError;
+    };
+
     // Source of the accepted manual OCR request, also used by the Widgets result dialog.
     const ClipboardItem &lastOcrItem() const { return lastOcrItem_; }
     explicit ClipboardApplication(
@@ -71,7 +82,8 @@ public:
     void clearPasteStack();
     bool requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,WId target,
                               QObject *context,std::function<void()> onPublished);
-    bool requestItemOcr(const QString &boardId, const QString &itemId);
+    bool requestItemOcr(const QString &boardId, const QString &itemId,
+                        bool forceRefresh = false, quint64 viewGeneration = 0);
     void setHostVisible(bool visible);
     // --- Sealed interface (no internal objects exposed) ---
     bool copiedWhenHide() const { return copiedWhenHide_; }
@@ -112,6 +124,7 @@ signals:
     void ocrItemStarted(const QString &boardId, const QString &itemId);
     void ocrItemCompleted(const QString &boardId, const QString &itemId, const QString &text);
     void ocrItemFailed(const QString &boardId, const QString &itemId, const QString &errorMessage);
+    void ocrPresentationChanged(const ClipboardApplication::OcrPresentation &state);
 
     /// Forwarded from boards so MPasteWidget can update the status bar.
     void boardItemCountChanged(const QString &category, int count);
@@ -130,9 +143,10 @@ private:
         );
     void initSound();
     void ensureOcrService();
-    bool handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item);
+    bool handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item,
+                          bool forceRefresh = false, quint64 viewGeneration = 0);
     void startOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item,
-                         const QImage &image, bool manual, quint64 generation);
+                         bool manual, quint64 generation, quint64 viewGeneration = 0);
     struct OcrRequest {
         QString boardId;
         QString itemId;
@@ -140,17 +154,31 @@ private:
         ClipboardItem source;
         bool manual = false;
         quint64 generation = 0;
+        quint64 viewGeneration = 0;
+        QImage image;
+        QByteArray imageSha256;
     };
     struct PendingOcrPersistence {
         QString sourceBoardId;
         QString sourceItemId;
         QByteArray fingerprint;
-        QString text;
+        OcrService::Result result;
         quint64 generation = 0;
     };
-    void persistOcrResult(const OcrRequest &request, const QString &text);
+    struct OcrImagePreparation {
+        OcrRequest request;
+        OcrService::Result cached;
+    };
+    void prepareOcrImage(const OcrRequest &request, const OcrService::Result &cached = {});
+    void completeOcrImageRead(quint64 generation, const QByteArray &raw);
+    void completeOcrImagePreparation(quint64 generation, const QImage &image, const QByteArray &digest);
+    void finishOcrRequest(const QString &requestId, OcrService::Result result);
+    void publishOcrPresentation(const OcrRequest &request, OcrService::Result result,
+                                bool imageLoading = false, const QString &imageError = {});
+    void persistOcrResult(const OcrRequest &request, const OcrService::Result &result);
     void flushPendingOcrPersistence();
     QHash<QString, OcrRequest> ocrRequests_;
+    QHash<quint64, OcrImagePreparation> ocrImagePreparations_;
     QHash<QPair<QString, QString>, quint64> ocrItemGenerations_;
     QHash<QPair<QString, QString>, PendingOcrPersistence> pendingOcrPersistence_;
     QString manualOcrRequest_;

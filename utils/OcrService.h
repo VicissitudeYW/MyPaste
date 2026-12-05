@@ -1,5 +1,5 @@
 // input: Image snapshots and opaque request identities supplied by the application layer.
-// output: Background OCR results and optional content-bound sidecar caches.
+// output: Background OCR text, input-pixel word geometry and versioned sidecar caches.
 // pos: Shared OCR backends; each Windows request owns its temporary directory.
 // update: Keep utils/README.md in sync.
 #ifndef MPASTE_OCR_SERVICE_H
@@ -9,6 +9,9 @@
 #include <QString>
 #include <QImage>
 #include <QJsonObject>
+#include <QList>
+#include <QPolygonF>
+#include <QSize>
 
 /// Lightweight OCR service.
 ///
@@ -25,12 +28,27 @@ class OcrService : public QObject {
 public:
     enum Status { None = 0, Pending, Ready, Failed };
 
+    struct WordBox {
+        int start = 0;
+        int length = 0;
+        int line = 0;
+        QPolygonF polygon;
+    };
+
     struct Result {
         Status status = None;
         QString text;
         QString errorMessage;
         QByteArray contentFingerprint;
+        QSize imageSize;
+        QByteArray imageSha256;
+        QList<WordBox> words;
     };
+
+    /// Pure Windows JSON parsing, available on every platform for fixed-data contracts.
+    static Result parseWindowsResult(const QByteArray &json, const QSize &inputSize);
+    /// SHA-256 of dimensions and RGBA8888 pixels, excluding scanline padding.
+    static QByteArray imageDigest(const QImage &image);
 
     explicit OcrService(QObject *parent = nullptr);
 

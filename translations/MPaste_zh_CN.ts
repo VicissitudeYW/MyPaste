@@ -687,6 +687,14 @@
 <context>
     <name>QuickPanelHost</name>
     <message>
+        <source>文字识别请求未能启动，请重试</source>
+        <translation>文字识别请求未能启动，请重试</translation>
+    </message>
+    <message>
+        <source>识别图片预览不可用</source>
+        <translation>识别图片预览不可用</translation>
+    </message>
+    <message>
         <source>条目已不可用，请重新选择</source>
         <translation>条目已不可用，请重新选择</translation>
     </message>
@@ -1015,6 +1023,28 @@
     <message>
         <source>保存</source>
         <translation>保存</translation>
+    </message>
+</context>
+<context>
+    <name>ClipboardApplication</name>
+    <message>
+        <source>The image does not match the saved word positions. Recognize it again to refresh highlights.</source>
+        <translation>图片与已保存的词框位置不匹配，请重新识别以更新高亮。</translation>
+    </message>
+</context>
+<context>
+    <name>PanelOcrResultDialog</name>
+    <message>
+        <source>重新识别</source>
+        <translation>重新识别</translation>
+    </message>
+    <message>
+        <source>文字</source>
+        <translation>文字</translation>
+    </message>
+    <message>
+        <source>图片</source>
+        <translation>图片</translation>
     </message>
 </context>
 </TS>

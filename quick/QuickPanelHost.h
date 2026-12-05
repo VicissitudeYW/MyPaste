@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable-ID commands, guarded edits, link actions and ordered multipaste.
+// output: Resizable Quick surface with stable-ID commands, guarded edits and source-bound OCR presentation.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -150,6 +150,7 @@ public:
     Q_INVOKABLE bool openBoardExpandedPreview(const QString &boardId, const QString &itemId);
     Q_INVOKABLE void clearExpandedPreview();
     Q_INVOKABLE bool requestItemOcr(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE bool refreshItemOcr();
     Q_INVOKABLE bool copyOcrResult();
     Q_INVOKABLE void clearOcrResult();
     Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
@@ -186,6 +187,9 @@ private:
     bool conflictsWithBuiltinTitle(const QString &title) const;
     void refreshExpandedPreviewImage();
     void invalidateExpandedPreviewImage();
+    bool beginItemOcr(const QString &boardId, const QString &itemId, bool forceRefresh);
+    bool ocrSourceMatches() const;
+    void applyOcrPresentation(const ClipboardApplication::OcrPresentation &state);
     void registerBoardModel(const QString &boardId);
     ClipboardBoardSession *activeBoard(const QString &boardId) const;
     void bindScreen(QScreen *);
@@ -199,6 +203,7 @@ private:
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
     std::shared_ptr<ClipboardImageCache> expandedImages_;
+    std::shared_ptr<ClipboardImageCache> ocrImages_;
     QMap<QString,ClipboardQuickModel*> models_;
     QMap<QString,bool> loadingBoards_;
     QStringList baseBoardIds_;
@@ -223,6 +228,8 @@ private:
     QSize expandedImageSize_;
     bool expandedImageLoading_ = false;
     QVariantMap ocrResult_;
+    QByteArray ocrResultFingerprint_;
+    QList<QMetaObject::Connection> ocrResultConnections_;
     quint64 ocrResultGeneration_ = 0;
     quint64 linkActionGeneration_ = 0;
     bool linkActionPending_ = false;

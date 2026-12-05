@@ -1,5 +1,5 @@
 // input: Boards, runtime profile, services and optional isolated publication backends.
-// output: Capture gates, request-scoped publication callbacks and identity-bound OCR.
+// output: Capture, publication and OCR image/text states bound to source and view generations.
 // pos: Host-independent application orchestration shared by both UI hosts.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QScopedValueRollback>
 #include <QTimer>
+#include <QThread>
 #include <QUuid>
 #include <algorithm>
 #include <utility>
@@ -415,27 +416,7 @@ void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId)
             const bool cacheMatches = cached.contentFingerprint.isEmpty()
                 || cached.contentFingerprint == nItem.fingerprint();
             if (!fp.isEmpty() && (cached.status == OcrService::None || !cacheMatches)) {
-                ensureOcrService();
-                QImage image;
-                {
-                    ClipboardItem memItem(nItem);
-                    memItem.ensureMimeDataLoaded();
-                    image = memItem.getImage().toImage();
-                }
-                if (image.isNull() || (image.width() <= 64 && image.height() <= 64)) {
-                    if (QFile::exists(fp)) {
-                        LocalSaver saver;
-                        ClipboardItem diskItem = saver.loadFromFile(fp);
-                        if (diskItem.fingerprint() == nItem.fingerprint()) {
-                            const QImage diskImage = diskItem.getImage().toImage();
-                            if (!diskImage.isNull() && diskImage.width() > image.width()) image = diskImage;
-                        }
-                    }
-                }
-                if (!image.isNull()) {
-                    qInfo() << "[ocr] auto-ocr for" << nItem.getName();
-                    startOcrRequest(clipboardWidget_, nItem, image, false, ++ocrGeneration_);
-                }
+                startOcrRequest(clipboardWidget_, nItem, false, ++ocrGeneration_);
             }
         }
     }
@@ -646,58 +627,81 @@ void ClipboardApplication::ensureOcrService() {
     }
     ocrService_ = new OcrService(this);
     connect(ocrService_, &OcrService::ocrFinished,
-            this, [this](const QString &requestId, const OcrService::Result &result) {
-        auto pending = ocrRequests_.find(requestId);
-        if (pending == ocrRequests_.end()) {
-            return;
-        }
-        const OcrRequest request = pending.value();
-        ocrRequests_.erase(pending);
-        auto *sourceBoard = board(request.boardId);
-        if (sourceBoard) {
-            const bool stillPending = std::any_of(ocrRequests_.cbegin(), ocrRequests_.cend(),
-                [&request](const OcrRequest &other) {
-                    return other.boardId == request.boardId && other.itemId == request.itemId;
-                });
-            sourceBoard->setOcrPending(request.itemId, stillPending);
-        }
-        if (ocrItemGenerations_.value(qMakePair(request.boardId, request.itemId)) != request.generation) {
-            if (request.manual) manualOcrRequest_.clear();
-            return;
-        }
-        qInfo() << "[ocr] finished request=" << requestId
-                << "status=" << result.status
-                << "textLen=" << result.text.length();
-        QString error;
-        if (!ocrSourceMatches(sourceBoard, request.itemId, request.fingerprint)) {
-            error = tr("The source item changed or was removed during recognition.");
-        } else if (result.status != OcrService::Ready || result.text.isEmpty()) {
-            error = result.errorMessage.isEmpty()
-                ? tr("No text recognized in this image.") : result.errorMessage;
-        }
-        if (!error.isEmpty()) {
-            emit ocrItemFailed(request.boardId, request.itemId, error);
-            if (request.manual) {
-                lastOcrItem_ = request.source;
-                emit ocrFailed(error);
-                manualOcrRequest_.clear();
-            }
-            return;
-        }
+            this, &ClipboardApplication::finishOcrRequest);
+}
 
-        persistOcrResult(request, result.text);
+void ClipboardApplication::publishOcrPresentation(const OcrRequest &request,
+        OcrService::Result result, bool imageLoading, const QString &imageError) {
+    if (request.fingerprint.isEmpty() || result.contentFingerprint != request.fingerprint
+        || request.image.isNull() || result.imageSize != request.image.size()
+        || request.imageSha256.size() != 32 || result.imageSha256 != request.imageSha256) {
+        result.words.clear();
+    }
+    OcrPresentation state;
+    state.boardId = request.boardId;
+    state.itemId = request.itemId;
+    state.fingerprint = request.fingerprint;
+    state.viewGeneration = request.viewGeneration;
+    state.result = std::move(result);
+    state.image = request.image;
+    state.imageLoading = imageLoading;
+    state.imageError = imageError;
+    emit ocrPresentationChanged(state);
+}
+
+void ClipboardApplication::finishOcrRequest(const QString &requestId, OcrService::Result result) {
+    auto pending = ocrRequests_.find(requestId);
+    if (pending == ocrRequests_.end()) return;
+    const OcrRequest request = pending.value();
+    ocrRequests_.erase(pending);
+    auto *sourceBoard = board(request.boardId);
+    if (sourceBoard) {
+        const bool stillPending = std::any_of(ocrRequests_.cbegin(), ocrRequests_.cend(),
+            [&request](const OcrRequest &other) {
+                return other.boardId == request.boardId && other.itemId == request.itemId;
+            });
+        sourceBoard->setOcrPending(request.itemId, stillPending);
+    }
+    if (ocrItemGenerations_.value(qMakePair(request.boardId, request.itemId)) != request.generation) {
+        if (manualOcrRequest_ == requestId) manualOcrRequest_.clear();
+        return;
+    }
+    qInfo() << "[ocr] finished request=" << requestId
+            << "status=" << result.status << "textLen=" << result.text.length();
+    QString error;
+    if (!ocrSourceMatches(sourceBoard, request.itemId, request.fingerprint)) {
+        error = tr("The source item changed or was removed during recognition.");
+    } else if (result.status != OcrService::Ready || result.text.isEmpty()) {
+        error = result.errorMessage.isEmpty()
+            ? tr("No text recognized in this image.") : result.errorMessage;
+    }
+    result.contentFingerprint = request.fingerprint;
+    if (!error.isEmpty()) {
+        result.status = OcrService::Failed;
+        result.errorMessage = error;
+        result.text.clear();
+        result.words.clear();
+        publishOcrPresentation(request, result);
+        emit ocrItemFailed(request.boardId, request.itemId, error);
+        if (request.manual) {
+            lastOcrItem_ = request.source;
+            emit ocrFailed(error);
+        }
+    } else {
+        persistOcrResult(request, result);
+        publishOcrPresentation(request, result);
         emit ocrItemCompleted(request.boardId, request.itemId, result.text);
         if (request.manual) {
             lastOcrItem_ = request.source;
             emit ocrCompleted(result.text);
-            manualOcrRequest_.clear();
         }
-    });
+    }
+    if (manualOcrRequest_ == requestId) manualOcrRequest_.clear();
 }
 
-void ClipboardApplication::persistOcrResult(const OcrRequest &request, const QString &text) {
+void ClipboardApplication::persistOcrResult(const OcrRequest &request, const OcrService::Result &result) {
     const PendingOcrPersistence pending{
-        request.boardId, request.itemId, request.fingerprint, text, request.generation};
+        request.boardId, request.itemId, request.fingerprint, result, request.generation};
     for (auto it = boardWidgetMap_.cbegin(); it != boardWidgetMap_.cend(); ++it) {
         auto *session = it.value();
         QSet<QString> itemIds;
@@ -732,9 +736,7 @@ void ClipboardApplication::flushPendingOcrPersistence() {
         if (!QFile::exists(path)) continue;
         const ClipboardItem disk = service->loadItemLight(path);
         if (disk.getName() != target.second || disk.fingerprint() != pending.fingerprint) continue;
-        OcrService::Result result;
-        result.status = OcrService::Ready;
-        result.text = pending.text;
+        OcrService::Result result = pending.result;
         result.contentFingerprint = pending.fingerprint;
         if (OcrService::writeSidecar(path, result)) {
             pendingOcrPersistence_.remove(target);
@@ -749,32 +751,162 @@ void ClipboardApplication::flushPendingOcrPersistence() {
 }
 
 void ClipboardApplication::startOcrRequest(ClipboardBoardSession *boardWidget,
-        const ClipboardItem &item, const QImage &image, bool manual, quint64 generation) {
-    ensureOcrService();
+        const ClipboardItem &item, bool manual, quint64 generation, quint64 viewGeneration) {
     const QString boardId = boardWidgetMap_.key(boardWidget);
     const QString requestId = item.getName() + QLatin1Char(':') + QString::number(generation);
     ocrItemGenerations_.insert(qMakePair(boardId, item.getName()), generation);
     flushPendingOcrPersistence();
-    ocrRequests_.insert(requestId,
-        {boardId, item.getName(), item.fingerprint(), item, manual, generation});
+    OcrRequest request;
+    request.boardId = boardId;
+    request.itemId = item.getName();
+    request.fingerprint = item.fingerprint();
+    request.source = item;
+    request.manual = manual;
+    request.generation = generation;
+    request.viewGeneration = viewGeneration;
+    ocrRequests_.insert(requestId, request);
     if (manual) manualOcrRequest_ = requestId;
     boardWidget->setOcrPending(item.getName(), true);
     emit ocrItemStarted(boardId, item.getName());
     if (manual) emit ocrStarted();
+    OcrService::Result result;
+    result.status = OcrService::Pending;
+    result.contentFingerprint = request.fingerprint;
+    publishOcrPresentation(request, result, true);
+    prepareOcrImage(request);
+}
+
+void ClipboardApplication::prepareOcrImage(const OcrRequest &request, const OcrService::Result &cached) {
+    ocrImagePreparations_.insert(request.generation, {request, cached});
+    auto *source = board(request.boardId);
+    const QString path = source ? source->service()->filePathForName(request.itemId) : QString();
+    const quint64 generation = request.generation;
+    const QPointer<ClipboardApplication> guard(this);
+    // Only paths and bytes cross this worker boundary. ClipboardItem owns QPixmaps.
+    QThread *thread = QThread::create([guard, generation, path]() {
+        QFile file(path);
+        QByteArray raw;
+        if (!path.isEmpty() && file.open(QIODevice::ReadOnly)) raw = file.readAll();
+        if (guard) {
+            QMetaObject::invokeMethod(guard.data(), [guard, generation, raw]() {
+                if (guard) guard->completeOcrImageRead(generation, raw);
+            }, Qt::QueuedConnection);
+        }
+    });
+    connect(thread, &QThread::finished, thread, &QThread::deleteLater);
+    thread->start();
+}
+
+void ClipboardApplication::completeOcrImageRead(quint64 generation, const QByteArray &raw) {
+    const auto preparation = ocrImagePreparations_.constFind(generation);
+    if (preparation == ocrImagePreparations_.cend()) return;
+    const OcrRequest request = preparation->request;
+    if (ocrItemGenerations_.value(qMakePair(request.boardId, request.itemId)) != generation
+        || !ocrSourceMatches(board(request.boardId), request.itemId, request.fingerprint)) {
+        completeOcrImagePreparation(generation, {}, {});
+        return;
+    }
+    // Keep the full getImage() MIME order and orientation. Its QPixmap decoding stays on GUI.
+    QImage image;
+    if (!raw.isEmpty()) {
+        LocalSaver saver;
+        ClipboardItem disk = saver.loadFromRawData(raw);
+        if (disk.fingerprint() == request.fingerprint) image = disk.getImage().toImage();
+    }
+    if (image.isNull() || (image.width() <= 64 && image.height() <= 64)) {
+        ClipboardItem memory(request.source);
+        memory.ensureMimeDataLoaded();
+        const QImage memoryImage = memory.getImage().toImage();
+        if (!memoryImage.isNull() && memoryImage.width() > image.width()) image = memoryImage;
+    }
+    if (image.isNull()) image = request.source.thumbnail().toImage();
+    const QPointer<ClipboardApplication> guard(this);
+    QThread *thread = QThread::create([guard, generation, image]() {
+        const QByteArray digest = OcrService::imageDigest(image);
+        if (guard) {
+            QMetaObject::invokeMethod(guard.data(), [guard, generation, image, digest]() {
+                if (guard) guard->completeOcrImagePreparation(generation, image, digest);
+            }, Qt::QueuedConnection);
+        }
+    });
+    connect(thread, &QThread::finished, thread, &QThread::deleteLater);
+    thread->start();
+}
+
+void ClipboardApplication::completeOcrImagePreparation(quint64 generation,
+        const QImage &image, const QByteArray &digest) {
+    auto preparation = ocrImagePreparations_.find(generation);
+    if (preparation == ocrImagePreparations_.end()) return;
+    OcrRequest request = preparation->request;
+    const OcrService::Result cached = preparation->cached;
+    ocrImagePreparations_.erase(preparation);
+    const QString requestId = request.itemId + QLatin1Char(':') + QString::number(generation);
+    if (ocrItemGenerations_.value(qMakePair(request.boardId, request.itemId)) != generation) {
+        if (cached.status != OcrService::Ready) finishOcrRequest(requestId, {});
+        return;
+    }
+    const bool sourceMatches = ocrSourceMatches(board(request.boardId), request.itemId, request.fingerprint);
+    request.image = image;
+    request.imageSha256 = digest;
+    if (cached.status == OcrService::Ready) {
+        if (!sourceMatches) {
+            OcrService::Result failed;
+            failed.status = OcrService::Failed;
+            failed.errorMessage = tr("The source item changed or was removed during recognition.");
+            publishOcrPresentation(request, failed);
+            return;
+        }
+        QString imageError;
+        if (image.isNull()) {
+            imageError = tr("No image data available for OCR.");
+        } else if (!cached.words.isEmpty()
+                   && (cached.contentFingerprint != request.fingerprint
+                       || cached.imageSize != image.size() || cached.imageSha256 != digest)) {
+            imageError = tr("The image does not match the saved word positions. Recognize it again to refresh highlights.");
+        }
+        publishOcrPresentation(request, cached, false, imageError);
+        return;
+    }
+    auto pending = ocrRequests_.find(requestId);
+    if (pending == ocrRequests_.end()) return;
+    pending->image = image;
+    pending->imageSha256 = digest;
+    if (!sourceMatches || image.isNull()) {
+        OcrService::Result failed;
+        failed.status = OcrService::Failed;
+        failed.errorMessage = tr("No image data available for OCR.");
+        finishOcrRequest(requestId, failed);
+        return;
+    }
+    OcrService::Result waiting;
+    waiting.status = OcrService::Pending;
+    waiting.contentFingerprint = request.fingerprint;
+    publishOcrPresentation(request, waiting);
+    ensureOcrService();
     ocrService_->requestOcr(requestId, image);
 }
 
-bool ClipboardApplication::requestItemOcr(const QString &boardId, const QString &itemId) {
+bool ClipboardApplication::requestItemOcr(const QString &boardId, const QString &itemId,
+        bool forceRefresh, quint64 viewGeneration) {
     auto *session = board(boardId);
     const ClipboardItem item = resolveItem(boardId, itemId);
     if (!session || item.getName().isEmpty()) {
-        emit ocrItemFailed(boardId, itemId, tr("The source item is no longer available."));
+        OcrRequest request;
+        request.boardId = boardId;
+        request.itemId = itemId;
+        request.viewGeneration = viewGeneration;
+        OcrService::Result failed;
+        failed.status = OcrService::Failed;
+        failed.errorMessage = tr("The source item is no longer available.");
+        publishOcrPresentation(request, failed);
+        emit ocrItemFailed(boardId, itemId, failed.errorMessage);
         return false;
     }
-    return handleOcrRequest(session, item);
+    return handleOcrRequest(session, item, forceRefresh, viewGeneration);
 }
 
-bool ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item) {
+bool ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item,
+        bool forceRefresh, quint64 viewGeneration) {
     const QString boardId = boardWidgetMap_.key(boardWidget);
     const QString itemId = item.getName();
     const bool itemPending = std::any_of(ocrRequests_.cbegin(), ocrRequests_.cend(),
@@ -782,7 +914,16 @@ bool ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, 
             return other.boardId == boardId && other.itemId == itemId;
         });
     if (!manualOcrRequest_.isEmpty() || itemPending) {
-        emit ocrItemFailed(boardId, itemId, tr("Another text recognition request is still running."));
+        OcrRequest request;
+        request.boardId = boardId;
+        request.itemId = itemId;
+        request.fingerprint = item.fingerprint();
+        request.viewGeneration = viewGeneration;
+        OcrService::Result failed;
+        failed.status = OcrService::Failed;
+        failed.errorMessage = tr("Another text recognition request is still running.");
+        publishOcrPresentation(request, failed);
+        emit ocrItemFailed(boardId, itemId, failed.errorMessage);
         return false;
     }
     QScopedValueRollback<QString> manualGuard(manualOcrRequest_, QStringLiteral("preparing"));
@@ -791,7 +932,7 @@ bool ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, 
     flushPendingOcrPersistence();
     lastOcrItem_ = item;
     // Check sidecar cache.
-    {
+    if (!forceRefresh) {
         auto *bs = boardWidget->boardServiceRef();
         if (bs) {
             const QString fp = bs->filePathForName(item.getName());
@@ -800,43 +941,23 @@ bool ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, 
             if (cached.status == OcrService::Ready && !cached.text.isEmpty()
                 && disk.getName() == itemId && disk.fingerprint() == item.fingerprint()
                 && (cached.contentFingerprint.isEmpty() || cached.contentFingerprint == item.fingerprint())) {
+                OcrRequest request;
+                request.boardId = boardId;
+                request.itemId = itemId;
+                request.fingerprint = item.fingerprint();
+                request.source = item;
+                request.manual = true;
+                request.generation = generation;
+                request.viewGeneration = viewGeneration;
+                publishOcrPresentation(request, cached, true);
                 emit ocrItemCompleted(boardId, itemId, cached.text);
                 emit ocrCompleted(cached.text);
+                prepareOcrImage(request, cached);
                 return true;
             }
         }
     }
-    // Load image.
-    QImage image;
-    auto *bs = boardWidget->boardServiceRef();
-    if (bs) {
-        const QString fp = bs->filePathForName(item.getName());
-        if (QFile::exists(fp)) {
-            LocalSaver saver;
-            ClipboardItem diskItem = saver.loadFromFile(fp);
-            if (diskItem.fingerprint() == item.fingerprint()) {
-                image = diskItem.getImage().toImage();
-            }
-        }
-    }
-    if (image.isNull() || (image.width() <= 64 && image.height() <= 64)) {
-        ClipboardItem memItem(item);
-        memItem.ensureMimeDataLoaded();
-        QImage memImage = memItem.getImage().toImage();
-        if (!memImage.isNull() && memImage.width() > image.width()) {
-            image = memImage;
-        }
-    }
-    if (image.isNull()) {
-        image = item.thumbnail().toImage();
-    }
-    if (image.isNull()) {
-        const QString error = tr("No image data available for OCR.");
-        emit ocrItemFailed(boardId, itemId, error);
-        emit ocrFailed(error);
-        return false;
-    }
-    startOcrRequest(boardWidget, item, image, true, generation);
+    startOcrRequest(boardWidget, item, true, generation, viewGeneration);
     manualGuard.commit();
     return true;
 }

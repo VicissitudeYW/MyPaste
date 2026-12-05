@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Behavioral contracts for guarded edits, derived link publication, original-image previews and history search using isolated data.
+// output: Behavioral contracts for guarded edits, derived publication, OCR geometry and history search using isolated data.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -24,6 +24,7 @@
 #include <QFontMetrics>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QLineF>
 #include <QScopeGuard>
 #include <algorithm>
 #include <cmath>
@@ -72,6 +73,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlProperty>
+#include <QJSValue>
 #endif
 namespace {
 ClipboardItem sample(const QString &name,const QString &text) {
@@ -3775,6 +3777,97 @@ private slots:
         QCOMPARE(image->property("source").toUrl(), QUrl());
         host.hidePanel();
     }
+    void quickOcrGeometryMapsUtf16AndValidatesSidecars() {
+        const QString raw = QStringLiteral("\r\n 中 文 😀 echo echo\n中 文 \t");
+        const QString normalized = QStringLiteral("中文😀echo echo\n中文");
+        const QStringList texts{QStringLiteral("中"), QStringLiteral("文"), QStringLiteral("😀"),
+                                QStringLiteral("echo"), QStringLiteral("echo"),
+                                QStringLiteral("中"), QStringLiteral("文")};
+        QJsonArray words;
+        for (int index = 0; index < texts.size(); ++index) {
+            words.append(QJsonObject{{"text", texts.at(index)}, {"line", index < 5 ? 0 : 1},
+                                     {"x", 10}, {"y", 20}, {"width", 20}, {"height", 10}});
+        }
+        const QJsonObject response{{"text", raw}, {"width", 100}, {"height", 80},
+                                   {"angle", 90}, {"words", words}};
+        auto result = OcrService::parseWindowsResult(QJsonDocument(response).toJson(), QSize(301, 201));
+        QCOMPARE(result.status, OcrService::Ready);
+        QCOMPARE(result.text, normalized);
+        QCOMPARE(result.imageSize, QSize(301, 201));
+        QCOMPARE(result.words.size(), texts.size());
+        const QList<int> starts{0, 1, 2, 4, 9, 14, 15};
+        for (int index = 0; index < texts.size(); ++index) {
+            const auto &word = result.words.at(index);
+            QCOMPARE(word.start, starts.at(index));
+            QCOMPARE(word.length, texts.at(index).size());
+            QCOMPARE(result.text.mid(word.start, word.length), texts.at(index));
+            QCOMPARE(word.line, index < 5 ? 0 : 1);
+        }
+        const QPolygonF expected{QPointF(210.7, 0), QPointF(210.7, 50.25),
+                                  QPointF(180.6, 50.25), QPointF(180.6, 0)};
+        for (int point = 0; point < expected.size(); ++point) {
+            QVERIFY(QLineF(result.words.first().polygon.at(point), expected.at(point)).length() < 0.00001);
+        }
+
+        QImage pixels(2, 1, QImage::Format_RGBA8888);
+        pixels.setPixelColor(0, 0, QColor(255, 0, 0, 255));
+        pixels.setPixelColor(1, 0, QColor(0, 128, 255, 64));
+        QCOMPARE(OcrService::imageDigest(pixels).toHex(),
+                 QByteArrayLiteral("2f1a2170e9f6d702d812080beb61f003fb2da316f6c6bb81597bbfe112d951ce"));
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path = temporary.filePath(QStringLiteral("geometry.mpaste"));
+        result.imageSha256 = OcrService::imageDigest(pixels);
+        result.contentFingerprint = QByteArrayLiteral("synthetic-content");
+        QVERIFY(OcrService::writeSidecar(path, result));
+        const auto roundTrip = OcrService::readSidecar(path);
+        QCOMPARE(roundTrip.text, normalized);
+        QCOMPARE(roundTrip.contentFingerprint, result.contentFingerprint);
+        QCOMPARE(roundTrip.imageSize, result.imageSize);
+        QCOMPARE(roundTrip.imageSha256, result.imageSha256);
+        QCOMPARE(roundTrip.words.size(), result.words.size());
+        QCOMPARE(roundTrip.words.first().polygon, result.words.first().polygon);
+
+        QFile sidecar(OcrService::sidecarPath(path));
+        QVERIFY(sidecar.open(QIODevice::ReadOnly));
+        auto stored = QJsonDocument::fromJson(sidecar.readAll()).object();
+        sidecar.close();
+        QCOMPARE(stored.value("version").toInt(), 3);
+        const auto rewrite = [&sidecar](const QJsonObject &object) {
+            if (!sidecar.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+            const QByteArray bytes = QJsonDocument(object).toJson();
+            const bool written = sidecar.write(bytes) == bytes.size();
+            sidecar.close();
+            return written;
+        };
+        auto geometry = stored.value("geometry").toObject();
+        auto storedWords = geometry.value("words").toArray();
+        auto invalidWord = storedWords.first().toObject();
+        invalidWord.insert("start", -1);
+        storedWords.replace(0, invalidWord);
+        geometry.insert("words", storedWords);
+        stored.insert("geometry", geometry);
+        QVERIFY(rewrite(stored));
+        const auto oneInvalid = OcrService::readSidecar(path);
+        QCOMPARE(oneInvalid.text, normalized);
+        QCOMPARE(oneInvalid.words.size(), result.words.size() - 1);
+        geometry.insert("space", "unknown-coordinates");
+        stored.insert("geometry", geometry);
+        QVERIFY(rewrite(stored));
+        const auto unknownSpace = OcrService::readSidecar(path);
+        QCOMPARE(unknownSpace.text, normalized);
+        QVERIFY(unknownSpace.words.isEmpty());
+        QVERIFY(unknownSpace.imageSha256.isEmpty());
+        stored.insert("version", 2);
+        stored.remove("geometry");
+        stored.remove("contentFingerprint");
+        QVERIFY(rewrite(stored));
+        const auto legacy = OcrService::readSidecar(path);
+        QCOMPARE(legacy.status, OcrService::Ready);
+        QCOMPARE(legacy.text, normalized);
+        QVERIFY(legacy.contentFingerprint.isEmpty());
+        QVERIFY(legacy.words.isEmpty());
+    }
     void quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible() {
         ClipboardBoardSession history("P11b-cache-history"), favorites("P11b-cache-favorites");
         const QString id = QStringLiteral("shared-image-id");
@@ -3795,10 +3888,21 @@ private slots:
             result.status = OcrService::Ready;
             result.text = board == &history ? text : QStringLiteral("other-board-only");
             result.contentFingerprint = item.fingerprint();
+            result.imageSize = pixels.size();
+            result.imageSha256 = OcrService::imageDigest(pixels);
+            if (board == &history) {
+                const QPolygonF first{QPointF(10, 10), QPointF(50, 10), QPointF(50, 25), QPointF(10, 25)};
+                const QPolygonF second{QPointF(20, 40), QPointF(60, 40), QPointF(60, 55), QPointF(20, 55)};
+                result.words = {{0, 4, 0, first},
+                                {static_cast<int>(text.lastIndexOf(QStringLiteral("中文样本"))), 4, 1, second}};
+            }
             QVERIFY(OcrService::writeSidecar(path, result));
         }
         ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
         QSignalSpy completed(&application, &ClipboardApplication::ocrItemCompleted);
+        ClipboardApplication::OcrPresentation latestPresentation;
+        connect(&application, &ClipboardApplication::ocrPresentationChanged, this,
+                [&latestPresentation](const ClipboardApplication::OcrPresentation &state) { latestPresentation = state; });
         QuickPanelHost host(&application);
         QString error;
         QVERIFY2(host.initialize(&error), qPrintable(error));
@@ -3819,6 +3923,11 @@ private slots:
         auto *query = visualItem(window->contentItem(), "ocrResultSearchField");
         auto *copy = visualItem(window->contentItem(), "copyOcrResultButton");
         QVERIFY(body && query && copy);
+        QTRY_VERIFY(!host.ocrResult().value("imageUrl").toString().isEmpty());
+        QCOMPARE(host.ocrResult().value("imageWidth").toInt(), 100);
+        QCOMPARE(host.ocrResult().value("imageHeight").toInt(), 80);
+        QCOMPARE(host.ocrResult().value("words").toList().size(), 2);
+        QVERIFY(!application.findChild<OcrService *>());
         QCOMPARE(body->property("text").toString(), text);
         QCOMPARE(body->property("textFormat").toInt(), int(Qt::PlainText));
         QVERIFY(body->property("readOnly").toBool());
@@ -3827,6 +3936,18 @@ private slots:
         QCOMPARE(body->property("selectedText").toString(), QStringLiteral("中文样本"));
         QVERIFY(QMetaObject::invokeMethod(dialog, "findNext"));
         QVERIFY(body->property("selectionStart").toInt() > 0);
+        QCOMPARE(dialog->property("searchMatches").value<QJSValue>().property("length").toInt(), 2);
+        QCOMPARE(dialog->property("activeMatch").toInt(), 1);
+        auto *viewer = visualItem(window->contentItem(), "ocrResultImagePreview");
+        QVERIFY(viewer);
+        QCOMPARE(viewer->property("words").toList().size(), 2);
+        QCOMPARE(viewer->property("activeMatch").toInt(), 1);
+        const auto readyPresentation = latestPresentation;
+        auto stalePresentation = readyPresentation;
+        stalePresentation.viewGeneration -= 1;
+        stalePresentation.result.text = QStringLiteral("stale OCR must be ignored");
+        emit application.ocrPresentationChanged(stalePresentation);
+        QCOMPARE(host.ocrResult().value("text").toString(), text);
         clickQuickItem(window, copy);
         QTRY_VERIFY(!host.ocrResult().value("copyPending").toBool());
         QVERIFY(!host.ocrResult().value("copied").toBool());
@@ -3842,9 +3963,26 @@ private slots:
 #endif
         window->resize(300, 200);
         QTRY_VERIFY(visibleSceneRect(copy).height() > 10);
+        QTRY_VERIFY(visibleSceneRect(body).height() > 10);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(host.ocrResult().isEmpty());
+        emit application.ocrPresentationChanged(readyPresentation);
+        QVERIFY(host.ocrResult().isEmpty());
+        const QString historyPath = history.service()->filePathForName(id);
+        auto mismatched = OcrService::readSidecar(historyPath);
+        mismatched.imageSha256 = QByteArray(32, 'x');
+        QVERIFY(OcrService::writeSidecar(historyPath, mismatched));
+        QVERIFY(host.requestItemOcr("history", id));
+        QCOMPARE(host.ocrResult().value("text").toString(), text);
+        emit application.ocrPresentationChanged(readyPresentation);
+        QVERIFY(host.ocrResult().value("imageUrl").toString().isEmpty());
+        QTRY_VERIFY(!host.ocrResult().value("imageLoading").toBool());
+        QVERIFY(!host.ocrResult().value("imageUrl").toString().isEmpty());
+        QVERIFY(host.ocrResult().value("words").toList().isEmpty());
+        QVERIFY(!host.ocrResult().value("imageError").toString().isEmpty());
+        QVERIFY(!application.findChild<OcrService *>());
+        host.clearOcrResult();
         QVERIFY(!host.requestItemOcr("history", "missing"));
         QVERIFY(!host.ocrResult().value("error").toString().isEmpty());
         host.hidePanel();

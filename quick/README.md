@@ -71,7 +71,11 @@ Quick 编辑命令按活动看板和条目 ID 寻址，持久化成功后刷新�
 
 `QuickImageEdit` 将图片菜单的四种旋转与翻转操作交给来源看板的 `requestItemImageTransform`。`transformItemImage` 返回是否接受异步请求，`boardItemImageTransformBusy` 提供来源看板的处理状态。宿主在看板登记时连接状态和完成信号，按 application 中的看板 ID 转发，处理成功或失败后更新状态栏。图片菜单在处理期间禁用变换和撤销，保存后通过共享条目通知刷新图片预览。
 
-Quick 图片菜单通过共享 application 的 requestItemOcr(boardId,itemId) 发起识别。ocrResult 仅保留当前来源的处理中、纯文本与错误状态。结果关闭后清理，复制继续走共享发布确认，成功回调才标记 copied。搜索代理监听 localPersistenceChanged，侧车更新会刷新当前磁盘查询。
+`QuickOcrPresentation` 通过共享 application 的 `requestItemOcr(boardId,itemId,false,viewGeneration)` 发起识别，`refreshItemOcr()` 对当前来源传入 `forceRefresh=true`。宿主只接收完整 `ocrPresentationChanged`，按真实来源看板、条目 ID、当前指纹与展示代次核验。请求前建立来源状态，缓存命中的同步正文即时可用，后到图片继续补充同一次展示。搜索代理监听 `localPersistenceChanged`，侧车更新会刷新当前磁盘查询。
+
+OCR 图片使用 application 提供的实际输入 `QImage` 快照，独立 64 MiB `ClipboardImageCache` 与 `image://ocr/<token>` provider。`ocrResult` 提供 `imageUrl/imageWidth/imageHeight/imageLoading/imageError/words`，词框使用最终正文的 UTF-16 `start/length`、行号和四个 `{x,y}` 点。application 先核对图片尺寸、像素 digest 与内容绑定，宿主序列化前继续核对来源指纹、图片尺寸和词框范围。图片无法展示或几何绑定不全时词框为空，正文及复制反馈保持可用。
+
+关闭结果、隐藏面板、切换看板、重新识别、移除条目、模型重置、来源归档和宿主销毁均清除 OCR 图片 token，并使旧展示代次失效。来源指纹或类型变化会清理展示，同指纹的缩略图与元信息通知保留当前结果。OCR 复制沿共享发布确认路径，成功才标记 `copied`，取消与失败由请求级回调按展示代次回填 `copyError`。
 
 `QuickFileExport` 将来源看板与条目 ID 交给共享 `ClipboardBoardActionService` 保存文本、HTML 或原图。文件选择器在覆盖确认前确定默认后缀，图片按最终扩展名编码。选择器打开时通过 `mpasteFileDialogOpen` 阻止失焦隐藏，并绑定 Quick 窗口为 transient parent。确认后再次核对来源指纹，原子写入成功才显示保存反馈。原图载入及编码沿用同步共享服务。
 

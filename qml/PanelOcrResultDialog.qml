@@ -1,6 +1,6 @@
-// input: Source-bound OCR result state and explicit host recognition/copy commands.
-// output: Selectable plain-text results, incremental search and retained copy feedback.
-// pos: Quick OCR result dialog with compact-window support.
+// input: Source-bound OCR text, input-image snapshot, word geometry and host commands.
+// output: Selectable text and image-linked UTF-16 search with retained copy feedback.
+// pos: Quick OCR result dialog with compact image/text pages.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -18,6 +18,9 @@ Dialog {
     property Item returnFocusItem: null
     property int nextSearchPosition: 0
     property string searchFeedback: ""
+    property var searchMatches: []
+    property int activeMatch: -1
+    property bool imagePage: false
     readonly property bool compact: panelHeight < 240
     readonly property var details: host.ocrResult || ({})
     readonly property bool resultMatches: sourceBoardId.length > 0 && itemId.length > 0
@@ -25,6 +28,8 @@ Dialog {
     readonly property bool pending: resultMatches && !!details.pending
     readonly property string recognizedText: resultMatches ? (details.text || "") : ""
     readonly property string errorText: resultMatches ? (details.error || "") : ""
+    readonly property string imageUrl: resultMatches ? (details.imageUrl || "") : ""
+    readonly property var words: resultMatches ? (details.words || []) : []
     readonly property bool copyPending: resultMatches && !!details.copyPending
     readonly property string copyError: resultMatches ? (details.copyError || "") : ""
     readonly property bool copyFailed: copyError.length > 0
@@ -51,41 +56,65 @@ Dialog {
         itemId = stableId
         returnFocusItem = previousFocus
         searchField.clear()
-        nextSearchPosition = 0
-        searchFeedback = ""
+        clearSearchMatches()
+        imagePage = false
         host.requestItemOcr(boardId, stableId)
         open()
         return true
     }
-    function findNext() {
-        if (!hasText || searchField.inputMethodComposing || searchField.text.length === 0) return
-        const escapedQuery = searchField.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        const matcher = new RegExp(escapedQuery, "ig")
-        matcher.lastIndex = nextSearchPosition
-        let match = matcher.exec(recognizedText)
-        if (!match && nextSearchPosition > 0) {
-            matcher.lastIndex = 0
-            match = matcher.exec(recognizedText)
-        }
-        if (!match) {
-            nextSearchPosition = 0
-            resultBody.deselect()
-            searchFeedback = qsTr("未找到匹配内容")
-            return
-        }
-        nextSearchPosition = match.index + match[0].length
+    function clearSearchMatches() {
+        searchMatches = []
+        activeMatch = -1
+        nextSearchPosition = 0
         searchFeedback = ""
-        resultBody.select(match.index, nextSearchPosition)
-        const matchRect = resultBody.positionToRectangle(match.index)
+        if (resultBody) resultBody.deselect()
+    }
+    function revealActiveMatch() {
+        if (activeMatch < 0 || activeMatch >= searchMatches.length) return
+        const hit = searchMatches[activeMatch]
+        resultBody.select(hit.start, hit.start + hit.length)
+        const matchRect = resultBody.positionToRectangle(hit.start)
         const viewport = resultScroll.contentItem as Flickable
         if (viewport) {
             viewport.contentY = Math.max(0, Math.min(matchRect.y,
                 viewport.contentHeight - viewport.height))
         }
     }
-    onRecognizedTextChanged: {
-        nextSearchPosition = 0
+    function findNext() {
+        if (!hasText || searchField.inputMethodComposing || searchField.text.length === 0) return
+        if (searchMatches.length === 0) {
+            const escapedQuery = searchField.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            const matcher = new RegExp(escapedQuery, "ig")
+            const matches = []
+            let match
+            while ((match = matcher.exec(recognizedText)) !== null)
+                matches.push({start: match.index, length: match[0].length})
+            searchMatches = matches
+        }
+        if (searchMatches.length === 0) {
+            searchFeedback = qsTr("未找到匹配内容")
+            return
+        }
+        activeMatch = (activeMatch + 1) % searchMatches.length
+        const hit = searchMatches[activeMatch]
+        nextSearchPosition = hit.start + hit.length
         searchFeedback = ""
+        revealActiveMatch()
+    }
+    onRecognizedTextChanged: clearSearchMatches()
+    onSourceBoardIdChanged: {
+        clearSearchMatches()
+        imagePage = false
+    }
+    onItemIdChanged: {
+        clearSearchMatches()
+        imagePage = false
+    }
+    onCompactChanged: if (compact) imagePage = false
+    onImagePageChanged: {
+        if (!imagePage) Qt.callLater(function() {
+            if (dialog.visible && !dialog.imagePage) dialog.revealActiveMatch()
+        })
     }
     onOpened: resultBody.forceActiveFocus()
     onClosed: {
@@ -95,6 +124,8 @@ Dialog {
         sourceBoardId = ""
         itemId = ""
         searchField.clear()
+        clearSearchMatches()
+        imagePage = false
         restoreFocusRequested(previousFocus)
     }
 
@@ -110,6 +141,7 @@ Dialog {
             spacing: 6
             Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: qsTr("图片文字识别")
                 textFormat: Text.PlainText
                 color: dialog.tokens.ink
@@ -125,6 +157,19 @@ Dialog {
                 Accessible.name: qsTr("正在识别")
             }
             Button {
+                objectName: "refreshOcrResultButton"
+                text: qsTr("重新识别")
+                Layout.preferredHeight: 28
+                leftPadding: dialog.compact ? 6 : 10
+                rightPadding: dialog.compact ? 6 : 10
+                enabled: dialog.resultMatches && !dialog.pending && !dialog.copyPending
+                    && !searchField.inputMethodComposing
+                onClicked: {
+                    dialog.clearSearchMatches()
+                    dialog.host.refreshItemOcr()
+                }
+            }
+            Button {
                 id: closeButton
                 objectName: "closeOcrResultButton"
                 text: qsTr("关闭")
@@ -134,7 +179,7 @@ Dialog {
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: dialog.hasText
+            visible: dialog.hasText || dialog.compact
             spacing: 6
             TextField {
                 id: searchField
@@ -142,6 +187,7 @@ Dialog {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: 28
+                visible: dialog.hasText
                 selectByMouse: true
                 placeholderText: qsTr("查找识别文字")
                 Accessible.name: qsTr("查找识别文字")
@@ -152,11 +198,8 @@ Dialog {
                     color: dialog.tokens.searchBackground
                     border.color: searchField.activeFocus ? dialog.tokens.accent : dialog.tokens.cardBorder
                 }
-                onTextChanged: {
-                    dialog.nextSearchPosition = 0
-                    dialog.searchFeedback = ""
-                    resultBody.deselect()
-                }
+                onTextChanged: dialog.clearSearchMatches()
+                onInputMethodComposingChanged: dialog.clearSearchMatches()
                 Keys.onReturnPressed: function(event) { event.accepted = true; dialog.findNext() }
                 Keys.onEnterPressed: function(event) { event.accepted = true; dialog.findNext() }
             }
@@ -164,41 +207,102 @@ Dialog {
                 objectName: "findNextOcrResultButton"
                 text: qsTr("下一处")
                 Layout.preferredHeight: 28
+                visible: dialog.hasText
                 enabled: searchField.text.length > 0 && !searchField.inputMethodComposing
                 onClicked: dialog.findNext()
             }
+            Button {
+                objectName: "ocrResultTextButton"
+                text: qsTr("文字")
+                visible: dialog.compact
+                Layout.fillWidth: !dialog.hasText
+                Layout.minimumWidth: 36
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 26
+                leftPadding: 4
+                rightPadding: 4
+                checkable: true
+                checked: !dialog.imagePage
+                onClicked: dialog.imagePage = false
+            }
+            Button {
+                objectName: "ocrResultImageButton"
+                text: qsTr("图片")
+                visible: dialog.compact
+                Layout.fillWidth: !dialog.hasText
+                Layout.minimumWidth: 36
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 26
+                leftPadding: 4
+                rightPadding: 4
+                checkable: true
+                checked: dialog.imagePage
+                onClicked: dialog.imagePage = true
+            }
         }
-        ScrollView {
-            id: resultScroll
-            objectName: "ocrResultScrollView"
+        GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            clip: true
-            contentWidth: availableWidth
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            background: Rectangle {
-                radius: 6
-                color: dialog.tokens.searchBackground
-                border.color: resultBody.activeFocus ? dialog.tokens.accent : dialog.tokens.cardBorder
+            columns: dialog.compact ? 1 : 2
+            columnSpacing: 8
+            rowSpacing: 0
+            PanelImagePreview {
+                objectName: "ocrResultImagePreview"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: 0
+                Layout.preferredWidth: 1
+                visible: !dialog.compact || dialog.imagePage
+                tokens: dialog.tokens
+                compact: dialog.compact
+                previewActive: dialog.visible && dialog.resultMatches
+                itemKey: dialog.sourceBoardId + "\n" + dialog.itemId
+                originalImageUrl: dialog.imageUrl
+                imageWidth: dialog.resultMatches ? (dialog.details.imageWidth || 0) : 0
+                imageHeight: dialog.resultMatches ? (dialog.details.imageHeight || 0) : 0
+                imageLoading: dialog.resultMatches && !!dialog.details.imageLoading
+                imageError: dialog.resultMatches ? (dialog.details.imageError || "") : ""
+                words: dialog.words
+                searchMatches: dialog.searchMatches
+                activeMatch: dialog.activeMatch
             }
-            TextArea {
-                id: resultBody
-                objectName: "ocrResultBody"
-                text: dialog.recognizedText
-                placeholderText: dialog.statusText
-                textFormat: TextEdit.PlainText
-                wrapMode: TextEdit.Wrap
-                readOnly: true
-                selectByMouse: true
-                persistentSelection: true
-                color: dialog.tokens.ink
-                placeholderTextColor: dialog.errorText.length > 0 ? dialog.tokens.error : dialog.tokens.muted
-                selectionColor: dialog.tokens.accent
-                selectedTextColor: dialog.tokens.card
-                background: null
-                Accessible.name: qsTr("识别结果")
-                Accessible.description: dialog.statusText
+            ScrollView {
+                id: resultScroll
+                objectName: "ocrResultScrollView"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: 0
+                Layout.preferredWidth: 1
+                visible: !dialog.compact || !dialog.imagePage
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                background: Rectangle {
+                    radius: 6
+                    color: dialog.tokens.searchBackground
+                    border.color: resultBody.activeFocus ? dialog.tokens.accent : dialog.tokens.cardBorder
+                }
+                TextArea {
+                    id: resultBody
+                    objectName: "ocrResultBody"
+                    text: dialog.recognizedText
+                    placeholderText: dialog.statusText
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    readOnly: true
+                    selectByMouse: true
+                    persistentSelection: true
+                    color: dialog.tokens.ink
+                    placeholderTextColor: dialog.errorText.length > 0 ? dialog.tokens.error : dialog.tokens.muted
+                    selectionColor: dialog.tokens.accent
+                    selectedTextColor: dialog.tokens.card
+                    background: null
+                    Accessible.name: qsTr("识别结果")
+                    Accessible.description: dialog.statusText
+                }
             }
         }
         Label {

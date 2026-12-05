@@ -1,11 +1,12 @@
 // input: Image snapshots, opaque request IDs and configured OCR backend settings.
-// output: Background OCR results with content-bound, atomically saved sidecars.
+// output: Background OCR text/geometry with pixel digests and atomic v3 sidecars.
 // pos: Shared OCR backend implementation; Windows request files are independently owned.
 // update: Keep utils/README.md in sync.
 #include "OcrService.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -23,12 +24,38 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrlQuery>
+#include <cmath>
+#include <limits>
 
 #include "MPasteSettings.h"
 #include <QTemporaryFile>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
+
+namespace {
+
+bool jsonInteger(const QJsonValue &value, int *number) {
+    if (!value.isDouble()) return false;
+    const double candidate = value.toDouble();
+    if (!std::isfinite(candidate) || std::floor(candidate) != candidate
+        || candidate < std::numeric_limits<int>::min()
+        || candidate > std::numeric_limits<int>::max()) return false;
+    *number = static_cast<int>(candidate);
+    return true;
+}
+
+bool validWord(const OcrService::WordBox &word, const QString &text) {
+    if (word.start < 0 || word.length <= 0 || word.line < 0
+        || word.start > text.size() || word.length > text.size() - word.start
+        || word.polygon.size() != 4) return false;
+    for (const QPointF &point : word.polygon) {
+        if (!std::isfinite(point.x()) || !std::isfinite(point.y())) return false;
+    }
+    return true;
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Async dispatch
@@ -71,6 +98,8 @@ void OcrService::requestOcr(const QString &requestId, const QImage &image) {
             result = runOcrLinux(image, localModel);
 #endif
         }
+        result.imageSize = image.size();
+        result.imageSha256 = imageDigest(image);
         if (guard) {
             QMetaObject::invokeMethod(guard.data(), [guard, requestId, result]() {
                 if (guard) {
@@ -116,6 +145,35 @@ OcrService::Result OcrService::readSidecar(const QString &mpastePath) {
     r.text = obj.value(QStringLiteral("text")).toString();
     r.errorMessage = obj.value(QStringLiteral("error")).toString();
     r.contentFingerprint = QByteArray::fromHex(obj.value(QStringLiteral("contentFingerprint")).toString().toLatin1());
+    const QJsonObject geometry = obj.value(QStringLiteral("geometry")).toObject();
+    int width = 0;
+    int height = 0;
+    const QString digest = geometry.value(QStringLiteral("imageSha256")).toString();
+    static const QRegularExpression digestPattern(QStringLiteral("^[0-9a-f]{64}$"));
+    if (geometry.value(QStringLiteral("space")).toString() != QStringLiteral("input-image-pixels")
+        || !jsonInteger(geometry.value(QStringLiteral("width")), &width) || width <= 0
+        || !jsonInteger(geometry.value(QStringLiteral("height")), &height) || height <= 0
+        || !digestPattern.match(digest).hasMatch()) return r;
+    r.imageSize = QSize(width, height);
+    r.imageSha256 = QByteArray::fromHex(digest.toLatin1());
+    for (const QJsonValue &entry : geometry.value(QStringLiteral("words")).toArray()) {
+        const QJsonObject object = entry.toObject();
+        WordBox word;
+        if (!jsonInteger(object.value(QStringLiteral("start")), &word.start)
+            || !jsonInteger(object.value(QStringLiteral("length")), &word.length)
+            || !jsonInteger(object.value(QStringLiteral("line")), &word.line)) continue;
+        const QJsonArray points = object.value(QStringLiteral("polygon")).toArray();
+        bool valid = points.size() == 4;
+        for (const QJsonValue &pointValue : points) {
+            const QJsonArray point = pointValue.toArray();
+            if (point.size() != 2 || !point.at(0).isDouble() || !point.at(1).isDouble()) {
+                valid = false;
+                break;
+            }
+            word.polygon.append(QPointF(point.at(0).toDouble(), point.at(1).toDouble()));
+        }
+        if (valid && validWord(word, r.text)) r.words.append(word);
+    }
     return r;
 }
 
@@ -127,7 +185,7 @@ bool OcrService::writeSidecar(const QString &mpastePath, const Result &result) {
         return false;
     }
     QJsonObject obj;
-    obj[QStringLiteral("version")] = 2;
+    obj[QStringLiteral("version")] = 3;
     obj[QStringLiteral("status")] = static_cast<int>(result.status);
     obj[QStringLiteral("text")] = result.text;
     if (!result.errorMessage.isEmpty()) {
@@ -135,6 +193,30 @@ bool OcrService::writeSidecar(const QString &mpastePath, const Result &result) {
     }
     if (!result.contentFingerprint.isEmpty()) {
         obj[QStringLiteral("contentFingerprint")] = QString::fromLatin1(result.contentFingerprint.toHex());
+    }
+    if (result.imageSize.width() > 0 && result.imageSize.height() > 0
+        && result.imageSha256.size() == 32) {
+        QJsonObject geometry;
+        geometry[QStringLiteral("space")] = QStringLiteral("input-image-pixels");
+        geometry[QStringLiteral("width")] = result.imageSize.width();
+        geometry[QStringLiteral("height")] = result.imageSize.height();
+        geometry[QStringLiteral("imageSha256")] = QString::fromLatin1(result.imageSha256.toHex());
+        QJsonArray words;
+        for (const WordBox &word : result.words) {
+            if (!validWord(word, result.text)) continue;
+            QJsonObject object;
+            object[QStringLiteral("start")] = word.start;
+            object[QStringLiteral("length")] = word.length;
+            object[QStringLiteral("line")] = word.line;
+            QJsonArray polygon;
+            for (const QPointF &point : word.polygon) {
+                polygon.append(QJsonArray{point.x(), point.y()});
+            }
+            object[QStringLiteral("polygon")] = polygon;
+            words.append(object);
+        }
+        geometry[QStringLiteral("words")] = words;
+        obj[QStringLiteral("geometry")] = geometry;
     }
     const QByteArray json = QJsonDocument(obj).toJson(QJsonDocument::Compact);
     return file.write(json) == json.size() && file.commit();
@@ -154,30 +236,114 @@ bool OcrService::removeSidecar(const QString &mpastePath) {
 
 namespace {
 
-// Remove spaces inserted between CJK characters by Windows OCR.
-// Keeps spaces between Latin/digit words intact.
-QString removeCjkSpaces(const QString &text) {
-    if (text.isEmpty()) return text;
-    QString out;
-    out.reserve(text.size());
-    for (int i = 0; i < text.size(); ++i) {
-        const QChar ch = text.at(i);
-        if (ch == QLatin1Char(' ') && i > 0 && i + 1 < text.size()) {
-            const QChar prev = text.at(i - 1);
-            const QChar next = text.at(i + 1);
-            // Skip space if either neighbor is CJK.
-            const bool prevCjk = prev.unicode() >= 0x2E80;
-            const bool nextCjk = next.unicode() >= 0x2E80;
-            if (prevCjk || nextCjk) {
-                continue;
-            }
+struct NormalizedOcrText {
+    QString text;
+    QList<int> boundaries;
+};
+
+NormalizedOcrText normalizeOcrText(const QString &raw) {
+    NormalizedOcrText normalized;
+    normalized.text.reserve(raw.size());
+    normalized.boundaries.resize(raw.size() + 1);
+    normalized.boundaries[0] = 0;
+    int first = 0;
+    int last = raw.size();
+    while (first < last && raw.at(first).isSpace()) ++first;
+    while (last > first && raw.at(last - 1).isSpace()) --last;
+    for (int i = 0; i < raw.size(); ++i) {
+        normalized.boundaries[i] = normalized.text.size();
+        if (i >= first && i < last) {
+            const QChar character = raw.at(i);
+            const bool removeSpace = character == QLatin1Char(' ') && i > first && i + 1 < last
+                && (raw.at(i - 1).unicode() >= 0x2E80 || raw.at(i + 1).unicode() >= 0x2E80);
+            if (!removeSpace) normalized.text.append(character);
         }
-        out.append(ch);
+        normalized.boundaries[i + 1] = normalized.text.size();
     }
-    return out;
+    return normalized;
 }
 
 } // namespace
+
+QByteArray OcrService::imageDigest(const QImage &image) {
+    if (image.isNull()) return {};
+    const QImage rgba = image.convertToFormat(QImage::Format_RGBA8888);
+    if (rgba.isNull()) return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QByteArrayLiteral("mypaste-ocr-rgba8888-v1\n")
+        + QByteArray::number(rgba.width()) + 'x' + QByteArray::number(rgba.height()) + '\n');
+    const qsizetype rowBytes = static_cast<qsizetype>(rgba.width()) * 4;
+    for (int row = 0; row < rgba.height(); ++row) {
+        hash.addData(QByteArrayView(reinterpret_cast<const char *>(rgba.constScanLine(row)), rowBytes));
+    }
+    return hash.result();
+}
+
+OcrService::Result OcrService::parseWindowsResult(const QByteArray &json, const QSize &inputSize) {
+    Result result;
+    const QJsonDocument document = QJsonDocument::fromJson(json);
+    if (!document.isObject() || !document.object().value(QStringLiteral("text")).isString()) {
+        result.status = Failed;
+        result.errorMessage = QStringLiteral("Invalid Windows OCR response.");
+        return result;
+    }
+    const QJsonObject object = document.object();
+    const QString raw = object.value(QStringLiteral("text")).toString();
+    const NormalizedOcrText normalized = normalizeOcrText(raw);
+    result.status = Ready;
+    result.text = normalized.text;
+    int width = 0;
+    int height = 0;
+    const QJsonValue angleValue = object.value(QStringLiteral("angle"));
+    if (!jsonInteger(object.value(QStringLiteral("width")), &width) || width <= 0
+        || !jsonInteger(object.value(QStringLiteral("height")), &height) || height <= 0
+        || inputSize.width() <= 0 || inputSize.height() <= 0
+        || (!angleValue.isUndefined() && !angleValue.isNull() && !angleValue.isDouble())) return result;
+    const double angle = angleValue.toDouble(0);
+    if (!std::isfinite(angle)) return result;
+    result.imageSize = inputSize;
+    const double radians = angle * std::acos(-1.0) / 180.0;
+    const double cosine = std::cos(radians);
+    const double sine = std::sin(radians);
+    const QPointF center(width / 2.0, height / 2.0);
+    const double scaleX = static_cast<double>(inputSize.width()) / width;
+    const double scaleY = static_cast<double>(inputSize.height()) / height;
+    int cursor = 0;
+    for (const QJsonValue &entry : object.value(QStringLiteral("words")).toArray()) {
+        const QJsonObject rawWord = entry.toObject();
+        const QString text = rawWord.value(QStringLiteral("text")).toString();
+        if (text.isEmpty()) continue;
+        const int position = raw.indexOf(text, cursor, Qt::CaseSensitive);
+        if (position < 0) continue;
+        cursor = position + text.size();
+        WordBox word;
+        word.start = normalized.boundaries.at(position);
+        word.length = normalized.boundaries.at(cursor) - word.start;
+        if (!jsonInteger(rawWord.value(QStringLiteral("line")), &word.line)
+            || normalized.text.mid(word.start, word.length) != normalizeOcrText(text).text) continue;
+        const QJsonValue xValue = rawWord.value(QStringLiteral("x"));
+        const QJsonValue yValue = rawWord.value(QStringLiteral("y"));
+        const QJsonValue widthValue = rawWord.value(QStringLiteral("width"));
+        const QJsonValue heightValue = rawWord.value(QStringLiteral("height"));
+        if (!xValue.isDouble() || !yValue.isDouble() || !widthValue.isDouble() || !heightValue.isDouble()) continue;
+        const double x = xValue.toDouble();
+        const double y = yValue.toDouble();
+        const double wordWidth = widthValue.toDouble();
+        const double wordHeight = heightValue.toDouble();
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(wordWidth)
+            || !std::isfinite(wordHeight) || wordWidth <= 0 || wordHeight <= 0) continue;
+        const QPolygonF rectangle{QPointF(x, y), QPointF(x + wordWidth, y),
+                                  QPointF(x + wordWidth, y + wordHeight), QPointF(x, y + wordHeight)};
+        for (const QPointF &point : rectangle) {
+            const QPointF offset = point - center;
+            const QPointF rotated(center.x() + offset.x() * cosine - offset.y() * sine,
+                                  center.y() + offset.x() * sine + offset.y() * cosine);
+            word.polygon.append(QPointF(rotated.x() * scaleX, rotated.y() * scaleY));
+        }
+        if (validWord(word, result.text)) result.words.append(word);
+    }
+    return result;
+}
 
 // ---------------------------------------------------------------------------
 // Windows backend — PowerShell + Windows.Media.Ocr
@@ -241,18 +407,45 @@ try {
         $transform,
         [Windows.Graphics.Imaging.ExifOrientationMode]::IgnoreExifOrientation,
         [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
-    $bestText = ''
+    $bestResult = $null
     $engineCount = 0
     foreach ($language in $languages) {
         $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
         if ($null -ne $engine) {
             $engineCount++
             $recognized = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-            if ($recognized.Text.Length -gt $bestText.Length) { $bestText = $recognized.Text }
+            if ($null -eq $bestResult -or $recognized.Text.Length -gt $bestResult.Text.Length) {
+                $bestResult = $recognized
+            }
         }
     }
     if ($engineCount -eq 0) { throw 'No Windows OCR engine could be created for the installed languages.' }
-    [Console]::Write($bestText)
+    $words = @()
+    $lineNumber = 0
+    foreach ($line in $bestResult.Lines) {
+        foreach ($word in $line.Words) {
+            $rectangle = $word.BoundingRect
+            $words += @{
+                text = $word.Text
+                line = $lineNumber
+                x = $rectangle.X
+                y = $rectangle.Y
+                width = $rectangle.Width
+                height = $rectangle.Height
+            }
+        }
+        $lineNumber++
+    }
+    $angle = $null
+    if ($null -ne $bestResult.TextAngle) { $angle = [double]$bestResult.TextAngle }
+    $response = @{
+        text = $bestResult.Text
+        width = $bitmap.PixelWidth
+        height = $bitmap.PixelHeight
+        angle = $angle
+        words = @($words)
+    }
+    [Console]::Write(($response | ConvertTo-Json -Depth 5 -Compress))
 } catch {
     [Console]::Error.Write($_.Exception.Message)
     exit 1
@@ -304,9 +497,7 @@ try {
         return result;
     }
 
-    result.status = Ready;
-    result.text = removeCjkSpaces(QString::fromUtf8(proc.readAllStandardOutput()).trimmed());
-    return result;
+    return parseWindowsResult(proc.readAllStandardOutput(), image.size());
 }
 
 #endif // Q_OS_WIN
@@ -463,7 +654,7 @@ OcrService::Result OcrService::runOcrLinux(const QImage &image, const QString &m
     }
 
     result.status = Ready;
-    result.text = removeCjkSpaces(QString::fromUtf8(proc.readAllStandardOutput()).trimmed());
+    result.text = normalizeOcrText(QString::fromUtf8(proc.readAllStandardOutput())).text;
     return result;
 }
 

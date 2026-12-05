@@ -1,6 +1,6 @@
-// input: Preview-scoped image URLs, original dimensions and asynchronous host state.
-// output: Pointer-centered image zoom, bounded panning and fit/original-size actions.
-// pos: Quick expanded-preview image surface, independent of clipboard payload access.
+// input: Preview-scoped image URLs, dimensions, optional OCR words and UTF-16 search matches.
+// output: Pointer-centered zoom, bounded panning and viewport-sized word highlights.
+// pos: Shared Quick image surface, independent of clipboard payload access.
 // update: Keep qml/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -19,6 +19,9 @@ Item {
     property string imageError: ""
     property int imageWidth: 0
     property int imageHeight: 0
+    property var words: []
+    property var searchMatches: []
+    property int activeMatch: -1
     property bool fitToWindow: true
     property real zoomFactor: 1
     property real panX: 0
@@ -37,6 +40,7 @@ Item {
     readonly property bool loading: imageLoading || previewImage.status === Image.Loading
     readonly property string errorText: imageError || (previewImage.status === Image.Error
         ? qsTr("图片预览不可用") : "")
+    readonly property color overlayAccent: tokens.accent
     clip: true
 
     function resetView() {
@@ -73,12 +77,23 @@ Item {
         panY = nextPanY
         clampPan()
     }
+    function repaintWords() {
+        if (wordBoxOverlay) wordBoxOverlay.requestPaint()
+    }
 
     onPreviewActiveChanged: resetView()
     onItemKeyChanged: resetView()
     onImageSourceChanged: resetView()
     onNaturalWidthChanged: clampPan()
     onNaturalHeightChanged: clampPan()
+    onWordsChanged: repaintWords()
+    onSearchMatchesChanged: repaintWords()
+    onActiveMatchChanged: repaintWords()
+    onImageScaleChanged: repaintWords()
+    onPanXChanged: repaintWords()
+    onPanYChanged: repaintWords()
+    onImageReadyChanged: repaintWords()
+    onOverlayAccentChanged: repaintWords()
 
     ColumnLayout {
         anchors.fill: parent
@@ -107,6 +122,53 @@ Item {
                 asynchronous: true
                 cache: false
                 Accessible.name: qsTr("图片预览")
+            }
+            Canvas {
+                id: wordBoxOverlay
+                objectName: "imageWordBoxOverlay"
+                anchors.fill: parent
+                canvasSize: Qt.size(width, height)
+                visible: preview.previewActive && preview.imageReady
+                    && preview.words.length > 0 && preview.searchMatches.length > 0
+                onAvailableChanged: if (available) requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    const context = getContext("2d")
+                    context.reset()
+                    context.clearRect(0, 0, width, height)
+                    if (!visible) return
+                    for (const word of preview.words) {
+                        if (!word.polygon || word.polygon.length !== 4) continue
+                        let matched = false
+                        let active = false
+                        for (let index = 0; index < preview.searchMatches.length; ++index) {
+                            const hit = preview.searchMatches[index]
+                            if (word.start < hit.start + hit.length
+                                && hit.start < word.start + word.length) {
+                                matched = true
+                                if (index === preview.activeMatch) active = true
+                            }
+                        }
+                        if (!matched) continue
+                        context.beginPath()
+                        for (let pointIndex = 0; pointIndex < word.polygon.length; ++pointIndex) {
+                            const point = word.polygon[pointIndex]
+                            const x = previewImage.x + point.x * preview.imageScale
+                            const y = previewImage.y + point.y * preview.imageScale
+                            if (pointIndex === 0) context.moveTo(x, y)
+                            else context.lineTo(x, y)
+                        }
+                        context.closePath()
+                        const accent = preview.overlayAccent
+                        context.fillStyle = Qt.rgba(accent.r, accent.g, accent.b, active ? 0.34 : 0.12)
+                        context.strokeStyle = Qt.rgba(accent.r, accent.g, accent.b, active ? 1 : 0.45)
+                        context.lineWidth = active ? 2 : 1
+                        context.fill()
+                        context.stroke()
+                    }
+                }
             }
             MouseArea {
                 id: imagePointer

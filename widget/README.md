@@ -8,6 +8,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 # widget
 
+P11d 在共享 application 层补充 OCR 图片快照、词框与展示代次。Widgets 继续通过既有正文完成和失败信号显示结果，Quick 使用完整展示信号。
+
 P02：ClipboardAppController 已成为 app/ClipboardApplication 的兼容适配器；ScrollItemsWidget 的 model/service 由 ClipboardBoardSession 持有。共同去重、内容升级、收藏集合、过期历史清理、异步回补与 MIME 合并属于 session；Quick 自定义看板可选择跳过过期清理，分页、选择和预览策略仍由 Widgets 处理。首次装载完成后的当前剪贴板采集由共享 application 单次调度，窗口只观察 warmup 完成。索引构建期间到达的复制会按顺序暂存，并在历史可查后逐条处理。见 [共享应用层](../app/README.md)。
 
 Widgets OCR 弹窗继续观察共享应用的 `ocrStarted`、`ocrCompleted`、`ocrFailed` 与 `lastOcrItem()`。共享调度限制一个手动请求在途，被拒绝的新请求不会替换当前弹窗的来源，缓存命中与后台结果都会核对来源内容。

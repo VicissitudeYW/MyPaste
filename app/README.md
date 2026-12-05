@@ -16,11 +16,15 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 
 每个 `ClipboardBoardSession` 为最近一次成功内容编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容指纹及完整 MIME SHA-256，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或正文、样式、MIME 集合变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。
 
-`requestItemOcr(boardId, itemId)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，同一条目的自动识别尚在进行时返回忙碌错误。成功缓存命中也发送携带身份的完成信号。
+`requestItemOcr(boardId, itemId, forceRefresh=false, viewGeneration=0)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，图片准备阶段也占用该请求，同一条目的自动识别尚在进行时返回忙碌错误。forceRefresh 跳过侧车命中并重新识别。
+
+`ClipboardApplication::OcrPresentation` 通过 `ocrPresentationChanged` 发布完整 Result、QImage、图片加载/错误状态和 viewGeneration。缓存先在请求返回前同步发布正文，再异步重建底图，补图过程独立于 OCR 引擎。首次与缓存均核对来源代次、内容指纹、输入尺寸和 RGBA8888 摘要后提供词框，图片失败或绑定失配仍允许读取和复制正文。Widgets 继续接收原有纯文本完成/失败信号。
+
+手动、自动与缓存统一采用磁盘图片、小图时更大的内存图片、空图时缩略图的准备顺序。文件字节读取和像素摘要在 worker 执行，`LocalSaver::loadFromRawData` 与完整 `getImage()` 解码留在 GUI 线程，保留 Windows MIME 优先级和原方向。工作线程仅捕获路径、字节、QImage 和请求代次。此边界仍有 GUI 解码耗时，内存回退的惰性加载也可能同步读取磁盘。
 
 OCR 结果只向磁盘指纹仍匹配的来源或相同内容副本写入侧车，并刷新对应搜索索引。新侧车记录内容指纹，兼容旧侧车缺少该字段的缓存。Widgets 继续使用既有识别信号和 `lastOcrItem()`，被拒绝的请求不会覆盖当前手动来源。
 
-来源或同内容副本尚未首次落盘时，应用按目标 board/item 保存结果文本、来源指纹与请求代次，等待板服务的 `pendingItemReady` 或持久化变化后再写侧车。各目标分别完成保存，已落盘副本的成功不会取消来源的等待。写入成功、来源或目标失效、来源发起更新请求时清理对应待保存状态。完成核验允许从磁盘轻量条目找回已经移出当前分页模型的来源。
+来源或同内容副本尚未首次落盘时，应用按目标 board/item 保存完整 Result、来源指纹与请求代次，等待板服务的 `pendingItemReady` 或持久化变化后再写侧车。各目标分别完成保存，已落盘副本的成功不会取消来源的等待。写入成功、来源或目标失效、来源发起更新请求时清理对应待保存状态。完成核验允许从磁盘轻量条目找回已经移出当前分页模型的来源。
 
 窗口或测试调用者持有sessions，每个session是service/model的QObject父级。resolveItem返回当前条目值快照，缺少身份返回空；完整MIME留在C++，发布复用ClipboardPasteController，不引入第二套恢复/Windows会话。
 

@@ -23,6 +23,7 @@
 - [ ] P11｜OCR 与内容识别。P11a 独立颜色识别已完成。
 - [x] P11b｜Quick 图片文字识别与即时搜索。共享 OCR 绑定来源/指纹/代次，结果弹层支持查找和确认复制；侧车按保存事件持久化并刷新当前搜索。构建及两项定向离屏契约通过，真实引擎与图片词框仍待后续验收，见 `docs/verification/p11b-quick-ocr-search.md`。
 - [x] P11c｜Quick 内容保存。共享文本、HTML 和原图文件导出，统一默认文件名与后缀，文件选择器确认最终目标，失败保留已有文件。构建、定向离屏契约及星驰审查通过，原生选择器与焦点恢复仍待桌面验收，见 `docs/verification/p11c-quick-content-save.md`。
+- [x] P11d｜Windows OCR 词框与图片查找联动。贯通 UTF-16 词区间、输入图四点坐标、带像素摘要的 v3 侧车、Quick 底图及搜索高亮，并提供旧缓存重新识别入口。构建及三项定向离屏契约通过，真实引擎与倾斜图视觉效果仍待验收，见 `docs/verification/p11d-ocr-word-highlights.md`。
 - [x] P12a｜旧 `.mpaste` v4–v6 读取并迁移回写 v7。契约覆盖历史字段默认值、正文/自定义 MIME 读回与 v7 重写，结果见 `docs/verification/p12a-legacy-format-roundtrip.md`。
 - [x] P12b｜历史索引尚未完成时，将启动期间到达的复制内容按序暂存，并在索引完成后全部处理；暂停时清空队列。RED/GREEN 结果见 `docs/verification/p12b-startup-capture-queue.md`。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
@@ -46,6 +47,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P11d 词框**：缓存正文先同步发出，再补来源绑定图片，词框需同时核对指纹、输入尺寸及像素摘要。文件读取和摘要在 worker，完整 MIME 图片解码仍在 GUI，自动 OCR 已统一磁盘优先选源；真实引擎、EXIF/多 MIME 及倾斜图视觉效果尚未验收。
 
 - **P10g 链接动作**：发布前捕获自动粘贴与目标，确认后才隐藏，旧取消回调须检查独立代次。Markdown 粘贴沿既有路径更新时间并重排，来源完整性按稳定 ID、标题、指纹与原始 MIME 字节核对。
 
