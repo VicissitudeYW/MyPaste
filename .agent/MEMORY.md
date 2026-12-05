@@ -26,6 +26,8 @@
 - [x] P11d｜Windows OCR 词框与图片查找联动。贯通 UTF-16 词区间、输入图四点坐标、带像素摘要的 v3 侧车、Quick 底图及搜索高亮，并提供旧缓存重新识别入口。构建及三项定向离屏契约通过，真实引擎与倾斜图视觉效果仍待验收，见 `docs/verification/p11d-ocr-word-highlights.md`。
 - [x] P12a｜旧 `.mpaste` v4–v6 读取并迁移回写 v7。契约覆盖历史字段默认值、正文/自定义 MIME 读回与 v7 重写，结果见 `docs/verification/p12a-legacy-format-roundtrip.md`。
 - [x] P12b｜历史索引尚未完成时，将启动期间到达的复制内容按序暂存，并在索引完成后全部处理；暂停时清空队列。RED/GREEN 结果见 `docs/verification/p12b-startup-capture-queue.md`。
+- [ ] P12c｜自动过期清理仅移除磁盘确认成功的条目，主文件失败保留 OCR、索引、模型和选择；保存中或旧扫描结果待应用时暂缓，成功结果按稳定 ID 贯通双宿主。星驰代理在独立工作树并行实施，P17c 闭环后顺序集成、验证和提交。
+- [ ] P12d｜普通删除与取消收藏按实际磁盘结果提交，处理 pending fallback、同内容不同 ID 及批量部分失败；待 P12c checked 原语冻结后实施。
 - [x] P12｜采集、持久化、懒加载和重启恢复。去重/保留/惰性载入、旧格式迁移、启动期间并发复制、MIME 持久化与重启读回均有隔离证据，映射见 `docs/verification/p12-history-capture-integrity.md`。
 - [ ] P13｜偏好设置与隐私。P13a 托盘暂停/恢复、P13b GNOME 快照代次和 P13c Windows 捕获排除均已完成隔离实现；GNOME Shell 51 与屏幕共享程序桌面联验仍待完成。
 - [x] P13c｜Windows 隐私页可选排除 MPaste 顶层窗口的系统捕获；偏好默认关闭、持久化，Widgets/Quick 窗口共享即时策略。隔离契约和限制说明见 `docs/verification/p13c-window-capture-exclusion.md`。
@@ -43,6 +45,7 @@
 - [ ] P16｜本地 MCP。P16a 已完成，第三方客户端、跨用户端点及 Unix 权限运行仍待验收，后续工具范围另行切片。
 - [x] P16a｜默认关闭的本地 MCP、逐客户端工具与精确看板授权、管理界面及独立 stdio bridge。支持 2026-07-28 的搜索、受限正文读取与别名修改，撤销取消旧请求，工具 schema 提供获准看板 ID，bridge 先核验服务端用户。构建、两项离屏业务契约与星驰独立复审通过，边界见 `docs/verification/p16a-local-mcp.md`。
 - [ ] P17｜本地智能等效能力。P17a/b 已完成，屏幕上下文与真实相关排序质量仍待后续验收。
+- [ ] P17c｜Windows 标准 Win32 Edit 主动上下文查找已实现，初始功能契约通过；UI-01 窄窗可达性三轮修复后，最终仍在 `LocalWritingContracts.cpp:453` 焦点/可见性断言失败，按上限暂停。业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`，需新会话接管，见 `docs/verification/p17c-current-application-context.md`。主工作区继续 P12c/d。
 - [x] P17b｜Quick 选中纯文本主动查找来源看板相关条目。独立默认关闭，完整有界 MIME/来源预检、至多 8 条候选与 3 条本地 ID 结果、取消及导航复核已贯通。Debug 构建、单项离屏契约 3/0/0、三组星驰审查与独立复核通过；真实模型及屏幕上下文边界见 `docs/verification/p17b-local-related-items.md`。L1 初始提交指针 `1cfbe6c`（最终提交含本指针回填）。
 - [x] P17a｜Quick 选中纯文本的本地润色。默认关闭，自建 llama.cpp 与 GGUF、来源绑定、结果预览及确认复制；构建、真实双语模型契约 4/0/0 和星驰独立复审通过。资源与剩余验收边界见 `docs/verification/p17a-local-writing.md`。L1 初始提交指针 `03c9704`（最终提交含本指针回填）。
 - [ ] P18｜同步与共享等效能力。P18a–c 已完成快照、双向关联和发布者认证，逐接收人读取授权及发布者撤销读权仍待后续切片。
@@ -61,6 +64,8 @@
 - [x] P03a/b、P04a、P05a–d、P06a–e、P07d–g、P08a/b、P09a–c、P10a、P11a、P13a–c、P14a｜切片状态详见上方 Active Tasks 和各目录 README。
 
 ## 经验与交接
+
+- **P17c 三轮暂停**：最终 Debug exit0，context 2/1/0、19166ms，`build/p17c-fix3-contract-20261205-210107-680041`。204/640 DIP 实际几何已输出，最后焦点断言失败时弹层按钮不可见，尚未判定生产问题与夹具序列的责任。24 路径源码、精确摘要及全部切片证据保存在独立交接工作树；禁止在当前会话进入第四轮。初始功能 4/0/0 与隐藏原生探针 8/0 不足以关闭 UI-01。
 
 - **P18c 发布者认证**：结构检查与原生验证须分开，保留不支持平台的明确错误；公开身份 UI 限长与后端 UTF-8 字节上限分别执行。认证 pending 必须复用精确原签名字节，最终接受前重读持久信任；跨进程最终读取到提交竞态及读取授权继续开放，详见正式报告。
 
