@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04k 仅新增 `widgetsPreviewHeadersKeepLiteralAliasAndSource`，在 Quick 条件编译之外复用 QApplication 契约入口与合成内存 Text 条目。两次正常 `showItem` 分别覆盖带标签和实体的别名与来源名，以及空别名时的来源标题回退。每次等待实际 QTextBrowser 正文和对话框可见，再核对标题原文、副标题中的完整来源原文、两个 QLabel 的 PlainText，以及同字体、text、margins、indent、wordWrap、alignment 的独立 PlainText QLabel 的 sizeHint。无别名时还检查来源不重复进入副标题，每次检查后关闭对话框，scope guard 保证失败清理并交付已排队的延迟删除。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=widgetsPreviewHeadersKeepLiteralAliasAndSource`。源码与定点差异检查由契约分区交付，构建及 hidden/offscreen 执行结果由主流程登记。本组沿用单一主题和默认合成尺寸，真实桌面、物理 DPI、多主题和图片或富文本正文的预览仍待后续验收。
+
 P07i 新增且仅新增 `quickPanelAddsSelectedSnapshotToCustomBoard` 与 `quickBatchBoardCopiesAggregateResultsAndIgnoreLateStatus`。菜单组先持久化两个看板中同名 ID、不同纯文本和富文本正文的来源，并经真实 deferred load 等待完整索引、完成信号与模型，再将目标自身条目一起纳入全局查询。通过实际 Ctrl+A、卡片右键与目标子菜单点击，核对三项标题、完整双键及展示顺序快照、混合来源时目标可见与归档目标排除。菜单打开后清除当前选择，点击仍消费原三项快照，最终显示 added=2/skipped=1/failed=0 和 Success。全部来自目标板的多选则排除此目标。目标文件逐项读回原始 MIME、别名、置顶、时间和来源应用，两个来源文件逐字节保持。
 
 宿主组以八项快照验证传入顺序、重复完整双键只消费一次、不同双键同内容 Pending 跳过、失效来源和不支持图片的部分失败，以及 Text/Link/RichText/File 四类真实后台保存。开始返回 Started=4 时目标模型仍为空且提示为 Info，等待实际保存完成后核对 added=4/skipped=1/failed=2 和 Error。当前展示集合为空仍消费完整传入快照，先传入的收藏来源保留共享 ID，另一正文获得独立 UUID。后续检查已有内容与目标自身纯跳过、独立新请求仍 Pending 时的纯跳过提示、旧批次完成后不覆盖新提示，以及目标索引未就绪、内建/未知/非规范/归档目标拒绝。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickPanelAddsSelectedSnapshotToCustomBoard,quickBatchBoardCopiesAggregateResultsAndIgnoreLateStatus`。源码与定点差异检查由契约分区交付，构建和 hidden/offscreen/software 执行结果由主流程登记。单批真实磁盘部分失败、宿主/会话销毁及目标映射替换未另建夹具，既有 P07h 保存失败、身份、原始 MIME 和生命周期断言继续保留，真实桌面验收待后续完成。

@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for checked single/batch board copies with missing-source isolation, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for literal Widgets preview headers, checked single/batch board copies with missing-source isolation, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -42,6 +42,7 @@
 #include <QPainter>
 #include <QBuffer>
 #include <QTextDocument>
+#include <QTextBrowser>
 #include <QTextCursor>
 #include <QTextCharFormat>
 #include <QComboBox>
@@ -75,6 +76,7 @@
 #include "widget/ClipboardBoardModel.h"
 #include "widget/ClipboardBoardProxyModel.h"
 #include "widget/ClipboardCardDelegate.h"
+#include "widget/ClipboardItemPreviewDialog.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
 #include "quick/QuickBoardMetadataStore.h"
@@ -462,6 +464,57 @@ class ApplicationContracts : public QObject {
 private slots:
     void clipboardCapturePauseContracts() { QVERIFY(runCapturePauseContract()); }
     void clipboardMultiPasteContracts() { QVERIFY(runMultiPasteContract()); }
+    void widgetsPreviewHeadersKeepLiteralAliasAndSource() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        ClipboardItemPreviewDialog dialog;
+        const auto closePreview = qScopeGuard([&] {
+            dialog.close();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        });
+        auto *title = dialog.findChild<QLabel *>("auroraTitle");
+        auto *subtitle = dialog.findChild<QLabel *>("auroraSubtitle");
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        QVERIFY(title && subtitle && browser);
+        const QString alias = QStringLiteral("<b>预览别名</b> &amp; <i>保留</i>");
+        const QString source = QStringLiteral("<b>来源应用</b> &amp; <i>名称</i>");
+        const QString separator = QStringLiteral(" \u00B7 ");
+        for (bool hasAlias : {true, false}) {
+            const QString body = hasAlias ? QStringLiteral("Synthetic alias preview body")
+                                          : QStringLiteral("Synthetic source fallback body");
+            auto item = sample(QStringLiteral("p04k-preview-header"), body);
+            item.setAlias(hasAlias ? alias : QString());
+            item.setSourceApp(source);
+            item.setTime(QDateTime());
+            QCOMPARE(item.getContentType(), Text);
+            dialog.showItem(item);
+            QTRY_COMPARE(browser->toPlainText(), body);
+            QTRY_VERIFY(dialog.isVisible());
+            QCOMPARE(title->text(), hasAlias ? alias : source);
+            if (hasAlias) {
+                QCOMPARE(subtitle->text().section(separator, 0, 0), source);
+            } else {
+                QVERIFY(!subtitle->text().contains(source));
+            }
+            for (QLabel *label : {title, subtitle}) {
+                QVERIFY(label->isVisible());
+                QVERIFY(!label->text().isEmpty());
+                QCOMPARE(label->textFormat(), Qt::PlainText);
+                QLabel reference;
+                reference.setFont(label->font());
+                reference.setTextFormat(Qt::PlainText);
+                reference.setText(label->text());
+                reference.setContentsMargins(label->contentsMargins());
+                reference.setMargin(label->margin());
+                reference.setIndent(label->indent());
+                reference.setWordWrap(label->wordWrap());
+                reference.setAlignment(label->alignment());
+                QCOMPARE(label->sizeHint(), reference.sizeHint());
+            }
+            dialog.close();
+            QVERIFY(!dialog.isVisible());
+        }
+    }
     void historyRetentionConfigurationAndCheckedSaveContracts() {
         QVERIFY(RuntimeProfile::isTest());
         QVERIFY(!RuntimeProfile::systemClipboardEnabled());

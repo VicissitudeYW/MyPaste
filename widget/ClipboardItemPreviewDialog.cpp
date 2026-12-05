@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered previews; Windows copy/paste retains the surface until publication completes.
+// output: Screen-centered previews with literal header names; Windows copy/paste retains the surface until publication completes.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
 // update: If I change, update this header block and my folder README.md (tuned preview font size + hidden caret/focus).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
@@ -479,9 +479,11 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
     titleLayout->setSpacing(1);
     ui_.titleLabel = new QLabel(this);
     ui_.titleLabel->setObjectName(QStringLiteral("auroraTitle"));
+    ui_.titleLabel->setTextFormat(Qt::PlainText);
     titleLayout->addWidget(ui_.titleLabel);
     ui_.subtitleLabel = new QLabel(this);
     ui_.subtitleLabel->setObjectName(QStringLiteral("auroraSubtitle"));
+    ui_.subtitleLabel->setTextFormat(Qt::PlainText);
     titleLayout->addWidget(ui_.subtitleLabel);
     headerLayout->addLayout(titleLayout, 1);
 
