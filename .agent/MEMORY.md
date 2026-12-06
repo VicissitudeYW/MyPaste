@@ -38,6 +38,8 @@
 
 - P04m 已完成完整设置开关的键盘焦点反馈。Quick Debug exit0，单组连同初始化清理共 3 PASS / 0 FAIL / 0 SKIP，1160 ms，PID 67604 已退出。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项，工程尺寸与动态边界见 `docs/verification/p04m-settings-switch-focus.md`。有限样式及核心核对未确认新片，继续核对 P15 包内 JPEG 插件的许可原件候选。
 
+- P15g 已完成五份 JPEG 许可原件。十三项材料检查通过，实际材料 28 项，164 项旧包载荷路径与摘要一致，应用执行 0 次。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项，旧载荷及 SBOM 差异边界见 `docs/verification/p15g-libjpeg-license-originals.md`。下一片按已确认清单集中补齐 QtBase 嵌入材料。
+
 ## 未完成切片
 
 ### 样式阶段
@@ -85,6 +87,7 @@
 - [ ] P11｜图片文字、颜色与保存为文件。P11a–d 已完成颜色识别、OCR 即时搜索、内容保存及词框高亮。真实 OCR 引擎、倾斜图视觉、原生选择器及焦点恢复待验收。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15g｜包内 JPEG 插件的 libjpeg-turbo 3.2.0 原件。2026-12-06 按 QtBase 固定提交保存五份许可、版权及 attribution 文件，接入来源表、离线收集与打包核验。十三项材料检查与独立审查通过，整体状态保持 partial，旧包及 SBOM 差异边界见正式报告。
   - [x] P15f｜QtBase 6.11.2 三份主许可原件。2026-12-06 按本机 SBOM 对应的官方完整提交保存 GPLv2、GPLv3、LGPLv3 原始字节与来源表，接入离线收集、材料索引和打包核验。十三项定向检查及独立审查通过，整体许可状态保持 partial，交付边界见正式报告。
 
 ### 核心体验之后的可选扩展
@@ -105,6 +108,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 P15g JPEG 许可原件 -> commit `e8e9a66`（收尾 amend 前），`docs/verification/p15g-libjpeg-license-originals.md`。五份原件以固定官方响应字节落盘，来源表与双白名单同步扩为八份正文，七个暂存路径逐字节核对。
 
 - 2026-12-06 P04m 设置开关焦点 -> commit `3ce497d`（收尾 amend 前），`docs/verification/p04m-settings-switch-focus.md`。焦点先调用基类再重绘，轮廓位于固定尺寸内，像素检查在相同 checked/hover 与动画终点下执行。
 

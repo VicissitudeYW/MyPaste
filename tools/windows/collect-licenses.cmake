@@ -1,4 +1,4 @@
-# input: Absolute package/source roots, checked-in QtBase license originals and local toolchain roots.
+# input: Absolute package/source roots, checked-in QtBase/libjpeg license and attribution originals and local toolchain roots.
 # output: Original materials, provenance, THIRD_PARTY_NOTICES.md and partial-status/hash indexes in the package.
 # pos: Windows package target material collection immediately before ZIP creation.
 # update: When changing this script, update tools/windows/README.md and root readme.md.
@@ -173,7 +173,15 @@ endforeach()
 
 set(_qtbase_root "third_party/licenses/qtbase-6.11.2")
 set(_qtbase_commit "ef55f427f2c8b410d34f8a7681020a3000cf6866")
-set(_qtbase_license_paths LICENSES/GPL-2.0-only.txt LICENSES/GPL-3.0-only.txt LICENSES/LGPL-3.0-only.txt)
+set(_qtbase_license_paths
+    LICENSES/GPL-2.0-only.txt
+    LICENSES/GPL-3.0-only.txt
+    LICENSES/LGPL-3.0-only.txt
+    src/3rdparty/libjpeg/LICENSE
+    src/3rdparty/libjpeg/ijg-license.txt
+    src/3rdparty/libjpeg/README.ijg
+    src/3rdparty/libjpeg/COPYRIGHT.txt
+    src/3rdparty/libjpeg/qt_attribution.json)
 set(_repo_materials "")
 foreach(_path IN ITEMS ${_qtbase_license_paths} SOURCES.tsv)
     set(_relative "${_qtbase_root}/${_path}")
@@ -191,9 +199,11 @@ endforeach()
 set(_provenance "${MPASTE_SOURCE_ROOT}/${_qtbase_root}/SOURCES.tsv")
 if(EXISTS "${_provenance}")
     file(STRINGS "${_provenance}" _provenance_lines ENCODING UTF-8)
+    list(LENGTH _qtbase_license_paths _expected_record_count)
+    math(EXPR _expected_line_count "${_expected_record_count} + 1")
     list(LENGTH _provenance_lines _line_count)
-    if(NOT _line_count EQUAL 4)
-        message(FATAL_ERROR "QtBase provenance must contain a header and three records")
+    if(NOT _line_count EQUAL _expected_line_count)
+        message(FATAL_ERROR "QtBase provenance must contain a header and ${_expected_record_count} records")
     endif()
     list(GET _provenance_lines 0 _header)
     if(NOT _header STREQUAL "Path\tCommit\tUrl\tBytes\tSha256")
@@ -295,7 +305,7 @@ string(APPEND _status "This package collects available local and checked-in mate
 string(APPEND _status "The following block records unavailable expected sources relative to their toolchain roots or the repository root for kind repo.\n\n")
 string(APPEND _status "```text\nMaterialsStatus=partial\n${_missing_lines}```\n\n")
 string(APPEND _status "When available, the original Qt include/QtZlib/zlib.h and include/QtPng/png.h files are copied in full under licenses/qt/include/. The supplied headers declare zlib 1.3.2 and libpng 1.6.58 and contain their original copyright and permission text, including libpng license versions 1 and 2.\n\n")
-string(APPEND _status "Checked-in QtBase 6.11.2 GPL-2.0-only, GPL-3.0-only and LGPL-3.0-only texts and SOURCES.tsv are copied under licenses/qt/qtbase-6.11.2/. The provenance records the fixed official source commit, URLs, byte lengths and SHA-256 values. When present, that record is checked against every available original before copying. Package collection requires no network access.\n\n")
+string(APPEND _status "Checked-in QtBase 6.11.2 GPL-2.0-only, GPL-3.0-only and LGPL-3.0-only texts and SOURCES.tsv are copied under licenses/qt/qtbase-6.11.2/. The libjpeg-turbo 3.2.0 LICENSE, ijg-license.txt, README.ijg, COPYRIGHT.txt and qt_attribution.json originals are copied under licenses/qt/qtbase-6.11.2/src/3rdparty/libjpeg/. The provenance records the fixed official source commit, URLs, byte lengths and SHA-256 values. When present, that record is checked against every available original before copying. Package collection requires no network access.\n\n")
 string(APPEND _status "Collection remains partial even when every expected local source is available. Open items include complete Qt license texts and embedded third-party notices, resource provenance and component-specific terms, and corresponding source provision and other license obligations.\n\n")
 string(APPEND _status "The original Qt module SBOM files retain upstream scope and checksums. A prior audit found differences between their recorded DLL checksums and the local Qt binaries, with the cause unproven. The payload index records actual package bytes and does not assert equality with SBOM checksums. Qt commercial license options in upstream materials do not establish authorization for this fork. See THIRD_PARTY_NOTICES.md.\n")
 file(MAKE_DIRECTORY "${MPASTE_PACKAGE_DIR}/licenses")

@@ -236,10 +236,11 @@ dependencies, application translations, GPL license and upstream credits. Every
 Windows CMake `package` invocation also collects available original Qt 6.11.2
 SBOM, complete `include/QtZlib/zlib.h` and `include/QtPng/png.h` headers, and
 MinGW 13.1.0 license materials before creating the ZIP. It also copies three
-checked-in QtBase GPLv2, GPLv3 and LGPLv3 originals and their `SOURCES.tsv` under
-`licenses/qt/qtbase-6.11.2/`. The provenance records the fixed official source
-commit, URLs, byte lengths and SHA-256 values and is checked against available
-originals. Collection uses local files offline. The headers retain the
+checked-in QtBase GPLv2, GPLv3 and LGPLv3 originals and five libjpeg-turbo 3.2.0
+license, copyright and attribution originals under `licenses/qt/qtbase-6.11.2/`.
+The adjacent `SOURCES.tsv` records the fixed official source commit, URLs, byte
+lengths and SHA-256 values for all eight originals and is checked against
+available files. Collection uses local files offline. The headers retain the
 directly observed zlib 1.3.2 and libpng 1.6.58 versions and original copyright
 and permission text under `licenses/qt/include/`. The package
 includes source/package SHA-256 material indexes and an actual payload index.

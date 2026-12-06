@@ -2,3 +2,8 @@
 /third_party/licenses/qtbase-6.11.2/LICENSES/GPL-3.0-only.txt -text
 /third_party/licenses/qtbase-6.11.2/LICENSES/LGPL-3.0-only.txt -text
 /third_party/licenses/qtbase-6.11.2/SOURCES.tsv text eol=lf
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/libjpeg/LICENSE -text
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/libjpeg/ijg-license.txt -text
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/libjpeg/README.ijg -text
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/libjpeg/COPYRIGHT.txt -text
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/libjpeg/qt_attribution.json -text

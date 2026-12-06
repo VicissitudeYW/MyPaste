@@ -1,4 +1,4 @@
-# input: The bootstrap toolchain manifest, checked-in QtBase license originals and this source checkout with Qt Quick.
+# input: The bootstrap toolchain manifest, checked-in QtBase/libjpeg license and attribution originals and this source checkout with Qt Quick.
 # output: A new repository-local Release portable ZIP and package-result.json with binary and licensing material hashes.
 # pos: Windows portable packaging through build.ps1 configuration and the CMake package target.
 # update: When changing this script, update tools/windows/README.md.
@@ -207,7 +207,9 @@ try {
 
     $qtbaseSourcePrefix = 'third_party/licenses/qtbase-6.11.2/'
     $qtbaseCommit = 'ef55f427f2c8b410d34f8a7681020a3000cf6866'
-    $qtbaseLicensePaths = @('LICENSES/GPL-2.0-only.txt', 'LICENSES/GPL-3.0-only.txt', 'LICENSES/LGPL-3.0-only.txt')
+    $qtbaseLicensePaths = @('LICENSES/GPL-2.0-only.txt', 'LICENSES/GPL-3.0-only.txt', 'LICENSES/LGPL-3.0-only.txt',
+        'src/3rdparty/libjpeg/LICENSE', 'src/3rdparty/libjpeg/ijg-license.txt', 'src/3rdparty/libjpeg/README.ijg',
+        'src/3rdparty/libjpeg/COPYRIGHT.txt', 'src/3rdparty/libjpeg/qt_attribution.json')
     $repoMaterialSources = @($qtbaseLicensePaths + 'SOURCES.tsv' | ForEach-Object { $qtbaseSourcePrefix + $_ })
     foreach ($sourceRelativePath in $repoMaterialSources) {
         $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
@@ -220,7 +222,7 @@ try {
     $provenancePath = Resolve-LicensingPath $repoRoot ($qtbaseSourcePrefix + 'SOURCES.tsv')
     if (Test-Path -LiteralPath $provenancePath -PathType Leaf) {
         $provenanceLines = @(Get-Content -LiteralPath $provenancePath -Encoding utf8)
-        if ($provenanceLines.Count -ne 4 -or $provenanceLines[0] -cne "Path`tCommit`tUrl`tBytes`tSha256") {
+        if ($provenanceLines.Count -ne ($qtbaseLicensePaths.Count + 1) -or $provenanceLines[0] -cne "Path`tCommit`tUrl`tBytes`tSha256") {
             throw 'Invalid QtBase provenance TSV header or record count.'
         }
         $provenancePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
