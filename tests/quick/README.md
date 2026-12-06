@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P11 新增精确单方法 opt-in `windowsLocalOcrRecognizesSyntheticText`，仅 Windows 的隔离 profile、系统剪贴板关闭及桌面集成关闭时执行。临时内存 backend 设为 `OcrWindowsBuiltin` 并由 guard 恢复，以 960×180 白底黑字 `HELLO WORLD` 单图调用一次公共 `requestOcr`，等待预算 45 秒。一次请求内部会逐一使用已安装识别语言并选取正文最长的结果。结果断言前保留 `artifacts/p11-local-ocr-input.png` 与 `p11-local-ocr-result.json`，核对正文、完成次数、主线程回调、requestId、输入尺寸和像素摘要，以及非空词框的范围、顺序、四点有限坐标和图内非空边界。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=windowsLocalOcrRecognizesSyntheticText`。Quick Debug 构建 exit 0，单次真实本地识别含初始化清理共 3 PASS / 0 FAIL / 0 SKIP，635 ms。JSON 正文为 HELLO WORLD，Ready、614 ms、主线程单次回调、尺寸摘要与两个词框均通过。PID 54828 及观测到的 PowerShell/conhost 子进程均退出，OCR 临时目录残留为零。完整证据与单样本、倾斜叠框及原生边界见 `docs/verification/p11e-windows-local-ocr.md`。
+
 P10h 新增单组 `quickPlainTextEditorRejectsStaleRevision`，12 个数据行为 save-undo、disk-body、disk-current-noop、model-body、model-whitespace、disk-whitespace、disk-mime-formats、stale-light-header、metadata、noop-keeps-other-undo、legacy-api 和 invalid-revision。每行将双 text/plain 原始字节保存到 GUID 分类，经 S00a 的异步索引就绪前置条件后创建真实宿主，使用实际 `openText`、正文控件和 `submit` 检查 64 位十六进制打开版本及严格保存。正常编辑逐字节核对完整 MIME 与 Undo，元信息行在打开后经正常路径重命名、置顶，再更新磁盘时间和来源，保存及撤销均保留最新值。
 
 冲突行覆盖磁盘正文替换、草稿恰为当前磁盘正文、物化模型正文变化，以及 fingerprint 相同的空白字节和 MIME 集合变化。打开前轻量 header 与磁盘已冲突时检查编辑禁用、空版本和可见错误。失败及无变化提交核对精确文件、原始完整 MIME、模型行与头字段，轻量模型保持未物化，已物化模型另核对原始载荷。真实编辑器保留草稿、来源双键、旧版本与错误，另一条目此前有效的 Undo 仍实际恢复精确 MIME。兼容行连续调用 session 旧签名及 host 三参数入口，原 QML 草稿随后拒绝过期版本。非法版本行覆盖空值、非十六进制、长度错误和格式有效但不匹配的版本，并检查严格 session 重载拒绝非法字节长度。
