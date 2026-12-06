@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 input: 依赖 Qt UIC 与对应 QWidget/QDialog 类。
-output: 设置页布局与共享历史保留内容的占位区。
+output: 设置页布局、随完整组合文字伸展的快捷键字段与共享历史保留内容的占位区。
 pos: widget 层中的 MPasteSettingsWidget 视图定义。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
@@ -141,8 +141,8 @@ update: 一旦我被更新，务必更新我的开头注释，以及所属的文
       </item>
       <item row="8" column="1" alignment="Qt::AlignRight|Qt::AlignVCenter">
        <widget class="QKeySequenceEdit" name="shortcutEdit">
-        <property name="minimumSize"><size><width>100</width><height>32</height></size></property>
-        <property name="maximumSize"><size><width>100</width><height>32</height></size></property>
+        <property name="minimumSize"><size><width>0</width><height>32</height></size></property>
+        <property name="maximumSize"><size><width>16777215</width><height>32</height></size></property>
        </widget>
       </item>
 

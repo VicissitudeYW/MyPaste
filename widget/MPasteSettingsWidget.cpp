@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置键盘导航、自然尺寸与工作区滚动适配、主题焦点、系统恢复时保留的历史期限草稿及本地存储、MCP/润色入口。
+// output: 设置键盘导航、随实际显示文字与字体调整的快捷键宽度、自然尺寸与工作区滚动适配、主题焦点及本地存储、MCP/润色入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
@@ -36,6 +36,8 @@
 #include <QDir>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QFontMetrics>
+#include <QStyle>
 #include <QLabel>
 #include <QComboBox>
 #include <QLocale>
@@ -1459,6 +1461,14 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         ui->scaleValueLabel->setText(QString("%1%").arg(value));
     });
 
+    ui->shortcutEdit->installEventFilter(this);
+    if (auto *editor = ui->shortcutEdit->findChild<QLineEdit *>()) {
+        editor->installEventFilter(this);
+        // The child still changes when a rejected shortcut is restored with
+        // the outer QKeySequenceEdit signals blocked.
+        connect(editor, &QLineEdit::textChanged, this,
+                &MPasteSettingsWidget::fitToScreen, Qt::QueuedConnection);
+    }
     loadSettings();
 
     // ── Auto-save: every control change saves immediately ──
@@ -1541,6 +1551,16 @@ void MPasteSettingsWidget::showEvent(QShowEvent *event)
     fitToScreen();
 }
 
+bool MPasteSettingsWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange
+            || event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) {
+        // Measure after font/style propagation and the focus-dependent box update.
+        QMetaObject::invokeMethod(this, &MPasteSettingsWidget::fitToScreen, Qt::QueuedConnection);
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
 void MPasteSettingsWidget::fitToScreen()
 {
     QWindow *targetWindow = windowHandle();
@@ -1566,6 +1586,22 @@ void MPasteSettingsWidget::fitToScreen()
     }
 
     ensurePolished();
+    if (auto *editor = ui->shortcutEdit->findChild<QLineEdit *>()) {
+        ui->shortcutEdit->ensurePolished();
+        editor->ensurePolished();
+        ui->shortcutEdit->layout()->activate();
+        const QFontMetrics metrics = editor->fontMetrics();
+        // QLineEdit's one-character minimum includes its own text margins and
+        // styled frame/padding. The outer editor can add another styled inset.
+        const int editorInsets = editor->minimumSizeHint().width() - metrics.maxWidth();
+        const int outerInsets = ui->shortcutEdit->width() - editor->width();
+        const int cursorWidth = editor->style()->pixelMetric(QStyle::PM_TextCursorWidth, nullptr, editor);
+        const int requiredWidth = metrics.horizontalAdvance(editor->displayText())
+                                  + editorInsets + outerInsets + cursorWidth;
+        if (ui->shortcutEdit->minimumWidth() != requiredWidth) {
+            ui->shortcutEdit->setMinimumWidth(requiredWidth);
+        }
+    }
     ui->mainLayout->activate();
     const QSize contentHint = ui->generalCard->sizeHint().expandedTo(ui->generalCard->minimumSizeHint());
     const QMargins margins = ui->mainLayout->contentsMargins();

@@ -3,14 +3,18 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
-- [ ] P04v｜设置快捷键字段完整显示。
-  1. P04u截图已确认默认组合前缀被裁，当前UI把shortcutEdit宽度min/max固定100，沿样式优先持续授权实施。
-  2. P15q实际三阶段已通过并进入独立审查，三名子智能体分区并行，两个核验证据，一个独占本片六个业务/契约文件，沿用当前API。
-  3. 解除.ui固定宽度，按实际单组合NativeText、polished字体及真实文字区域计算有界最小宽，复用现有工作区适配。
-  4. 覆盖加载、编辑、外层信号阻塞下的旧值恢复及主题变化，维持单组合语义与既有保存入口。
-  5. 只补一个截断回归方法，浅深主题检查默认/较长组合的完整字面值、首尾光标稳定呈现及字段可达，保留P04u相邻窗口检查。
-  6. root独占CSV、MEMORY、正式报告、总表及Git，只做一次增量Quick Debug和一次隐藏离屏定向宿主，结束关闭所属进程。
-  7. 两分区独立Verifier后由干净Skeptic核对真实差异与结论，精确提交并回填L1，根CSV完成后归档删除。
+- [x] P04v｜设置快捷键字段完整显示。
+  - 解除100 DIP上限，按内部实际NativeText、字体及留白测宽，外层阻塞恢复和样式/焦点变化排队刷新。两轮Quick Debug均exit0，最终同filter4/0/0、384ms，浅深默认/长组合/恢复及13→20px均完整，269输入/五保护保持、四登记身份退出。
+  - 两组独立Verifier与干净Skeptic均规格/质量PASS，业务及当前证据夸大0项，B的一项首轮源码留存P2已关闭。首轮3/1、字体覆盖不足、首轮完整契约副本缺失及原生/旧Release边界见 `docs/verification/p04v-settings-shortcut-text.md`。
+- [ ] P15r｜交付包含P04u/P04v的最新Windows Release。
+  1. 当前P15o不含两项设置样式修正，本片沿既有交付入口在P04v验证提交后生成一个新目录的Release。
+  2. 两名子智能体分区准备build/p15r隐藏构建runner与只读产物核对helper，沿用当前API，root独占运行及Git。
+  3. 固定最终HEAD及实际工作树字节，冻结构建来源、五保护、旧交付与Qt四件，保持既有dirty来源披露。
+  4. 唯一正常入口tools/windows/package.ps1使用Release、Quick ON、tests OFF、Parallel 8及新build/p15r-release-20261207-r1。
+  5. 仅运行一次隐藏完整打包，复用P15n Qt源码四件，逐文件核对便携/源码包、二进制绑定及三包交付索引。
+  6. 本片应用及安装执行0次，不重复已完成契约或材料场景，保留正常退出、原生和许可partial边界。
+  7. 真实文件核对后按来源/工件两组独立Verifier与干净Skeptic审查，最多三轮收敛并关闭所属构建进程。
+  8. root同步正式报告、MEMORY与总表，精确提交、L1回填及amend，update_plan不可用，CSV完成归档删除。
 - [x] P15q｜两个实际 Release 构建间的合成别名写入与重开读回。
   - 唯一普通入口 A1→B→A2 客户端 exit0、5359ms，三次官方SDK会话、两次别名写入及五次1868字节全文逐字读回通过。36输入、五保护与八准备器冻结保持，八登记PID退出，产品构建及Debug契约0次。
   - 两组独立Verifier与干净Skeptic均规格/质量PASS，确认新增及未关闭0项。同名义版本0.8.9、宿主受控exit1、三条字体WARN与正常退出/不同语义版本边界见 `docs/verification/p15q-cross-build-alias-persistence.md`。
@@ -229,6 +233,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P04v 快捷键完整显示 -> commit `e1153d0`（收尾 amend 前），`docs/verification/p04v-settings-shortcut-text.md`。按实际NativeText、字体和留白动态测宽，最终同filter4/0/0、浅深及13→20px通过，三份独立审查PASS。首轮完整契约源码副本缺失，仅留摘要与日志，首轮3/1、原生及旧Release边界保留。
 
 - 2026-12-07 P15q 跨构建合成别名读回 -> commit `e0d088f`（收尾 amend 前），`docs/verification/p15q-cross-build-alias-persistence.md`。普通Release A1→B→A2及官方SDK三会话通过，三独立审查PASS。49冻结保持，八PID退出，同版本号/受控宿主退出/字体WARN和真实数据迁移边界保留。
 

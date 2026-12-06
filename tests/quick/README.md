@@ -1,5 +1,11 @@
 # P02应用与Quick契约
 
+P04v 新增单方法 `settingsShortcutTextRemainsFullyVisible`，为浅深主题分别创建独立的真实完整设置窗口，检查默认 `Ctrl+Shift+V` 与使用 `Qt::META` 生成的长组合 `Ctrl+Meta+Shift+F12`。内部 `QLineEdit::displayText()` 必须逐字等于当前组合的 `NativeText`，polished 字体的完整文字及光标必须容纳于实际样式内容区与文本边距内，字段通过正反 Tab 可达并完整揭示，横向滚动范围为零。每种组合分别把光标置于首尾并保存实际输入框 PNG，按 DPR 映射排除两个光标矩形后比较其余像素，要求文字不随光标横滚。
+
+同方法经正常 `editingFinished` 保存入口拒绝裸键并恢复已保存的长组合，核对外层 `keySequenceChanged` 被阻塞时内部文字和宽度仍完整更新。内部字体通过局部样式放大，先以 `QTRY` 断言实际字号达到原字号 1.5 倍的取整值且确实增大，再检查重新测量，并在 Tab 离开后的失焦留白下再次核对文字区域。每个主题保留默认、长组合、恢复值与放大字体的首尾帧及一张完整设置帧，文件名均以 `p04v-light-` 或 `p04v-dark-` 开头，日志保留实际 NativeText、字体、外层及内部尺寸、文字区域、首尾光标和变化像素数。
+
+精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=settingsShortcutTextRemainsFullyVisible,settingsFitShortWorkAreaAndRevealFocus`，每轮使用一个 1200×480 Hidden/offscreen/software 隔离宿主，并等待显示及排队样式尺寸更新后检查。首轮含初始化清理共 3 PASS / 1 FAIL，相邻 P04u 通过，P04v 在第二个主题复用隐藏窗口的激活前提失败。浅色默认、长组合与恢复值的宽度和首尾像素检查通过，字体阶段日志仍为 13px，尚未覆盖实际字体放大。夹具现按既有成功方法改为每主题独立窗口，并以局部样式及实际字号断言修正字体前提，第二轮使用同一筛选由主流程执行。构建和执行结果由主流程登记，原生桌面、物理热键和实际目标应用接收仍待对应验收。
+
 P04u 新增 `settingsFitShortWorkAreaAndRevealFocus`，直接创建真实 `MPasteSettingsWidget`，把窗口放到工作区外后经正常 show 检查完整 frame 被夹限到实际 `QScreen::availableGeometry()`。契约核对完整侧栏与页面栈共享单个无边框滚动区、标题位于滚动区外，随后把同一窗口缩短到至多 320 DIP，检查产生实际纵向溢出。侧栏方向键逐一进入六页并核对当前页显示。回到通用页后先把低位卡片尺寸滑块置于视口外，再用真实 Tab 和 Backtab 分别重新进入，要求整个焦点控件进入视口，标题几何保持固定。首显与重显均要求横向滚动范围为零，首显 frame 高度小于工作区高度时还要求纵向滚动范围为零，捕获控件横向裁切及额外横条占高引出的纵条。最后 hide/show 恢复首显适配高度和滚动范围，并重新夹限工作区外的位置。隔离 profile 的原主题由 guard 恢复。现有 `settingsButtonsSupportKeyboardFocus` 继续承接浅深主题、开关及保存行为。
 
 本机 Qt 6.11.2 离屏插件从 `QT_QPA_PLATFORM=offscreen:configfile=build/p04u/offscreen-short.json` 读取启动屏幕配置，工作目录固定为仓库根。JSON 的 `screens` 使用 1200×480 或 1200×1000、`logicalDpi=logicalBaseDpi=96` 和 `dpr=1`，两档各自运行新方法，较大屏进程同时运行相邻旧方法。精确筛选分别为 `MPASTE_APPLICATION_CONTRACTS_FILTER=settingsFitShortWorkAreaAndRevealFocus` 与 `MPASTE_APPLICATION_CONTRACTS_FILTER=settingsFitShortWorkAreaAndRevealFocus,settingsButtonsSupportKeyboardFocus`。沿用独立 profile、显式平台插件路径及 Hidden/offscreen/software，日志记录真实屏幕和工作区几何、DPR、实际应用字体、首显与恢复 frame、视口尺寸、内容自然尺寸及双向滚动范围。契约覆盖启动屏幕配置及同实例缩短后重显，运行时屏幕或工作区变化的信号路径通过源码审查核对，原生桌面与实际多屏变化仍待动态验收。构建、运行与正式结果由主流程登记。

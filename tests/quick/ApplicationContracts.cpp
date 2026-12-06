@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -50,6 +50,10 @@
 #include <QComboBox>
 #include <QSpinBox>
 #include <QSlider>
+#include <QKeySequenceEdit>
+#include <QLineEdit>
+#include <QStyle>
+#include <QStyleOptionFrame>
 #include <QPushButton>
 #include <QLabel>
 #include <QMessageBox>
@@ -1965,6 +1969,137 @@ private slots:
         QCOMPARE(loaded.value("value").toInt(), 2);
         QCOMPARE(loaded.value("unit").toInt(), 3);
         QVERIFY(loaded.value("error").toString().isEmpty());
+    }
+    void settingsShortcutTextRemainsFullyVisible() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        auto *settings = MPasteSettings::getInst();
+        const auto originalTheme = settings->getThemeMode();
+        const QString originalShortcut = settings->getShortcutStr();
+        const auto restoreSettings = qScopeGuard([&] {
+            settings->setThemeMode(originalTheme);
+            settings->setShortcutStr(originalShortcut);
+            settings->saveSettings();
+        });
+        const QKeySequence defaultShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_V);
+        const QKeySequence longShortcut(Qt::CTRL | Qt::META | Qt::SHIFT | Qt::Key_F12);
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts")));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        for (bool dark : {false, true}) {
+            const QString themeName = dark ? "dark" : "light";
+            settings->setThemeMode(dark ? MPasteSettings::ThemeDark : MPasteSettings::ThemeLight);
+            settings->setShortcutStr(defaultShortcut.toString());
+            MPasteSettingsWidget widgets;
+            const auto closeWidget = qScopeGuard([&] { widgets.close(); });
+            auto *shortcut = widgets.findChild<QKeySequenceEdit *>("shortcutEdit");
+            auto *editor = shortcut ? shortcut->findChild<QLineEdit *>() : nullptr;
+            auto *scroll = widgets.findChild<QScrollArea *>("settingsContentScroll");
+            const auto navigation = widgets.findChildren<QToolButton *>("navBtn");
+            QVERIFY(shortcut && editor && scroll);
+            QCOMPARE(navigation.size(), 6);
+            QCOMPARE(shortcut->maximumSequenceLength(), 1);
+            const auto textArea = [editor] {
+                QStyleOptionFrame option;
+                option.initFrom(editor);
+                option.rect = editor->contentsRect();
+                option.lineWidth = editor->hasFrame()
+                                   ? editor->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, editor) : 0;
+                option.state |= QStyle::State_Sunken;
+                return editor->style()->subElementRect(QStyle::SE_LineEditContents, &option, editor)
+                    .marginsRemoved(editor->textMargins());
+            };
+            const auto fullyRevealed = [scroll](QWidget *control) {
+                return scroll->viewport()->rect().contains(
+                    QRect(control->mapTo(scroll->viewport(), QPoint()), control->size()));
+            };
+            const auto tabTo = [](QWidget *target, bool backwards) {
+                for (int step = 0; step < 64 && QApplication::focusWidget() != target; ++step) {
+                    auto *focused = QApplication::focusWidget();
+                    if (!focused) return false;
+                    QTest::keyClick(focused, backwards ? Qt::Key_Backtab : Qt::Key_Tab,
+                                    backwards ? Qt::ShiftModifier : Qt::NoModifier);
+                    QCoreApplication::processEvents();
+                }
+                return QApplication::focusWidget() == target;
+            };
+            const auto checkText = [&](const QKeySequence &expected, const QString &stem) {
+                const QString nativeText = expected.toString(QKeySequence::NativeText);
+                QTRY_COMPARE(editor->displayText(), nativeText);
+                const int textWidth = editor->fontMetrics().horizontalAdvance(nativeText);
+                const int cursorWidth = editor->style()->pixelMetric(QStyle::PM_TextCursorWidth, nullptr, editor);
+                QTRY_VERIFY(textArea().width() >= textWidth + cursorWidth);
+                QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+                QTRY_VERIFY(fullyRevealed(shortcut));
+                QCoreApplication::processEvents();
+                editor->setCursorPosition(0);
+                QCoreApplication::processEvents();
+                const QImage first = editor->grab().toImage();
+                const QRectF firstCursor = editor->inputMethodQuery(Qt::ImCursorRectangle).toRectF();
+                editor->setCursorPosition(editor->text().size());
+                QCoreApplication::processEvents();
+                const QImage last = editor->grab().toImage();
+                const QRectF lastCursor = editor->inputMethodQuery(Qt::ImCursorRectangle).toRectF();
+                QVERIFY(!first.isNull());
+                QCOMPARE(first.size(), last.size());
+                QVERIFY(first.save(artifacts.filePath(stem + "-start.png")));
+                QVERIFY(last.save(artifacts.filePath(stem + "-end.png")));
+                const qreal dpr = first.devicePixelRatio();
+                int changedPixels = 0;
+                for (int y = 0; y < first.height(); ++y) {
+                    for (int x = 0; x < first.width(); ++x) {
+                        const QPointF logicalPixel((x + 0.5) / dpr, (y + 0.5) / dpr);
+                        if (!firstCursor.contains(logicalPixel) && !lastCursor.contains(logicalPixel)
+                                && first.pixel(x, y) != last.pixel(x, y)) {
+                            ++changedPixels;
+                        }
+                    }
+                }
+                qInfo() << "P04v" << stem << "nativeText" << nativeText << "font" << editor->font()
+                        << "outer" << shortcut->size() << "editor" << editor->size()
+                        << "textArea" << textArea() << "textWidth" << textWidth
+                        << "cursor" << firstCursor << lastCursor << "changedPixels" << changedPixels;
+                QCOMPARE(changedPixels, 0);
+            };
+            widgets.show();
+            widgets.activateWindow();
+            QTRY_VERIFY(widgets.isActiveWindow());
+            widgets.applyTheme(dark);
+            widgets.showPage(1);
+            QCoreApplication::processEvents();
+            navigation.at(1)->setFocus(Qt::TabFocusReason);
+            QVERIFY(tabTo(shortcut, false));
+            checkText(defaultShortcut, "p04v-" + themeName + "-default");
+            shortcut->setKeySequence(longShortcut);
+            checkText(longShortcut, "p04v-" + themeName + "-long");
+
+            settings->setShortcutStr(longShortcut.toString());
+            shortcut->setKeySequence(QKeySequence(Qt::Key_V));
+            QCoreApplication::processEvents();
+            QSignalSpy restoredShortcut(shortcut, &QKeySequenceEdit::keySequenceChanged);
+            // The normal save path rejects a bare key and restores the saved
+            // long shortcut while the outer editor's signals are blocked.
+            QVERIFY(QMetaObject::invokeMethod(shortcut, "editingFinished", Qt::DirectConnection));
+            QCOMPARE(restoredShortcut.count(), 0);
+            QCOMPARE(shortcut->keySequence(), longShortcut);
+            checkText(longShortcut, "p04v-" + themeName + "-restored");
+
+            const int originalFontPixels = QFontInfo(editor->font()).pixelSize();
+            const int enlargedFontPixels = qRound(originalFontPixels * 1.5);
+            editor->setStyleSheet(QStringLiteral("font-size: %1px;").arg(enlargedFontPixels));
+            QTRY_COMPARE(QFontInfo(editor->font()).pixelSize(), enlargedFontPixels);
+            QTRY_VERIFY(QFontInfo(editor->font()).pixelSize() > originalFontPixels);
+            checkText(longShortcut, "p04v-" + themeName + "-font");
+            QTest::keyClick(shortcut, Qt::Key_Tab);
+            QVERIFY(QApplication::focusWidget() != shortcut);
+            QCoreApplication::processEvents();
+            QTRY_VERIFY(textArea().width() >= editor->fontMetrics().horizontalAdvance(editor->displayText())
+                        + editor->style()->pixelMetric(QStyle::PM_TextCursorWidth, nullptr, editor));
+            QVERIFY(tabTo(shortcut, true));
+            QTRY_VERIFY(fullyRevealed(shortcut));
+            QVERIFY(widgets.screen()->availableGeometry().contains(widgets.frameGeometry()));
+            QVERIFY(widgets.grab().save(artifacts.filePath("p04v-" + themeName + "-settings.png")));
+            widgets.close();
+        }
     }
     void settingsFitShortWorkAreaAndRevealFocus() {
         QVERIFY(RuntimeProfile::isTest());

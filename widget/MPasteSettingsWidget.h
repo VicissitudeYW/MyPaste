@@ -1,5 +1,5 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 设置页接口、自然尺寸与工作区滚动适配，以及共享历史保留内容及本地存储、MCP 与本地润色入口请求。
+// output: 设置页接口、完整快捷键文字、自然尺寸与工作区滚动适配，以及共享历史保留内容及本地存储、MCP 与本地润色入口请求。
 // pos: widget 层中的 MPasteSettingsWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef MPASTESETTINGSWIDGET_H
@@ -51,6 +51,7 @@ public slots:
 
 protected:
     void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
