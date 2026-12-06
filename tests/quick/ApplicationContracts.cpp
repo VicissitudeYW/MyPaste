@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -1914,6 +1914,217 @@ private slots:
         QCOMPARE(history.model()->itemAt(0).getName(),QString("b"));
         history.model()->removeItemAt(1);
         QVERIFY(application.resolveItem("history","a").getName().isEmpty());
+    }
+    void originalPublicationKeepsExactSource_data() {
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<quint32>("version");
+        for (const auto *state : {"missing", "corrupt", "no-origin", "resident"})
+            QTest::newRow(state) << QString::fromLatin1(state) << quint32(7);
+        for (quint32 version = 4; version <= 7; ++version)
+            QTest::newRow(qPrintable(QStringLiteral("v%1-offset").arg(version)))
+                << QStringLiteral("offset") << version;
+    }
+    void originalPublicationKeepsExactSource() {
+#ifdef Q_OS_WIN
+        QFETCH(QString, state);
+        QFETCH(quint32, version);
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QCOMPARE(QDir::cleanPath(MPasteSettings::getInst()->getSaveDir()),
+            QDir::cleanPath(RuntimeProfile::dataDir()));
+        class Monitor final : public ClipboardMonitor {
+        public:
+            void primeCurrentClipboard() override {}
+            void disconnectMonitor() override {}
+            void connectMonitor() override {}
+            void setSelfPasteGuardFromMimeData(const QMimeData *) override {}
+        };
+        class Publisher final : public ClipboardPasteController::PublicationBackend {
+        public:
+            int calls = 0;
+            quint32 sequence = 1;
+            std::unique_ptr<QMimeData> payload;
+            bool enabled() const override { return true; }
+            WId foreground() const override { return WId(111); }
+            WindowsPasteSession::Target identify(WId window) const override {
+                return {quintptr(window), 71U, 8U};
+            }
+            quint32 clipboardSequence() const override { return sequence; }
+            bool escapePressed() const override { return false; }
+            bool publish(QMimeData *data) override {
+                ++calls;
+                payload.reset(data);
+                ++sequence;
+                return true;
+            }
+        };
+        const auto readFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        const QString itemId = QStringLiteral("p08c-") + token;
+        const QString boardId = QStringLiteral("origin");
+        ClipboardBoardSession history(QStringLiteral("P08c-history-") + token);
+        ClipboardBoardSession favorites(QStringLiteral("P08c-favorites-") + token);
+        QMimeData sourceMime;
+        sourceMime.setText(QStringLiteral("P08c original plain text"));
+        if (state == "resident") {
+            sourceMime.setHtml(QStringLiteral("<p><b>P08c</b> original plain text</p>"));
+            sourceMime.setData(QStringLiteral("application/x-p08c-original"),
+                QByteArrayLiteral("resident raw\0binary"));
+        } else if (state == "offset") {
+            sourceMime.setData(QStringLiteral("application/x-p08c-original"),
+                QByteArrayLiteral("version seven raw payload"));
+        }
+        ClipboardItem original(QPixmap(), &sourceMime);
+        original.setName(itemId);
+        QString expectedText = sourceMime.text();
+        auto expectedPayloads = exactMimePayloads(original);
+        LocalSaver saver;
+        const QString sourcePath = history.service()->filePathForName(itemId);
+        QVERIFY(QDir().mkpath(QFileInfo(sourcePath).absolutePath()));
+        if (version < 7) {
+            QVERIFY(writeLegacyPersistenceFixture(sourcePath, version,
+                QStringLiteral("legacy-header-name"), QStringLiteral("legacy alias"), true));
+            expectedText = QStringLiteral("legacy text body");
+            expectedPayloads = {{QStringLiteral("text/plain"), QByteArrayLiteral("legacy text body")},
+                {QStringLiteral("application/x-mpaste-p12"), QByteArrayLiteral("legacy raw data")}};
+        } else {
+            QVERIFY(saver.saveToFile(original, sourcePath));
+        }
+        const QByteArray originalFileBytes = readFile(sourcePath);
+        QVERIFY(!originalFileBytes.isEmpty());
+        ClipboardItem source;
+        if (state == "resident") source = original;
+        else if (state == "no-origin") source = saver.loadFromRawDataLight(originalFileBytes, {});
+        else source = saver.loadFromFileLight(sourcePath);
+        QCOMPARE(source.getName(), itemId);
+        QCOMPARE(source.isMimeDataLoaded(), state == "resident");
+        if (state != "resident") QCOMPARE(source.getContentType(), Text);
+        const QString expectedPath = state == "resident" || state == "no-origin" ? QString() : sourcePath;
+        QCOMPARE(source.sourceFilePath(), expectedPath);
+        const QByteArray sourceFingerprint = source.fingerprint();
+        if (state == "offset") {
+            const quint64 oldOffset = source.mimeDataFileOffset();
+            if (version < 7) {
+                QVERIFY(writeLegacyPersistenceFixture(sourcePath, version,
+                    QStringLiteral("rewritten-header-") + QString(180, QLatin1Char('h')),
+                    QStringLiteral("longer alias ") + QString(120, QLatin1Char('a')), true));
+            } else {
+                original.setAlias(QStringLiteral("longer alias ") + QString(180, QLatin1Char('a')));
+                QVERIFY(saver.saveToFile(original, sourcePath));
+            }
+            const auto rewritten = saver.loadFromFileLight(sourcePath);
+            QCOMPARE(rewritten.getName(), itemId);
+            QVERIFY(rewritten.mimeDataFileOffset() != oldOffset);
+            QCOMPARE(source.mimeDataFileOffset(), oldOffset);
+        } else if (state == "missing") {
+            QVERIFY(QFile::remove(sourcePath));
+        } else if (state == "corrupt") {
+            QFile damaged(sourcePath);
+            QVERIFY(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            const QByteArray invalid = QByteArrayLiteral("P08c truncated source");
+            QCOMPARE(damaged.write(invalid), qint64(invalid.size()));
+            damaged.close();
+        }
+        QVERIFY(history.appendLoaded(sample("sentinel", "P08c before source")));
+        QVERIFY(history.appendLoaded(source));
+        QVERIFY(history.appendLoaded(sample("tail", "P08c after source")));
+        const QStringList originalOrder = history.itemNamesInOrder();
+        const int sourceRow = history.model()->rowForName(itemId);
+        QVERIFY(sourceRow >= 0);
+
+        const QString starredPath = QDir(RuntimeProfile::dataDir()).filePath("Stared/" + itemId + ".mpaste");
+        const QString clipboardPath = QDir(RuntimeProfile::dataDir()).filePath("Clipboard/" + itemId + ".mpaste");
+        QVERIFY(!QFileInfo::exists(starredPath) && !QFileInfo::exists(clipboardPath));
+        const auto removeDecoys = qScopeGuard([&] { QFile::remove(starredPath); QFile::remove(clipboardPath); });
+        QVERIFY(QDir().mkpath(QFileInfo(starredPath).absolutePath()));
+        QVERIFY(QDir().mkpath(QFileInfo(clipboardPath).absolutePath()));
+        const auto starredDecoy = sample(itemId, "P08c unrelated starred payload");
+        const auto clipboardDecoy = sample(itemId, "P08c unrelated clipboard payload");
+        QVERIFY(saver.saveToFile(starredDecoy, starredPath));
+        QVERIFY(saver.saveToFile(clipboardDecoy, clipboardPath));
+        QCOMPARE(saver.loadFromFile(starredPath).getNormalizedText(), starredDecoy.getNormalizedText());
+        QCOMPARE(saver.loadFromFile(clipboardPath).getNormalizedText(), clipboardDecoy.getNormalizedText());
+        const QByteArray starredBytes = readFile(starredPath);
+        const QByteArray clipboardBytes = readFile(clipboardPath);
+        QVERIFY(!starredBytes.isEmpty() && !clipboardBytes.isEmpty());
+        QByteArray expectedSourceBytes = readFile(sourcePath);
+        bool expectedSourceExists = QFileInfo::exists(sourcePath);
+        auto backend = std::make_unique<Publisher>();
+        auto *publisher = backend.get();
+        QObject requestContext;
+        int published = 0;
+        const auto windowCount = QApplication::topLevelWidgets().size();
+        ClipboardApplication application({{boardId, &history}, {"favorites", &favorites}}, &history,
+            &favorites, std::make_unique<Monitor>(), nullptr, std::move(backend));
+        QCOMPARE(QApplication::topLevelWidgets().size(), windowCount);
+        QSignalSpy failed(&application, &ClipboardApplication::publicationFailed);
+        const bool rejected = state == "missing" || state == "corrupt" || state == "no-origin";
+        QVERIFY(application.requestItemClipboard(boardId, itemId, false, 0, &requestContext,
+            [&] { ++published; }));
+        if (rejected) {
+            QTRY_COMPARE(failed.count(), 1);
+            QCOMPARE(published, 0);
+            QCOMPARE(publisher->calls, 0);
+            QVERIFY(!publisher->payload);
+            QCOMPARE(history.itemNamesInOrder(), originalOrder);
+            QCOMPARE(history.model()->rowForName(itemId), sourceRow);
+            const auto afterFailure = history.model()->itemAt(sourceRow);
+            QCOMPARE(afterFailure.getName(), itemId);
+            QCOMPARE(afterFailure.sourceFilePath(), expectedPath);
+            QCOMPARE(afterFailure.fingerprint(), sourceFingerprint);
+            QVERIFY(!afterFailure.isMimeDataLoaded());
+            QCOMPARE(QFileInfo::exists(sourcePath), expectedSourceExists);
+            QCOMPARE(readFile(sourcePath), expectedSourceBytes);
+            QCOMPARE(readFile(starredPath), starredBytes);
+            QCOMPARE(readFile(clipboardPath), clipboardBytes);
+            if (state != "no-origin") {
+                QFile restored(sourcePath);
+                QVERIFY(restored.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                QCOMPARE(restored.write(originalFileBytes), qint64(originalFileBytes.size()));
+                restored.close();
+                expectedSourceBytes = originalFileBytes;
+                expectedSourceExists = true;
+                QVERIFY(application.requestItemClipboard(boardId, itemId, false, 0, &requestContext,
+                    [&] { ++published; }));
+                QTRY_COMPARE(published, 1);
+            }
+        } else {
+            QTRY_COMPARE(published, 1);
+        }
+        QCoreApplication::processEvents();
+        QCOMPARE(failed.count(), rejected ? 1 : 0);
+        if (state == "no-origin") {
+            QCOMPARE(published, 0);
+            QCOMPARE(publisher->calls, 0);
+        } else {
+            QCOMPARE(published, 1);
+            QCOMPARE(publisher->calls, 1);
+            QVERIFY(publisher->payload);
+            QCOMPARE(publisher->payload->text(), expectedText);
+            for (auto format = expectedPayloads.cbegin(); format != expectedPayloads.cend(); ++format) {
+                QVERIFY(publisher->payload->hasFormat(format.key()));
+                QCOMPARE(publisher->payload->data(format.key()), format.value());
+            }
+            QVERIFY(!publisher->payload->hasFormat(QStringLiteral("application/x-p02")));
+        }
+        QCOMPARE(history.itemNamesInOrder(), originalOrder);
+        QCOMPARE(history.model()->rowForName(itemId), sourceRow);
+        const auto afterRequest = history.model()->itemAt(sourceRow);
+        QCOMPARE(afterRequest.getName(), itemId);
+        QCOMPARE(afterRequest.sourceFilePath(), expectedPath);
+        QCOMPARE(afterRequest.fingerprint(), sourceFingerprint);
+        QCOMPARE(afterRequest.isMimeDataLoaded(), state == "resident");
+        QCOMPARE(QFileInfo::exists(sourcePath), expectedSourceExists);
+        QCOMPARE(readFile(sourcePath), expectedSourceBytes);
+        QCOMPARE(readFile(starredPath), starredBytes);
+        QCOMPARE(readFile(clipboardPath), clipboardBytes);
+        QCOMPARE(QApplication::topLevelWidgets().size(), windowCount);
+#else
+        QSKIP("Uses the Windows controller's in-memory publication boundary.");
+#endif
     }
     void pasteStackKeepsIndependentSnapshotsAndRestoresConsumedOrder() {
         ClipboardBoardSession history("P09-stack-history"),favorites("P09-stack-favorites");

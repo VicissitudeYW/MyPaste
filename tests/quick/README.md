@@ -1,5 +1,11 @@
 # P02应用与Quick契约
 
+P08c 新增单组 `originalPublicationKeepsExactSource`，八行数据为 missing、corrupt、no-origin、resident 与 v4–v7 offset。前三行将真实普通文本保存后轻读到 GUID 来源模型，分别删除原文件、截断原文件，或从真实字节轻读但不提供来源路径。在隔离 profile 的 Stared 与 Clipboard 中保存同 ID、不同正文的双诱饵，通过正常 `ClipboardApplication::requestItemClipboard` 请求原格式，等待失败通知恰为一次、成功回调零次、内存 publisher 零次调用。失败后核对来源模型顺序、行、ID、路径、指纹与未物化状态，以及原文件和两份诱饵的实际字节。missing/corrupt 随后将原字节恢复到同一路径，对同一模型条目重新请求并核对只发布原正文一次。
+
+resident 行使用已驻留的文本、HTML 与含 NUL 的自定义二进制 MIME，来源路径为空，核对发布后完整原始格式字节。四个 offset 行复用 v4–v6 helper 和 v7 正常保存器，轻读后重写同一文件的更长头部，确认模型仍捕获旧 offset，再经同一应用请求核对原正文和自定义 MIME。旧版本文件名与头部 name 不同，断言轻读保持 canonical 文件名身份。成功和失败均核对原模型、文件字节与双诱饵保持可核对的状态，测试断言不调用 `rehydrate` 或私有导出函数。
+
+精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=originalPublicationKeepsExactSource`。本组在 Quick 条件编译之外使用 Windows 内存 `PublicationBackend` 和 monitor double，全部前台、身份、sequence、ESC 与发布查询由合成值提供，target=0，未初始化 UI 宿主。Quick Debug 构建 exit 0，独立 profile 的 hidden/offscreen/software 执行连同初始化清理共 10 PASS / 0 FAIL / 0 SKIP，78 ms，所属进程已退出。完整记录见 `docs/verification/p08c-original-publication-source.md`。系统剪贴板、原生输入及真实接收应用仍待相应验收。
+
 P06f 新增单组 `quickLocatedResultKeepsIdentityAcrossDeferredChanges`，使用真实 `QuickPanelHost` 初始化并显示面板，以 GUID 分类的三条历史和三条收藏合成数据形成全局查询。两个看板含相同 `shared` ID 的不同正文，收藏另有不同 ID 的历史内容副本。正常 `showSearchResultInBoard` 或按指纹解析的 `showSearchResultInHistory` 返回后，同步调用真实 `revealLocatedItem`，在其 `Qt.callLater` 执行前通过正常 `addOneItem` 插入或模型移动改变目标行，检查最新 current 和 lead 的完整双键、实际 currentItem 的双键、正文及列表焦点。
 
 18 个数据行覆盖两个入口的插入、重排、目标删除、切到含同名 ID 的另一板、切板往返、查询改后清空、筛选条件往返、全局范围往返、隐藏重显、合成 IME 预编辑开始后取消、第二次成功或失败定位、主动 toggle/全选及编辑弹窗门禁。第二次成功定位额外核对延后队列仅产生一次 lead 变化，取消场景保持原 sentinel 卡片和预期 lead/焦点。两行通过实际全局结果卡片右键打开菜单，核对菜单双键与全局上下文、目标动作可见启用及其所属菜单。来源动作直接获取真实焦点，历史动作使用最多 menu.count 次真实 Down 导航，让菜单内部列表滚动到初始视口外的目标。动作聚焦后检查 activeFocusItem、所属菜单和经过祖先 clipping 的可见范围，确认导航期间零次 triggered，再发送 Return，等待真实 triggered 恰为一次与菜单自然关闭，随后检查完整定位身份、正文及列表焦点。测试复用正常选择修剪排空延后队列，断言不读取定位代次，scope guard 负责隐藏宿主。

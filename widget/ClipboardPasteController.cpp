@@ -1,5 +1,5 @@
 // input: Depends on ClipboardPasteController.h, ClipboardExportService, ClipboardMonitor, PlatformRelated, MPasteSettings.
-// output: Confirms publication and dispatch with per-request completion and cancellation.
+// output: Confirms source-bound publication and dispatch with per-request completion and cancellation.
 // pos: Widget-layer helper implementation.
 // update: If I change, update this header block.
 #include "ClipboardPasteController.h"
@@ -29,8 +29,6 @@
 #endif
 
 namespace {
-
-// rehydrateClipboardItem logic is now in ClipboardItem::rehydrate().
 
 #ifndef Q_OS_WIN
 QString elideLogText(QString text, int maxLen = 48) {
@@ -185,8 +183,9 @@ QMimeData *ClipboardPasteController::createPlainTextMimeData(const ClipboardItem
 QMimeData *ClipboardPasteController::createPublicationMimeData(const ClipboardItem &item, bool plainText) const {
     QMimeData *mimeData = plainText ? createPlainTextMimeData(item)
                                     : ClipboardExportService::buildMimeData(item);
-    if (!mimeData && !plainText) {
-        const ClipboardItem rehydrated = ClipboardItem::rehydrate(item);
+    if (!mimeData && !plainText && !item.sourceFilePath().isEmpty()) {
+        LocalSaver saver;
+        const ClipboardItem rehydrated = saver.loadFromFile(item.sourceFilePath());
         if (!rehydrated.getName().isEmpty()) {
             mimeData = ClipboardExportService::buildMimeData(rehydrated);
             if (!mimeData) {
