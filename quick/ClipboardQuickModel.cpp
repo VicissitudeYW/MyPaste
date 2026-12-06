@@ -1,5 +1,5 @@
 // input: Shared model notifications on the GUI thread.
-// output: Safe card and expanded preview fields and prepared image snapshots.
+// output: Safe bounded card text, expanded preview fields and prepared image snapshots.
 // pos: Quick adapter, performs no lazy MIME reads.
 // update: Keep quick/README.md in sync.
 #include "ClipboardQuickModel.h"
@@ -47,7 +47,7 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     switch(role) {
     case ItemIdRole: return item->getName();
     case Qt::DisplayRole:
-    case PreviewTextRole: return item->getNormalizedText().left(512);
+    case PreviewTextRole: return item->getNormalizedTextPreview(512);
     case TypeRole: return int(item->getContentType());
     case TitleRole: return item->getTitle().left(512);
     case AliasRole: return item->getAlias().left(512);
@@ -61,7 +61,7 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     case FaviconUrlRole: return images_.value(imageKey(item->getName(),"favicon")).url;
     case ColorRole: {
         const auto color=item->getColor();
-        return color.isValid() || item->getContentType()!=Color ? color : QColor(item->getNormalizedText().left(128).trimmed());
+        return color.isValid() || item->getContentType()!=Color ? color : QColor(item->getNormalizedTextPreview(128).trimmed());
     }
     case FileCountRole: return item->getContentType()==File ? item->getNormalizedUrls().size() : 0;
     case DisplayDetailRole: {

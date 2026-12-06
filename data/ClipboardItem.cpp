@@ -1,5 +1,5 @@
 // input: Clipboard MIME payloads, cached metadata, and image/URL parsing utilities.
-// output: Fingerprinting, comparison, normalization, light color hints and cached-field search without lowercase text copies.
+// output: Exact compressed light text with bounded previews, normalization, fingerprinting, comparison, color hints and full-text search.
 // pos: Data-layer core clipboard model implementation extracted from ClipboardItem.h.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItem.h"
@@ -10,6 +10,7 @@
 
 #include <QBuffer>
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 // --- Constructor ---
 
@@ -149,6 +151,84 @@ QList<QUrl> ClipboardItem::buildNormalizedUrls() const {
 
 // --- Text building ---
 
+QString ClipboardItem::getNormalizedText() const {
+    if (mimeDataLoaded_) {
+        return buildNormalizedText();
+    }
+    if (compressedNormalizedText_.isEmpty()) {
+        return cachedNormalizedText_;
+    }
+
+    const QByteArray utf16Bytes = qUncompress(compressedNormalizedText_);
+    const qsizetype expectedBytes = cachedNormalizedTextLength_ * qsizetype(sizeof(QChar));
+    if (utf16Bytes.size() != expectedBytes) {
+        qWarning() << "[ClipboardItem] Cannot decode compressed cached text";
+        return {};
+    }
+
+    QString text;
+    text.resize(cachedNormalizedTextLength_);
+    // Preserve every UTF-16 code unit, including BOM, NUL and unpaired surrogates.
+    std::memcpy(text.data(), utf16Bytes.constData(), size_t(utf16Bytes.size()));
+    return text;
+}
+
+QString ClipboardItem::getNormalizedTextPreview(qsizetype maxLength) const {
+    if (!mimeDataLoaded_ && !compressedNormalizedText_.isEmpty()
+        && maxLength >= 0 && maxLength <= cachedNormalizedText_.size()) {
+        return cachedNormalizedText_.left(maxLength);
+    }
+    return getNormalizedText().left(maxLength);
+}
+
+qsizetype ClipboardItem::normalizedTextLength() const {
+    if (!mimeDataLoaded_) {
+        return compressedNormalizedText_.isEmpty()
+            ? cachedNormalizedText_.size() : cachedNormalizedTextLength_;
+    }
+    return buildNormalizedText().size();
+}
+
+void ClipboardItem::setLightLoaded(ContentType type,
+                                   const QString &normText,
+                                   const QList<QUrl> &normUrls,
+                                   bool hasThumbnailHint) {
+    mimeDataLoaded_ = false;
+    colorHint_ = QColor();
+    cachedContentType_ = type;
+    cachedNormalizedText_ = normText;
+    compressedNormalizedText_.clear();
+    cachedNormalizedTextLength_ = normText.size();
+    cachedNormalizedUrls_ = normUrls;
+    thumbnailAvailableHint_ = hasThumbnailHint || !thumbnail_.isNull();
+    cachedPreviewKind_ = PreviewClassifier::classifyLight(cachedContentType_,
+                                                        normText,
+                                                        thumbnailAvailableHint_,
+                                                        mimeData_.data(),
+                                                        hasFastImagePayload());
+    if (cachedContentType_ == RichText && cachedPreviewKind_ == TextPreview) {
+        thumbnail_ = QPixmap();
+        thumbnailAvailableHint_ = false;
+    }
+
+    constexpr qsizetype kMinCompressedTextLength = 32768;
+    constexpr qsizetype kTextPreviewLength = 512;
+    constexpr qsizetype kCodeUnitBytes = sizeof(QChar);
+    if (normText.size() < kMinCompressedTextLength
+        || normText.size() > std::numeric_limits<qsizetype>::max() / kCodeUnitBytes) {
+        return;
+    }
+
+    const qsizetype rawBytes = normText.size() * kCodeUnitBytes;
+    QByteArray compressed = qCompress(
+        reinterpret_cast<const uchar *>(normText.constData()), rawBytes, 1);
+    if (!compressed.isEmpty()
+        && compressed.size() < rawBytes - kTextPreviewLength * kCodeUnitBytes) {
+        compressedNormalizedText_ = std::move(compressed);
+        cachedNormalizedText_ = normText.left(kTextPreviewLength);
+    }
+}
+
 QString ClipboardItem::buildNormalizedText() const {
     const QList<QUrl> normalizedUrls = getNormalizedUrls();
     if (!normalizedUrls.isEmpty()) {
@@ -189,7 +269,7 @@ QColor ClipboardItem::getColor() const {
     if (!mimeDataLoaded_) {
         if (cachedContentType_ != Color) return {};
         return colorHint_.isValid() ? colorHint_
-                                   : ContentClassifier::hexColorFromText(cachedNormalizedText_);
+                                   : ContentClassifier::hexColorFromText(getNormalizedText());
     }
     if (!mimeData_ || !mimeData_->hasText()) {
         return {};
@@ -569,6 +649,8 @@ ClipboardItem::ClipboardItem(const ClipboardItem &other) : icon_(other.icon_) {
     cachedContentType_ = other.cachedContentType_;
     cachedPreviewKind_ = other.cachedPreviewKind_;
     cachedNormalizedText_ = other.cachedNormalizedText_;
+    compressedNormalizedText_ = other.compressedNormalizedText_;
+    cachedNormalizedTextLength_ = other.cachedNormalizedTextLength_;
     cachedNormalizedUrls_ = other.cachedNormalizedUrls_;
 }
 
@@ -600,6 +682,8 @@ ClipboardItem& ClipboardItem::operator=(const ClipboardItem &other) {
         cachedContentType_ = other.cachedContentType_;
         cachedPreviewKind_ = other.cachedPreviewKind_;
         cachedNormalizedText_ = other.cachedNormalizedText_;
+        compressedNormalizedText_ = other.compressedNormalizedText_;
+        cachedNormalizedTextLength_ = other.cachedNormalizedTextLength_;
         cachedNormalizedUrls_ = other.cachedNormalizedUrls_;
 
         if (other.mimeData_) {
@@ -833,7 +917,7 @@ bool ClipboardItem::contains(const QString &keyword) const {
     }
 
     if (!mimeDataLoaded_) {
-        return cachedNormalizedText_.contains(keyword, Qt::CaseInsensitive)
+        return getNormalizedText().contains(keyword, Qt::CaseInsensitive)
             || title_.contains(keyword, Qt::CaseInsensitive)
             || url_.contains(keyword, Qt::CaseInsensitive)
             || alias_.contains(keyword, Qt::CaseInsensitive);

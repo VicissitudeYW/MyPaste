@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P14h 新增 `compressedLightTextPreservesUtf16AndStateTransitions` 与 `persistedLongLightTextKeepsModelsPreviewMergeAndMime`。前者直接构造超过压缩门槛的轻量长文，核对首 BOM、嵌入 NUL、跨 511/512 边界的代理对和未配对代理项，完整 getter、有界及负长度摘要、准确长度、尾词/元数据搜索、复制赋值和再次轻载，再验证 MIME 物化切换为新正文。计数 loader 确认轻量读取不物化 MIME，既有 `createLightweight()` 同时覆盖新接口。
+
+持久化组使用有效 Unicode 长文和自定义二进制 MIME，核对文件/原始字节轻读的全文、指纹、同步尾词、Widgets 摘要/全文/长度、Quick 摘要、按模型顺序合并与 Widgets 正常异步大预览。最后逐字节核对 MIME 物化，另一个合成文件保留有效原头并将 MIME 格式数设为零，直接验证 `loadMimeSection()` 的完整缓存正文回退，以及原持久化文件字节。两组使用独立 profile、关闭系统剪贴板，构建及 hidden/offscreen/software 结果由主流程记录。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=compressedLightTextPreservesUtf16AndStateTransitions,persistedLongLightTextKeepsModelsPreviewMergeAndMime`。
+
 S00a 为四项既有编辑契约补齐重命名前的索引条件。初始合成文件保存并 appendLoaded 后、构造宿主前，五个服务实例各调用 `startAsyncLoad(1, 0)` 并用 `QTRY_VERIFY(isIndexReady())` 等待完整索引。颜色组分别准备 history 与 favorites。服务级加载保留现有模型，同名首批条目由 appendLoaded 拒绝重复插入，图片组继续使用刻意设置的 2×1 轻量缩略图。原编辑、重命名、撤销、元数据、像素及精确 MIME 字节断言全部保留。
 
 颜色与图片组通过菜单触发撤销后，使用 `QTRY_VERIFY(!canUndoItemEdit(id))` 等待 `requestItemEdit` 的 `Qt.callLater` 派发。该菜单路径要求面板窗口及 presentation 可见，并要求其他弹窗已关闭。图片组在宿主初始化后显式选择 history、显示面板并等待窗口可见。颜色组沿用已有显示路径，颜色编辑器的 sourceBoardId 清空等待发生在 onClosed 清理后，随后再派发撤销。撤销后的原始 MIME、像素及元数据检查继续执行。

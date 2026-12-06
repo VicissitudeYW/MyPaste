@@ -19,6 +19,7 @@ update: 修改本目录文件时，同步更新本 README。
 
 - `ClipboardItem.h`：剪贴板条目核心模型，负责文本、图片、文件、链接等内容的统一表示。
 - 轻量未载入条目的大小写不敏感搜索直接匹配缓存文本与元数据字段，避免为每个候选生成整段小写副本。
+- 持久化轻量正文达到 32768 个 UTF-16 代码单元时，`setLightLoaded` 尝试以 level 1 压缩原始代码单元字节。仅压缩结果与 512 代码单元摘要合计小于原文时替换完整字符串表示，并记录准确全文长度。全文读取临时解压并按代码单元恢复，保留首 BOM、嵌入 NUL 和不配对代理项，同步搜索仍匹配完整正文。`getNormalizedTextPreview(maxLength)` 与完整正文的 `left(maxLength)` 同义，512 以内的非负摘要读取和 `normalizedTextLength()` 可直接使用缓存。完整正文读取后释放临时解压结果。复制与赋值保留该状态，再次轻量加载和完整 MIME 物化会清理旧压缩状态。原始 MIME 和磁盘序列化继续使用既有表示。
 - `ContentClassifier.h` 从独立的六位十六进制纯文本识别颜色，允许外侧空白。带 `#` 的六位数字有效，省略 `#` 时必须含 A–F 字母。历史轻加载按相同规则识别旧文本条目，预览直接使用文本计算色值并保留原始 MIME。
 - `ClipboardItem::getColor` 可读取轻量原生颜色 hint，保留 Alpha，调用时保持轻量状态。`LocalSaver` 对颜色条目定向扫描 MIME 的文件范围，仅读取至多 256 字节的 `application/x-color` 载荷，并支持引用此前相同载荷的去重索引。Qt 负责将载荷转换回 QColor，hint 不改变规范化正文、指纹或文件格式。复制条目保留 hint，替换颜色 MIME、重新设置轻量元数据及完整物化时清除旧 hint。
 - `CardPreviewMetrics.h`：卡片预览尺寸常量，供缩略图生成与 UI 渲染保持一致；`cardPreviewSize` 给出某个卡片缩放下的预览尺寸（缩略图按它生成、读回时也按它保留）；`cardPictureThumbnail` 把图片裁成卡片比例，形状差太多（细长条、超长页，超过 `kCardPictureCoverLimit`）时改为完整缩放、四周透明；`cardTextThumbnail` 让旧比例的文字类缩略图按宽度缩放、保留顶部；两者都按像素绘制，高分屏读回的缩略图不会缩成一角。

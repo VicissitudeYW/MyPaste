@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardModel.h and ClipboardItem metatype support.
-// output: Implements clipboard rows and role updates, including raw-text changes with identical normalized content.
+// output: Implements rows, bounded card summaries, exact text lengths and role updates, including raw-text changes with identical normalized content.
 // pos: Widget-layer model implementation used by ScrollItemsWidget.
 // update: If I change, update this header block and my folder README.md (metadata updates for link previews + preview kind + row index for thumbnail refreshes).
 #include "ClipboardBoardModel.h"
@@ -115,12 +115,10 @@ QVariant ClipboardBoardModel::data(const QModelIndex &index, int role) const {
             return entry.item.getSourceApp();
         case PinnedRole:
             return entry.item.isPinned();
-        case NormalizedTextRole: {
-            const QString &text = entry.item.getNormalizedText();
-            return text.size() > 500 ? text.left(500) : text;
-        }
+        case NormalizedTextRole:
+            return entry.item.getNormalizedTextPreview(500);
         case TextLengthRole:
-            return entry.item.getNormalizedText().size();
+            return entry.item.normalizedTextLength();
         case NormalizedUrlsRole:
             return QVariant::fromValue(entry.item.getNormalizedUrls());
         case TimeRole:

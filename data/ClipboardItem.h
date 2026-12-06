@@ -1,10 +1,11 @@
 // input: Depends on Qt mime/image/text primitives and raw clipboard payloads from the system.
-// output: Exposes a comparable clipboard item with cached search text, alias + pin metadata, and lightweight content fingerprint + image/color hints.
+// output: Exposes comparable clipboard items with exact compressed light text, bounded previews, alias/pin metadata, fingerprints and image/color hints.
 // pos: Data-layer core clipboard model used by persistence, filtering, dedup, and rendering code.
 // update: If I change, update this header block and my folder README.md (data-layer preview kind for card rendering).
 #ifndef MPASTE_CLIPBOARDITEM_H
 #define MPASTE_CLIPBOARDITEM_H
 
+#include <QByteArray>
 #include <QColor>
 #include <QDateTime>
 #include <QImage>
@@ -57,7 +58,10 @@ private:
     std::function<void(ClipboardItem&)> mimeDataLoader_;
     mutable ContentType cachedContentType_ = ::Text;
     mutable ClipboardPreviewKind cachedPreviewKind_ = ::TextPreview;
+    // Full light text, or its first 512 code units while the full text is compressed.
     mutable QString cachedNormalizedText_;
+    QByteArray compressedNormalizedText_;
+    qsizetype cachedNormalizedTextLength_ = 0;
     mutable QList<QUrl> cachedNormalizedUrls_;
 
     // Implemented in ClipboardItem.cpp
@@ -158,12 +162,10 @@ public:
         colorHint_ = QColor();
     }
     QString getText() const { return mimeData_ ? mimeData_->text() : QString(); }
-    QString getNormalizedText() const {
-        if (!mimeDataLoaded_) {
-            return cachedNormalizedText_;
-        }
-        return buildNormalizedText();
-    }
+    QString getNormalizedText() const;
+    // Match getNormalizedText().left(maxLength) without decoding cached short previews.
+    QString getNormalizedTextPreview(qsizetype maxLength) const;
+    qsizetype normalizedTextLength() const;
     QList<QUrl> getNormalizedUrls() const {
         if (!mimeDataLoaded_) {
             return cachedNormalizedUrls_;
@@ -264,23 +266,7 @@ public:
     void setLightLoaded(ContentType type,
                         const QString &normText,
                         const QList<QUrl> &normUrls,
-                        bool hasThumbnailHint = false) {
-        mimeDataLoaded_ = false;
-        colorHint_ = QColor();
-        cachedContentType_ = type;
-        cachedNormalizedText_ = normText;
-        cachedNormalizedUrls_ = normUrls;
-        thumbnailAvailableHint_ = hasThumbnailHint || !thumbnail_.isNull();
-        cachedPreviewKind_ = PreviewClassifier::classifyLight(cachedContentType_,
-                                                              cachedNormalizedText_,
-                                                              thumbnailAvailableHint_,
-                                                              mimeData_.data(),
-                                                              hasFastImagePayload());
-        if (cachedContentType_ == RichText && cachedPreviewKind_ == TextPreview) {
-            thumbnail_ = QPixmap();
-            thumbnailAvailableHint_ = false;
-        }
-    }
+                        bool hasThumbnailHint = false);
 
     void setMimeDataLoader(std::function<void(ClipboardItem&)> loader) {
         mimeDataLoader_ = std::move(loader);
@@ -302,6 +288,8 @@ public:
             searchableTextCache_.reset();
             normalizedUrlsCache_.reset();
         }
+        compressedNormalizedText_.clear();
+        cachedNormalizedTextLength_ = 0;
     }
 
     ContentType getContentType() const {

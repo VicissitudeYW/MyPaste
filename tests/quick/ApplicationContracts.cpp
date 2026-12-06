@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for exact compressed light text, readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -464,6 +464,159 @@ class ApplicationContracts : public QObject {
 private slots:
     void clipboardCapturePauseContracts() { QVERIFY(runCapturePauseContract()); }
     void clipboardMultiPasteContracts() { QVERIFY(runMultiPasteContract()); }
+    void compressedLightTextPreservesUtf16AndStateTransitions() {
+        QString text(40000, QChar(u'中'));
+        text[0] = QChar(0xfeff);
+        text[1] = QChar(0);
+        text[511] = QChar(0xd83d);
+        text[512] = QChar(0xde42);
+        text[700] = QChar(0xd800);
+        text[701] = QChar(u'x');
+        text += QStringLiteral("Full-Tail-Needle");
+
+        ClipboardItem item;
+        item.setLightLoaded(Text, text, {});
+        item.setTitle(QStringLiteral("Title-only-marker"));
+        item.setAlias(QStringLiteral("Alias-only-marker"));
+        item.setUrl(QStringLiteral("https://example.com/url-only-marker"));
+        int mimeLoads = 0;
+        const QString materialized = QStringLiteral("Materialized MIME text");
+        item.setMimeDataLoader([&](ClipboardItem &target) {
+            ++mimeLoads;
+            auto *mime = new QMimeData;
+            mime->setText(materialized);
+            target.setMimeData(mime);
+        });
+        QCOMPARE(item.getNormalizedText(), text);
+        QCOMPARE(item.normalizedTextLength(), text.size());
+        for (qsizetype length : {qsizetype(0), qsizetype(500), qsizetype(512),
+                                 qsizetype(513), qsizetype(-1), qsizetype(-2)}) {
+            QCOMPARE(item.getNormalizedTextPreview(length), text.left(length));
+        }
+        QVERIFY(item.contains(QStringLiteral("full-tail-needle")));
+        QVERIFY(item.contains(QStringLiteral("TITLE-ONLY-MARKER")));
+        QVERIFY(item.contains(QStringLiteral("ALIAS-ONLY-MARKER")));
+        QVERIFY(item.contains(QStringLiteral("URL-ONLY-MARKER")));
+        QVERIFY(!item.contains(QStringLiteral("absent-marker")));
+        QCOMPARE(item.getContentType(), Text);
+        QCOMPARE(item.getPreviewKind(), TextPreview);
+        QVERIFY(!item.isMimeDataLoaded());
+        QCOMPARE(mimeLoads, 0);
+
+        ClipboardItem copied(item);
+        ClipboardItem assigned = sample("old-state", "old body");
+        assigned = item;
+        QCOMPARE(copied.getNormalizedText(), text);
+        QCOMPARE(assigned.getNormalizedText(), text);
+        QCOMPARE(copied.normalizedTextLength(), text.size());
+        QCOMPARE(assigned.getNormalizedTextPreview(512), text.left(512));
+        assigned.setLightLoaded(Text, QStringLiteral("short replacement"), {});
+        QCOMPARE(assigned.getNormalizedText(), QStringLiteral("short replacement"));
+        QCOMPARE(assigned.normalizedTextLength(), qsizetype(17));
+        assigned.setLightLoaded(Text, text, {});
+        QCOMPARE(assigned.getNormalizedText(), text);
+        QCOMPARE(mimeLoads, 0);
+        assigned.ensureMimeDataLoaded();
+        QCOMPARE(mimeLoads, 1);
+        QVERIFY(assigned.isMimeDataLoaded());
+        QCOMPARE(assigned.getNormalizedText(), materialized);
+        QCOMPARE(assigned.getNormalizedTextPreview(7), materialized.left(7));
+        QCOMPARE(assigned.normalizedTextLength(), materialized.size());
+        QVERIFY(!item.isMimeDataLoaded());
+        QCOMPARE(item.getNormalizedText(), text);
+
+        QMimeData lightMime;
+        lightMime.setText(QStringLiteral("in-memory lightweight"));
+        const auto lightweight = ClipboardItem::createLightweight(QPixmap(), &lightMime);
+        QCOMPARE(lightweight.getNormalizedTextPreview(9), lightMime.text().left(9));
+        QCOMPARE(lightweight.normalizedTextLength(), lightMime.text().size());
+    }
+    void persistedLongLightTextKeepsModelsPreviewMergeAndMime() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QString text = QStringLiteral("长文正文 ").repeated(12000);
+        text += QStringLiteral("Full-Persisted-Tail-Needle");
+        QMimeData mime;
+        mime.setText(text);
+        mime.setData(QStringLiteral("application/x-p14h"), QByteArray("raw\0payload", 11));
+        ClipboardItem original(QPixmap(), &mime);
+        original.setName(QStringLiteral("p14h-long-text"));
+        const QByteArray fingerprint = original.fingerprint();
+        LocalSaver saver;
+        const QString path = QDir(temporary.path()).filePath(original.getName() + ".mpaste");
+        QVERIFY(saver.saveToFile(original, path));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray raw = file.readAll();
+        file.close();
+        auto light = saver.loadFromFileLight(path);
+        auto rawLight = saver.loadFromRawDataLight(raw, path);
+        for (const auto *loaded : {&light, &rawLight}) {
+            QVERIFY(!loaded->isMimeDataLoaded());
+            QCOMPARE(loaded->getNormalizedText(), text);
+            QCOMPARE(loaded->normalizedTextLength(), text.size());
+            QCOMPARE(loaded->fingerprint(), fingerprint);
+            QVERIFY(loaded->contains(QStringLiteral("full-persisted-tail-needle")));
+        }
+
+        ClipboardBoardSession board("P14h-model-and-merge");
+        QVERIFY(board.appendLoaded(light));
+        QVERIFY(board.appendLoaded(sample("p14h-second", "second body")));
+        auto *model = board.model();
+        const QModelIndex first = model->index(0, 0);
+        QCOMPARE(model->data(first, ClipboardBoardModel::NormalizedTextRole).toString(), text.left(500));
+        QCOMPARE(model->data(first, ClipboardBoardModel::TextLengthRole).toLongLong(), qint64(text.size()));
+        QCOMPARE(model->data(first, Qt::DisplayRole).toString(), text);
+#ifdef MPASTE_ENABLE_QUICK_UI
+        ClipboardQuickModel quickModel(&board);
+        QCOMPARE(quickModel.data(quickModel.index(0, 0), ClipboardQuickModel::PreviewTextRole).toString(), text.left(512));
+        QCOMPARE(quickModel.data(quickModel.index(0, 0), Qt::DisplayRole).toString(), text.left(512));
+#endif
+        QString combined;
+        const QStringList ids{QStringLiteral("p14h-second"), original.getName()};
+        QVERIFY(QMetaObject::invokeMethod(&board, "combinedPlainTextForItems", Qt::DirectConnection,
+            Q_RETURN_ARG(QString, combined), Q_ARG(QStringList, ids)));
+        QCOMPARE(combined, text + QStringLiteral("\n\nsecond body"));
+        QVERIFY(!model->itemPtrAt(0)->isMimeDataLoaded());
+
+        ClipboardItemPreviewDialog dialog;
+        const auto closePreview = qScopeGuard([&] { dialog.close(); });
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        QVERIFY(browser);
+        dialog.showItem(light);
+        QTRY_COMPARE(browser->toPlainText(), text);
+        dialog.close();
+        QVERIFY(!light.isMimeDataLoaded());
+
+        QScopedPointer<QMimeData> restored(rawLight.createMimeData());
+        QVERIFY(restored);
+        QCOMPARE(restored->formats(), mime.formats());
+        for (const auto &format : mime.formats()) {
+            QCOMPARE(restored->data(format), mime.data(format));
+        }
+        QCOMPARE(rawLight.getNormalizedText(), text);
+        QCOMPARE(rawLight.normalizedTextLength(), text.size());
+        QCOMPARE(rawLight.fingerprint(), fingerprint);
+
+        // Keep the valid header and replace only this synthetic file's MIME section.
+        const QString fallbackPath = QDir(temporary.path()).filePath("p14h-empty-mime.mpaste");
+        QFile fallbackFile(fallbackPath);
+        QVERIFY(fallbackFile.open(QIODevice::WriteOnly));
+        const QByteArray header = raw.left(qsizetype(light.mimeDataFileOffset()));
+        QCOMPARE(fallbackFile.write(header), qint64(header.size()));
+        QDataStream fallbackStream(&fallbackFile);
+        fallbackStream << quint32(0);
+        QCOMPARE(fallbackStream.status(), QDataStream::Ok);
+        fallbackFile.close();
+        auto fallback = light;
+        QVERIFY(LocalSaver::loadMimeSection(fallbackPath, light.mimeDataFileOffset(), fallback));
+        QCOMPARE(fallback.getNormalizedText(), text);
+        QCOMPARE(fallback.getMimeData()->text(), text);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), raw);
+    }
     void widgetsPreviewHeadersKeepLiteralAliasAndSource() {
         QVERIFY(RuntimeProfile::isTest());
         QVERIFY(!RuntimeProfile::systemClipboardEnabled());
