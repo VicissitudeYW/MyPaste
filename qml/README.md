@@ -36,6 +36,8 @@ P03f 由 Main 将宿主的 `panel.contrastPalette` 传入 PanelTokens，旧宿�
 
 P03d 使用 `PanelTokens.disabledOpacity` 将搜索组词期间已禁用的清除、看板导航和新建文本内容变淡。0.4 是本地视觉选择，导航选中胶囊仍表示当前看板。三个入口的自定义内容共同覆盖图标、标题和色点，合成离屏验证见 [P03d](../docs/verification/p03d-toolbar-disabled-feedback.md)。
 
+P14j 的 `ClipboardCard` 为选中边框宽度、选中边框颜色和悬停遮罩颜色使用独立可控动画。`motionEnabled` 关闭时，各动画先 `stop()` 再立即写入当前终态。开启时先同步目标值再启动，三处均沿用 100 ms。选中、多选、悬停及主题仍由原状态计算目标，初始化直接呈现终态。独立契约覆盖与运行方式见 [P14j 验证](../docs/verification/p14j-card-motion-preference.md)。
+
 PanelScrollBar.qml 与 PanelScrollIndicator.qml 继承 Basic 的内容项、palette、高对比背景和输入处理，替换内容项的透明度状态管理。motionEnabled 默认关闭，关闭时立即达到当前显隐终态，开启动效时沿用 450 ms 暂停及 200 ms 淡出。偏好在暂停或淡出期间关闭会停止独立动画组，后续 active、AlwaysOn 和 size 变化继续重新计算透明度。卡片纵向滚动、主列表横向滚动与正文五处 PanelScrollView 共享 PanelTokens.motionEnabled。PanelScrollView 保留 Basic 附加滚动条的定位、联动和水平禁用策略。筛选组件接收 Main 的偏好，横向筛选视口与三个 ComboBox 弹出列表分别复用水平和纵向 PanelScrollIndicator。
 
 P03e 的 PanelSearchFilters 在既有 controlHeight 内使用单行横向 Flickable，三个筛选框以原有 120 DIP 首选宽度作为最低宽度，宽窗口继续限制每框最多 170 DIP，清除筛选保留按钮隐式宽度。Tab 与反向 Tab 进入控件时只滚动到完整可见的位置，视口或内容宽度变化后继续揭示当前焦点。弹出列表按滚动后的视口位置约束左右边界，宽度沿用视口宽度与至少 170 DIP 期望宽度的较小值。框内文字由 Control 分配已有内边距，Text 保留 PlainText 与右侧省略。

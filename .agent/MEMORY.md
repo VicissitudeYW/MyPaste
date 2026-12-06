@@ -61,6 +61,7 @@
 
 - P04o 已完成 Widgets 大预览长标题和来源名的有界收缩与右省略，完整原文及安全 tooltip 保留。修复前六行超宽，最终 Quick Debug exit0，P04o/P04k/P04n 三组含初始化清理共 15 PASS / 0 FAIL / 0 SKIP，3474 ms，PID 66504 已退出。两组独立 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项，串行审查与原生边界见 `docs/verification/p04o-preview-header-width.md`。
 
+- P14j 已完成卡片三处动效的关闭即时终态。第1轮 Behavior 子动画 complete 无法控制内部 job，第2轮采用独立动画 stop 后写终态，开启仍100 ms。真实源组件独立 Qt Quick Test 22 PASS / 0 FAIL / 0 SKIP，3932 ms，PID26604已退出，七个所属PID全部退出。两组独立 Verifier 与干净 Skeptic 均 PASS、确认缺陷0项，证据和源组件/完整应用边界见 `docs/verification/p14j-card-motion-preference.md`。
 ## 未完成切片
 
 ### 样式阶段
@@ -91,6 +92,7 @@
   - [x] P14g｜连续输入时取消过期磁盘搜索。2026-12-06 完成文件间协作取消、原 token 完成与最新查询接续，查询/范围及同板数据失效跳过剩余文件，别板刷新保留有效扫描。定向契约与独立审查通过，性能及原生边界见正式报告。
   - [x] P14h｜压缩持久化轻量长文的内存缓存。2026-12-06 完成保留全部 UTF-16 代码单元的压缩表示、有界摘要与准确长度，全文搜索/预览/合并及 MIME 回退定向契约与独立审查通过。一万条测量降低常驻内存，同时增加载入与查询耗时，历史比较和证据边界见正式报告。
   - [x] P14i｜原图加载期间的缩放与拖动门禁。2026-12-06 完成按钮、MouseArea、缩放函数及拖动回调的共享条件，等待期间保留生命周期复位，成功与失败回退后恢复交互。新契约和相邻两组最终 5/0/0，三份独立审查 PASS，组件注入及原生边界见正式报告。
+  - [x] P14j｜卡片减少动画即时终态。2026-12-06 完成选中边框宽度/颜色及悬停遮罩的独立停止与终态更新，开启保留100 ms。浅深主题中途关闭、重新开启、初始化与主题同步共22/0/0，两组独立 Verifier 与干净 Skeptic 均 PASS、确认缺陷0项，边界见正式报告。
 - [x] C01｜2026-12-06 完成精确清理命令交付。原 P02b/c/d 七目标已清理，旧入口已自删；当前仅对已跟踪的全 DONE P02f4 CSV 提供默认预览命令，实际清理由用户执行，证据与保留约定见正式报告。
 
 ### 核心功能与交付阶段
@@ -140,6 +142,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 P14j 卡片减少动画 -> commit `352359e`（收尾 amend 前），`docs/verification/p14j-card-motion-preference.md`。Behavior.enabled 不会停止运行中的内部 job，改用独立动画 stop 后写终态，启动前同步 to。原12行红契约保留，真实源组件22/0/0，两组独立 Verifier 与干净 Skeptic 均 PASS、确认缺陷0项。
 
 - 2026-12-06 P14i 原图加载交互门禁 -> commit `4fbbb7a`（收尾 amend 前），`docs/verification/p14i-image-loading-interaction.md`。统一使用 imageReady && !loading，MouseArea 的 enabled 独立于 Item.enabled，契约读取 QML 属性并保留真实合成手势。两轮构建通过，最终 5/0/0，首轮失败与 HTTP 403 保留，三份独立审查 PASS。
 

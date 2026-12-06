@@ -58,10 +58,52 @@ Rectangle {
     clip: true
     color: swatch ? displaySwatch : wechatSource ? tokens.wechatCard
         : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
-    border.width: current ? 3 : multiSelected ? 2 : 1
-    Behavior on border.width { enabled: tokens.motionEnabled; NumberAnimation { duration: 100 } }
-    border.color: current || multiSelected ? tokens.accent : tokens.cardBorder
-    Behavior on border.color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
+    readonly property bool motionEnabled: tokens.motionEnabled
+    readonly property real selectionBorderWidth: current ? 3 : multiSelected ? 2 : 1
+    readonly property color selectionBorderColor: current || multiSelected ? tokens.accent : tokens.cardBorder
+    function updateSelectionWidth() {
+        if (!selectionWidthAnimation) return
+        selectionWidthAnimation.stop()
+        selectionWidthAnimation.to = selectionBorderWidth
+        if (motionEnabled) selectionWidthAnimation.start()
+        else border.width = selectionBorderWidth
+    }
+    function updateSelectionColor() {
+        if (!selectionColorAnimation) return
+        selectionColorAnimation.stop()
+        selectionColorAnimation.to = selectionBorderColor
+        if (motionEnabled) selectionColorAnimation.start()
+        else border.color = selectionBorderColor
+    }
+    onSelectionBorderWidthChanged: updateSelectionWidth()
+    onSelectionBorderColorChanged: updateSelectionColor()
+    border.width: 1
+    border.color: "transparent"
+    NumberAnimation {
+        id: selectionWidthAnimation
+        target: card
+        property: "border.width"
+        duration: 100
+    }
+    ColorAnimation {
+        id: selectionColorAnimation
+        target: card
+        property: "border.color"
+        duration: 100
+    }
+    onMotionEnabledChanged: {
+        if (!motionEnabled) {
+            updateSelectionWidth()
+            updateSelectionColor()
+            if (hoverOverlay) hoverOverlay.updateColor()
+        }
+    }
+    Component.onCompleted: {
+        selectionWidthAnimation.stop()
+        selectionColorAnimation.stop()
+        border.width = selectionBorderWidth
+        border.color = selectionBorderColor
+    }
     Drag.keys: ["mpaste-card"]
     Drag.supportedActions: Qt.CopyAction
     Drag.source: card
@@ -348,11 +390,30 @@ Rectangle {
         }
     }
     Rectangle {
+        id: hoverOverlay
         objectName: "cardKeyboardFocusRing"
         anchors.fill: parent
         radius: card.radius
-        color: hover.hovered ? tokens.cardHover : "transparent"
-        Behavior on color { enabled: tokens.motionEnabled; ColorAnimation { duration: 100 } }
+        readonly property color targetColor: hover.hovered ? tokens.cardHover : "transparent"
+        function updateColor() {
+            if (!hoverColorAnimation) return
+            hoverColorAnimation.stop()
+            hoverColorAnimation.to = targetColor
+            if (card.motionEnabled) hoverColorAnimation.start()
+            else color = targetColor
+        }
+        onTargetColorChanged: updateColor()
+        color: "transparent"
+        ColorAnimation {
+            id: hoverColorAnimation
+            target: hoverOverlay
+            property: "color"
+            duration: 100
+        }
+        Component.onCompleted: {
+            hoverColorAnimation.stop()
+            color = targetColor
+        }
         border.width: card.keyboardFocused && card.current ? 1 : 0
         border.color: card.swatch ? card.foreground : tokens.ink
         anchors.margins: 5

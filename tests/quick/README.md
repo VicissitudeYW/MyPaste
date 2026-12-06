@@ -216,6 +216,10 @@ P14b 扩展同一 `quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible`�
 
 P14c 继续扩展该契约，用 800×600 合成图在真实 QML 图片视口中设置非默认缩放和平移并执行边界约束，检查相同图片的 Pending/Ready 更新保留 URL 与视图状态。断言同时覆盖同尺寸像素变更后的 token 替换及像素读回、缓存 token 丢失后的重新发布、空图与显式清理/关闭释放旧 token，以及旧代次图片更新被忽略。执行结果由本切片验证记录提供。
 
+P14j 新增独立 Qt Quick Test 文件 `tst_cardMotion.qml`，通过相对导入直接加载真实 `ClipboardCard.qml` 和 `PanelTokens.qml`。八行浅深主题单选/取消及多选/取消、四行悬停进入/离开在过渡中关闭动效，立即检查宽度/颜色终态并等待 125 ms 检查稳定。悬停行随后重新启用并验证反向过渡。另含开启动效时的选中过渡、六行构造初始状态，以及关闭动效后的主题同步。共 20 个测试数据行，连同初始化清理为 22 PASS / 0 FAIL / 0 SKIP。
+
+在 Qt 与匹配 MinGW 的 `bin` 已加入 PATH 后，从仓库根运行 `qmltestrunner.exe -input tests/quick/tst_cardMotion.qml -o build/p14j/qt-results.txt,txt`。使用 `QT_QPA_PLATFORM=offscreen`、显式平台插件路径、`QT_QUICK_BACKEND=software` 与 `QML_DISABLE_DISK_CACHE=1`，通过 Hidden 进程运行并等待退出。该入口独立于 C++ `ApplicationContracts` 和应用资源包，完整 PowerShell 命令、红绿证据与边界见 [P14j 报告](../../docs/verification/p14j-card-motion-preference.md)。
+
 P14d 的 `quickScrollFadesFollowMotionPreference` 使用实际 PanelScrollBar/PanelScrollIndicator 合成对象，读取真实 contentItem.opacity，检查默认关闭、active 显示、关闭时即时隐藏、开启时先暂停再淡出、暂停及淡出中关闭偏好、重新开启后保持终态，以及淡出中重新激活后的持续可见。滚动条额外检查交互/非交互宽度、size ≥ 1、AlwaysOn 及后续策略变化，指示器检查 size ≥ 1 时内容不可见。契约再创建合成历史和真实 Main.qml，检查卡片、主列表、五处 ScrollView 的双向滚动条及三个筛选下拉指示器全部实时接收窗口偏好，并在暂停中关闭时同步到终态。五处 ScrollView 的水平 AlwaysOff 策略也由同一契约检查。执行结果由本切片统一验证记录提供。
 
 P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临时目录验证 UTF-8 文本、原始 HTML 和带小缩略图的磁盘轻量条目导出完整图片，覆盖未知图片后缀失败时既有目标文件字节保留、共享默认名称与后缀策略，以及 Quick 两个看板中同 ID 条目和缺失 ID 的导出定位。该契约通过宿主直接导出接口写入合成文件，文件选择器的覆盖确认留待桌面验收。
