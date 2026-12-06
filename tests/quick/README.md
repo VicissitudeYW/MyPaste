@@ -256,3 +256,7 @@ P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入
 
 
 P14l 新增 quickPresentationChangesAvoidSelectionSnapshots，50 个数据行分为本板和全局搜索两组。夹具创建真实 ClipboardBoardSession、QuickPanelHost、展示代理与 Main.qml，用仅计数并转发的 selectionEntries 包装统计真实快照调用和返回行数，角色分类仍转发实际 C++ 宿主。展示行检查图像 URL、组合 URL、公开预览状态和正常源模型 setPreviewState 的通知继续交付，快照调用与扫描行数均为零，选中集、anchor、lead 和 current 保持一致。保守场景覆盖空、未知、混合、身份、类型、别名、正文角色，带 ItemRole 的缩略图更新，以及源空/未知/混合通知和五类结构通知。真实身份变更、类型退出、移除和 reset 会修剪选择，移动后的 current 按最新双键快照定位。独立 profile 的 Hidden/offscreen/software 精确过滤为 MPASTE_APPLICATION_CONTRACTS_FILTER=quickPresentationChangesAvoidSelectionSnapshots，红绿和相邻 P05f/P05h/P06f 记录见 [P14l 报告](../../docs/verification/p14l-presentation-selection-prune.md)。
+
+P03i 新增独立 Qt Quick Test 文件 `tst_toolbarSearchWidth.qml`，相对导入真实 PanelToolbar、PanelTokens 和 PanelIcon。36 个数据行覆盖四套普通/合成高对比色板，600/300/216 DIP、短看板名与合法40字符长名、搜索正文可见像素与几何、清除及Return单次派发、窄窗Tab揭示与Space切板，以及缩放宽度和重命名后的查询保持。另检查216 DIP空搜索时History与Board A完整显示，含初始化清理共38项。
+
+在 Qt 与匹配 MinGW 的 bin 已加入 PATH 后，运行 `qmltestrunner.exe -input tests/quick/tst_toolbarSearchWidth.qml -o build/p03i/qt-results.txt,txt`。沿既有 Hidden/offscreen/software、显式平台插件路径及禁用QML磁盘缓存配置，夹具通过FontLoader读取 `C:/Windows/Fonts/segoeui.ttf`。150%/200%为QT_SCALE_FACTOR逻辑缩放，正式结果、夹具采样修正和宿主边界见 [P03i 报告](../../docs/verification/p03i-long-board-search-width.md)。

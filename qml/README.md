@@ -147,3 +147,5 @@ P14k 的 Main 面板透明度与入场位移使用独立 NumberAnimation。展�
 
 
 P14l 的 Main 数据通知先调用 C++ 宿主 selectionChangeNeedsPrune(roles)，仅明确的纯展示通知跳过 scheduleSelectionPrune 和 selectionEntries。QML 未编码角色枚举数字。旧合成宿主未提供判定接口时继续修剪，插入、删除、移动、reset 与 layout 通知沿用原调度。完整来源身份、选中集、anchor、lead 与 current 的保守恢复保持由原修剪函数负责。验证见 [P14l 报告](../docs/verification/p14l-presentation-selection-prune.md)。
+
+P03i 的展开搜索按当前看板实测按钮宽度与工具栏一半宽度的较小值预留导航。正文、预编辑或输入法组合存在时，搜索框在左右 padding 以外至少保留一个 toolbarIconSize 的文字宽度。空搜索仍使用原胶囊最小宽度，窄窗看板由既有键盘揭示路径访问。布局与真实源组件回归见 [P03i 报告](../docs/verification/p03i-long-board-search-width.md)。

@@ -36,9 +36,13 @@ Item {
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
         + (selectedBoardKind === "history" ? tokens.toolbarIconSize : 9) + 2
+    readonly property real searchMinimumWidth: search.text.length > 0
+        || search.preeditText.length > 0 || search.inputMethodComposing
+        ? search.leftPadding + search.rightPadding + tokens.toolbarIconSize
+        : tokens.toolbarPillHeight
     readonly property real searchWidth: searchExpanded
-        ? Math.max(tokens.toolbarPillHeight, Math.min(tokens.searchMaximumWidth, width * 0.43,
-            Math.max(tokens.toolbarPillHeight, width - selectedBoardButtonWidth
+        ? Math.max(searchMinimumWidth, Math.min(tokens.searchMaximumWidth, width * 0.43,
+            Math.max(tokens.toolbarPillHeight, width - Math.min(selectedBoardButtonWidth, width * 0.5)
                 - trailingButtonCount * tokens.toolbarPillHeight - (trailingButtonCount + 1) * toolbarGap)))
         : tokens.toolbarPillHeight
     readonly property real availableNavigationWidth: Math.max(0,
