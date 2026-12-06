@@ -9,6 +9,7 @@ import QtQuick.Layouts
 Flickable {
     id: filters
     property bool motionEnabled: false
+    property bool highContrast: false
     required property int controlHeight
     required property var typeOptions
     required property var sourceOptions
@@ -53,10 +54,35 @@ Flickable {
         popup.contentItem.ScrollIndicator.vertical: PanelScrollIndicator {
             motionEnabled: filters.motionEnabled
         }
+        Binding {
+            target: box.background
+            property: "color"
+            when: filters.highContrast
+            value: box.enabled && box.down ? box.palette.highlight : box.palette.button
+        }
+        Binding {
+            target: box.background
+            property: "border.width"
+            when: filters.highContrast
+            value: box.activeFocus ? 2 : 1
+        }
+        Binding {
+            target: box.background
+            property: "border.color"
+            when: filters.highContrast
+            value: box.enabled && box.down ? box.palette.highlightedText : box.palette.buttonText
+        }
+        Binding {
+            target: box.indicator
+            property: "color"
+            when: filters.highContrast
+            value: box.contentItem.color
+        }
         contentItem: Text {
             text: box.displayText
             textFormat: Text.PlainText
-            color: box.palette.buttonText
+            color: filters.highContrast && box.enabled && box.down
+                ? box.palette.highlightedText : box.palette.buttonText
             font: box.font
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
@@ -68,10 +94,29 @@ Flickable {
             width: box.popup.width
             text: modelData.label
             highlighted: box.highlightedIndex === index
+            readonly property bool contrastEmphasis: filters.highContrast && enabled
+                && (highlighted || down || visualFocus)
+            Binding {
+                target: option.background
+                property: "color"
+                value: option.contrastEmphasis ? option.palette.highlight : option.palette.button
+            }
+            Binding {
+                target: option.background
+                property: "border.width"
+                when: filters.highContrast
+                value: option.contrastEmphasis ? 1 : 0
+            }
+            Binding {
+                target: option.background
+                property: "border.color"
+                when: filters.highContrast
+                value: option.palette.highlightedText
+            }
             contentItem: Text {
                 text: option.text
                 textFormat: Text.PlainText
-                color: option.palette.buttonText
+                color: option.contrastEmphasis ? option.palette.highlightedText : option.palette.buttonText
                 font: option.font
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter

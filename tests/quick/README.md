@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P03g 新增独立 Qt Quick Test `tst_filterPalette.qml`，直接导入生产 `PanelSearchFilters` 与 `PanelTokens`，在隔离 offscreen/software 进程中运行。六个数据组合包括正常浅深主题，以及 P03f 两套高对比色板叠加两种主题。三个筛选框分别检查高亮、普通、指针按下、禁用选项和禁用框体的颜色配对、PlainText、实际键盘打开与选择信号，并核对关闭高对比后的 Basic 背景、边框及箭头恢复。高亮、按下和仍带背景的禁用行通过完整窗口抓帧及场景映射检查背景像素，在正文区域查找更接近前景色的抗锯齿文字像素。每组文本/背景色属性对比度至少 4.5，阈值用于本组合成数据。
+
+原始红契约只运行 `FilterPaletteStates::test_highlightedContrast:hc-dark-on-light`，固定复现 1.1776 的原有对比度。完整源组件命令为 `qmltestrunner -input tests/quick/tst_filterPalette.qml`，设置 `QT_QPA_PLATFORM=offscreen`、显式平台插件路径、`QT_QUICK_BACKEND=software` 和 `QML_DISABLE_DISK_CACHE=1`，把工作目录设为独立证据目录以保存截图。该夹具用 Control 复刻 Main 的局部 palette 映射，并补上 ThemeManager 的正常 window 背景值，未启动完整应用。完整应用的 268×168 正反 Tab、Space/Down/Return 筛选与清除继续使用 `quickNarrowSearchFiltersRemainReadableAndKeyboardReachable`。构建、应用回归及独立审查结果见 `docs/verification/p03g-filter-state-palette.md`。
+
 P11f 新增精确单方法 opt-in `windowsTiltedOcrPersistsAndReopens`，仅 Windows Quick 构建、隔离测试 profile、系统剪贴板及桌面集成关闭时执行。`MPASTE_APPLICATION_CONTRACTS_FILTER` 必须精确为该方法名，另以 `MPASTE_P11F_PHASE=prepare` 与 `restore` 在同一全新 `--test-profile` 中分别启动两个独立进程。prepare 生成 1200×700 白底黑字 Arial 80px、中心顺时针 11° 的 `PASTE SAMPLE` 新图，将 `tilted-ocr-image` 正常保存到 `P11f-tilted-history` 与 `P11f-tilted-favorites` 后，仅经应用公共入口发起一次 Windows 本地 OCR。内存 backend、自动识别及主题由 guard 恢复，真实装载与完整服务索引就绪后读回应用实际写出的 v3 侧车，结果断言前保存输入 PNG、原 Result、像素摘要、指纹、词框及两份文件和侧车摘要。
 
 restore 经正常轻量磁盘装载与索引就绪后打开真实 OCR 弹层，检查跨进程正文、词框、普通搜索命中与缓存路径零 OcrService 实例，并比较打开前后的侧车原始字节摘要。弹层查找 `SAMPLE`，分别在适应窗口与非默认缩放平移下保存实际 `grabWindow()` 帧及无叠框基准帧。按持久化词框映射出的场景多边形，在各边内部五个位置、2 DIP 邻域内寻找相对基准有变化且接近 accent 的实际像素，至少命中 12 处并覆盖三条边。固定证据为 `artifacts/p11f-input.png`、`p11f-prepare.json`、`p11f-restore.json`、`p11f-fit.png`、`p11f-zoom-pan.png`，另保留两张 baseline PNG。契约分区交付源码及定点静态检查，统一构建、两阶段隐藏运行与正式报告由主流程登记。正式结果见 `../../docs/verification/p11f-tilted-ocr-persistence.md`。

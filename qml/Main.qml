@@ -1644,6 +1644,7 @@ ApplicationWindow {
             id: filters
             objectName: "searchFilters"
             motionEnabled: tokens.motionEnabled
+            highContrast: tokens.highContrast
             Layout.fillWidth: true
             Layout.maximumWidth: 620
             Layout.alignment: Qt.AlignRight
