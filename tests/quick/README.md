@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P04l 仅扩展 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 与 `shortCardsKeepHeaderTimeAndBodyVisible`。常规组在同一正常宿主的文本、链接、图片、文件与颜色五张卡片上切换浅深主题，核对类型与时间的完整可见范围、横向互不覆盖、通过 `mapToScene(QPointF(0, baselineOffset))` 得到的基线位置，以及收紧后的标题区高度与正文视口间距。原类型正文、字面标题、来源、稳定身份、复制时间、共享时钟与精确 MIME 断言继续执行，保留 `p02c-types-light.png` 并新增 `p02c-types-dark.png`。
+
+短卡组复用 268×168 正常宿主及其 184 DIP 宽卡片，将合成条目设为置顶，检查类型、时间、置顶与来源图标完整可见且按横向顺序互不覆盖，并核对同一文字基线、标题区与正文视口间距。浅深主题均检查同一 delegate，保留正文滚动与显示/隐藏/重显时钟断言、原 `p02a-short-card-body.png`，新增 `p04l-short-card-dark.png`。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=cardsUseTypeSpecificLayoutsAndLiteralTitles,shortCardsKeepHeaderTimeAndBodyVisible`。契约分区交付源码与定点静态差异检查，构建及独立 profile 的 hidden/offscreen/software 动态结果由主流程记录，真实桌面和物理 DPI 验收继续开放。
+
 P14h 新增 `compressedLightTextPreservesUtf16AndStateTransitions` 与 `persistedLongLightTextKeepsModelsPreviewMergeAndMime`。前者直接构造超过压缩门槛的轻量长文，核对首 BOM、嵌入 NUL、跨 511/512 边界的代理对和未配对代理项，完整 getter、有界及负长度摘要、准确长度、尾词/元数据搜索、复制赋值和再次轻载，再验证 MIME 物化切换为新正文。计数 loader 确认轻量读取不物化 MIME，既有 `createLightweight()` 同时覆盖新接口。
 
 持久化组使用有效 Unicode 长文和自定义二进制 MIME，核对文件/原始字节轻读的全文、指纹、同步尾词、Widgets 摘要/全文/长度、Quick 摘要、按模型顺序合并与 Widgets 正常异步大预览。最后逐字节核对 MIME 物化，另一个合成文件保留有效原头并将 MIME 格式数设为零，直接验证 `loadMimeSection()` 的完整缓存正文回退，以及原持久化文件字节。两组使用独立 profile、关闭系统剪贴板，构建及 hidden/offscreen/software 结果由主流程记录。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=compressedLightTextPreservesUtf16AndStateTransitions,persistedLongLightTextKeepsModelsPreviewMergeAndMime`。
@@ -122,7 +126,7 @@ P08a在同一Quick离屏契约中验证文本、富文本和仅URL MIME的链接
 
 P05f 新增 `quickSelectionRangesFollowStableDisplayedIdentities` 与 `quickSelectionKeysRespectTextFocusImeAndPopupScope` 两组聚合契约。前者通过真实 Host 的安全快照和 Main.qml 断言正反范围、键盘扩展收缩、Ctrl 锚点、视口外行、混合类型、插入/删除/重排修剪、同 ID 不同看板身份与筛选/切板清空，再复用合成命令探针核对本地及全局消费参数的展示顺序。后者用真实 Shift 点击检查单次意图，并覆盖列表 Ctrl+A、修饰符精确匹配、边界、搜索框与编辑器文本选择、IME 预编辑与提交同步、弹层和空结果。共享命令探针补充 selectionEntries 快照接口，并显式关闭 localRelatedItemsEnabled 以提供弹层布尔绑定的宿主字段，原 focusedSearchRoutesShiftEnterToPlainTextCommand 使用同一探针。精确过滤值为 `quickSelectionRangesFollowStableDisplayedIdentities,quickSelectionKeysRespectTextFocusImeAndPopupScope`。构建和这两组契约由主流程在正常 Debug 构建后执行并登记结果，物理 IME、原生桌面和目标应用接收留待相应验收。
 
-P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`断言类型/时间纵向顺序、右上图标和固定底部来源元信息，并检查常规卡片比例；`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色；`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。P03c 在该固定截图契约中补充上缘握柄的表面内定位、默认隐藏、悬停显现、按住变色和离开隐藏断言，等待实际像素后保存悬停截图，原高度命中区与工具栏上边缘保持一致。结果见[P03c验证](../../docs/verification/p03c-resize-grip.md)。
+P04a复用`cardsUseTypeSpecificLayoutsAndLiteralTitles`核对右上图标和固定底部来源元信息，并检查常规卡片比例，类型与时间现按 P04l 的同行基线及正文间距契约检查。`previewLoadingAndUnavailableStatesAreVisible`覆盖图片状态底色，`quickPanelCapturesFixedLightDarkAndNarrowLayouts`覆盖浅深主题与300×200短窗。最终 Quick ON 离屏结果见[P04a验证](../../docs/verification/p04a-quick-card-layout.md)。P03c 在该固定截图契约中补充上缘握柄的表面内定位、默认隐藏、悬停显现、按住变色和离开隐藏断言，等待实际像素后保存悬停截图，原高度命中区与工具栏上边缘保持一致。结果见[P03c验证](../../docs/verification/p03c-resize-grip.md)。
 
 P06a的`persistedSearchScansLargeMimeAndHtmlAcrossTags`只构造隔离 `.mpaste` 样本，确认超过 2 MiB 的文本载荷尾部及 HTML 内联标签间短语可由磁盘搜索找到；不打开桌面面板或访问系统剪贴板。
 

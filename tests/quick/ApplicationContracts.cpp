@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for exact compressed light text, readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for exact compressed light text, readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -3242,7 +3242,6 @@ private slots:
             auto *time=visualItem(card,"cardTime"); QVERIFY(time);
             QVERIFY(!time->property("text").toString().isEmpty());
             QCOMPARE(card->property("displayTimeMs").toReal(),host.window()->property("displayTimeMs").toReal());
-            QVERIFY(visibleSceneRect(time).top()>=visibleSceneRect(type).bottom()-0.5);
             auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
             auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
             auto *fallbackIcon=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallbackIcon);
@@ -3336,8 +3335,46 @@ private slots:
         }
         QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(3600).toMSecsSinceEpoch())));
         QCOMPARE(board.resolve("text").getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
-        QTRY_VERIFY(!host.window()->grabWindow().isNull());
-        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02c-types-light.png")));
+        const QStringList ids={"text","link","image","file","color"};
+        for(const auto mode:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(mode);
+            const bool dark=mode==MPasteSettings::ThemeDark;
+            QTRY_COMPARE(host.dark(),dark);
+            for(int i=0;i<ids.size();++i) {
+                list->setProperty("currentIndex",i);
+                QQuickItem *card=nullptr;
+                QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+                QTRY_COMPARE(card->property("stableId").toString(),ids.at(i));
+                auto *type=visualItem(card,"cardType"); QVERIFY(type);
+                auto *time=visualItem(card,"cardTime"); QVERIFY(time);
+                auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
+                auto *viewport=visualItem(card,"cardContentViewport"); QVERIFY(viewport);
+                auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
+                auto *fallbackIcon=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallbackIcon);
+                auto *activeIcon=sourceIcon->isVisible() ? sourceIcon : fallbackIcon;
+                QTRY_VERIFY(type->width()>0 && time->width()>0 && viewport->height()>0);
+                const auto typeRect=visibleSceneRect(type);
+                const auto timeRect=visibleSceneRect(time);
+                const auto iconRect=visibleSceneRect(activeIcon);
+                QVERIFY(typeRect.width()>=type->width()-0.5 && typeRect.height()>=type->height()-0.5);
+                QVERIFY(timeRect.width()>=time->width()-0.5 && timeRect.height()>=time->height()-0.5);
+                QVERIFY(iconRect.width()>=activeIcon->width()-0.5 && iconRect.height()>=activeIcon->height()-0.5);
+                QVERIFY(typeRect.right()<=timeRect.left()+0.5);
+                QVERIFY(timeRect.right()<=iconRect.left()+0.5);
+                QVERIFY(type->baselineOffset()>0 && time->baselineOffset()>0);
+                const qreal typeBaseline=type->mapToScene(QPointF(0,type->baselineOffset())).y();
+                const qreal timeBaseline=time->mapToScene(QPointF(0,time->baselineOffset())).y();
+                QVERIFY(qAbs(typeBaseline-timeBaseline)<=0.5);
+                QVERIFY(header->height()<32.0);
+                const qreal bodyGap=visibleSceneRect(viewport).top()-visibleSceneRect(header).bottom();
+                QVERIFY(bodyGap>=-0.5 && bodyGap<=8.5);
+                QCOMPARE(type->property("text").toString(),types.at(i));
+                QCOMPARE(time->property("text").toString(),QStringLiteral("1 小时"));
+            }
+            QTRY_VERIFY(!host.window()->grabWindow().isNull());
+            const auto screenshot=QString("artifacts/p02c-types-%1.png").arg(dark ? "dark" : "light");
+            QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath(screenshot)));
+        }
         host.hidePanel();
     }
     void untitledLinksOnSameHostRemainVisuallyDistinguishable() {
@@ -4280,10 +4317,15 @@ private slots:
         }
     }
     void shortCardsKeepHeaderTimeAndBodyVisible() {
+        auto *settings=MPasteSettings::getInst();
+        const auto theme=settings->getThemeMode();
+        const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(theme); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
         ClipboardBoardSession history("P02a-short-card");
         const QString body=QStringLiteral("第一行正文\n第二行正文\n第三行正文\n第四行正文\n第五行正文\n第六行正文");
         auto item=sample("short-card",body);
         item.setAlias(QStringLiteral("小工作区笔记"));
+        item.setPinned(true);
         item.setTime(QDateTime::fromString("2026-11-30T08:00:00Z",Qt::ISODate));
         QVERIFY(history.appendLoaded(item));
         ClipboardApplication application({{"history",&history}},&history,nullptr);
@@ -4321,6 +4363,12 @@ private slots:
         };
         auto *preview=findItem(card,[](QQuickItem *candidate) { return candidate->objectName()==QStringLiteral("cardText"); });
         auto *time=findItem(card,[](QQuickItem *candidate) { return candidate->objectName()==QStringLiteral("cardTime"); });
+        auto *type=visualItem(card,"cardType"); QVERIFY(type);
+        auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
+        auto *pin=findItem(header,[](QQuickItem *candidate) { return candidate->property("name").toString()==QStringLiteral("pin"); });
+        QVERIFY(pin);
+        auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
+        auto *fallbackIcon=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallbackIcon);
         auto *viewport=findItem(card,[](QQuickItem *candidate) {
             return candidate->objectName()==QStringLiteral("cardContentViewport");
         });
@@ -4346,6 +4394,28 @@ private slots:
             const auto rect=item->mapRectToItem(card,item->boundingRect());
             return visiblePart(item).contains(rect);
         };
+        const auto headerFits=[&] {
+            auto *activeIcon=sourceIcon->isVisible() ? sourceIcon : fallbackIcon;
+            const auto typeRect=visibleSceneRect(type);
+            const auto timeRect=visibleSceneRect(time);
+            const auto pinRect=visibleSceneRect(pin);
+            const auto iconRect=visibleSceneRect(activeIcon);
+            const qreal typeBaseline=type->mapToScene(QPointF(0,type->baselineOffset())).y();
+            const qreal timeBaseline=time->mapToScene(QPointF(0,time->baselineOffset())).y();
+            const qreal bodyGap=visibleSceneRect(viewport).top()-visibleSceneRect(header).bottom();
+            return type->width()>0 && time->width()>0
+                && type->isVisible() && time->isVisible() && pin->isVisible() && activeIcon->isVisible()
+                && fullyVisible(type) && fullyVisible(time) && fullyVisible(pin) && fullyVisible(activeIcon)
+                && typeRect.right()<=timeRect.left()+0.5
+                && timeRect.right()<=pinRect.left()+0.5
+                && pinRect.right()<=iconRect.left()+0.5
+                && type->baselineOffset()>0 && time->baselineOffset()>0
+                && qAbs(typeBaseline-timeBaseline)<=0.5
+                && header->height()<32.0 && bodyGap>=-0.5 && bodyGap<=8.5;
+        };
+        QTRY_COMPARE(card->width(),184.0);
+        QCOMPARE(type->property("text").toString(),QStringLiteral("文本"));
+        QTRY_VERIFY(headerFits());
         QVERIFY(fullyVisible(time));
         QVERIFY(viewport->height()>=12);
         const auto bodyVisibleInViewport=[&] {
@@ -4368,6 +4438,11 @@ private slots:
         QTRY_COMPARE(time->property("text").toString(),QStringLiteral("2 分钟"));
         QVERIFY(fullyVisible(time)); QVERIFY(!time->property("truncated").toBool());
         QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p02a-short-card-body.png")));
+        settings->setThemeMode(MPasteSettings::ThemeDark);
+        QTRY_VERIFY(host.dark());
+        QTRY_VERIFY(headerFits());
+        QVERIFY(!time->property("truncated").toBool());
+        QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath("artifacts/p04l-short-card-dark.png")));
         host.hidePanel();
         QTRY_VERIFY(!window->isVisible());
         QVERIFY(!host.presentationVisible()); QVERIFY(!clock->property("running").toBool());
@@ -4387,6 +4462,7 @@ private slots:
         QCOMPARE(card->property("stableId").toString(),QStringLiteral("short-card"));
         QCOMPARE(history.resolve("short-card").getTime(),item.getTime());
         QVERIFY(!time->property("text").toString().isEmpty());
+        QTRY_VERIFY(headerFits());
         QVERIFY(fullyVisible(time)); QVERIFY(!time->property("truncated").toBool());
         host.hidePanel();
         QVERIFY(!clock->property("running").toBool());

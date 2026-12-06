@@ -110,7 +110,7 @@ Rectangle {
             id: cardHeader
             objectName: "cardDragHandle"
             Layout.fillWidth: true
-            Layout.preferredHeight: card.shortCard ? 32 : 38
+            Layout.preferredHeight: Math.max(22, implicitHeight)
             spacing: 8
 
             ToolTip.visible: card.nativeDragEnabled && headerHover.hovered && !cardDragHandler.active
@@ -121,10 +121,11 @@ Rectangle {
                 cursorShape: Qt.OpenHandCursor
             }
 
-            ColumnLayout {
+            RowLayout {
                 objectName: "cardTypeTime"
                 Layout.fillWidth: true
-                spacing: 0
+                Layout.minimumWidth: 0
+                spacing: 8
                 Label {
                     objectName: "cardType"
                     text: card.typeName
@@ -133,6 +134,9 @@ Rectangle {
                     font.pixelSize: tokens.bodySize
                     font.weight: Font.Medium
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: implicitWidth
+                    Layout.alignment: Qt.AlignBaseline
                     elide: Text.ElideRight
                 }
                 Label {
@@ -143,6 +147,8 @@ Rectangle {
                     font.pixelSize: tokens.smallSize
                     elide: Text.ElideRight
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignBaseline
                 }
             }
             PanelIcon {
@@ -150,6 +156,7 @@ Rectangle {
                 name: "pin"
                 color: card.foreground
                 size: 14
+                Layout.minimumWidth: 14
             }
             Image {
                 id: sourceAppIcon
@@ -158,6 +165,7 @@ Rectangle {
                 visible: status === Image.Ready
                 sourceSize: Qt.size(22,22)
                 Layout.preferredWidth: 22
+                Layout.minimumWidth: 22
                 Layout.preferredHeight: 22
                 fillMode: Image.PreserveAspectFit
                 Accessible.name: entry.sourceApp
@@ -168,6 +176,7 @@ Rectangle {
                 name: "clipboard"
                 size: 18
                 color: card.secondary
+                Layout.minimumWidth: 18
             }
         }
 
