@@ -3,6 +3,10 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P04u｜完整设置窗口短工作区适配与滚动可达。
+  - 固定标题栏与单个透明滚动区，按内容自然尺寸及工作区夹限窗口，正反Tab揭示低位控件。两轮Quick Debug均exit0，最终short3/0/0、large4/0/0，横向maximum均0，大屏纵向0，269输入与五保护保持，最终15登记身份退出。
+  - 首轮固定784宽横裁已按截图修正并补契约，两组独立Verifier与干净Skeptic均规格/质量PASS，确认新增及未关闭0项。侧栏整页滚动、动态屏幕/原生及旧Release边界见 `docs/verification/p04u-settings-work-area.md`。
+
 - [x] P16c｜正式包普通入口的持久授权与 SDK 读取联验。
   - 复用 P15o Release，普通 Quick 入口与官方 SDK 单会话 exit0，内2813ms/外3125ms，自动发现、中文检索、1868字节Unicode全文及Stared越权拒绝通过。产品构建/Debug契约0次，22冻结文件及合成条目保持。
   - bridge由SDK正常exit0，普通宿主受控exit1，四登记PID均退出。字体目录1条WARN、包内路径与模块观察、正常退出及P15边界见 `docs/verification/p16c-packaged-ordinary-sdk.md`。两组独立Verifier与干净Skeptic均规格/质量PASS，确认及未关闭问题0项。
@@ -127,6 +131,7 @@
   - [x] P03d｜工具栏 IME 禁用状态反馈。2026-12-06 完成清除、导航及新建文本的内容变淡，浅深与宽窄合成离屏验证及独立审查通过，原生 IME 等边界见正式报告。
   - [x] P03e｜搜索筛选区窄窗口呈现与可达性。2026-12-06 完成单行横向筛选、最低 120 DIP 框宽与焦点揭示，单个 268×168 窗口的实际 Text、正反 Tab、弹窗边界及筛选/清除契约和独立审查通过，尺寸变化与原生边界见正式报告。
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
+  - [x] P04u｜完整设置短工作区适配。2026-12-07完成自然尺寸/工作区夹限与固定标题单滚动区，短屏及大屏定向3/0/0、4/0/0，三份独立审查PASS，首轮横裁及动态/原生边界见正式报告。
   - [x] P04t｜颜色编辑短窗焦点揭示。2026-12-07完成HEX/Alpha聚焦、校验及持焦缩窗的局部滚动，源九点3/0/0、完整Quick Debug exit0、颜色相邻3/0/0，三份独立审查PASS，首次夹具及原生边界见正式报告。
   - [x] P04s｜图片卡叠层标题与扩大缩略图。2026-12-07 完成Ready图片8 DIP留边、缓存自然比例及固定标题背板，保留Fit、说明滚动与来源固定。两轮Quick Debug exit0，最终五方法7/0/0、11663ms，三份独立审查PASS，工程尺寸及原生边界见正式报告。
   - [x] P04r｜Widgets 预览正文键盘滚动。2026-12-06 完成正文 TabFocus、等外尺寸焦点边框与局部 Ctrl+Home/End，正常只读导航、正反Tab及关粘贴契约与相邻回归22/0/0，三份独立审查PASS，动态与原生边界见正式报告。
@@ -212,6 +217,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P04u 设置短工作区 -> commit `20626a7`（收尾 amend 前），`docs/verification/p04u-settings-work-area.md`。单滚动区及自然宽高/工作区夹限，最终short3/0/0、large4/0/0、三独立审查PASS。首轮数值漏检横裁、第二轮修复和动态/原生/Release边界保留。
 
 - 2026-12-07 P16c 正式包普通入口SDK读取 -> commit `4ab334e`（收尾 amend 前），`docs/verification/p16c-packaged-ordinary-sdk.md`。现有DPAPI授权存储准备合成profile，普通Release/实际bridge完成一次官方SDK会话、1868字节全文及越权拒绝，三独立审查PASS；宿主受控exit1、字体WARN及正常退出/原生边界保留。
 

@@ -1,12 +1,14 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 设置页接口及共享历史保留内容及本地存储、MCP 与本地润色入口请求。
+// output: 设置页接口、自然尺寸与工作区滚动适配，以及共享历史保留内容及本地存储、MCP 与本地润色入口请求。
 // pos: widget 层中的 MPasteSettingsWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef MPASTESETTINGSWIDGET_H
 #define MPASTESETTINGSWIDGET_H
 
 #include <QDialog>
+#include <QMetaObject>
 #include <QPoint>
+#include <QPointer>
 
 class ToggleSwitch;
 class HistoryRetentionSettingsWidget;
@@ -14,6 +16,9 @@ class QLabel;
 class QComboBox;
 class QLineEdit;
 class QPushButton;
+class QScreen;
+class QScrollArea;
+class QWindow;
 
 namespace Ui {
 class MPasteSettingsWidget;
@@ -56,10 +61,17 @@ private:
     QWidget *makeSegmentFor(QComboBox *combo, QWidget *parent);
     // The card styles as two pictured choices, driving cardStyleCombo_.
     QWidget *makeCardStyleChoices(QWidget *parent);
+    void fitToScreen();
     void loadSettings();
     void saveAllSettings();
 
     Ui::MPasteSettingsWidget *ui;
+    QWidget *titleBar_ = nullptr;
+    QScrollArea *contentScroll_ = nullptr;
+    QPointer<QWindow> screenWindow_;
+    QPointer<QScreen> geometryScreen_;
+    QMetaObject::Connection screenChangedConnection_;
+    QMetaObject::Connection availableGeometryConnection_;
     ToggleSwitch *toggleSwitch_;
     ToggleSwitch *autoStartSwitch_;
     QLabel *pasteShortcutLabel_ = nullptr;

@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P04u 新增 `settingsFitShortWorkAreaAndRevealFocus`，直接创建真实 `MPasteSettingsWidget`，把窗口放到工作区外后经正常 show 检查完整 frame 被夹限到实际 `QScreen::availableGeometry()`。契约核对完整侧栏与页面栈共享单个无边框滚动区、标题位于滚动区外，随后把同一窗口缩短到至多 320 DIP，检查产生实际纵向溢出。侧栏方向键逐一进入六页并核对当前页显示。回到通用页后先把低位卡片尺寸滑块置于视口外，再用真实 Tab 和 Backtab 分别重新进入，要求整个焦点控件进入视口，标题几何保持固定。首显与重显均要求横向滚动范围为零，首显 frame 高度小于工作区高度时还要求纵向滚动范围为零，捕获控件横向裁切及额外横条占高引出的纵条。最后 hide/show 恢复首显适配高度和滚动范围，并重新夹限工作区外的位置。隔离 profile 的原主题由 guard 恢复。现有 `settingsButtonsSupportKeyboardFocus` 继续承接浅深主题、开关及保存行为。
+
+本机 Qt 6.11.2 离屏插件从 `QT_QPA_PLATFORM=offscreen:configfile=build/p04u/offscreen-short.json` 读取启动屏幕配置，工作目录固定为仓库根。JSON 的 `screens` 使用 1200×480 或 1200×1000、`logicalDpi=logicalBaseDpi=96` 和 `dpr=1`，两档各自运行新方法，较大屏进程同时运行相邻旧方法。精确筛选分别为 `MPASTE_APPLICATION_CONTRACTS_FILTER=settingsFitShortWorkAreaAndRevealFocus` 与 `MPASTE_APPLICATION_CONTRACTS_FILTER=settingsFitShortWorkAreaAndRevealFocus,settingsButtonsSupportKeyboardFocus`。沿用独立 profile、显式平台插件路径及 Hidden/offscreen/software，日志记录真实屏幕和工作区几何、DPR、实际应用字体、首显与恢复 frame、视口尺寸、内容自然尺寸及双向滚动范围。契约覆盖启动屏幕配置及同实例缩短后重显，运行时屏幕或工作区变化的信号路径通过源码审查核对，原生桌面与实际多屏变化仍待动态验收。构建、运行与正式结果由主流程登记。
+
 P04t 新增 `tst_colorEditorFocus.qml`，相对导入真实颜色编辑组件，在浅色、scale 1、268×168 和本机 Segoe UI 字体下，经 `openColor`、Tab 和 Backtab 检查 HEX/Alpha 的完整可见范围。无效 HEX、持焦 Alpha 校验、220→168 高度压缩及关闭重开均检查实际 Flickable 几何，合成宿主保存调用保持零。Qt Quick Test 反向导航发送 `Qt.Key_Backtab` 搭配 Shift。执行入口为 `qmltestrunner.exe -input tests/quick/tst_colorEditorFocus.qml`，需配合显式插件路径、Hidden/offscreen/software 和 `QML_DISABLE_DISK_CACHE=1`。真实桌面与字体环境边界见 [P04t 报告](../../docs/verification/p04t-color-editor-focus.md)。
 P04s 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles`、`photoCardsKeepThumbnailEdgesAtDifferentHeights`、`normalPhotoCaptionAndSwatchesRemainReadable` 与 `quickHighContrastPaletteMapsAndRestores`。Ready 图片以 8 DIP 内边距和缓存缩略图比例自然高度呈现，契约核对完整图像范围内的唯一固定标题、隐藏的图片分隔线，以及普通黑色约 75% backing 配白字。高对比沿用 P03f 原两套色板与浅深主题矩阵，增加一张图片，检查 backing 与类型/时间实际像素使用成对系统色，以及关闭高对比后恢复普通叠层色。普通卡片的标题正文间距、来源图标、元信息和图片说明与焦点内圈继续由原断言覆盖。
 

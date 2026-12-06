@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置键盘导航、主题焦点、系统恢复时保留的历史期限草稿及本地存储、MCP/润色入口。
+// output: 设置键盘导航、自然尺寸与工作区滚动适配、主题焦点、系统恢复时保留的历史期限草稿及本地存储、MCP/润色入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
@@ -22,6 +22,9 @@
 #include <QThread>
 #include <QRegularExpression>
 #include <QShowEvent>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QMouseEvent>
 #include <QWindow>
 #include <QPainter>
@@ -548,6 +551,7 @@ static QString settingsAuroraStyle(bool dark) {
     const QString panel = dark ? QStringLiteral("rgba(255,255,255,9)") : QStringLiteral("rgba(255,255,255,170)");
     const QString edge = dark ? QStringLiteral("rgba(255,255,255,16)") : QStringLiteral("rgba(0,0,0,16)");
     return QStringLiteral(
+        "QScrollArea#settingsContentScroll, QScrollArea#settingsContentScroll > QWidget,"
         "QWidget#generalCard, QFrame#generalCard, QStackedWidget#settingsStack, QStackedWidget#settingsStack > QWidget"
         "  { background: transparent; border: none; }"
         "QLabel { color: %1; font-size: 13.5px; background: transparent; }"
@@ -768,12 +772,12 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
 {
     ui->setupUi(this);
 
-    setMinimumWidth(784);
-    setMaximumWidth(784);
+    setMinimumWidth(0);
+    setMaximumWidth(QWIDGETSIZE_MAX);
     setMinimumHeight(0);
     setMaximumHeight(QWIDGETSIZE_MAX);
     if (layout()) {
-        layout()->setSizeConstraint(QLayout::SetMinAndMaxSize);
+        layout()->setSizeConstraint(QLayout::SetNoConstraint);
     }
 
     // Frameless + translucent for custom-painted gradient border
@@ -789,6 +793,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
     // ── Custom title bar (MTodo pattern) ──
     {
         auto *titleBar = new QWidget(this);
+        titleBar_ = titleBar;
         titleBar->setFixedHeight(32);
         titleBar->setCursor(Qt::SizeAllCursor);
         titleBar->setObjectName(QStringLiteral("titleBar"));
@@ -1426,6 +1431,20 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         grid->addLayout(hbox, 0, 0, 1, 2);
     }
 
+    ui->mainLayout->removeWidget(ui->generalCard);
+    contentScroll_ = new QScrollArea(this);
+    contentScroll_->setObjectName(QStringLiteral("settingsContentScroll"));
+    contentScroll_->setFrameShape(QFrame::NoFrame);
+    contentScroll_->setWidgetResizable(true);
+    contentScroll_->setAutoFillBackground(false);
+    contentScroll_->viewport()->setAutoFillBackground(false);
+    ui->generalCard->layout()->setSizeConstraint(QLayout::SetMinAndMaxSize);
+    ui->generalCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+    contentScroll_->setWidget(ui->generalCard);
+    // QScrollArea::setWidget enables this by default, hiding the painted surface.
+    ui->generalCard->setAutoFillBackground(false);
+    ui->mainLayout->addWidget(contentScroll_, 1);
+
 #ifndef Q_OS_WIN
     const QString autoStartTip = tr("Auto-start is currently only supported on Windows.");
     ui->label_autostart->setEnabled(false);
@@ -1464,7 +1483,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
     connect(ui->itemScaleSlider, &QSlider::valueChanged, this, save);
     connect(ui->shortcutEdit, &QKeySequenceEdit::editingFinished, this, save);
 
-    adjustSize();
+    fitToScreen();
 }
 
 MPasteSettingsWidget::~MPasteSettingsWidget()
@@ -1519,8 +1538,74 @@ void MPasteSettingsWidget::showEvent(QShowEvent *event)
     // ONNX Runtime may have been installed, or the model downloaded, since.
     refreshOcrStatus();
     refreshOcrModelRow();
-    adjustSize();
-    resize(width(), sizeHint().height());
+    fitToScreen();
+}
+
+void MPasteSettingsWidget::fitToScreen()
+{
+    QWindow *targetWindow = windowHandle();
+    if (screenWindow_ != targetWindow) {
+        disconnect(screenChangedConnection_);
+        screenWindow_ = targetWindow;
+        if (targetWindow) {
+            screenChangedConnection_ = connect(targetWindow, &QWindow::screenChanged,
+                                                this, &MPasteSettingsWidget::fitToScreen);
+        }
+    }
+    QScreen *targetScreen = targetWindow ? targetWindow->screen() : screen();
+    if (!targetScreen) {
+        targetScreen = QGuiApplication::primaryScreen();
+    }
+    if (geometryScreen_ != targetScreen) {
+        disconnect(availableGeometryConnection_);
+        geometryScreen_ = targetScreen;
+        if (targetScreen) {
+            availableGeometryConnection_ = connect(targetScreen, &QScreen::availableGeometryChanged,
+                                                   this, &MPasteSettingsWidget::fitToScreen);
+        }
+    }
+
+    ensurePolished();
+    ui->mainLayout->activate();
+    const QSize contentHint = ui->generalCard->sizeHint().expandedTo(ui->generalCard->minimumSizeHint());
+    const QMargins margins = ui->mainLayout->contentsMargins();
+    const int chromeWidth = margins.left() + margins.right();
+    const int chromeHeight = titleBar_->height() + margins.top() + margins.bottom()
+                             + ui->mainLayout->spacing();
+    setMinimumHeight(chromeHeight);
+
+    const QSize frameExtra = frameGeometry().size() - size();
+    const QRect available = targetScreen ? targetScreen->availableGeometry() : QRect();
+    const int widthLimit = targetScreen ? qMax(1, available.width() - frameExtra.width())
+                                       : QWIDGETSIZE_MAX;
+    const int heightLimit = targetScreen ? qMax(chromeHeight, available.height() - frameExtra.height())
+                                         : QWIDGETSIZE_MAX;
+    int contentHeight = contentHint.height();
+    const int scrollBarWidth = contentHeight + chromeHeight > heightLimit
+                               ? contentScroll_->verticalScrollBar()->sizeHint().width() : 0;
+    const int fittedWidth = qMin(contentHint.width() + chromeWidth + scrollBarWidth, widthLimit);
+    const int contentWidth = qMax(ui->generalCard->minimumSizeHint().width(),
+                                  fittedWidth - chromeWidth - scrollBarWidth);
+    if (ui->generalCard->hasHeightForWidth()) {
+        contentHeight = qMax(contentHeight, ui->generalCard->heightForWidth(contentWidth));
+    }
+    setMaximumWidth(widthLimit);
+    setMaximumHeight(heightLimit);
+    // QScrollArea caps its sizeHint, so derive the natural size from its content.
+    resize(fittedWidth, qBound(chromeHeight, contentHeight + chromeHeight, heightLimit));
+    if (!targetScreen) {
+        return;
+    }
+
+    const QRect frame = frameGeometry();
+    const int left = qBound(available.left(), frame.left(),
+                            qMax(available.left(), available.right() - frame.width() + 1));
+    const int top = qBound(available.top(), frame.top(),
+                           qMax(available.top(), available.bottom() - frame.height() + 1));
+    const QPoint offset = QPoint(left, top) - frame.topLeft();
+    if (!offset.isNull()) {
+        move(pos() + offset);
+    }
 }
 
 void MPasteSettingsWidget::loadSettings()

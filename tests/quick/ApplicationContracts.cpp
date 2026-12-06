@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -30,6 +30,7 @@
 #include <QMenu>
 #include <QToolButton>
 #include <QStackedWidget>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QFontMetrics>
 #include <QFontDatabase>
@@ -1964,6 +1965,111 @@ private slots:
         QCOMPARE(loaded.value("value").toInt(), 2);
         QCOMPARE(loaded.value("unit").toInt(), 3);
         QVERIFY(loaded.value("error").toString().isEmpty());
+    }
+    void settingsFitShortWorkAreaAndRevealFocus() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        auto *settings = MPasteSettings::getInst();
+        const auto originalTheme = settings->getThemeMode();
+        const auto restoreTheme = qScopeGuard([&] {
+            settings->setThemeMode(originalTheme);
+            settings->saveSettings();
+        });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
+        MPasteSettingsWidget widgets;
+        const auto closeWidget = qScopeGuard([&] { widgets.close(); });
+        auto *scroll = widgets.findChild<QScrollArea *>("settingsContentScroll");
+        auto *stack = widgets.findChild<QStackedWidget *>("settingsStack");
+        auto *titleBar = widgets.findChild<QWidget *>("titleBar");
+        auto *scale = widgets.findChild<QSlider *>("itemScaleSlider");
+        const auto navigation = widgets.findChildren<QToolButton *>("navBtn");
+        QVERIFY(scroll && stack && titleBar && scale);
+        QCOMPARE(widgets.findChildren<QScrollArea *>().size(), 1);
+        QVERIFY(scroll->widget() && scroll->widget()->isAncestorOf(stack));
+        QVERIFY(!scroll->isAncestorOf(titleBar));
+        QCOMPARE(scroll->frameShape(), QFrame::NoFrame);
+        QCOMPARE(stack->count(), 6);
+        QCOMPARE(navigation.size(), 6);
+        QVERIFY(QGuiApplication::primaryScreen());
+        widgets.move(QGuiApplication::primaryScreen()->availableGeometry().bottomRight() + QPoint(60, 60));
+        widgets.show();
+        widgets.activateWindow();
+        QTRY_VERIFY(widgets.isActiveWindow());
+        QVERIFY(widgets.screen());
+        const QRect available = widgets.screen()->availableGeometry();
+        QTRY_VERIFY(available.contains(widgets.frameGeometry()));
+        QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        if (widgets.frameGeometry().height() < available.height()) {
+            QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
+        }
+        const int fittedHeight = widgets.height();
+        const int fittedScrollMaximum = scroll->verticalScrollBar()->maximum();
+        qInfo() << "P04u screen" << widgets.screen()->name()
+                << "geometry" << widgets.screen()->geometry() << "available" << available
+                << "dpr" << widgets.devicePixelRatioF() << "font" << QApplication::font()
+                << "fittedFrame" << widgets.frameGeometry() << "scrollMaximum" << fittedScrollMaximum
+                << "viewport" << scroll->viewport()->size()
+                << "contentHint" << scroll->widget()->sizeHint()
+                << "horizontalMaximum" << scroll->horizontalScrollBar()->maximum();
+
+        // The same contract exercises overflow on a normal screen as well as a short work area.
+        widgets.resize(widgets.width(), qMin(320, fittedHeight - 80));
+        QTRY_VERIFY(widgets.height() < fittedHeight);
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        const QRect fixedTitle = titleBar->geometry();
+        const auto fullyRevealed = [scroll](QWidget *control) {
+            return scroll->viewport()->rect().contains(
+                QRect(control->mapTo(scroll->viewport(), QPoint()), control->size()));
+        };
+        navigation.at(0)->setFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(QApplication::focusWidget(), navigation.at(0));
+        for (int page = 1; page < navigation.size(); ++page) {
+            QTest::keyClick(navigation.at(page - 1), Qt::Key_Down);
+            QTRY_COMPARE(QApplication::focusWidget(), navigation.at(page));
+            QCOMPARE(stack->currentIndex(), page);
+            QVERIFY(stack->currentWidget()->isVisible());
+        }
+        for (int page = navigation.size() - 2; page >= 0; --page) {
+            QTest::keyClick(navigation.at(page + 1), Qt::Key_Up);
+            QTRY_COMPARE(QApplication::focusWidget(), navigation.at(page));
+            QCOMPARE(stack->currentIndex(), page);
+        }
+        scroll->verticalScrollBar()->setValue(0);
+        QVERIFY(!fullyRevealed(scale));
+        const auto tabTo = [](QWidget *target, bool backwards) {
+            for (int step = 0; step < 64 && QApplication::focusWidget() != target; ++step) {
+                auto *focused = QApplication::focusWidget();
+                if (!focused) return false;
+                QTest::keyClick(focused, backwards ? Qt::Key_Backtab : Qt::Key_Tab,
+                                backwards ? Qt::ShiftModifier : Qt::NoModifier);
+                QCoreApplication::processEvents();
+            }
+            return QApplication::focusWidget() == target;
+        };
+        QVERIFY2(tabTo(scale, false), "The lower general-page control must be reachable through Tab");
+        QTRY_VERIFY(fullyRevealed(scale));
+        QVERIFY(scroll->verticalScrollBar()->value() > 0);
+        QTest::keyClick(scale, Qt::Key_Tab);
+        QVERIFY(QApplication::focusWidget() != scale);
+        scroll->verticalScrollBar()->setValue(0);
+        QVERIFY(!fullyRevealed(scale));
+        QVERIFY2(tabTo(scale, true), "The lower general-page control must be reachable through Backtab");
+        QTRY_VERIFY(fullyRevealed(scale));
+        QCOMPARE(titleBar->geometry(), fixedTitle);
+        QVERIFY(widgets.rect().contains(titleBar->geometry()));
+        QVERIFY(!scroll->viewport()->geometry().isEmpty());
+        const int shortHeight = widgets.height();
+        widgets.hide();
+        widgets.move(available.bottomRight() + QPoint(60, 60));
+        widgets.show();
+        QTRY_COMPARE(widgets.height(), fittedHeight);
+        QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), fittedScrollMaximum);
+        QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        QTRY_VERIFY(available.contains(widgets.frameGeometry()));
+        qInfo() << "P04u shortHeight" << shortHeight << "restoredFrame" << widgets.frameGeometry()
+                << "restoredScrollMaximum" << scroll->verticalScrollBar()->maximum()
+                << "viewport" << scroll->viewport()->size()
+                << "horizontalMaximum" << scroll->horizontalScrollBar()->maximum();
     }
     void settingsButtonsSupportKeyboardFocus() {
         QVERIFY(RuntimeProfile::isTest());
