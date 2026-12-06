@@ -408,14 +408,17 @@ try {
         [Windows.Graphics.Imaging.ExifOrientationMode]::IgnoreExifOrientation,
         [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $bestResult = $null
+    $bestScore = -1
     $engineCount = 0
     foreach ($language in $languages) {
         $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
         if ($null -ne $engine) {
             $engineCount++
             $recognized = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-            if ($null -eq $bestResult -or $recognized.Text.Length -gt $bestResult.Text.Length) {
+            $score = ($recognized.Text -replace '\s', '').Length
+            if ($score -gt $bestScore) {
                 $bestResult = $recognized
+                $bestScore = $score
             }
         }
     }
