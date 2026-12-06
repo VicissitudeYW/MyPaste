@@ -1,0 +1,4 @@
+/third_party/licenses/qtbase-6.11.2/LICENSES/GPL-2.0-only.txt -text
+/third_party/licenses/qtbase-6.11.2/LICENSES/GPL-3.0-only.txt -text
+/third_party/licenses/qtbase-6.11.2/LICENSES/LGPL-3.0-only.txt -text
+/third_party/licenses/qtbase-6.11.2/SOURCES.tsv text eol=lf

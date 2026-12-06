@@ -2,7 +2,7 @@
 
 MyPaste is based on [SeptemberHX/MPaste](https://github.com/SeptemberHX/MPaste) and retains the upstream GPL-3.0 license and attribution. The fork source is available at [VicissitudeYW/MyPaste](https://github.com/VicissitudeYW/MyPaste). The package includes the project GPLv3 text in `LICENSE`.
 
-The material collection targets the fixed Qt 6.11.2 and MinGW 13.1.0 Windows toolchain. It copies available original local files and records missing expected sources in `licenses/STATUS.md`. Its status remains `partial` because complete license texts, component notices, resource provenance and corresponding source obligations still require work. This inventory provides no complete compliance verdict.
+The material collection targets the fixed Qt 6.11.2 and MinGW 13.1.0 Windows toolchain. It copies available original local files and checked-in upstream license texts, and records missing expected sources in `licenses/STATUS.md`. Its status remains `partial` because complete license texts, component notices, resource provenance and corresponding source obligations still require work. This inventory provides no complete compliance verdict.
 
 ## Qt 6.11.2
 
@@ -23,7 +23,9 @@ The collector also copies the following complete original headers from the Qt in
 
 These headers provide the original license text carried by the supplied zlib and libpng headers. The libpng header also identifies other copyright owners and licenses for some contrib and generated files. Complete component material and corresponding source obligations remain open.
 
-The local Qt installation does not provide a complete `LICENSES` collection or the expected standalone Qt GPL/LGPL license files. The SBOM expressions include MIT, BSD, Zlib, libpng, IJG, FTL, Unicode, Apache and MPL families whose complete texts and component-specific notices have not all been collected. Bundled components include PCRE2, zlib, libpng, libjpeg-turbo, FreeType, HarfBuzz, QML masm, QuickLayouts yoga and SVG xsvg. The remaining material coverage must account for the components embedded in the shipped modules.
+The package also includes the original `GPL-2.0-only.txt`, `GPL-3.0-only.txt` and `LGPL-3.0-only.txt` under `licenses/qt/qtbase-6.11.2/LICENSES/`. These texts come from the official QtBase commit `ef55f427f2c8b410d34f8a7681020a3000cf6866`, identified by the local QtBase SBOM and the upstream v6.11.2 tag. The adjacent `SOURCES.tsv` records each upstream path, full commit, official URL, byte length and SHA-256. The repository preserves the downloaded original bytes, and package collection uses the checked-in copies offline. Source records are checked against available originals during collection and package verification.
+
+The local Qt installation does not provide a complete `LICENSES` collection. The SBOM expressions include MIT, BSD, Zlib, libpng, IJG, FTL, Unicode, Apache and MPL families whose complete texts and component-specific notices have not all been collected. Bundled components include PCRE2, zlib, libpng, libjpeg-turbo, FreeType, HarfBuzz, QML masm, QuickLayouts yoga and SVG xsvg. The remaining material coverage must account for the components embedded in the shipped modules.
 
 A prior P15a audit matched packaged Qt files to the corresponding originals in the local toolkit. It also found differences between original SBOM DLL checksum records and the actual Qt DLLs. The cause remains unproven. The original JSON checksums are preserved. The current `licenses/payload-sha256.tsv` records the actual shipped bytes and establishes the current payload inventory. It makes no SBOM checksum equality claim.
 
@@ -53,6 +55,6 @@ The copy sound lacks its original sound-item URL, download or authorization reco
 
 ## Package indexes and open obligations
 
-`licenses/materials.tsv` records each copied Qt or MinGW source-relative path, package-relative target and SHA-256 of the original bytes. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
+`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers the three QtBase texts and their provenance record. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
 
 Complete Qt license texts and embedded third-party notices, resource attribution and applicable terms, and the complete corresponding source provision and other obligations for the project and its dependencies remain open. The current inventory does not verify those obligations. Future changes to distributed files require their material coverage to be checked again.

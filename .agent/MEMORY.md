@@ -34,6 +34,8 @@
 
 - P03f 已完成 Quick 主面板 Windows 高对比配色。最终 Quick Debug exit0，高对比单组含初始化清理共 3 PASS / 0 FAIL / 0 SKIP，234 ms，PID 72052 已退出。两组星驰 Verifier 与干净 Skeptic 最终均 PASS、未关闭确认缺陷 0 项。高对比导航仅覆盖属性，正常主题宽窄导航契约另为 3 PASS / 0 FAIL / 0 SKIP，129 ms，PID 32640 已退出。真实系统切换和各项动态边界见 `docs/verification/p03f-quick-high-contrast.md`。
 
+- P15f 已完成 QtBase 三份主许可原件及来源表的离线收集与核验。十三项定向检查通过，实际材料 23 项，164 项旧包载荷路径和摘要一致，应用执行 0 次。两组星驰 Verifier 与干净 Skeptic 均 PASS，确认新增缺陷 0 项。整体状态仍 partial，旧载荷复用及 Release/ZIP 边界见 `docs/verification/p15f-qtbase-license-originals.md`。下一样式缺口为完整设置开关的键盘焦点反馈，范围见 `build/p15f/next-style-scope.md`。
+
 ## 未完成切片
 
 ### 样式阶段
@@ -80,6 +82,7 @@
 - [ ] P11｜图片文字、颜色与保存为文件。P11a–d 已完成颜色识别、OCR 即时搜索、内容保存及词框高亮。真实 OCR 引擎、倾斜图视觉、原生选择器及焦点恢复待验收。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15f｜QtBase 6.11.2 三份主许可原件。2026-12-06 按本机 SBOM 对应的官方完整提交保存 GPLv2、GPLv3、LGPLv3 原始字节与来源表，接入离线收集、材料索引和打包核验。十三项定向检查及独立审查通过，整体许可状态保持 partial，交付边界见正式报告。
 
 ### 核心体验之后的可选扩展
 
@@ -99,6 +102,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 P15f QtBase 主许可原件 -> commit `485489f`（收尾 amend 前），`docs/verification/p15f-qtbase-license-originals.md`。来源表使用固定官方提交、URL、长度和摘要，三份正文禁用 Git 换行转换；仓库原件、暂存 blob 及包副本字节一致，缺项和旧副本按现有 partial 材料约定处理。
 
 - 2026-12-06 P03f Quick 高对比配色 -> commit `ba50bf8`（收尾 amend 前），`docs/verification/p03f-quick-high-contrast.md`。系统配色只读映射，普通 palette 条件 Binding 恢复；导航像素归因经审查收窄，实际覆盖与系统切换边界明确保留。
 

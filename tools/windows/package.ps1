@@ -1,4 +1,4 @@
-# input: The bootstrap toolchain manifest and this source checkout with Qt Quick available.
+# input: The bootstrap toolchain manifest, checked-in QtBase license originals and this source checkout with Qt Quick.
 # output: A new repository-local Release portable ZIP and package-result.json with binary and licensing material hashes.
 # pos: Windows portable packaging through build.ps1 configuration and the CMake package target.
 # update: When changing this script, update tools/windows/README.md.
@@ -205,6 +205,45 @@ try {
         } else { [void]$expectedMissing.Add("mingw/$sourceDirectory") }
     }
 
+    $qtbaseSourcePrefix = 'third_party/licenses/qtbase-6.11.2/'
+    $qtbaseCommit = 'ef55f427f2c8b410d34f8a7681020a3000cf6866'
+    $qtbaseLicensePaths = @('LICENSES/GPL-2.0-only.txt', 'LICENSES/GPL-3.0-only.txt', 'LICENSES/LGPL-3.0-only.txt')
+    $repoMaterialSources = @($qtbaseLicensePaths + 'SOURCES.tsv' | ForEach-Object { $qtbaseSourcePrefix + $_ })
+    foreach ($sourceRelativePath in $repoMaterialSources) {
+        $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
+        if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
+            $expectedSources.Add("repo/$sourceRelativePath", $sourcePath)
+        } elseif (Test-Path -LiteralPath $sourcePath) {
+            throw "Expected repository material is not a file: $sourceRelativePath"
+        } else { [void]$expectedMissing.Add("repo/$sourceRelativePath") }
+    }
+    $provenancePath = Resolve-LicensingPath $repoRoot ($qtbaseSourcePrefix + 'SOURCES.tsv')
+    if (Test-Path -LiteralPath $provenancePath -PathType Leaf) {
+        $provenanceLines = @(Get-Content -LiteralPath $provenancePath -Encoding utf8)
+        if ($provenanceLines.Count -ne 4 -or $provenanceLines[0] -cne "Path`tCommit`tUrl`tBytes`tSha256") {
+            throw 'Invalid QtBase provenance TSV header or record count.'
+        }
+        $provenancePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($line in $provenanceLines | Select-Object -Skip 1) {
+            $fields = $line.Split("`t")
+            if ($fields.Count -ne 5) { throw 'Malformed QtBase provenance row.' }
+            $relativePath, $commit, $url, $bytes, $sha256 = $fields
+            $expectedUrl = "https://code.qt.io/cgit/qt/qtbase.git/plain/${relativePath}?id=$qtbaseCommit"
+            if ($relativePath -cnotin $qtbaseLicensePaths -or -not $provenancePaths.Add($relativePath) -or
+                $commit -cne $qtbaseCommit -or $url -cne $expectedUrl -or
+                $bytes -cnotmatch '^[0-9]+$' -or $sha256 -cnotmatch '^[0-9a-f]{64}$') {
+                throw "Invalid QtBase provenance record: $relativePath"
+            }
+            $sourcePath = Resolve-LicensingPath $repoRoot ($qtbaseSourcePrefix + $relativePath)
+            if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
+                if ((Get-Item -LiteralPath $sourcePath).Length.ToString([Globalization.CultureInfo]::InvariantCulture) -cne $bytes -or
+                    (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ine $sha256) {
+                    throw "QtBase material differs from provenance: $relativePath"
+                }
+            }
+        }
+    }
+
     $materialsPath = Resolve-LicensingPath $packageRoot 'licenses/materials.tsv'
     $materialsLines = @(Get-Content -LiteralPath $materialsPath -Encoding utf8)
     if ($materialsLines.Count -eq 0 -or $materialsLines[0] -cne "Kind`tSourceRelativePath`tPackageRelativePath`tSha256") {
@@ -232,6 +271,13 @@ try {
                 }
                 $sourcePath = Resolve-LicensingPath $mingwRoot $sourceRelativePath
                 $expectedTarget = 'licenses/mingw/' + $sourceRelativePath.Substring('licenses/'.Length)
+            }
+            'repo' {
+                if ($sourceRelativePath -cnotin $repoMaterialSources) {
+                    throw "Unexpected repository material source: $sourceRelativePath"
+                }
+                $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
+                $expectedTarget = 'licenses/qt/' + $sourceRelativePath.Substring('third_party/licenses/'.Length)
             }
             default { throw "Unexpected licensing material kind: $kind" }
         }
@@ -275,8 +321,12 @@ try {
                 throw 'Malformed licensing MissingMaterial line.'
             }
             $kind, $sourceRelativePath = $fields[1], $fields[2]
-            if ($kind -cnotin @('qt', 'mingw')) { throw "Invalid missing licensing material kind: $kind" }
-            $sourceRoot = if ($kind -ceq 'qt') { $qtRoot } else { $mingwRoot }
+            $sourceRoot = switch -CaseSensitive ($kind) {
+                'qt' { $qtRoot }
+                'mingw' { $mingwRoot }
+                'repo' { $repoRoot }
+                default { throw "Invalid missing licensing material kind: $kind" }
+            }
             $null = Resolve-LicensingPath $sourceRoot $sourceRelativePath
             $sourceKey = "$kind/$sourceRelativePath"
             if (-not $expectedMissing.Contains($sourceKey) -or -not $missingSources.Add($sourceKey)) {
