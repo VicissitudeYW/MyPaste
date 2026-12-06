@@ -3,6 +3,7 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P04t｜颜色编辑器短窗口焦点揭示。无效HEX后Alpha底部20DIP被裁，现按实际内容坐标在聚焦及视口/内容高度变化后局部滚动。最终真实源九检查点3/0/0、376ms，一次Quick Debug exit0、135115ms，颜色相邻3/0/0、518ms。322构建输入和五保护摘要保持，登记宿主及观测子进程退出，两组Verifier与干净Skeptic均规格/质量PASS、确认新增及未关闭问题0项。首次Backtab编码、夹具6→9差异及原生边界见 `docs/verification/p04t-color-editor-focus.md`。
 - [x] P16b｜官方 Python MCP SDK 第三方联验。一次Quick Debug exit0，官方mcp/mcp-types 2.3.0通过自动发现2026-07-28、真实bridge、中文尾部搜索、1868字节Unicode全文及未授权看板-32001拒绝。322构建输入与五保护摘要保持，两组Verifier及干净Skeptic均规格/质量PASS、确认及未关闭问题0项。客户端/bridge/所属宿主均退出，宿主受控exit1、固定私有进程观测及其他边界见 `docs/verification/p16b-official-python-sdk.md`。
 
 - [x] P15l｜四项新增版权承载原件。固定官方提交补入HarfBuzz两项、qimagescale.cpp及YarrErrorCode.cpp，来源表、原字节属性和双白名单已同步。一次材料核验15/0、exit0、165227ms，实际130材料/164旧载荷，119输入及五保护摘要保持，三独立审查均规格/质量PASS、确认及未关闭问题0项。应用和构建0次，旧载荷、历史PID与partial边界见 `docs/verification/p15l-copyright-originals.md`。
@@ -96,6 +97,7 @@
   - [x] P03d｜工具栏 IME 禁用状态反馈。2026-12-06 完成清除、导航及新建文本的内容变淡，浅深与宽窄合成离屏验证及独立审查通过，原生 IME 等边界见正式报告。
   - [x] P03e｜搜索筛选区窄窗口呈现与可达性。2026-12-06 完成单行横向筛选、最低 120 DIP 框宽与焦点揭示，单个 268×168 窗口的实际 Text、正反 Tab、弹窗边界及筛选/清除契约和独立审查通过，尺寸变化与原生边界见正式报告。
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
+  - [x] P04t｜颜色编辑短窗焦点揭示。2026-12-07完成HEX/Alpha聚焦、校验及持焦缩窗的局部滚动，源九点3/0/0、完整Quick Debug exit0、颜色相邻3/0/0，三份独立审查PASS，首次夹具及原生边界见正式报告。
   - [x] P04s｜图片卡叠层标题与扩大缩略图。2026-12-07 完成Ready图片8 DIP留边、缓存自然比例及固定标题背板，保留Fit、说明滚动与来源固定。两轮Quick Debug exit0，最终五方法7/0/0、11663ms，三份独立审查PASS，工程尺寸及原生边界见正式报告。
   - [x] P04r｜Widgets 预览正文键盘滚动。2026-12-06 完成正文 TabFocus、等外尺寸焦点边框与局部 Ctrl+Home/End，正常只读导航、正反Tab及关粘贴契约与相邻回归22/0/0，三份独立审查PASS，动态与原生边界见正式报告。
   - [x] P04p｜链接预览正文复制按钮键盘焦点反馈。2026-12-06 完成四动作 TabFocus、非自动默认、等外尺寸轮廓和长参数焦点滚动揭示。源组件最终10/0/0、同夹具旧源4/6/0、完整Quick Debug exit0、宿主相邻15/0/0，三份独立审查PASS，Return与原生边界见正式报告。
@@ -175,6 +177,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P04t 颜色编辑焦点 -> commit be0dd89（收尾 amend 前），`docs/verification/p04t-color-editor-focus.md`。内容坐标单次映射和局部延后揭示，最终源3/0/0、宿主3/0/0，三审查PASS；首次Backtab编码和6→9夹具差异保留，P03/P04整体原生验收仍开放。
 
 - 2026-12-07 P16b 官方Python SDK联验 -> commit `6af30e4`（收尾 amend 前），`docs/verification/p16b-official-python-sdk.md`。测试专用新profile宿主复用真实board保存/读取/授权，官方SDK自动发现与两读取/越权拒绝通过。一次构建、一次会话和三独立审查PASS，宿主受控exit1、私有观测及跨用户/Unix/其他产品边界保留。
 - 2026-12-07 P15l 四份版权承载原件 -> commit `bf3a722`（收尾 amend 前），`docs/verification/p15l-copyright-originals.md`。四份官方响应保持LF原字节，内存CRLF诊断匹配SPDX。一次15/0、130材料/164旧载荷、三审PASS，旧交付保持；chunked头时序、历史PID、partial及完整许可边界明确保留。

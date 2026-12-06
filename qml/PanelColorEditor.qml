@@ -67,6 +67,23 @@ Dialog {
         if (saved) close()
         else errorText = host.status || qsTr("保存失败，请重试")
     }
+    function revealFocusedField() {
+        if (!visible) return
+        let field = null
+        if (hexField.activeFocus) field = hexField
+        else if (nativeColor && alphaField.activeFocus) field = alphaField
+        const viewport = inputScroll.contentItem as Flickable
+        if (!field || !viewport || viewport.height <= 0) return
+        const top = field.mapToItem(viewport.contentItem, 0, 0).y
+        const bottom = top + field.height
+        let targetY = viewport.contentY
+        if (top < targetY || field.height > viewport.height)
+            targetY = top
+        else if (bottom > targetY + viewport.height)
+            targetY = bottom - viewport.height
+        viewport.contentY = Math.max(0, Math.min(targetY,
+            Math.max(0, viewport.contentHeight - viewport.height)))
+    }
     function handleSubmitKey(event) {
         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
             && (event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier) {
@@ -117,6 +134,8 @@ Dialog {
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            onAvailableHeightChanged: Qt.callLater(editor.revealFocusedField)
+            onContentHeightChanged: Qt.callLater(editor.revealFocusedField)
             ColumnLayout {
                 width: inputScroll.availableWidth
                 spacing: editor.compact ? 4 : 8
@@ -156,6 +175,7 @@ Dialog {
                         border.color: hexField.activeFocus ? editor.tokens.accent : editor.tokens.cardBorder
                     }
                     onTextChanged: editor.errorText = ""
+                    onActiveFocusChanged: if (activeFocus) Qt.callLater(editor.revealFocusedField)
                     Keys.onPressed: function(event) { editor.handleSubmitKey(event) }
                     KeyNavigation.tab: editor.nativeColor ? alphaField : cancelButton
                     KeyNavigation.backtab: saveButton
@@ -185,6 +205,7 @@ Dialog {
                             border.color: alphaField.activeFocus ? editor.tokens.accent : editor.tokens.cardBorder
                         }
                         onTextChanged: editor.errorText = ""
+                        onActiveFocusChanged: if (activeFocus) Qt.callLater(editor.revealFocusedField)
                         Keys.onPressed: function(event) { editor.handleSubmitKey(event) }
                         KeyNavigation.tab: cancelButton
                         KeyNavigation.backtab: hexField
