@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, cancellable search, source-bound single/batch copies, guarded async-copy status and shared application commands.
+// output: Independent QML window, read-only contrast colors, cancellable search, source-bound single/batch copies, guarded async-copy status and shared application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -25,12 +25,16 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QMimeData>
+#include <QColor>
 #include <QStyleHints>
 #include <QDir>
 #include <QSet>
 #include <QUuid>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+#include <QAccessibilityHints>
+#endif
 #endif
 #include "utils/MPasteSettings.h"
 #include "utils/ClipboardExportService.h"
@@ -421,6 +425,13 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     updateSearchBoards();
     connect(MPasteSettings::getInst(),&MPasteSettings::themeModeChanged,this,&QuickPanelHost::appearanceChanged);
     connect(QGuiApplication::styleHints(),&QStyleHints::colorSchemeChanged,this,&QuickPanelHost::appearanceChanged);
+#ifdef Q_OS_WIN
+    qApp->installEventFilter(this);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    connect(QGuiApplication::styleHints()->accessibility(),
+            &QAccessibilityHints::contrastPreferenceChanged, this, &QuickPanelHost::appearanceChanged);
+#endif
+#endif
     connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
         if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark());
     });
@@ -1026,6 +1037,28 @@ int QuickPanelHost::addItemsToBoard(const QVariantList &entries,const QString &t
     return batch->started;
 }
 bool QuickPanelHost::dark() const { return MPasteSettings::getInst()->isDarkTheme(); }
+QVariantMap QuickPanelHost::contrastPalette() const {
+#ifdef Q_OS_WIN
+    HIGHCONTRASTW contrast{};
+    contrast.cbSize = sizeof(contrast);
+    if (!SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0)
+        || !(contrast.dwFlags & HCF_HIGHCONTRASTON)) return {};
+
+    const COLORREF window = GetSysColor(COLOR_WINDOW);
+    const COLORREF windowText = GetSysColor(COLOR_WINDOWTEXT);
+    const COLORREF highlight = GetSysColor(COLOR_HIGHLIGHT);
+    const COLORREF highlightedText = GetSysColor(COLOR_HIGHLIGHTTEXT);
+    return {
+        {QStringLiteral("active"), true},
+        {QStringLiteral("window"), QColor(GetRValue(window), GetGValue(window), GetBValue(window))},
+        {QStringLiteral("windowText"), QColor(GetRValue(windowText), GetGValue(windowText), GetBValue(windowText))},
+        {QStringLiteral("highlight"), QColor(GetRValue(highlight), GetGValue(highlight), GetBValue(highlight))},
+        {QStringLiteral("highlightedText"), QColor(GetRValue(highlightedText), GetGValue(highlightedText), GetBValue(highlightedText))}
+    };
+#else
+    return {};
+#endif
+}
 bool QuickPanelHost::autoPasteEnabled() const { return MPasteSettings::getInst()->isAutoPaste(); }
 bool QuickPanelHost::animationsEnabled() const {
 #ifdef Q_OS_WIN
@@ -1444,6 +1477,10 @@ void QuickPanelHost::togglePanel() {
     else showPanel();
 }
 bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
+#ifdef Q_OS_WIN
+    if (object == qApp && event->type() == QEvent::ApplicationPaletteChange)
+        emit appearanceChanged();
+#endif
     if(object==window_ && event->type()==QEvent::Hide) {
         hideAnimationPending_=false;
         setPresentationVisible(false);

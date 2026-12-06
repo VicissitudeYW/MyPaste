@@ -24,6 +24,12 @@ Main.qml是独立ApplicationWindow，资源qrc:/p02/qml/Main.qml；无边框透�
 
 PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面板/卡片半径、留白、字阶、行距及深浅色；同目录资源一起打包。根ApplicationWindow.font使用宿主从Qt字体库选择的uiFontFamily，显式属性传播给所有Controls；字号12/14/16/18逻辑像素，400/500/600字重。未安装苹方时明确回退，不打包本机字体文件，也不改Widgets全局字体。8 DIP透明阴影留边在宿主矩形内，16 DIP宿主边距不是Paste官方测量值。
 
+P03f 由 Main 将宿主的 `panel.contrastPalette` 传入 PanelTokens，旧宿主缺少该属性时使用空 map。空 map 沿用当前浅深主题。`active` 为真时，普通表面、卡片和控件使用不透明的系统 `window`，文字、弱字、品牌文字、错误和普通边框使用 `windowText`，强调色使用 `highlight`。颜色卡样本继续按实际内容色和既有黑白前景计算呈现。
+
+高对比期间，卡片悬停遮罩透明，主面板关闭阴影和动效。工具栏以 1 DIP 悬停边框和 2 DIP 选中、按下、投放及焦点边框显示状态，背景使用窗口色，Paste Stack 当前行与拖动手柄也通过边框显示状态。导航背景使用 `boardButtonBackground:<boardId>` 定位。
+
+主窗口的窗口色、提示色与选中文字色仅在高对比期间覆盖，退出后恢复原有 Qt palette 值。搜索等继承该 palette 的控件、OCR 和润色结果的选中文字以及计数徽标使用 `highlightedText` 与强调背景配对。
+
 P03d 使用 `PanelTokens.disabledOpacity` 将搜索组词期间已禁用的清除、看板导航和新建文本内容变淡。0.4 是本地视觉选择，导航选中胶囊仍表示当前看板。三个入口的自定义内容共同覆盖图标、标题和色点，合成离屏验证见 [P03d](../docs/verification/p03d-toolbar-disabled-feedback.md)。
 
 PanelScrollBar.qml 与 PanelScrollIndicator.qml 继承 Basic 的内容项、palette、高对比背景和输入处理，替换内容项的透明度状态管理。motionEnabled 默认关闭，关闭时立即达到当前显隐终态，开启动效时沿用 450 ms 暂停及 200 ms 淡出。偏好在暂停或淡出期间关闭会停止独立动画组，后续 active、AlwaysOn 和 size 变化继续重新计算透明度。卡片纵向滚动、主列表横向滚动与正文五处 PanelScrollView 共享 PanelTokens.motionEnabled。PanelScrollView 保留 Basic 附加滚动条的定位、联动和水平禁用策略。筛选组件接收 Main 的偏好，横向筛选视口与三个 ComboBox 弹出列表分别复用水平和纵向 PanelScrollIndicator。

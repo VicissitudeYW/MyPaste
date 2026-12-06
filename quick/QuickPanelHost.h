@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with guarded single/batch async-copy status, stable selection metadata and local edits.
+// output: Resizable Quick surface with guarded single/batch async-copy status, stable selection metadata, local edits and read-only contrast colors.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -48,6 +48,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool autoPasteEnabled READ autoPasteEnabled CONSTANT)
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
+    Q_PROPERTY(QVariantMap contrastPalette READ contrastPalette NOTIFY appearanceChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
     Q_PROPERTY(bool presentationVisible READ presentationVisible NOTIFY presentationVisibilityChanged)
     Q_PROPERTY(bool nativeItemDragEnabled READ nativeItemDragEnabled CONSTANT)
@@ -89,6 +90,7 @@ public:
     StatusTone statusTone() const { return statusTone_; }
     bool statusIsError() const { return statusTone_ == StatusTone::Error; }
     bool dark() const;
+    QVariantMap contrastPalette() const;
     bool loading() const { return loadingBoards_.value(selectedBoard_,false); }
     bool autoPasteEnabled() const;
     bool animationsEnabled() const;

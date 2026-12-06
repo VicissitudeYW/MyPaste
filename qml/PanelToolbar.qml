@@ -108,12 +108,16 @@ Item {
             topPadding: 0
             bottomPadding: 0
             cursorVisible: activeFocus && toolbar.searchExpanded
+            hoverEnabled: true
             Accessible.name: qsTr("搜索剪贴板已载入条目")
             background: Rectangle {
                 radius: height / 2
-                color: toolbar.searchExpanded ? toolbar.tokens.searchBackground : "transparent"
-                border.width: search.activeFocus && (search.focusReason === Qt.TabFocusReason
-                    || search.focusReason === Qt.BacktabFocusReason) ? 1 : 0
+                color: toolbar.tokens.highContrast || toolbar.searchExpanded
+                    ? toolbar.tokens.searchBackground : "transparent"
+                border.width: toolbar.tokens.highContrast
+                    ? (search.activeFocus ? 2 : search.hovered ? 1 : 0)
+                    : search.activeFocus && (search.focusReason === Qt.TabFocusReason
+                        || search.focusReason === Qt.BacktabFocusReason) ? 1 : 0
                 border.color: toolbar.tokens.accent
             }
             PanelIcon {
@@ -169,9 +173,12 @@ Item {
                 padding: 5
                 background: Rectangle {
                     radius: height / 2
-                    color: clearSearch.down ? toolbar.tokens.toolbarPressed
+                    color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                        : clearSearch.down ? toolbar.tokens.toolbarPressed
                         : clearSearch.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                    border.width: clearSearch.visualFocus ? 1 : 0
+                    border.width: toolbar.tokens.highContrast
+                        ? (clearSearch.down || clearSearch.activeFocus ? 2 : clearSearch.hovered ? 1 : 0)
+                        : clearSearch.visualFocus ? 1 : 0
                     border.color: toolbar.tokens.accent
                 }
                 onClicked: { search.text = ""; toolbar.searchRequested = false; toolbar.forceSearchFocus() }
@@ -269,12 +276,17 @@ Item {
                 implicitWidth: boardTitle.implicitWidth + leftPadding + rightPadding + spacing
                     + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9) + 2
                 background: Rectangle {
+                    objectName: "boardButtonBackground:" + boardButton.modelData.boardId
                     radius: height / 2
-                    color: boardButton.dropTargeted ? toolbar.tokens.navigationSelected
+                    color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                        : boardButton.dropTargeted ? toolbar.tokens.navigationSelected
                         : boardButton.down ? toolbar.tokens.toolbarPressed
                         : boardButton.checked ? toolbar.tokens.navigationSelected
                         : boardButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                    border.width: boardButton.dropTargeted ? 2 : boardButton.visualFocus ? 1 : 0
+                    border.width: toolbar.tokens.highContrast
+                        ? (boardButton.dropTargeted || boardButton.down || boardButton.checked
+                            || boardButton.activeFocus ? 2 : boardButton.hovered ? 1 : 0)
+                        : boardButton.dropTargeted ? 2 : boardButton.visualFocus ? 1 : 0
                     border.color: toolbar.tokens.accent
                 }
                 TapHandler {
@@ -338,9 +350,12 @@ Item {
             }
             background: Rectangle {
                 radius: height / 2
-                color: createTextButton.down ? toolbar.tokens.toolbarPressed
+                color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                    : createTextButton.down ? toolbar.tokens.toolbarPressed
                     : createTextButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: createTextButton.visualFocus ? 1 : 0
+                border.width: toolbar.tokens.highContrast
+                    ? (createTextButton.down || createTextButton.activeFocus ? 2 : createTextButton.hovered ? 1 : 0)
+                    : createTextButton.visualFocus ? 1 : 0
                 border.color: toolbar.tokens.accent
             }
             onClicked: toolbar.createTextItemRequested()
@@ -371,9 +386,12 @@ Item {
             }
             background: Rectangle {
                 radius: height / 2
-                color: createButton.down ? toolbar.tokens.toolbarPressed
+                color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                    : createButton.down ? toolbar.tokens.toolbarPressed
                     : createButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: createButton.visualFocus ? 1 : 0
+                border.width: toolbar.tokens.highContrast
+                    ? (createButton.down || createButton.activeFocus ? 2 : createButton.hovered ? 1 : 0)
+                    : createButton.visualFocus ? 1 : 0
                 border.color: toolbar.tokens.accent
             }
             onClicked: toolbar.createBoardRequested()
@@ -415,15 +433,18 @@ Item {
                         text: toolbar.pasteStackCount > 99 ? "99+" : toolbar.pasteStackCount
                         font.family: toolbar.tokens.uiFontFamily
                         font.pixelSize: 9
-                        color: toolbar.tokens.surface
+                        color: toolbar.tokens.highContrast ? toolbar.tokens.highlightedText : toolbar.tokens.surface
                     }
                 }
             }
             background: Rectangle {
                 radius: height / 2
-                color: pasteStackButton.down ? toolbar.tokens.toolbarPressed
+                color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                    : pasteStackButton.down ? toolbar.tokens.toolbarPressed
                     : pasteStackButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: pasteStackButton.visualFocus ? 1 : 0
+                border.width: toolbar.tokens.highContrast
+                    ? (pasteStackButton.down || pasteStackButton.activeFocus ? 2 : pasteStackButton.hovered ? 1 : 0)
+                    : pasteStackButton.visualFocus ? 1 : 0
                 border.color: toolbar.tokens.accent
             }
             onClicked: toolbar.pasteStackRequested()

@@ -21,7 +21,8 @@ ApplicationWindow {
     font.family: tokens.uiFontFamily
     font.pixelSize: tokens.bodySize
     font.weight: Font.Normal
-    property bool motionEnabled: panel.animationsEnabled && GraphicsInfo.api !== GraphicsInfo.Software
+    property bool motionEnabled: !tokens.highContrast && panel.animationsEnabled
+        && GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool shortPanel: height < 240
     readonly property bool presentationVisible: panel.presentationVisible
     property real displayTimeMs: Date.now()
@@ -282,7 +283,13 @@ ApplicationWindow {
             pasteEntry(resultAt(index), plainText)
         }
     }
-    PanelTokens { id: tokens; dark: panel.dark; uiFontFamily: panel.uiFontFamily; motionEnabled: root.motionEnabled }
+    PanelTokens {
+        id: tokens
+        dark: panel.dark
+        contrastPalette: typeof panel.contrastPalette === "undefined" ? ({}) : panel.contrastPalette
+        uiFontFamily: panel.uiFontFamily
+        motionEnabled: root.motionEnabled
+    }
     readonly property var presentationTokens: tokens
     readonly property color ink: tokens.ink
     readonly property color muted: tokens.muted
@@ -293,6 +300,34 @@ ApplicationWindow {
     palette.base: tokens.card
     palette.button: tokens.control
     palette.highlight: accent
+    Binding {
+        target: root
+        property: "palette.window"
+        when: tokens.highContrast
+        value: tokens.surface
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: root
+        property: "palette.toolTipBase"
+        when: tokens.highContrast
+        value: tokens.card
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: root
+        property: "palette.toolTipText"
+        when: tokens.highContrast
+        value: tokens.ink
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: root
+        property: "palette.highlightedText"
+        when: tokens.highContrast
+        value: tokens.highlightedText
+        restoreMode: Binding.RestoreBindingOrValue
+    }
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
     onVisibleChanged: {
         if (!visible) clearSelectedItems()
@@ -1166,8 +1201,9 @@ ApplicationWindow {
                     height: Math.max(48, rowLayout.implicitHeight + 8)
                     radius: 8
                     color: index === pasteStackList.currentIndex ? tokens.navigationSelected : tokens.control
-                    border.width: 1
-                    border.color: tokens.cardBorder
+                    border.width: tokens.highContrast && index === pasteStackList.currentIndex ? 2 : 1
+                    border.color: tokens.highContrast && index === pasteStackList.currentIndex
+                        ? tokens.accent : tokens.cardBorder
                     RowLayout {
                         id: rowLayout
                         anchors.fill: parent
@@ -1178,6 +1214,9 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             color: stackDragHandle.containsMouse ? tokens.navigationSelected : "transparent"
                             radius: 4
+                            border.width: tokens.highContrast
+                                ? (stackDragHandle.pressed ? 2 : stackDragHandle.containsMouse ? 1 : 0) : 0
+                            border.color: tokens.accent
                             Accessible.name: ToolTip.text
                             ToolTip.visible: stackDragHandle.containsMouse && !stackDragHandle.pressed
                             ToolTip.delay: 600
@@ -1464,7 +1503,7 @@ ApplicationWindow {
     }
     Loader {
         anchors.fill: panelSurface
-        active: GraphicsInfo.api !== GraphicsInfo.Software
+        active: !tokens.highContrast && GraphicsInfo.api !== GraphicsInfo.Software
         sourceComponent: RectangularShadow {
             radius: tokens.panelRadius
             blur: 6

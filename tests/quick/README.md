@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P03f 新增单组 `quickHighContrastPaletteMapsAndRestores`，通过正常 `QuickPanelHost` 与 Main 的实际 `presentationTokens`，只向 token 的 `contrastPalette` 写入完整合成 map。普通文本、微信来源文本和浅色颜色样本均带共同 `HC` 别名，正常搜索后在真实搜索框全选该文本。两套非默认浅底深字与深底浅字色板分别覆盖浅深主题，核对面板、普通与微信卡片的实际背景和文字像素、类型/时间/来源文字可见，以及搜索选择的 `palette.highlightedText`、`selectedTextColor` 和实际选择文字/背景像素。选中导航仅检查背景、边框颜色与宽度属性，并记录裁剪后的实际几何，导航边框像素归属与标题可见性仍待独立核对。颜色样本保留原色及黑色文字，稳定 ID、来源看板与原始 MIME 字节逐项保持。
+
+每个主题完成合成色板检查后清空 map，核对普通与微信卡片、面板及相关 token 恢复到注入前的该主题配色，并比较根窗口 `palette.window`、`palette.toolTipBase`、`palette.toolTipText`、`palette.highlightedText` 四字段的原值恢复。保留两张 `p03f-high-contrast-light.png`、`p03f-high-contrast-dark.png` 合成截图。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickHighContrastPaletteMapsAndRestores`。契约分区交付源码与定点静态差异检查，构建及独立 profile 的 hidden/offscreen/software 动态结果由主流程记录。本组验证 token 注入路径，宿主原生 getter 与通知由独立静态审查核对，真实 Windows 高对比主题切换与物理 DPI 留待桌面验收。
+
 P04l 仅扩展 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 与 `shortCardsKeepHeaderTimeAndBodyVisible`。常规组在同一正常宿主的文本、链接、图片、文件与颜色五张卡片上切换浅深主题，核对类型与时间的完整可见范围、横向互不覆盖、通过 `mapToScene(QPointF(0, baselineOffset))` 得到的基线位置，以及收紧后的标题区高度与正文视口间距。原类型正文、字面标题、来源、稳定身份、复制时间、共享时钟与精确 MIME 断言继续执行，保留 `p02c-types-light.png` 并新增 `p02c-types-dark.png`。
 
 短卡组复用 268×168 正常宿主及其 184 DIP 宽卡片，将合成条目设为置顶，检查类型、时间、置顶与来源图标完整可见且按横向顺序互不覆盖，并核对同一文字基线、标题区与正文视口间距。浅深主题均检查同一 delegate，保留正文滚动与显示/隐藏/重显时钟断言、原 `p02a-short-card-body.png`，新增 `p04l-short-card-dark.png`。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=cardsUseTypeSpecificLayoutsAndLiteralTitles,shortCardsKeepHeaderTimeAndBodyVisible`。契约分区交付源码与定点静态差异检查，构建及独立 profile 的 hidden/offscreen/software 动态结果由主流程记录，真实桌面和物理 DPI 验收继续开放。

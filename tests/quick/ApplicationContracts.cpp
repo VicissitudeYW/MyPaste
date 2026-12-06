@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for exact compressed light text, readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for exact compressed light text, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -3522,6 +3522,203 @@ private slots:
             QTRY_COMPARE(message->property("color").value<QColor>(),muted);
         }
         host.hidePanel(); QVERIFY(!host.window()->isVisible());
+    }
+    void quickHighContrastPaletteMapsAndRestores() {
+        auto *settings = MPasteSettings::getInst();
+        const auto originalTheme = settings->getThemeMode();
+        const auto restoreTheme = qScopeGuard([&] { settings->setThemeMode(originalTheme); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
+        ClipboardBoardSession history("P03f-high-contrast");
+        auto plain = sample("contrast-plain", QStringLiteral("普通文字清楚可读"));
+        plain.setSourceApp(QStringLiteral("Notes"));
+        auto wechat = sample("contrast-wechat", QStringLiteral("微信来源文字清楚可读"));
+        wechat.setSourceApp(QStringLiteral("微信"));
+        const QColor swatchColor("#d7edbf");
+        QMimeData colorMime;
+        colorMime.setColorData(swatchColor);
+        colorMime.setData("application/x-p03f", QByteArray::fromHex("00017fff8042"));
+        ClipboardItem swatch(QPixmap(), &colorMime);
+        swatch.setName("contrast-swatch");
+        swatch.setSourceApp(QStringLiteral("Synthetic"));
+        QList<ClipboardItem> entries{plain, wechat, swatch};
+        QMap<QString, QMap<QString, QByteArray>> originalPayloads;
+        const auto copiedAt = QDateTime::fromString("2026-11-30T08:00:00Z", Qt::ISODate);
+        for (auto &entry : entries) {
+            entry.setAlias(QStringLiteral("HC"));
+            entry.setTime(copiedAt);
+            originalPayloads.insert(entry.getName(), exactMimePayloads(entry));
+            QVERIFY(history.appendLoaded(entry));
+        }
+        ClipboardApplication application({{"Clipboard", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *window = host.window(); QVERIFY(window);
+        auto *tokens = window->property("presentationTokens").value<QObject *>(); QVERIFY(tokens);
+        const auto cleanup = qScopeGuard([&] {
+            tokens->setProperty("contrastPalette", QVariantMap{});
+            host.hidePanel();
+        });
+        QVERIFY(QQmlProperty(window, "motionEnabled").write(false));
+        QVERIFY(tokens->setProperty("contrastPalette", QVariantMap{}));
+        host.showPanel();
+        window->resize(1100, 360);
+        QTRY_VERIFY(window->isVisible());
+        QTRY_COMPARE(host.displayModel()->rowCount(), 3);
+        auto *surface = visualItem(window->contentItem(), "panelSurface"); QVERIFY(surface);
+        auto *search = visualItem(window->contentItem(), "searchField"); QVERIFY(search);
+        QVERIFY(search->setProperty("text", QStringLiteral("HC")));
+        QTRY_COMPARE(host.filterText(), QStringLiteral("HC"));
+        auto *navigation = visualItem(window->contentItem(), "boardButton:Clipboard"); QVERIFY(navigation);
+        auto *navigationBackground = visualItem(navigation, "boardButtonBackground:Clipboard");
+        QVERIFY(navigationBackground);
+        QVERIFY(navigation->property("checked").toBool());
+        QList<QQuickItem *> cards;
+        for (const auto &entry : entries) {
+            QQuickItem *card = nullptr;
+            QTRY_VERIFY((card = visualItem(window->contentItem(), "clipboardCard:" + entry.getName())));
+            cards.append(card);
+        }
+        QVERIFY(window->setProperty("displayTimeMs", qreal(copiedAt.addSecs(120).toMSecsSinceEpoch())));
+        search->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(search, "selectAll"));
+        QTRY_COMPARE(search->property("selectedText").toString(), QStringLiteral("HC"));
+
+        const QList<QVariantMap> palettes{
+            {{"active", true}, {"window", QColor("#f5e6a8")}, {"windowText", QColor("#192e63")},
+             {"highlight", QColor("#8d1839")}, {"highlightedText", QColor("#fbf3c9")}},
+            {{"active", true}, {"window", QColor("#152a3d")}, {"windowText", QColor("#f5e4a2")},
+             {"highlight", QColor("#f1a96b")}, {"highlightedText", QColor("#261330")}}
+        };
+        const auto matchingPixels = [&](const QImage &frame, const QRectF &sceneRect, const QColor &color) {
+            if (frame.isNull() || sceneRect.isEmpty()) return 0;
+            const qreal sx = qreal(frame.width()) / window->width();
+            const qreal sy = qreal(frame.height()) / window->height();
+            const auto region = QRectF(sceneRect.x() * sx, sceneRect.y() * sy,
+                sceneRect.width() * sx, sceneRect.height() * sy).toAlignedRect().intersected(frame.rect());
+            int matches = 0;
+            for (int y = region.top(); y <= region.bottom(); ++y) {
+                for (int x = region.left(); x <= region.right(); ++x) {
+                    const auto pixel = frame.pixelColor(x, y);
+                    if (qAbs(pixel.red() - color.red()) <= 12
+                        && qAbs(pixel.green() - color.green()) <= 12
+                        && qAbs(pixel.blue() - color.blue()) <= 12) ++matches;
+                }
+            }
+            return matches;
+        };
+        const QStringList restoredRoles{"surface", "surfaceBorder", "card", "cardBorder", "note", "ink",
+            "muted", "wechatCard", "wechatInk", "wechatMuted", "accent", "highlightedText"};
+        const QStringList restoredPaletteRoles{"palette.window", "palette.toolTipBase",
+            "palette.toolTipText", "palette.highlightedText"};
+        for (const auto theme : {MPasteSettings::ThemeLight, MPasteSettings::ThemeDark}) {
+            settings->setThemeMode(theme);
+            const bool dark = theme == MPasteSettings::ThemeDark;
+            QTRY_COMPARE(host.dark(), dark);
+            QTRY_COMPARE(tokens->property("dark").toBool(), dark);
+            QVERIFY(tokens->setProperty("contrastPalette", QVariantMap{}));
+            QTRY_VERIFY(!tokens->property("highContrast").toBool());
+            QVariantMap normalColors;
+            for (const auto &role : restoredRoles) normalColors.insert(role, tokens->property(role.toUtf8().constData()));
+            QVariantMap normalWindowPalette;
+            for (const auto &role : restoredPaletteRoles) {
+                const auto value = QQmlProperty(window, role).read();
+                QVERIFY(value.isValid());
+                normalWindowPalette.insert(role, value);
+            }
+            QList<QColor> normalCardColors, normalForegrounds;
+            for (auto *card : cards) {
+                normalCardColors.append(card->property("color").value<QColor>());
+                normalForegrounds.append(card->property("foreground").value<QColor>());
+            }
+            for (int paletteIndex = 0; paletteIndex < palettes.size(); ++paletteIndex) {
+                const auto &palette = palettes.at(paletteIndex);
+                const auto background = palette.value("window").value<QColor>();
+                const auto foreground = palette.value("windowText").value<QColor>();
+                const auto highlight = palette.value("highlight").value<QColor>();
+                const auto highlightedText = palette.value("highlightedText").value<QColor>();
+                QVERIFY(tokens->setProperty("contrastPalette", palette));
+                QTRY_VERIFY(tokens->property("highContrast").toBool());
+                QTRY_COMPARE(surface->property("color").value<QColor>(), background);
+                QCOMPARE(tokens->property("cardBorder").value<QColor>(), foreground);
+                QCOMPARE(tokens->property("accent").value<QColor>(), highlight);
+                QTRY_VERIFY(QQmlProperty(navigationBackground, "border.width").read().toReal() > 0);
+                QCOMPARE(QQmlProperty(navigationBackground, "border.color").read().value<QColor>(), highlight);
+                QCOMPARE(navigationBackground->property("color").value<QColor>(), background);
+                QTRY_COMPARE(QQmlProperty(window, "palette.window").read().value<QColor>(), background);
+                QCOMPARE(QQmlProperty(window, "palette.toolTipBase").read().value<QColor>(), background);
+                QCOMPARE(QQmlProperty(window, "palette.toolTipText").read().value<QColor>(), foreground);
+                QCOMPARE(QQmlProperty(window, "palette.highlightedText").read().value<QColor>(), highlightedText);
+                QTRY_COMPARE(QQmlProperty(search, "palette.highlightedText").read().value<QColor>(), highlightedText);
+                QCOMPARE(search->property("selectedTextColor").value<QColor>(), highlightedText);
+                QCOMPARE(search->property("selectionColor").value<QColor>(), highlight);
+                QImage frame;
+                const auto paletteIsRendered = [&] {
+                    frame = window->grabWindow();
+                    const auto panelProbe = surface->mapRectToScene(QRectF(60, 4, 12, 4));
+                    const qreal leftPadding = search->property("leftPadding").toReal();
+                    const auto selectionRect = search->mapRectToScene(QRectF(leftPadding, 0,
+                        search->width() - leftPadding - search->property("rightPadding").toReal(), search->height()));
+                    if (matchingPixels(frame, panelProbe, background) < 12
+                        || matchingPixels(frame, selectionRect, highlightedText) < 4
+                        || matchingPixels(frame, selectionRect, highlight) < 12) return false;
+                    for (int i = 0; i < cards.size(); ++i) {
+                        auto *card = cards.at(i);
+                        const QColor cardBackground = i == 2 ? swatchColor : background;
+                        const QColor textColor = i == 2 ? QColor(Qt::black) : foreground;
+                        const auto backing = card->mapRectToScene(QRectF(card->width() / 2, card->height() - 10, 8, 4));
+                        if (matchingPixels(frame, backing, cardBackground) < 12) return false;
+                        auto *body = i == 2 ? visualText(card, "#D7EDBF") : visualItem(card, "cardText");
+                        for (auto *label : {body, visualItem(card, "cardType"),
+                                visualItem(card, "cardTime"), visualItem(card, "cardSourceApp")}) {
+                            if (!label || !label->isVisible()
+                                || matchingPixels(frame, visibleSceneRect(label), textColor) < 3) return false;
+                        }
+                    }
+                    return true;
+                };
+                QTRY_VERIFY2(paletteIsRendered(), qPrintable(QString("theme=%1 palette=%2").arg(dark).arg(paletteIndex)));
+                for (int i = 0; i < cards.size(); ++i) {
+                    auto *card = cards.at(i);
+                    QCOMPARE(card->property("stableId").toString(), entries.at(i).getName());
+                    QCOMPARE(card->property("sourceBoardId").toString(), host.selectedBoard());
+                    QCOMPARE(card->property("color").value<QColor>(), i == 2 ? swatchColor : background);
+                    QCOMPARE(card->property("foreground").value<QColor>(), i == 2 ? QColor(Qt::black) : foreground);
+                    auto *source = visualItem(card, "cardSourceApp"); QVERIFY(source);
+                    QCOMPARE(source->property("text").toString(), entries.at(i).getSourceApp());
+                    auto *time = visualItem(card, "cardTime"); QVERIFY(time);
+                    QCOMPARE(time->property("text").toString(), QStringLiteral("2 分钟"));
+                    QVERIFY(!time->property("truncated").toBool());
+                    QCOMPARE(exactMimePayloads(history.resolve(entries.at(i).getName())), originalPayloads.value(entries.at(i).getName()));
+                }
+                if (paletteIndex == int(dark)) {
+                    auto *navigationList = visualItem(window->contentItem(), "boardNavigation");
+                    QVERIFY(navigationList);
+                    qInfo() << "P03f navigation geometry" << "dark" << dark
+                        << "viewport" << visibleSceneRect(navigationList)
+                        << "contentWidth" << navigationList->property("contentWidth")
+                        << "contentX" << navigationList->property("contentX")
+                        << "button" << navigation->mapRectToScene(
+                            QRectF(0, 0, navigation->width(), navigation->height()))
+                        << "visibleButton" << visibleSceneRect(navigation)
+                        << "title" << navigation->property("text");
+                    const auto screenshot = QString("artifacts/p03f-high-contrast-%1.png").arg(dark ? "dark" : "light");
+                    QVERIFY(frame.save(QDir(RuntimeProfile::rootDir()).filePath(screenshot)));
+                }
+            }
+            QVERIFY(tokens->setProperty("contrastPalette", QVariantMap{}));
+            QTRY_VERIFY(!tokens->property("highContrast").toBool());
+            for (const auto &role : restoredRoles) QCOMPARE(tokens->property(role.toUtf8().constData()), normalColors.value(role));
+            for (const auto &role : restoredPaletteRoles) {
+                QTRY_COMPARE(QQmlProperty(window, role).read(), normalWindowPalette.value(role));
+            }
+            QCOMPARE(surface->property("color").value<QColor>(), normalColors.value("surface").value<QColor>());
+            for (int i = 0; i < cards.size(); ++i) {
+                QCOMPARE(cards.at(i)->property("color").value<QColor>(), normalCardColors.at(i));
+                QCOMPARE(cards.at(i)->property("foreground").value<QColor>(), normalForegrounds.at(i));
+            }
+        }
+        host.hidePanel();
     }
     void photoCardsKeepThumbnailEdgesAtDifferentHeights() {
         QImage ordinary(kCardPreviewWidth,kCardPreviewHeight,QImage::Format_ARGB32);

@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P03f 的只读 `contrastPalette` 在 Windows 高对比启用时提供 `active`、`window`、`windowText`、`highlight` 与 `highlightedText`，颜色取自 `SPI_GETHIGHCONTRAST` 和对应的 `GetSysColor` 系统色。未启用、偏好读取失败或非 Windows 平台返回空 map。系统应用调色板事件及 Qt 6.10 起的高对比偏好信号触发既有 `appearanceChanged`，每次 `showPanel()` 继续刷新外观，使较早 Qt 版本也能在重显时读取当前状态。Qt 6.10 之前的构建通过编译保护跳过 `QAccessibilityHints`。QML 使用这些颜色提供不透明的文字底色，窗口材质沿用现有路径。宿主只读取系统设置。
+
 P14h 的卡片 `previewText` 与 `DisplayRole` 使用最多 512 个 UTF-16 代码单元的内存摘要，颜色回退读取最多 128 个代码单元。链接域名解析与展开预览继续读取完整规范化正文。
 
 P05h 的展示层选择修剪在空模型恢复为非空时补回有效当前行。已有有效 lead 或 current 时继续保持，模型通知仍由现有安全 selectionEntries 快照驱动。

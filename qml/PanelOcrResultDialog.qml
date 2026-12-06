@@ -317,7 +317,7 @@ Dialog {
                     color: dialog.tokens.ink
                     placeholderTextColor: dialog.errorText.length > 0 ? dialog.tokens.error : dialog.tokens.muted
                     selectionColor: dialog.tokens.accent
-                    selectedTextColor: dialog.tokens.card
+                    selectedTextColor: dialog.tokens.highContrast ? dialog.tokens.highlightedText : dialog.tokens.card
                     background: null
                     Accessible.name: qsTr("识别结果")
                     Accessible.description: dialog.statusText
