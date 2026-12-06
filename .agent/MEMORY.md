@@ -3,6 +3,8 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P17d｜真实模型相关推荐与结果导航。前两轮中文误选记录保留，第三轮仅补逐候选资格及独立主题示例，固定中英文各一例唯一相关、稳定ID导航与来源读取排队取消通过。一次最终Quick Debug exit0、4/0/0、10454ms，两组独立Verifier与干净Skeptic均规格/质量PASS，确认及未关闭问题0项。
+  - 60个三轮登记进程身份已退出，七冻结/五保护与旧79证据保持。两个固定样本、额外提示预算及Debug/Release边界见 `docs/verification/p17d-real-related-navigation.md`；P02/P17c三轮暂停维持。
 - [x] P15m｜最新Release交付与真实包安装切换。一次完整Release打包exit0、204692ms，298便携文件、664项目源文件加清单、130材料/164载荷逐项绑定。真实A→B→A第二轮72/0，七登记PID退出，两独立Verifier与干净Skeptic均规格/质量PASS，证据限定提示1项已处理、未关闭0项。首轮runner误报、修前源码未留副本、dirty、同版本号/空PE版本及应用执行0次等边界见 docs/verification/p15m-current-release-install.md。
 
 - [x] P04t｜颜色编辑器短窗口焦点揭示。无效HEX后Alpha底部20DIP被裁，现按实际内容坐标在聚焦及视口/内容高度变化后局部滚动。最终真实源九检查点3/0/0、376ms，一次Quick Debug exit0、135115ms，颜色相邻3/0/0、518ms。322构建输入和五保护摘要保持，登记宿主及观测子进程退出，两组Verifier与干净Skeptic均规格/质量PASS、确认新增及未关闭问题0项。首次Backtab编码、夹具6→9差异及原生边界见 `docs/verification/p04t-color-editor-focus.md`。
@@ -165,7 +167,8 @@
 
 - [ ] P16｜可选 AI 工具访问授权（MCP）。P16a 已完成默认关闭的本地 MCP，P16b 已通过官方Python SDK 2.3.0的一次现代stdio自动发现、两项读取和越权拒绝。其他第三方产品、跨用户端点、Unix权限与发布包继续待验收。
   - [x] P16b｜官方Python SDK联验。2026-12-07完成，Quick Debug exit0、单次会话passed、三份独立审查PASS，固定依赖及进程终止边界见正式报告。
-- [ ] P17｜可选相关推荐与文字润色。P17a/b 已完成本地润色与相关条目，真实模型相关排序质量和屏幕上下文仍待后续验收。
+- [ ] P17｜可选相关推荐与文字润色。P17a/b 已完成本地润色与相关条目，P17d 已通过本机固定中英文样本的真实推荐与导航。广泛质量、资源及屏幕上下文仍按正式报告保留待验边界。
+  - [x] P17d｜固定中英文真实相关推荐与结果导航。2026-12-07完成独立主题提示示例、既有隐私契约和真实入口验证，最终4/0/0、三独立审查PASS，来源读取排队取消及前两轮失败、Release边界见正式报告。
 - [ ] P17c｜可选当前文本框查找。Windows 标准 Win32 Edit 主动上下文查找已实现，窄窗可达性三轮未收敛并暂停，阻塞和源码位置见上方交接及 `docs/verification/p17c-current-application-context.md`。
 
 ## 已完成里程碑
@@ -180,6 +183,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P17d 真实相关推荐 -> commit `58998f7`（收尾 amend 前），`docs/verification/p17d-real-related-navigation.md`。两次误选后用独立主题示例收紧资格，原固定中英文各一例及导航最终4/0/0、三独立审查PASS，60登记身份退出；广泛质量、取消阶段和现有Release未含修正的边界保留。
 
 - 2026-12-07 P15m 最新Release与真实安装切换 -> commit 6e51b35（收尾 amend 前），docs/verification/p15m-current-release-install.md。固定源/ZIP/二进制绑定和真实A→B→A 72/0，三独立审查PASS。首轮runner排序误报和修前源未留副本保留，应用级数据读回、原生与partial边界仍开放。
 

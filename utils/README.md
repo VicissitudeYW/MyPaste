@@ -144,6 +144,8 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 
 P17b 由 `MPasteSettings` 独立保存 `localWriting/relatedEnabled`，默认关闭。`configureLocalWriting` 同时 sync 写作开关、相关查找开关、引擎与模型路径，保存失败返回错误并保持旧内存值，对已写设置执行尽力回退。`privacySettingsChanged` 和 `localWritingConfigurationChanged` 在 setter 变化时立即通知，调用方据此取消待处理推理。原 `LocalWritingService::configure` API 保留当前相关查找授权。
 
+共享 `LocalWritingService` 的相关提示要求模型逐项判断候选与来源是否围绕同一具体主题、任务、事件或实体并提供直接相关上下文，排除跨主题及仅有泛化活动联系的候选，按实际合格数返回 0–3 项。system 内提供护照续期与自行车维修的短输入/输出示例，演示单项匹配及空结果。示例共用既有 2560-token 提示预算，较大输入仍按原机制裁减候选。
+
 `ClipboardBoardService::IndexedItemMeta` 携带已有 v7 `sourceApp`，所有索引均通过同一 builder 生成，完整来源快照判等包含来源应用。v4–v6 缺省为空，磁盘格式未变。`requestRelatedPlainText` 复用现有受跟踪 worker、取消 token 及 `externalPlainTextFinished`，调用相关查找专用完整 MIME 隐私 reader，普通文本接口保留原行为。主线程拥有索引与模型，worker 持有值快照及取消标志。
 
 ## P13d1 历史保留设置

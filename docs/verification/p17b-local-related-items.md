@@ -29,3 +29,5 @@ Quick 选中单个纯文本条目后，显式打开相关条目窗口并按开�
 单请求沿用 60 秒预算，模型启动另限 45 秒，真实模板/tokenize 仍按 2560 tokens 上限整项缩减候选。这些真实引擎分支尚未由本片合成响应契约执行。配置写入失败时保留内存旧值并尽力回退磁盘值，QSettings 多键回退非原子，未注入保存失败。
 
 当前片不包含屏幕上下文，P17 父项继续开放。真实语义排序、候选范围的召回率、真实模型预算及缩减、真实超时与推理性能、原生设置窗口层级及桌面视觉仍待验收。
+
+P17d 后续新增 Windows 与 Quick 显式 opt-in 方法 `realRelatedItemsQuickNavigationAndCancellation`，沿实际菜单打开、Start、本地 HTTP、结果按钮和稳定 ID 导航执行。它复用现存引擎与 GGUF，使用两个各含来源、相关项和无关项的中英文合成看板，交叉设置候选新旧顺序，并以 scope guard 保留 `writing-real-related-samples.json` 的实际状态与取消阶段。P17d 的实际运行结果与边界见该报告。[P17d 真实相关条目与导航](p17d-real-related-navigation.md)

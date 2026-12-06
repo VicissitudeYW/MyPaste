@@ -1,7 +1,7 @@
 // input: Synthetic persisted text, optional real local runtime and in-memory publication.
-// output: Writing contracts plus bounded related privacy/mapping/cancellation and Quick navigation.
+// output: Writing and real related-item navigation contracts plus bounded privacy/mapping/cancellation.
 // pos: Isolated writing contracts, invoked before desktop host startup.
-// update: Keep tests/writing/README.md and docs/verification/p17a-local-writing.md in sync.
+// update: Keep tests/writing/README.md and docs/verification/p17a-local-writing.md and p17b-local-related-items.md in sync.
 #include "LocalWritingContracts.h"
 #include "app/ClipboardApplication.h"
 #include "app/ClipboardBoardSession.h"
@@ -17,10 +17,12 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -512,6 +514,251 @@ private slots:
                  LocalSaver::PlainTextReadStatus::Cancelled);
 #ifdef MPASTE_ENABLE_QUICK_UI
         host.hidePanel();
+#endif
+    }
+
+    void realRelatedItemsQuickNavigationAndCancellation() {
+#if defined(Q_OS_WIN) && defined(MPASTE_ENABLE_QUICK_UI)
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const QString engine = qEnvironmentVariable("MPASTE_WRITING_CONTRACT_ENGINE");
+        const QString model = qEnvironmentVariable("MPASTE_WRITING_CONTRACT_MODEL");
+        if (engine.isEmpty() || model.isEmpty()
+            || !QFileInfo::exists(engine) || !QFileInfo::exists(model))
+            QSKIP("Explicit existing real local engine/model files were not supplied");
+
+        const QString artifact = QDir(RuntimeProfile::rootDir()).filePath("artifacts/writing-real-related-samples.json");
+        QFile output(artifact);
+        QVERIFY2(output.open(QIODevice::WriteOnly), qPrintable(output.errorString()));
+        QJsonObject evidence{{"engine", engine}, {"model", model}, {"stage", "setup"}};
+        QJsonArray observations;
+        const auto writeEvidence = qScopeGuard([&] {
+            evidence.insert("samples", observations);
+            const QByteArray bytes = QJsonDocument(evidence).toJson();
+            if (output.write(bytes) != bytes.size() || !output.flush())
+                qWarning("Could not write real related-item evidence: %s", qPrintable(output.errorString()));
+        });
+        ClipboardBoardSession chinese(QStringLiteral("related-real-chinese"));
+        ClipboardBoardSession english(QStringLiteral("related-real-english"));
+        chinese.setRetainAfterHistoryExpiry(true);
+        english.setRetainAfterHistoryExpiry(true);
+        const QString chineseBoardId = MPasteSettings::CLIPBOARD_CATEGORY_NAME;
+        const QString englishBoardId = MPasteSettings::STAR_CATEGORY_NAME;
+        struct Sample {
+            QString language;
+            QString boardId;
+            ClipboardBoardSession *board;
+            QString source;
+            QString related;
+            QString unrelated;
+            int relatedRecency;
+            int unrelatedRecency;
+        };
+        const QList<Sample> samples{
+            {QStringLiteral("zh"), chineseBoardId, &chinese,
+             QStringLiteral("周六上午去图书馆还书，顺便借一本天文学入门书。"),
+             QStringLiteral("图书馆周末九点开门，归还借阅图书后可以在科学区挑选天文读物。"),
+             QStringLiteral("蛋糕烤箱预热到一百八十度，烘烤三十分钟后冷却。"), 10, 20},
+            {QStringLiteral("en"), englishBoardId, &english,
+             QStringLiteral("The team meeting has moved to Tuesday at 10 a.m. Please send the updated invitation."),
+             QStringLiteral("Update the calendar invite for our Tuesday morning team meeting and notify all attendees."),
+             QStringLiteral("Water the tomato plants every morning and add compost to the soil."), 20, 10}
+        };
+        const QDateTime base = QDateTime::currentDateTime().addSecs(-60);
+        QList<QPair<QString, QByteArray>> originals;
+        for (const auto &sample : samples) {
+            const QString prefix = "related-real-" + sample.language + "-";
+            QList<ClipboardItem> items{
+                plainItem(prefix + "source", sample.source),
+                plainItem(prefix + "related", sample.related),
+                plainItem(prefix + "unrelated", sample.unrelated)};
+            items[0].setTime(base.addSecs(30));
+            items[1].setTime(base.addSecs(sample.relatedRecency));
+            items[2].setTime(base.addSecs(sample.unrelatedRecency));
+            for (auto &item : items) {
+                item.setSourceApp(QStringLiteral("SyntheticEditor"));
+                sample.board->service()->saveItemQuiet(item);
+                const QString path = sample.board->service()->filePathForName(item.getName());
+                originals.append({path, fileBytes(path)});
+                QVERIFY(!originals.last().second.isEmpty());
+            }
+            sample.board->loadFromSaveDirDeferred();
+        }
+        evidence.insert("stage", "indexing");
+        QTRY_VERIFY(chinese.service()->isIndexReady() && english.service()->isIndexReady());
+        QTRY_COMPARE(chinese.model()->rowCount(), 3);
+        QTRY_COMPARE(english.model()->rowCount(), 3);
+        auto backend = std::make_unique<MemoryPublisher>();
+        auto *publisher = backend.get();
+        ClipboardApplication application({{chineseBoardId, &chinese}, {englishBoardId, &english}},
+            &chinese, &english, std::make_unique<QuietMonitor>(), nullptr, std::move(backend));
+        application.setCapturePaused(true);
+        auto *service = application.localWritingService();
+        QVERIFY(service);
+        const auto stopService = qScopeGuard([&] {
+            service->clear();
+            service->configure(false, false, {}, {});
+            bool stopped = true;
+            for (auto *process : service->findChildren<QProcess *>()) {
+                if (process->state() != QProcess::NotRunning && !process->waitForFinished(3000))
+                    stopped = false;
+            }
+            evidence.insert("serviceCleanup", QJsonObject{{"ownedProcessesStopped", stopped},
+                {"state", QJsonObject::fromVariantMap(service->state())}});
+        });
+        QString error;
+        evidence.insert("stage", "configuration");
+        QVERIFY2(service->configure(false, true, engine, model, &error), qPrintable(error));
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
+        const auto hidePanel = qScopeGuard([&] { host.hidePanel(); });
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible() && host.presentationVisible());
+        auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
+        auto *action = host.window()->findChild<QObject *>("findRelatedItemsMenuItem");
+        auto *popup = host.window()->findChild<QObject *>("relatedItemsDialog");
+        auto *start = host.window()->findChild<QObject *>("startRelatedItemsButton");
+        auto *cards = visualItem(host.window()->contentItem(), "clipList");
+        QVERIFY(menu && action && popup && start && cards);
+        evidence.insert("stage", "samples");
+        for (const auto &sample : samples) {
+            const QString prefix = "related-real-" + sample.language + "-";
+            const QString sourceId = prefix + "source";
+            const QString relatedId = prefix + "related";
+            const QString unrelatedId = prefix + "unrelated";
+            QString stage = QStringLiteral("menu");
+            QElapsedTimer elapsed;
+            elapsed.start();
+            QJsonObject observation{{"language", sample.language}, {"boardId", sample.boardId},
+                {"sourceId", sourceId}, {"source", sample.source},
+                {"relatedId", relatedId}, {"related", sample.related},
+                {"unrelatedId", unrelatedId}, {"unrelated", sample.unrelated},
+                {"relatedTime", base.addSecs(sample.relatedRecency).toString(Qt::ISODateWithMs)},
+                {"unrelatedTime", base.addSecs(sample.unrelatedRecency).toString(Qt::ISODateWithMs)}};
+            const auto recordSample = qScopeGuard([&] {
+                observation.insert("stage", stage);
+                observation.insert("elapsedMs", elapsed.elapsed());
+                observation.insert("stateAtExit", QJsonObject::fromVariantMap(service->state()));
+                observations.append(observation);
+            });
+            host.selectBoard(sample.boardId);
+            QTRY_COMPARE(host.selectedBoard(), sample.boardId);
+            QTRY_COMPARE(cards->property("count").toInt(), 3);
+            const int sourceRow = sample.board->model()->rowForName(sourceId);
+            QVERIFY(sourceRow >= 0);
+            QVERIFY(cards->setProperty("currentIndex", sourceRow));
+            QTRY_COMPARE(host.resultItemId(cards->property("currentIndex").toInt()), sourceId);
+            QVERIFY(menu->setProperty("sourceBoardId", sample.boardId));
+            QVERIFY(menu->setProperty("itemId", sourceId));
+            const QVariantMap target{{"boardId", sample.boardId}, {"itemId", sourceId}};
+            QVERIFY(menu->setProperty("itemIds", QVariantList{target}));
+            QVERIFY(menu->setProperty("contentType", int(Text)));
+            QVERIFY(QMetaObject::invokeMethod(menu, "open", Qt::DirectConnection));
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QVERIFY(action->property("visible").toBool() && action->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(action, "triggered", Qt::DirectConnection));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close", Qt::DirectConnection));
+            QTRY_VERIFY(popup->property("visible").toBool());
+            QCOMPARE(popup->property("sourceBoardId").toString(), sample.boardId);
+            QCOMPARE(popup->property("itemId").toString(), sourceId);
+            QVERIFY(!service->state().value("pending").toBool());
+            QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+            QTRY_VERIFY(start->property("enabled").toBool());
+            stage = QStringLiteral("real-request");
+            elapsed.restart();
+            QVERIFY(QMetaObject::invokeMethod(start, "clicked", Qt::DirectConnection));
+            QVERIFY(service->state().value("pending").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(!service->state().value("pending").toBool(), 110000);
+            observation.insert("requestElapsedMs", elapsed.elapsed());
+            const QVariantMap result = host.writingResult();
+            observation.insert("responseState", QJsonObject::fromVariantMap(result));
+            stage = QStringLiteral("response-checks");
+            QVERIFY2(result.value("error").toString().isEmpty(), qPrintable(result.value("error").toString()));
+            QCOMPARE(result.value("mode").toString(), QStringLiteral("related"));
+            QCOMPARE(result.value("boardId").toString(), sample.boardId);
+            QCOMPARE(result.value("itemId").toString(), sourceId);
+            QCOMPARE(result.value("candidateCount").toInt(), 2);
+            QCOMPARE(result.value("skippedCount").toInt(), 0);
+            const quint64 view = result.value("viewGeneration").toULongLong();
+            QVERIFY(view > 0);
+            QVERIFY(service->relatedTargetCurrent(relatedId, view));
+            const QVariantList results = result.value("relatedItems").toList();
+            QCOMPARE(results.size(), 1);
+            QCOMPARE(results.first().toMap().value("itemId").toString(), relatedId);
+            QVERIFY(results.first().toMap().value("itemId").toString() != unrelatedId);
+            QVERIFY(!publisher->payload);
+            stage = QStringLiteral("navigation");
+            QTRY_VERIFY(visualItem(host.window()->contentItem(), "showRelatedItem:" + relatedId));
+            auto *go = visualItem(host.window()->contentItem(), "showRelatedItem:" + relatedId);
+            QVERIFY(go->isVisible() && go->isEnabled());
+            QSignalSpy located(popup, SIGNAL(itemLocated(int)));
+            QVERIFY(located.isValid());
+            QVERIFY(QMetaObject::invokeMethod(go, "clicked", Qt::DirectConnection));
+            QTRY_COMPARE(located.count(), 1);
+            const int locatedRow = located.first().at(0).toInt();
+            QVERIFY(locatedRow >= 0);
+            QCOMPARE(host.resultItemId(locatedRow), relatedId);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QTRY_COMPARE(host.selectedBoard(), sample.boardId);
+            QTRY_COMPARE(host.resultItemId(cards->property("currentIndex").toInt()), relatedId);
+            observation.insert("navigation", QJsonObject{{"boardId", host.selectedBoard()},
+                {"row", locatedRow}, {"itemLocatedSignalCount", located.count()},
+                {"itemId", host.resultItemId(cards->property("currentIndex").toInt())},
+                {"popupVisible", popup->property("visible").toBool()}});
+            QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+            stage = QStringLiteral("complete");
+        }
+
+        evidence.insert("stage", "cancellation-menu");
+        QJsonObject cancellation;
+        const auto recordCancellation = qScopeGuard([&] {
+            cancellation.insert("stateAtExit", QJsonObject::fromVariantMap(service->state()));
+            evidence.insert("cancellation", cancellation);
+        });
+        const QString cancelSourceId = QStringLiteral("related-real-en-source");
+        QVERIFY(menu->setProperty("sourceBoardId", englishBoardId));
+        QVERIFY(menu->setProperty("itemId", cancelSourceId));
+        const QVariantMap cancelTarget{{"boardId", englishBoardId}, {"itemId", cancelSourceId}};
+        QVERIFY(menu->setProperty("itemIds", QVariantList{cancelTarget}));
+        QVERIFY(menu->setProperty("contentType", int(Text)));
+        QVERIFY(QMetaObject::invokeMethod(menu, "open", Qt::DirectConnection));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered", Qt::DirectConnection));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close", Qt::DirectConnection));
+        QTRY_VERIFY(popup->property("visible").toBool());
+        QTRY_VERIFY(start->property("enabled").toBool());
+        QSignalSpy closed(popup, SIGNAL(closed()));
+        QVERIFY(closed.isValid());
+        evidence.insert("stage", "cancellation-same-call-stack");
+        const bool invokedStart = QMetaObject::invokeMethod(start, "clicked", Qt::DirectConnection);
+        const QVariantMap queued = service->state();
+        const bool invokedClose = QMetaObject::invokeMethod(popup, "close", Qt::DirectConnection);
+        const QVariantMap afterClose = service->state();
+        cancellation.insert("beforeClose", QJsonObject::fromVariantMap(queued));
+        cancellation.insert("immediatelyAfterClose", QJsonObject::fromVariantMap(afterClose));
+        cancellation.insert("closedSignalCount", closed.count());
+        QVERIFY(invokedStart && invokedClose);
+        QVERIFY(queued.value("pending").toBool());
+        QCOMPARE(queued.value("phase").toString(), LocalWritingService::tr("Reading selected text…"));
+        QCOMPARE(queued.value("candidateCount").toInt(), 0);
+        QCOMPARE(closed.count(), 1);
+        QVERIFY(!afterClose.value("pending").toBool());
+        QVERIFY(afterClose.value("relatedItems").toList().isEmpty());
+        QVERIFY(!popup->property("visible").toBool());
+        cancellation.insert("stage", "source-read-queued");
+        QTest::qWait(20);
+        cancellation.insert("afterEventDelivery", QJsonObject::fromVariantMap(service->state()));
+        QVERIFY(!service->state().value("pending").toBool());
+        QVERIFY(service->state().value("relatedItems").toList().isEmpty());
+        QVERIFY(!publisher->payload);
+        for (const auto &original : originals)
+            QCOMPARE(fileBytes(original.first), original.second);
+        evidence.insert("stage", "complete");
+#else
+        QSKIP("The real related-item/Quick contract currently targets the Windows runtime");
 #endif
     }
 
