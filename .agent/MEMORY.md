@@ -3,6 +3,10 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P16c｜正式包普通入口的持久授权与 SDK 读取联验。
+  - 复用 P15o Release，普通 Quick 入口与官方 SDK 单会话 exit0，内2813ms/外3125ms，自动发现、中文检索、1868字节Unicode全文及Stared越权拒绝通过。产品构建/Debug契约0次，22冻结文件及合成条目保持。
+  - bridge由SDK正常exit0，普通宿主受控exit1，四登记PID均退出。字体目录1条WARN、包内路径与模块观察、正常退出及P15边界见 `docs/verification/p16c-packaged-ordinary-sdk.md`。两组独立Verifier与干净Skeptic均规格/质量PASS，确认及未关闭问题0项。
+
 - [ ] P15p｜实际 GitHub Actions 构建与产物联验，工作流登记阻塞。
   1. 有限样式审视沿现有收敛结论，本片承接 P15 已登记的实际 Actions 余项及用户持续授权。
   2. 初始只读核查确认凭据可用、Actions启用、默认分支已有手动工作流文件；随后已推送固定开发提交，结果见下方交接。
@@ -189,7 +193,8 @@
 
 ### 核心体验之后的可选扩展
 
-- [ ] P16｜可选 AI 工具访问授权（MCP）。P16a 已完成默认关闭的本地 MCP，P16b 已通过官方Python SDK 2.3.0的一次现代stdio自动发现、两项读取和越权拒绝。其他第三方产品、跨用户端点、Unix权限与发布包继续待验收。
+- [ ] P16｜可选 AI 工具访问授权（MCP）。P16a 已完成默认关闭的本地 MCP，P16b 已通过官方Python SDK 2.3.0的一次现代stdio自动发现、两项读取和越权拒绝。P16c 已补正式Release普通入口持久授权恢复、包内bridge和两项读取。其他第三方产品、跨用户端点、Unix权限及真实桌面继续待验收。
+  - [x] P16c｜正式包普通入口 SDK 读取。2026-12-07完成P15o普通Release的持久授权加载、中文搜索、1868字节正文及Stared拒绝，一次SDK会话通过，22冻结项保持，受控终止和原生边界见正式报告。
   - [x] P16b｜官方Python SDK联验。2026-12-07完成，Quick Debug exit0、单次会话passed、三份独立审查PASS，固定依赖及进程终止边界见正式报告。
 - [ ] P17｜可选相关推荐与文字润色。P17a/b 已完成本地润色与相关条目，P17d 已通过本机固定中英文样本的真实推荐与导航。广泛质量、资源及屏幕上下文仍按正式报告保留待验边界。
   - [x] P17d｜固定中英文真实相关推荐与结果导航。2026-12-07完成独立主题提示示例、既有隐私契约和真实入口验证，最终4/0/0、三独立审查PASS，来源读取排队取消及前两轮失败、Release边界见正式报告。
@@ -207,6 +212,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P16c 正式包普通入口SDK读取 -> commit `4ab334e`（收尾 amend 前），`docs/verification/p16c-packaged-ordinary-sdk.md`。现有DPAPI授权存储准备合成profile，普通Release/实际bridge完成一次官方SDK会话、1868字节全文及越权拒绝，三独立审查PASS；宿主受控exit1、字体WARN及正常退出/原生边界保留。
 
 - 2026-12-07 P15p Actions登记阻塞交接 -> commit `7b0ee5c`（交接 amend 前），`docs/verification/p15p-github-actions-registration.md`。固定开发提交已推送并读回，dispatch404、workflow enable404、repo开关204后仍零工作流/运行，三种有限恢复停止。owner页面待核、CSV未完成，16冻结保持及三独立审查PASS，实际CI继续开放。
 
