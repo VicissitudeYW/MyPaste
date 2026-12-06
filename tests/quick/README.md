@@ -282,3 +282,7 @@ P03i 新增独立 Qt Quick Test 文件 `tst_toolbarSearchWidth.qml`，相对导�
 
 在 Qt 与匹配 MinGW 的 bin 已加入 PATH 后，运行 `qmltestrunner.exe -input tests/quick/tst_toolbarSearchWidth.qml -o build/p03i/qt-results.txt,txt`。沿既有 Hidden/offscreen/software、显式平台插件路径及禁用QML磁盘缓存配置，夹具通过FontLoader读取 `C:/Windows/Fonts/segoeui.ttf`。150%/200%为QT_SCALE_FACTOR逻辑缩放，正式结果、夹具采样修正和宿主边界见 [P03i 报告](../../docs/verification/p03i-long-board-search-width.md)。
 P14m 的 `widgetsPreviewCloseInvalidatesPending` 覆盖首显前 reject/close/QWidget hide/setVisible(false)，分别放行或丢弃后台 MetaCall 后等待 400 ms fallback，并复验关闭后重开与显示后直接 hide。`widgetsPreviewOldResultCannotReplaceNewItem` 覆盖 A 关闭后立即打开 B，`widgetsPreviewClosedImageCallbacksKeepZoom` 单独投递图片后台结果后关闭，核对排队的两处 0 ms resetZoom 不再改写缩放。全部使用隔离 profile、合成内容和 offscreen。
+
+P04w 新增独立 Qt Quick Test 文件 `tst_itemEditorFocus.qml`，相对导入真实 `PanelItemEditor`。两个方法分别以新建、纯文本、富文本数据核对正反 Tab 完整链和草稿保持，以及普通 Return 换行与 Ctrl+Return 单次派发。真实 open 入口使正文先获得焦点，按键均交给当前焦点控件。宿主记录器核对身份、正文或 HTML 和版本，磁盘持久化由既有编辑契约覆盖。
+
+Qt 与匹配 MinGW 的 bin 加入 PATH 后，可运行 `qmltestrunner.exe -input tests/quick/tst_itemEditorFocus.qml`。本片通过 Hidden/CreateNoWindow、offscreen/software、显式平台插件路径及独立临时目录执行，完整首轮源码、计数与边界见 [P04w 报告](../../docs/verification/p04w-item-editor-tab.md)。

@@ -207,6 +207,7 @@ Dialog {
                         editor.submit()
                     }
                 }
+                KeyNavigation.priority: KeyNavigation.BeforeItem
                 KeyNavigation.tab: cancelButton
                 KeyNavigation.backtab: saveButton
             }
