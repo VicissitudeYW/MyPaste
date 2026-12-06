@@ -253,3 +253,6 @@ P04o 新增 `widgetsPreviewLongHeadersStayWithinScreen`，浅深主题各覆盖�
 P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
 
 运行 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml -o build/p14k/qt-results.txt,txt`，沿 P14j 相同的 Hidden/offscreen/software、显式插件路径及禁用 QML 磁盘缓存配置。红绿结果与完整应用集成边界见 [P14k 报告](../../docs/verification/p14k-main-entry-motion.md)。
+
+
+P14l 新增 quickPresentationChangesAvoidSelectionSnapshots，50 个数据行分为本板和全局搜索两组。夹具创建真实 ClipboardBoardSession、QuickPanelHost、展示代理与 Main.qml，用仅计数并转发的 selectionEntries 包装统计真实快照调用和返回行数，角色分类仍转发实际 C++ 宿主。展示行检查图像 URL、组合 URL、公开预览状态和正常源模型 setPreviewState 的通知继续交付，快照调用与扫描行数均为零，选中集、anchor、lead 和 current 保持一致。保守场景覆盖空、未知、混合、身份、类型、别名、正文角色，带 ItemRole 的缩略图更新，以及源空/未知/混合通知和五类结构通知。真实身份变更、类型退出、移除和 reset 会修剪选择，移动后的 current 按最新双键快照定位。独立 profile 的 Hidden/offscreen/software 精确过滤为 MPASTE_APPLICATION_CONTRACTS_FILTER=quickPresentationChangesAvoidSelectionSnapshots，红绿和相邻 P05f/P05h/P06f 记录见 [P14l 报告](../../docs/verification/p14l-presentation-selection-prune.md)。

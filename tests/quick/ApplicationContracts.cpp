@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -463,6 +463,199 @@ public:
 class ApplicationContracts : public QObject {
     Q_OBJECT
 private slots:
+// input: Real Quick models and Main.qml with counted safe-host snapshot calls.
+// output: Conservative data-role selection pruning and source-role mapping contracts.
+// pos: Included in ApplicationContracts private slots; isolated synthetic profiles only.
+// update: Keep tests/quick/README.md and the P14l verification report in sync.
+#ifdef MPASTE_ENABLE_QUICK_UI
+    void quickPresentationChangesAvoidSelectionSnapshots_data() {
+        QTest::addColumn<QString>("change");
+        QTest::addColumn<bool>("global");
+        for (bool global : {false, true}) {
+            for (const auto &change : {"image", "icon", "favicon", "images", "preview",
+                                      "empty", "unknown", "mixed", "item-id", "content-type",
+                                      "alias", "preview-text", "source-preview", "source-empty",
+                                      "source-unknown", "source-mixed", "source-thumbnail-item",
+                                      "source-alias", "source-id", "source-type", "insert", "remove",
+                                      "move", "reset", "layout"}) {
+                const QByteArray tag = (global ? "global/" : "local/") + QByteArray(change);
+                QTest::newRow(tag.constData()) << QString::fromLatin1(change) << global;
+            }
+        }
+    }
+    void quickPresentationChangesAvoidSelectionSnapshots() {
+        QFETCH(QString, change);
+        QFETCH(bool, global);
+        const QString category = "P14l-" + QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(category), favorites(category + "-favorites");
+        for (int row = 0; row < 3; ++row)
+            QVERIFY(history.appendLoaded(sample(QString("item-%1").arg(row), QString("body %1").arg(row))));
+        QVERIFY(favorites.appendLoaded(sample("item-1", "independent same-id favorite")));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        host.selectBoard("history");
+        if (global) {
+            host.setGlobalSearchEnabled(true);
+            host.setSearchFilters(Text, {}, QuickPanelHost::AnyTime);
+        }
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        QByteArray source = selectionCommandProbeSource();
+        source.replace("function selectionEntries()", "function unusedLegacySelectionEntries()");
+        source.replace("property bool dark: false", R"(
+            property bool dark: false
+            property int motionDuration: 0
+            property var selectionHost
+            property int snapshotReadCount: 0
+            property int snapshotRowCount: 0
+            function selectionEntries() {
+                snapshotReadCount += 1
+                const entries = selectionHost.selectionEntries()
+                snapshotRowCount += entries.length
+                return entries
+            }
+            function selectionChangeNeedsPrune(roles) {
+                return typeof selectionHost.selectionChangeNeedsPrune !== "function"
+                    || selectionHost.selectionChangeNeedsPrune(roles)
+            }
+        )");
+        component.setData(source, QUrl());
+        QScopedPointer<QObject> probe(component.create());
+        QVERIFY2(probe, qPrintable(component.errorString()));
+        probe->setProperty("selectionHost", QVariant::fromValue<QObject *>(&host));
+        probe->setProperty("itemModel", QVariant::fromValue<QObject *>(host.displayModel()));
+        probe->setProperty("navigationBoards", host.navigationBoards());
+        probe->setProperty("boardPalette", host.boardPalette());
+        probe->setProperty("uiFontFamily", QApplication::font().family());
+        probe->setProperty("globalSearchEnabled", global);
+        probe->setProperty("searchFiltersActive", global);
+        engine.rootContext()->setContextProperty("panel", probe.data());
+        engine.load(QUrl("qrc:/p02/qml/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        const auto hide = qScopeGuard([window] { window->hide(); delete window; });
+        window->show();
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        QVERIFY(cards);
+        QTRY_COMPARE(cards->property("count").toInt(), global ? 4 : 3);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+            Q_ARG(QVariant, "history"), Q_ARG(QVariant, "item-1")));
+        QVERIFY(QMetaObject::invokeMethod(window, "scheduleSelectionPrune"));
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QTest::qWait(30);
+        const auto selection = [window](const char *name) {
+            return window->property(name).value<QJSValue>().toVariant();
+        };
+        const QVariant beforeSelected = selection("selectedItemIds");
+        const QVariant beforeAnchor = selection("selectionAnchor");
+        const QVariant beforeLead = selection("selectionLead");
+        const int beforeCurrent = cards->property("currentIndex").toInt();
+        QCOMPARE(beforeSelected.toList().size(), 1);
+        probe->setProperty("snapshotReadCount", 0);
+        probe->setProperty("snapshotRowCount", 0);
+        QSignalSpy schedules(window, SIGNAL(selectionPruneScheduledChanged()));
+        QSignalSpy changes(host.displayModel(), &QAbstractItemModel::dataChanged);
+        ClipboardQuickModel sourceAdapter(&history);
+        QSignalSpy adapterChanges(&sourceAdapter, &QAbstractItemModel::dataChanged);
+        const QModelIndex first = host.displayModel()->index(0, 0);
+        QList<int> roles;
+        const auto imageRoles = QList<int>{ClipboardQuickModel::ImageUrlRole,
+            ClipboardQuickModel::IconUrlRole, ClipboardQuickModel::FaviconUrlRole};
+        bool presentationOnly = true;
+        if (change == "image") roles = {ClipboardQuickModel::ImageUrlRole};
+        else if (change == "icon") roles = {ClipboardQuickModel::IconUrlRole};
+        else if (change == "favicon") roles = {ClipboardQuickModel::FaviconUrlRole};
+        else if (change == "images") roles = imageRoles;
+        else if (change == "preview") roles = {ClipboardQuickModel::PreviewStateRole};
+        else if (change == "source-preview") {
+            QVERIFY(history.model()->setPreviewState(1, ClipboardBoardModel::PreviewLoading));
+        } else {
+            presentationOnly = false;
+            if (change == "unknown") roles = {Qt::UserRole + 20000};
+            else if (change == "mixed") roles = {ClipboardQuickModel::ImageUrlRole, ClipboardQuickModel::AliasRole};
+            else if (change == "item-id") roles = {ClipboardQuickModel::ItemIdRole};
+            else if (change == "content-type") roles = {ClipboardQuickModel::TypeRole};
+            else if (change == "alias") roles = {ClipboardQuickModel::AliasRole};
+            else if (change == "preview-text") roles = {ClipboardQuickModel::PreviewTextRole};
+            else if (change.startsWith("source-")) {
+                auto *model = history.model();
+                if (change == "source-empty" || change == "source-unknown" || change == "source-mixed") {
+                    QList<int> sourceRoles;
+                    if (change == "source-unknown") sourceRoles = {Qt::UserRole + 20000};
+                    if (change == "source-mixed") sourceRoles = {ClipboardBoardModel::PreviewStateRole, ClipboardBoardModel::ItemRole};
+                    emit model->dataChanged(model->index(1, 0), model->index(1, 0), sourceRoles);
+                } else {
+                    ClipboardItem item = model->itemAt(1);
+                    if (change == "source-thumbnail-item") {
+                        QPixmap image(2, 2); image.fill(Qt::blue);
+                        item.setThumbnail(image);
+                    } else if (change == "source-alias") item.setAlias("updated alias");
+                    else if (change == "source-id") item.setName("replacement-id");
+                    else if (change == "source-type") {
+                        QMimeData mime;
+                        QImage image(2, 2, QImage::Format_ARGB32); image.fill(Qt::green);
+                        mime.setImageData(image);
+                        item = ClipboardItem(QPixmap(), &mime);
+                        item.setName("item-1");
+                    }
+                    QVERIFY(model->updateItem(1, item));
+                }
+            } else if (change == "insert") QVERIFY(history.model()->insertItem(0, sample("inserted", "inserted"), false) >= 0);
+            else if (change == "remove") QVERIFY(history.model()->removeItemAt(1));
+            else if (change == "move") QVERIFY(history.model()->moveItemToRow(1, 0));
+            else if (change == "reset") history.model()->clear();
+            else if (change == "layout") emit host.displayModel()->layoutChanged();
+        }
+        if (!change.startsWith("source-") && change != "insert" && change != "remove"
+            && change != "move" && change != "reset" && change != "layout")
+            emit host.displayModel()->dataChanged(first, first, roles);
+        QTest::qWait(30);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        qInfo() << "P14l snapshot" << change << "global" << global
+                << "calls" << probe->property("snapshotReadCount").toInt()
+                << "rows" << probe->property("snapshotRowCount").toInt()
+                << "scheduleTransitions" << schedules.count();
+        if (presentationOnly) {
+            QVERIFY(changes.count() > 0);
+            if (change == "source-preview") {
+                const auto delivered = changes.last().at(2).value<QList<int>>();
+                QVERIFY(!delivered.isEmpty());
+                QVERIFY(delivered.contains(ClipboardQuickModel::PreviewStateRole));
+                for (int role : imageRoles) QVERIFY(delivered.contains(role));
+            }
+            QCOMPARE(probe->property("snapshotReadCount").toInt(), 0);
+            QCOMPARE(probe->property("snapshotRowCount").toInt(), 0);
+            QCOMPARE(schedules.count(), 0);
+            QCOMPARE(selection("selectedItemIds"), beforeSelected);
+            QCOMPARE(selection("selectionAnchor"), beforeAnchor);
+            QCOMPARE(selection("selectionLead"), beforeLead);
+            QCOMPARE(cards->property("currentIndex").toInt(), beforeCurrent);
+        } else {
+            QVERIFY(probe->property("snapshotReadCount").toInt() > 0);
+            QVERIFY(schedules.count() >= 2);
+            if (change == "source-id" || change == "source-type" || change == "remove" || change == "reset")
+                QVERIFY(selection("selectedItemIds").toList().isEmpty());
+            if (change == "move") {
+                QCOMPARE(selection("selectionLead"), beforeLead);
+                const auto entries = host.selectionEntries();
+                int expectedRow = -1;
+                for (int row = 0; row < entries.size(); ++row) {
+                    const auto entry = entries.at(row).toMap();
+                    if (entry.value("boardId") == "history" && entry.value("itemId") == "item-1")
+                        expectedRow = row;
+                }
+                QVERIFY(expectedRow >= 0);
+                QCOMPARE(cards->property("currentIndex").toInt(), expectedRow);
+            }
+            if (change == "source-thumbnail-item" || change == "source-mixed" || change == "source-empty"
+                || change == "source-unknown" || change == "source-alias" || change == "source-id" || change == "source-type") {
+                QVERIFY(adapterChanges.count() > 0);
+                QVERIFY(adapterChanges.last().at(2).value<QList<int>>().isEmpty());
+            }
+        }
+    }
+#endif
     void windowsLocalOcrRecognizesSyntheticText() {
 #ifdef Q_OS_WIN
         if (qgetenv("MPASTE_APPLICATION_CONTRACTS_FILTER")

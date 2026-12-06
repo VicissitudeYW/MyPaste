@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with stable selection, guarded copies and versioned local text drafts.
+// output: Resizable Quick surface with conservative role-aware selection pruning, guarded copies and local text drafts.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -144,6 +144,7 @@ public:
     Q_INVOKABLE QString resultBoardId(int row) const;
     Q_INVOKABLE QString resultItemId(int row) const;
     Q_INVOKABLE QVariantList selectionEntries() const;
+    Q_INVOKABLE bool selectionChangeNeedsPrune(const QList<int> &roles) const;
     Q_INVOKABLE bool pasteItem(const QString &,bool plainText=false);
     Q_INVOKABLE bool pasteBoardItem(const QString &boardId, const QString &itemId, bool plainText);
     Q_INVOKABLE bool pasteItems(const QStringList &itemIds);

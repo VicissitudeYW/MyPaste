@@ -144,3 +144,6 @@ P17b 的 `findRelatedItemsMenuItem` 为单条纯文本提供“查找相关条�
 归档看板列表的 `archivedBoardTitle:<boardId>` 使用 `Text.PlainText` 显示原始名称，包含标签和实体的名称按原文呈现，长名称继续使用右侧省略。
 
 P14k 的 Main 面板透明度与入场位移使用独立 NumberAnimation。展示状态变化先停止旧动画、同步目标，再按共享偏好启动或立即写入终态。关闭偏好会同步停止两处动画并完成隐藏期宿主回调，沿用 140 ms OutCubic 和原收起/反向唤起语义。独立真实源组件契约见 tests/quick/tst_mainMotion.qml，验证边界见 [P14k 报告](../docs/verification/p14k-main-entry-motion.md)。
+
+
+P14l 的 Main 数据通知先调用 C++ 宿主 selectionChangeNeedsPrune(roles)，仅明确的纯展示通知跳过 scheduleSelectionPrune 和 selectionEntries。QML 未编码角色枚举数字。旧合成宿主未提供判定接口时继续修剪，插入、删除、移动、reset 与 layout 通知沿用原调度。完整来源身份、选中集、anchor、lead 与 current 的保守恢复保持由原修剪函数负责。验证见 [P14l 报告](../docs/verification/p14l-presentation-selection-prune.md)。

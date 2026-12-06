@@ -1,5 +1,5 @@
 // input: Shared model notifications on the GUI thread.
-// output: Safe bounded card text, expanded preview fields and prepared image snapshots.
+// output: Safe bounded card text, expanded preview fields and precise preview-state image notifications.
 // pos: Quick adapter, performs no lazy MIME reads.
 // update: Keep quick/README.md in sync.
 #include "ClipboardQuickModel.h"
@@ -19,10 +19,13 @@ ClipboardQuickModel::ClipboardQuickModel(ClipboardBoardSession *board,QObject *p
     connect(board->model(),&QAbstractItemModel::modelAboutToBeReset,this,[this] { beginResetModel(); });
     connect(board->model(),&QAbstractItemModel::modelReset,this,[this] { endResetModel(); pruneImages(); refreshImages(0,rowCount()-1); });
     connect(board,&QObject::destroyed,this,[this] { beginResetModel(); board_=nullptr; pruneImages(); endResetModel(); });
-    connect(board->model(),&QAbstractItemModel::dataChanged,this,[this](const QModelIndex &first,const QModelIndex &last) {
+    connect(board->model(),&QAbstractItemModel::dataChanged,this,[this](const QModelIndex &first,const QModelIndex &last,const QList<int> &roles) {
         refreshImages(first.row(),last.row());
-        // Source roles differ from the public role numbers: notify all safe roles.
-        emit dataChanged(index(first.row(),0),index(last.row(),0),{});
+        // Only this exact source notification has presentation-only semantics.
+        // Generic updateItem includes ItemRole and must retain all-role invalidation.
+        const QList<int> publicRoles = roles == QList<int>{ClipboardBoardModel::PreviewStateRole}
+            ? QList<int>{PreviewStateRole,ImageUrlRole,IconUrlRole,FaviconUrlRole} : QList<int>{};
+        emit dataChanged(index(first.row(),0),index(last.row(),0),publicRoles);
     });
     connect(board,&ClipboardBoardSession::thumbnailArrived,this,[this](const QString &name,const QPixmap &image) {
         pendingNames_.remove(name);

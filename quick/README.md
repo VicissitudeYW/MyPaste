@@ -139,3 +139,6 @@ P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGenera
 ## P04j 归档看板名称
 
 `archivedBoards` 提供的原始标题在 Main.qml 归档列表中按纯文本显示。Label 使用稳定看板 ID 定位，保留标题中的标签、实体原文和右侧省略布局。
+
+
+P14l 为 QuickPanelHost 增加只读 selectionChangeNeedsPrune(roles) 判定。只有明确非空且全部属于 ImageUrlRole、IconUrlRole、FaviconUrlRole、PreviewStateRole 的通知可跳过选择快照。ClipboardQuickModel 仅将底层精确单个 PreviewStateRole 映射为这四个公开展示角色，因为刷新预览状态时仍会刷新已请求的图像缓存。空角色、未知或混合角色，以及带通用 ItemRole 的 updateItem 均继续公开全角色更新，保留身份、类型、别名和正文元信息的修剪。结构通知沿用原行为。正式证据与边界见 [P14l 报告](../docs/verification/p14l-presentation-selection-prune.md)。

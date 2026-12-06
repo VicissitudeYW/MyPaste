@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, recoverable current selection, scoped edit keys and local result previews.
+// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, role-aware current selection, scoped edit keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -1462,7 +1462,11 @@ ApplicationWindow {
         function onRowsMoved() { root.scheduleSelectionPrune() }
         function onModelReset() { root.scheduleSelectionPrune() }
         function onLayoutChanged() { root.scheduleSelectionPrune() }
-        function onDataChanged() { root.scheduleSelectionPrune() }
+        function onDataChanged(topLeft, bottomRight, roles) {
+            if (typeof panel.selectionChangeNeedsPrune !== "function"
+                || panel.selectionChangeNeedsPrune(roles))
+                root.scheduleSelectionPrune()
+        }
     }
     Connections {
         target: panel

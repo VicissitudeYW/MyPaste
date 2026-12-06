@@ -3,6 +3,8 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-06。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P14l｜纯展示更新避免重建全量选择快照。C++ 仅放行明确非空的四角色展示白名单，源精确 PreviewStateRole 才映射，ItemRole/元数据/结构保守修剪。三轮 Quick Debug 均 exit0，最终50行连初始化清理52/0/0且QWARN0，相邻23/0/0含70条旧夹具警告，七所属PID退出，三份独立审查PASS，首红夹具修正、警告分类及验收边界见 `docs/verification/p14l-presentation-selection-prune.md`。
+
 - P03h 已完成高对比选中看板的键盘焦点内圈。源组件红14/14/0、绿28/0/0，完整Quick Debug exit0，宿主相邻6/0/0，四登记PID退出。两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项，内缩尺寸选择、固定字体与完整宿主/原生边界见 `docs/verification/p03h-selected-board-focus.md`。
 
 - P04p 已完成链接正文四个复制动作的键盘焦点反馈及长参数滚动揭示。最终真实源组件10/0/0、532ms，完整Quick Debug exit0，宿主相邻15/0/0、3767ms，七登记测试PID已退出。两组独立Verifier与干净Skeptic均规格/质量PASS、确认业务缺陷0项，截图数量报告已收窄并复核，证据及边界见 `docs/verification/p04p-link-copy-focus.md`。
@@ -153,6 +155,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-06 P14l 纯展示选择快照分流 -> commit `2833424`（收尾 amend 前），`docs/verification/p14l-presentation-selection-prune.md`。四角色白名单与源精确单角色映射，带ItemRole继续全角色。最终52/0/0、相邻23/0/0，三审查PASS；首红额外夹具失败、首绿警告与相邻70条分类及原生/规模性能边界保留。
+
 - 2026-12-06 P03h 高对比选中看板焦点 -> commit `bd8dae3`（收尾 amend 前），`docs/verification/p03h-selected-board-focus.md`。背景子项以 windowText 内圈区分键盘焦点，4 DIP 内缩及 1 DIP 描边属于工程选择。同夹具红14/14/0、绿28/0/0，完整构建及宿主6/0/0，三份独立审查PASS。固定字体、完整宿主像素与原生边界保留。
 
 - 2026-12-06 P04p 链接正文复制焦点 -> commit `df86db5`（收尾 amend 前），`docs/verification/p04p-link-copy-focus.md`。以面板为context限定focusChanged滚动揭示，透明边框补偿既有32DIP外高。最终同夹具红4/6/0、绿10/0/0，宿主相邻15/0/0；正反Tab与Return归因、字体及首次profile拒绝证据保留。

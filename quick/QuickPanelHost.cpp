@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with versioned text drafts, cancellable search and source-bound application commands.
+// output: Independent QML window with role-aware selection pruning, versioned drafts and source-bound commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -1356,6 +1356,21 @@ QString QuickPanelHost::resultBoardId(int row) const {
 QString QuickPanelHost::resultItemId(int row) const {
     if (row < 0 || row >= filter_->rowCount()) return {};
     return filter_->data(filter_->index(row, 0), ClipboardQuickModel::ItemIdRole).toString();
+}
+bool QuickPanelHost::selectionChangeNeedsPrune(const QList<int> &roles) const {
+    if (roles.isEmpty()) return true;
+    for (int role : roles) {
+        switch (role) {
+        case ClipboardQuickModel::ImageUrlRole:
+        case ClipboardQuickModel::IconUrlRole:
+        case ClipboardQuickModel::FaviconUrlRole:
+        case ClipboardQuickModel::PreviewStateRole:
+            break;
+        default:
+            return true;
+        }
+    }
+    return false;
 }
 QVariantList QuickPanelHost::selectionEntries() const {
     QVariantList entries;
