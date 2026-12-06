@@ -1450,7 +1450,11 @@ ApplicationWindow {
             }
         }
     }
-    onMotionEnabledChanged: if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
+    onMotionEnabledChanged: {
+        if (panelLayer) panelLayer.updateMotion(motionEnabled)
+        if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
+    }
+    onPresentationVisibleChanged: if (panelLayer) panelLayer.updateMotion(motionEnabled)
     Connections {
         target: panel.itemModel
         function onRowsInserted() { root.scheduleSelectionPrune() }
@@ -1499,18 +1503,35 @@ ApplicationWindow {
     objectName: "panelLayer"
     anchors.fill: parent
     enabled: root.presentationVisible
-    opacity: !root.motionEnabled || root.presentationVisible ? 1 : root.dismissedOpacity
-    Behavior on opacity {
-        enabled: root.motionEnabled
-        NumberAnimation { duration: panel.motionDuration; easing.type: Easing.OutCubic }
-    }
-    transform: Translate {
-        id: entranceOffset
-        y: !root.motionEnabled || root.presentationVisible ? 0 : root.dismissedOffset
-        Behavior on y {
-            enabled: root.motionEnabled
-            NumberAnimation { duration: panel.motionDuration; easing.type: Easing.OutCubic }
+    function updateMotion(animate) {
+        if (!opacityAnimation || !offsetAnimation) return
+        opacityAnimation.stop()
+        offsetAnimation.stop()
+        opacityAnimation.to = !root.motionEnabled || root.presentationVisible ? 1 : root.dismissedOpacity
+        offsetAnimation.to = !root.motionEnabled || root.presentationVisible ? 0 : root.dismissedOffset
+        if (animate && (root.visible || root.presentationVisible)) {
+            opacityAnimation.start()
+            offsetAnimation.start()
+        } else {
+            opacity = opacityAnimation.to
+            entranceOffset.y = offsetAnimation.to
         }
+    }
+    Component.onCompleted: updateMotion(false)
+    transform: Translate { id: entranceOffset }
+    NumberAnimation {
+        id: opacityAnimation
+        target: panelLayer
+        property: "opacity"
+        duration: panel.motionDuration
+        easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+        id: offsetAnimation
+        target: entranceOffset
+        property: "y"
+        duration: panel.motionDuration
+        easing.type: Easing.OutCubic
     }
     Loader {
         anchors.fill: panelSurface

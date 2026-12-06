@@ -140,3 +140,5 @@ P17b 的 `findRelatedItemsMenuItem` 为单条纯文本提供“查找相关条�
 ## P04j 归档看板名称
 
 归档看板列表的 `archivedBoardTitle:<boardId>` 使用 `Text.PlainText` 显示原始名称，包含标签和实体的名称按原文呈现，长名称继续使用右侧省略。
+
+P14k 的 Main 面板透明度与入场位移使用独立 NumberAnimation。展示状态变化先停止旧动画、同步目标，再按共享偏好启动或立即写入终态。关闭偏好会同步停止两处动画并完成隐藏期宿主回调，沿用 140 ms OutCubic 和原收起/反向唤起语义。独立真实源组件契约见 tests/quick/tst_mainMotion.qml，验证边界见 [P14k 报告](../docs/verification/p14k-main-entry-motion.md)。

@@ -245,3 +245,7 @@ P10g 的 `quickLinkMenuPublishesDerivedTextAndKeepsSource` 使用真实 Main.qml
 P04n 的 `widgetsPreviewActionsSupportKeyboardFocus` 使用浅深主题的文本、图片和链接六个数据行，核对五个动作初始 TabFocus/autoDefault、按类型显隐、正反 Tab 顺序、28 DIP 动作和 32 DIP 关闭按钮的焦点像素进出及几何稳定。复制焦点帧各保存一张合成 PNG。粘贴、复制、OCR、另存为分别以 Space 检查一次 clicked 和一次对应信号及条目身份，初始和复制焦点下 Return 均检查粘贴，初始 Space、聚焦动作 Esc、聚焦关闭按钮 Space 均关闭且零发布意图。链接浏览器动作覆盖可达性和轮廓，外部浏览器调用未动态执行。使用精确 FILTER、独立 profile 和 hidden/offscreen/software 运行，实际系统剪贴板与原生桌面边界见 [P04n 报告](../../docs/verification/p04n-preview-actions-keyboard-focus.md)。
 
 P04o 新增 `widgetsPreviewLongHeadersStayWithinScreen`，浅深主题各覆盖长别名、长来源标题回退及短别名搭配长来源三个数据行。真实 `showItem()` 后检查屏幕限宽、完整窗口与头部操作区几何、两个标签的完整 PlainText 与 tooltip 解码原文，并以相同样式的原生 QLabel 核对实际右省略帧。随后在同一对话框打开短名称，检查恢复限宽、原文和 tooltip。使用精确 FILTER、独立 profile 和 hidden/offscreen/software，正式结果见 [P04o 报告](../../docs/verification/p04o-preview-header-width.md)。
+
+P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
+
+运行 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml -o build/p14k/qt-results.txt,txt`，沿 P14j 相同的 Hidden/offscreen/software、显式插件路径及禁用 QML 磁盘缓存配置。红绿结果与完整应用集成边界见 [P14k 报告](../../docs/verification/p14k-main-entry-motion.md)。
