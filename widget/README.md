@@ -10,6 +10,8 @@ P12d 的 ActionService 先按现有模型匹配、再按已有指纹索引解析
 
 # widget
 
+P04r 的 Widgets 预览正文保留只读鼠标选择，并通过 Tab 进入正文。正文局部焦点边框保持原尺寸，Down、PageDown、Home、End 沿用 Qt 导航。当前可见正文实际获得焦点时，Ctrl+Home/End 滚动到首尾，正反 Tab、Space/Esc 关闭及 Enter 粘贴沿用对话框入口。
+
 P10h 为共享 session 的 `updateItemText` 增加打开版本参数，保存前核对当前磁盘与模型。原即时编辑签名继续提供调用时取当前版本的兼容入口，成功保存及 Undo 沿用最新磁盘元信息。
 
 P08c 的共享发布控制器在原格式首次导出失败后，只通过条目记录的非空 `sourceFilePath` 恢复载荷。原文件缺失或损坏时发布失败，条目可在原文件恢复后重试。有效驻留 MIME、v4–v7 原路径 loader、同文件 MIME offset 重定位及原来源的纯文本降级继续复用既有读取与导出逻辑。

@@ -1,7 +1,7 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered previews with shrinkable literal headers and keyboard-focused header actions; close/hide invalidates pending reveal and image-fit callbacks.
+// output: Screen-centered previews with keyboard-reachable read-only body scrolling and header actions; close/hide invalidates pending reveal and image-fit callbacks.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
-// update: If I change, update this header block and my folder README.md (bounded headers, scoped focus, and close/hide request invalidation).
+// update: If I change, update this header block and my folder README.md (body keyboard scrolling, scoped focus, and close/hide request invalidation).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
 #include "SurfacePainter.h"
 #include "AuroraChrome.h"
@@ -581,12 +581,13 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
     ui_.browser->setFont(previewFont);
     ui_.browser->document()->setDefaultFont(previewFont);
     ui_.browser->setCursorWidth(0);
-    ui_.browser->setFocusPolicy(Qt::NoFocus);
     ui_.browser->setOpenLinks(false);
     ui_.browser->setOpenExternalLinks(false);
     ui_.browser->setReadOnly(true);
     ui_.browser->setUndoRedoEnabled(false);
     ui_.browser->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    ui_.browser->setFocusPolicy(Qt::TabFocus);
+    ui_.browser->setTabChangesFocus(true);
     ui_.browser->setContextMenuPolicy(Qt::DefaultContextMenu);
     ui_.browser->installEventFilter(this);
     ui_.browser->viewport()->installEventFilter(this);
@@ -1073,6 +1074,7 @@ void ClipboardItemPreviewDialog::applyTheme(bool dark) {
     setStyleSheet(AuroraChrome::styleSheet(darkTheme_)
                   + QStringLiteral(
                       "QTextBrowser#auroraWell { font-size: 15px; padding: 12px 14px; }"
+                      "QTextBrowser#auroraWell:focus { border-color: #5B8DEF; }"
                       "QWidget#auroraSegment QPushButton { min-height: 24px; max-height: 24px;"
                       "  padding: 0 11px; border: 2px solid transparent; }"
                       "QWidget#auroraSegment QPushButton:focus { border-color: #5B8DEF; }"
@@ -1180,6 +1182,17 @@ bool ClipboardItemPreviewDialog::handleImageZoomKey(QKeyEvent *event) {
 bool ClipboardItemPreviewDialog::eventFilter(QObject *watched, QEvent *event) {
     if (event->type() == QEvent::KeyPress) {
         auto *keyEvent = static_cast<QKeyEvent *>(event);
+        if (ui_.browser && ui_.contentLayout->currentWidget() == ui_.browser
+            && ui_.browser->isVisible() && ui_.browser->hasFocus()
+            && (watched == ui_.browser || watched == ui_.browser->viewport())
+            && keyEvent->modifiers() == Qt::ControlModifier
+            && (keyEvent->key() == Qt::Key_Home || keyEvent->key() == Qt::Key_End)) {
+            auto *scrollbar = ui_.browser->verticalScrollBar();
+            scrollbar->setValue(keyEvent->key() == Qt::Key_Home
+                ? scrollbar->minimum() : scrollbar->maximum());
+            keyEvent->accept();
+            return true;
+        }
         if (handleImageZoomKey(keyEvent)) {
             return true;
         }

@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04r 新增 `widgetsPreviewBodySupportsKeyboardScroll`，浅深主题分别覆盖 240 行纯文本和富文本，通过真实焦点与 Tab 进入正文，核对焦点边框、Down/PageDown、Ctrl+Home/End、原生 Home/End、正反 Tab、无焦点陈旧投递及 Return/Enter/Space/Esc。合成样本仅运行于独立 offscreen 测试 profile，执行结果与原生边界见 `docs/verification/p04r-preview-body-keyboard-scroll.md`。
+
 P03h 新增独立 Qt Quick Test `tst_toolbarFocus.qml`，通过相对导入加载真实 PanelToolbar 与 PanelTokens。普通浅深及两套合成高对比色板分别覆盖内建历史、自定义看板的正反 Tab 焦点像素、外尺寸稳定和 Space 单次派发。窄工具栏检查每个经过的看板均完整揭示，选中焦点轮廓可见，Tab 本身不切板。高对比关闭时核对普通焦点帧恢复。
 
 Windows 工具链准备完成后运行 `qmltestrunner.exe -input tests/quick/tst_toolbarFocus.qml -o build/p03h/results.txt,txt`。沿用 Hidden/offscreen/software、显式平台插件路径和 QML_DISABLE_DISK_CACHE=1。夹具通过 FontLoader 读取本机 C:/Windows/Fonts/segoeui.ttf 作为合成英文样本字体，未复制或打包字体文件。完整窗口抓帧经 mapToItem 定位按钮采样，相关红绿证据及原生边界见 [P03h 报告](../../docs/verification/p03h-selected-board-focus.md)。

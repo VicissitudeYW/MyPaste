@@ -3,6 +3,7 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-06。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P04r｜Widgets 预览正文键盘滚动。Quick Debug exit0，浅深纯/富文本及头部/关闭相邻共22 PASS / 0 FAIL / 0 SKIP、12948ms，PID41332已退出，五保护摘要一致。两组独立Verifier与干净Skeptic均PASS、确认缺陷0项，短正文与原生边界见 `docs/verification/p04r-preview-body-keyboard-scroll.md`。
 - [x] P14m｜Widgets 大预览关闭生命周期。Quick Debug exit0，新增关闭/重开及P04k/n/o相邻宿主共25/0/0、12869ms，P04p真实源组件10/0/0、392ms。两登记PID退出，五保护摘要一致，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项。零延时适配、显式hide与原生边界见 `docs/verification/p14m-preview-close-lifecycle.md`。
 
 - [x] P04q｜链接正文长令牌完整纯文本换行。最终真实源14/0/0、P04p相邻10/0/0，完整Quick Debug exit0，宿主相邻15/0/0，十个登记PID退出，643保护摘要一致。两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项，原始失败、OOM、不同夹具及原生边界见 `docs/verification/p04q-link-long-token.md`。
@@ -89,6 +90,7 @@
   - [x] P03d｜工具栏 IME 禁用状态反馈。2026-12-06 完成清除、导航及新建文本的内容变淡，浅深与宽窄合成离屏验证及独立审查通过，原生 IME 等边界见正式报告。
   - [x] P03e｜搜索筛选区窄窗口呈现与可达性。2026-12-06 完成单行横向筛选、最低 120 DIP 框宽与焦点揭示，单个 268×168 窗口的实际 Text、正反 Tab、弹窗边界及筛选/清除契约和独立审查通过，尺寸变化与原生边界见正式报告。
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
+  - [x] P04r｜Widgets 预览正文键盘滚动。2026-12-06 完成正文 TabFocus、等外尺寸焦点边框与局部 Ctrl+Home/End，正常只读导航、正反Tab及关粘贴契约与相邻回归22/0/0，三份独立审查PASS，动态与原生边界见正式报告。
   - [x] P04p｜链接预览正文复制按钮键盘焦点反馈。2026-12-06 完成四动作 TabFocus、非自动默认、等外尺寸轮廓和长参数焦点滚动揭示。源组件最终10/0/0、同夹具旧源4/6/0、完整Quick Debug exit0、宿主相邻15/0/0，三份独立审查PASS，Return与原生边界见正式报告。
   - [x] P04o｜Widgets 大预览长标题与来源名宽度约束。2026-12-06 完成水平可收缩与字面右省略，完整 text()/tooltip 和原生 sizeHint 保留。六个浅深合成文本行及 P04k/P04n 相邻回归、两组独立 Verifier 与干净 Skeptic 通过，屏幕和原生提示边界见正式报告。
   - [x] P04n｜Widgets 大预览头部操作键盘焦点反馈。2026-12-06 完成五个动作与关闭按钮的 TabFocus、局部等外尺寸轮廓及初始焦点。浅深主题文本/图片/链接正反 Tab、Space 单次意图和 Return/Space/Esc 语义契约及独立审查通过，工程尺寸与原生边界见正式报告。
@@ -162,6 +164,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-06 P04r 正文键盘滚动 -> commit `e2b8b0e`（收尾 amend 前），`docs/verification/p04r-preview-body-keyboard-scroll.md`。mouse-only后设置TabFocus，Ctrl首尾仅当前可见聚焦正文接受。Quick Debug exit0、宿主22/0/0，三独立审查PASS，短正文/切页静态边界与原生验收保留。
+
 - 2026-12-06 P14m 大预览关闭生命周期 -> commit `5d1daf7`（收尾 amend 前），`docs/verification/p14m-preview-close-lifecycle.md`。reject/close/显式hide推进token并清pending，两处0ms适配捕获代次。完整Quick Debug exit0，宿主25/0/0、P04p组件10/0/0，三独立审查PASS，关闭后重开及原生边界保留。
 
 - 2026-12-06 P04q 链接正文长令牌 -> commit `5cd3e48`（收尾 amend 前），`docs/verification/p04q-link-long-token.md`。局部可选择纯文本文档按实际宽度报告完整高度，主题字体显式同步。最终源14/0/0、P04p10/0/0、宿主15/0/0，三独立审查PASS；不同夹具、OOM与原生边界保留。

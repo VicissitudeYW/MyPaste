@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -1557,6 +1557,101 @@ private slots:
             QTextDocument tooltip;
             tooltip.setHtml(label->toolTip());
             QCOMPARE(tooltip.toPlainText(), label->text());
+        }
+    }
+    void widgetsPreviewBodySupportsKeyboardScroll_data() {
+        QTest::addColumn<bool>("dark");
+        QTest::addColumn<bool>("rich");
+        for (bool dark : {false, true}) {
+            for (bool rich : {false, true}) {
+                const QByteArray name = QByteArray(dark ? "dark-" : "light-") + (rich ? "rich" : "plain");
+                QTest::newRow(name.constData()) << dark << rich;
+            }
+        }
+    }
+    void widgetsPreviewBodySupportsKeyboardScroll() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QFETCH(bool, dark);
+        QFETCH(bool, rich);
+        ClipboardItemPreviewDialog dialog;
+        const auto cleanup = qScopeGuard([&] { dialog.close(); });
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        auto *close = dialog.findChild<QToolButton *>("auroraClose");
+        QVERIFY(browser && close);
+        QMimeData mime;
+        QStringList lines;
+        for (int line = 0; line < 240; ++line) lines << QStringLiteral("Synthetic body line %1").arg(line);
+        const QString text = lines.join('\n');
+        mime.setText(text);
+        if (rich) mime.setHtml(QStringLiteral("<p>%1</p>").arg(lines.join(QStringLiteral("</p><p>"))));
+        ClipboardItem item(QPixmap(), &mime);
+        item.setName(QStringLiteral("p04r-body"));
+        QCOMPARE(item.getContentType(), rich ? RichText : Text);
+        const auto tabToBody = [&] {
+            for (int step = 0; step < 16 && QApplication::focusWidget() != browser; ++step) {
+                auto *focused = QApplication::focusWidget();
+                if (!focused) return false;
+                QTest::keyClick(focused, Qt::Key_Tab);
+            }
+            return QApplication::focusWidget() == browser;
+        };
+        QSignalSpy paste(&dialog, &ClipboardItemPreviewDialog::pasteRequested);
+        dialog.showItem(item);
+        QTRY_VERIFY(dialog.isVisible());
+        QTRY_VERIFY(browser->toPlainText().contains(QStringLiteral("Synthetic body line 239")));
+        dialog.applyTheme(dark);
+        QTRY_COMPARE(QApplication::focusWidget(), &dialog);
+        QVERIFY(browser->isReadOnly());
+        QCOMPARE(browser->textInteractionFlags(), Qt::TextInteractionFlags(Qt::TextSelectableByMouse));
+        QCOMPARE(browser->focusPolicy(), Qt::TabFocus);
+        QVERIFY(browser->tabChangesFocus());
+        auto *scrollbar = browser->verticalScrollBar();
+        QTRY_VERIFY(scrollbar->maximum() > 0);
+        const QRect geometry = browser->geometry();
+        QVERIFY(tabToBody());
+        QCOMPARE(browser->geometry(), geometry);
+        const auto edge = browser->grab().toImage();
+        QCOMPARE(edge.pixelColor(edge.width() / 2, 0), QColor(QStringLiteral("#5B8DEF")));
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
+        QTRY_VERIFY(scrollbar->value() > 0);
+        const int afterDown = scrollbar->value();
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_PageDown);
+        QTRY_VERIFY(scrollbar->value() > afterDown);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_End, Qt::ControlModifier);
+        QCOMPARE(scrollbar->value(), scrollbar->maximum());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Home, Qt::ControlModifier);
+        QCOMPARE(scrollbar->value(), scrollbar->minimum());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_End);
+        QCOMPARE(scrollbar->value(), scrollbar->maximum());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Home);
+        QCOMPARE(scrollbar->value(), scrollbar->minimum());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_COMPARE(QApplication::focusWidget(), close);
+        // Even direct stale delivery must not scroll a browser without focus.
+        QKeyEvent stale(QEvent::KeyPress, Qt::Key_End, Qt::ControlModifier);
+        QCoreApplication::sendEvent(browser, &stale);
+        QCOMPARE(scrollbar->value(), scrollbar->minimum());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+        QTRY_COMPARE(QApplication::focusWidget(), browser);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+        QVERIFY(QApplication::focusWidget() != browser);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_COMPARE(QApplication::focusWidget(), browser);
+        QCOMPARE(paste.count(), 0);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+        QCOMPARE(paste.count(), 1);
+        QCOMPARE(qvariant_cast<ClipboardItem>(paste.last().at(0)).getName(), item.getName());
+        dialog.close();
+        for (int key : {int(Qt::Key_Enter), int(Qt::Key_Space), int(Qt::Key_Escape)}) {
+            dialog.showItem(item);
+            QTRY_VERIFY(dialog.isVisible());
+            QVERIFY(tabToBody());
+            const int before = paste.count();
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key(key));
+            QCOMPARE(paste.count(), before + (key == Qt::Key_Enter ? 1 : 0));
+            if (key != Qt::Key_Enter) QTRY_VERIFY(!dialog.isVisible());
+            dialog.close();
         }
     }
     void widgetsPreviewActionsSupportKeyboardFocus_data() {
