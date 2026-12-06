@@ -42,6 +42,8 @@
 
 - P15h 已完成 83 份 QtBase 嵌入材料原件，双白名单和来源表扩至 91 份原件。十三项检查分两轮通过，实际 111 项材料与 164 项旧载荷摘要核对通过，应用执行 0 次。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。初轮临时 994 断言原因仅有执行者说明，旧包与分轮边界见 `docs/verification/p15h-qtbase-embedded-materials.md`。有限样式核对未确认新源码缺口，接续 QtDeclarative 与 QtSvg 已确认材料批次。
 
+- P15i 已完成 13 份 QtDeclarative/QtSvg 原件及双脚本接入，31 项检查分两轮通过，实际 126 项材料、164 项旧载荷摘要一致，应用执行 0 次。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。旧 stale 断言及 QtBase 来源表单独缺失未复验等边界见 `docs/verification/p15i-qml-svg-materials.md`。接续当前源码 Release 便携包构建与材料核验。
+
 ## 未完成切片
 
 ### 样式阶段
@@ -89,6 +91,7 @@
 - [ ] P11｜图片文字、颜色与保存为文件。P11a–d 已完成颜色识别、OCR 即时搜索、内容保存及词框高亮。真实 OCR 引擎、倾斜图视觉、原生选择器及焦点恢复待验收。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15i｜QtDeclarative 与 QtSvg 嵌入材料批次。2026-12-06 完成两个固定官方提交的 13 份原件、模块来源表及双脚本接入。31 项检查分两轮通过，126 项材料与 164 项旧载荷摘要一致，独立审查通过。整体保持 partial，覆盖和交付边界见正式报告。
   - [x] P15h｜QtBase 嵌入组件材料批次。2026-12-06 按同一固定提交补齐 83 份许可、attribution、作者及版权承载原件，来源表与双白名单扩至 91 份原件。十三项分轮材料检查与独立审查通过，整体状态保持 partial，旧载荷、SBOM 与完整版权范围见正式报告。
   - [x] P15g｜包内 JPEG 插件的 libjpeg-turbo 3.2.0 原件。2026-12-06 按 QtBase 固定提交保存五份许可、版权及 attribution 文件，接入来源表、离线收集与打包核验。十三项材料检查与独立审查通过，整体状态保持 partial，旧包及 SBOM 差异边界见正式报告。
   - [x] P15f｜QtBase 6.11.2 三份主许可原件。2026-12-06 按本机 SBOM 对应的官方完整提交保存 GPLv2、GPLv3、LGPLv3 原始字节与来源表，接入离线收集、材料索引和打包核验。十三项定向检查及独立审查通过，整体许可状态保持 partial，交付边界见正式报告。
@@ -111,6 +114,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 P15i QML/SVG 嵌入材料 -> commit `e8c1c44`（收尾 amend 前），`docs/verification/p15i-qml-svg-materials.md`。13 份原件和两表按原字节保存，三模块 repo107，108 暂存 blob 一致。31 项分轮通过，QtBase 来源表单独缺失未复验。
 
 - 2026-12-06 P15h QtBase 嵌入材料 -> commit `ece2175`（收尾 amend 前），`docs/verification/p15h-qtbase-embedded-materials.md`。83 原件保留响应字节，八个精确路径保留上游空白。分轮检查和临时夹具失败证据边界明确保留。
 

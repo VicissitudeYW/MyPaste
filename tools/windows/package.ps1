@@ -1,4 +1,4 @@
-# input: The bootstrap toolchain manifest, checked-in QtBase license, attribution, author and copyright-bearing originals and this source checkout with Qt Quick.
+# input: The bootstrap toolchain manifest, checked-in QtBase, QtDeclarative and QtSvg originals with module provenance and this source checkout with Qt Quick.
 # output: A new repository-local Release portable ZIP and package-result.json with binary and licensing material hashes.
 # pos: Windows portable packaging through build.ps1 configuration and the CMake package target.
 # update: When changing this script, update tools/windows/README.md.
@@ -300,37 +300,63 @@ try {
         'util/gradientgen/LICENSE.WEBGRADIENTS.txt',
         'util/gradientgen/qt_attribution.json'
     )
-    $repoMaterialSources = @($qtbaseLicensePaths + 'SOURCES.tsv' | ForEach-Object { $qtbaseSourcePrefix + $_ })
-    foreach ($sourceRelativePath in $repoMaterialSources) {
-        $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
-        if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
-            $expectedSources.Add("repo/$sourceRelativePath", $sourcePath)
-        } elseif (Test-Path -LiteralPath $sourcePath) {
-            throw "Expected repository material is not a file: $sourceRelativePath"
-        } else { [void]$expectedMissing.Add("repo/$sourceRelativePath") }
-    }
-    $provenancePath = Resolve-LicensingPath $repoRoot ($qtbaseSourcePrefix + 'SOURCES.tsv')
-    if (Test-Path -LiteralPath $provenancePath -PathType Leaf) {
-        $provenanceLines = @(Get-Content -LiteralPath $provenancePath -Encoding utf8)
-        if ($provenanceLines.Count -ne ($qtbaseLicensePaths.Count + 1) -or $provenanceLines[0] -cne "Path`tCommit`tUrl`tBytes`tSha256") {
-            throw 'Invalid QtBase provenance TSV header or record count.'
-        }
-        $provenancePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        foreach ($line in $provenanceLines | Select-Object -Skip 1) {
-            $fields = $line.Split("`t")
-            if ($fields.Count -ne 5) { throw 'Malformed QtBase provenance row.' }
-            $relativePath, $commit, $url, $bytes, $sha256 = $fields
-            $expectedUrl = "https://code.qt.io/cgit/qt/qtbase.git/plain/${relativePath}?id=$qtbaseCommit"
-            if ($relativePath -cnotin $qtbaseLicensePaths -or -not $provenancePaths.Add($relativePath) -or
-                $commit -cne $qtbaseCommit -or $url -cne $expectedUrl -or
-                $bytes -cnotmatch '^[0-9]+$' -or $sha256 -cnotmatch '^[0-9a-f]{64}$') {
-                throw "Invalid QtBase provenance record: $relativePath"
-            }
-            $sourcePath = Resolve-LicensingPath $repoRoot ($qtbaseSourcePrefix + $relativePath)
+    $qtdeclarativeLicensePaths = @(
+        'LICENSES/Unlicense.txt',
+        'src/3rdparty/masm/assembler/MacroAssemblerX86_64.h',
+        'src/3rdparty/masm/disassembler/udis86/udis86.h',
+        'src/3rdparty/masm/LICENSE',
+        'src/3rdparty/masm/qt_attribution.json',
+        'src/3rdparty/masm/REUSE.toml',
+        'src/3rdparty/yoga/LICENSE',
+        'src/3rdparty/yoga/qt_attribution.json',
+        'src/3rdparty/yoga/REUSE.toml',
+        'src/3rdparty/yoga/Yoga.h'
+    )
+    $qtsvgLicensePaths = @(
+        'src/svg/LICENSE.XSVG.txt',
+        'src/svg/qt_attribution.json',
+        'src/svg/REUSE.toml'
+    )
+    $repoModules = @(
+        @{ name = 'qtbase'; label = 'QtBase'; sourcePrefix = $qtbaseSourcePrefix; commit = $qtbaseCommit; paths = $qtbaseLicensePaths },
+        @{ name = 'qtdeclarative'; label = 'QtDeclarative'; sourcePrefix = 'third_party/licenses/qtdeclarative-6.11.2/'; commit = '4e3399c26ec57246c08de019cfcbda8d23604cfa'; paths = $qtdeclarativeLicensePaths },
+        @{ name = 'qtsvg'; label = 'QtSvg'; sourcePrefix = 'third_party/licenses/qtsvg-6.11.2/'; commit = '17ca512f903f935282ebeca496aac5d11ba4199a'; paths = $qtsvgLicensePaths }
+    )
+    $repoMaterialSources = @()
+    foreach ($module in $repoModules) {
+        $moduleMaterialSources = @($module.paths + 'SOURCES.tsv' | ForEach-Object { $module.sourcePrefix + $_ })
+        $repoMaterialSources += $moduleMaterialSources
+        foreach ($sourceRelativePath in $moduleMaterialSources) {
+            $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
             if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
-                if ((Get-Item -LiteralPath $sourcePath).Length.ToString([Globalization.CultureInfo]::InvariantCulture) -cne $bytes -or
-                    (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ine $sha256) {
-                    throw "QtBase material differs from provenance: $relativePath"
+                $expectedSources.Add("repo/$sourceRelativePath", $sourcePath)
+            } elseif (Test-Path -LiteralPath $sourcePath) {
+                throw "Expected repository material is not a file: $sourceRelativePath"
+            } else { [void]$expectedMissing.Add("repo/$sourceRelativePath") }
+        }
+        $provenancePath = Resolve-LicensingPath $repoRoot ($module.sourcePrefix + 'SOURCES.tsv')
+        if (Test-Path -LiteralPath $provenancePath -PathType Leaf) {
+            $provenanceLines = @(Get-Content -LiteralPath $provenancePath -Encoding utf8)
+            if ($provenanceLines.Count -ne ($module.paths.Count + 1) -or $provenanceLines[0] -cne "Path`tCommit`tUrl`tBytes`tSha256") {
+                throw "Invalid $($module.label) provenance TSV header or record count."
+            }
+            $provenancePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($line in $provenanceLines | Select-Object -Skip 1) {
+                $fields = $line.Split("`t")
+                if ($fields.Count -ne 5) { throw "Malformed $($module.label) provenance row." }
+                $relativePath, $commit, $url, $bytes, $sha256 = $fields
+                $expectedUrl = "https://code.qt.io/cgit/qt/$($module.name).git/plain/${relativePath}?id=$($module.commit)"
+                if ($relativePath -cnotin $module.paths -or -not $provenancePaths.Add($relativePath) -or
+                    $commit -cne $module.commit -or $url -cne $expectedUrl -or
+                    $bytes -cnotmatch '^[0-9]+$' -or $sha256 -cnotmatch '^[0-9a-f]{64}$') {
+                    throw "Invalid $($module.label) provenance record: $relativePath"
+                }
+                $sourcePath = Resolve-LicensingPath $repoRoot ($module.sourcePrefix + $relativePath)
+                if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
+                    if ((Get-Item -LiteralPath $sourcePath).Length.ToString([Globalization.CultureInfo]::InvariantCulture) -cne $bytes -or
+                        (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ine $sha256) {
+                        throw "$($module.label) material differs from provenance: $relativePath"
+                    }
                 }
             }
         }

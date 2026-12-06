@@ -242,7 +242,12 @@ The package additionally collects 83 QtBase originals for Core, Gui, Network
 and Windows plugin dependencies, including HarfBuzz, FreeType, PCRE2/SLJIT,
 compression, image and graphics component materials. The adjacent `SOURCES.tsv`
 records the fixed official source commit, URLs, byte lengths and SHA-256 values
-for all 91 originals and is checked against available files. Collection uses local files offline. The headers retain the
+for all 91 originals and is checked against available files. Another 10
+QtDeclarative and three QtSvg originals cover masm, Yoga and XSVG, including
+license texts, attribution, REUSE mappings and selected copyright-bearing
+headers. Their module-specific directories and source records under
+`licenses/qt/` retain their own fixed official commits. Collection and package
+verification check 104 originals and three source records offline. The headers retain the
 directly observed zlib 1.3.2 and libpng 1.6.58 versions and original copyright
 and permission text under `licenses/qt/include/`. The package
 includes source/package SHA-256 material indexes and an actual payload index.

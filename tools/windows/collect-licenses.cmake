@@ -1,4 +1,4 @@
-# input: Absolute package/source roots, checked-in QtBase license, attribution, author and copyright-bearing originals and local toolchain roots.
+# input: Absolute package/source roots, checked-in QtBase, QtDeclarative and QtSvg originals with module provenance and local toolchain roots.
 # output: Original materials, provenance, THIRD_PARTY_NOTICES.md and partial-status/hash indexes in the package.
 # pos: Windows package target material collection immediately before ZIP creation.
 # update: When changing this script, update tools/windows/README.md and root readme.md.
@@ -172,6 +172,7 @@ foreach(_name gcc winpthreads mingw-w64)
 endforeach()
 
 set(_qtbase_root "third_party/licenses/qtbase-6.11.2")
+set(_qtbase_label "QtBase")
 set(_qtbase_commit "ef55f427f2c8b410d34f8a7681020a3000cf6866")
 set(_qtbase_license_paths
     LICENSES/GPL-2.0-only.txt
@@ -265,67 +266,95 @@ set(_qtbase_license_paths
     src/gui/vulkan/qt_attribution.json
     util/gradientgen/LICENSE.WEBGRADIENTS.txt
     util/gradientgen/qt_attribution.json)
-set(_repo_materials "")
-foreach(_path IN ITEMS ${_qtbase_license_paths} SOURCES.tsv)
-    set(_relative "${_qtbase_root}/${_path}")
-    set(_source "${MPASTE_SOURCE_ROOT}/${_relative}")
-    _mpaste_assert_plain_ancestry("${_source}")
-    if(IS_DIRECTORY "${_source}")
-        message(FATAL_ERROR "Expected a repository material file: ${_source}")
-    elseif(EXISTS "${_source}")
-        list(APPEND _repo_materials "${_relative}")
-    else()
-        string(APPEND _missing_lines "MissingMaterial\trepo\t${_relative}\n")
-    endif()
-endforeach()
+set(_qtdeclarative_root "third_party/licenses/qtdeclarative-6.11.2")
+set(_qtdeclarative_label "QtDeclarative")
+set(_qtdeclarative_commit "4e3399c26ec57246c08de019cfcbda8d23604cfa")
+set(_qtdeclarative_license_paths
+    LICENSES/Unlicense.txt
+    src/3rdparty/masm/assembler/MacroAssemblerX86_64.h
+    src/3rdparty/masm/disassembler/udis86/udis86.h
+    src/3rdparty/masm/LICENSE
+    src/3rdparty/masm/qt_attribution.json
+    src/3rdparty/masm/REUSE.toml
+    src/3rdparty/yoga/LICENSE
+    src/3rdparty/yoga/qt_attribution.json
+    src/3rdparty/yoga/REUSE.toml
+    src/3rdparty/yoga/Yoga.h)
+set(_qtsvg_root "third_party/licenses/qtsvg-6.11.2")
+set(_qtsvg_label "QtSvg")
+set(_qtsvg_commit "17ca512f903f935282ebeca496aac5d11ba4199a")
+set(_qtsvg_license_paths
+    src/svg/LICENSE.XSVG.txt
+    src/svg/qt_attribution.json
+    src/svg/REUSE.toml)
 
-set(_provenance "${MPASTE_SOURCE_ROOT}/${_qtbase_root}/SOURCES.tsv")
-if(EXISTS "${_provenance}")
-    file(STRINGS "${_provenance}" _provenance_lines ENCODING UTF-8)
-    list(LENGTH _qtbase_license_paths _expected_record_count)
-    math(EXPR _expected_line_count "${_expected_record_count} + 1")
-    list(LENGTH _provenance_lines _line_count)
-    if(NOT _line_count EQUAL _expected_line_count)
-        message(FATAL_ERROR "QtBase provenance must contain a header and ${_expected_record_count} records")
-    endif()
-    list(GET _provenance_lines 0 _header)
-    if(NOT _header STREQUAL "Path\tCommit\tUrl\tBytes\tSha256")
-        message(FATAL_ERROR "Invalid QtBase provenance TSV header")
-    endif()
-    list(REMOVE_AT _provenance_lines 0)
-    set(_seen_paths "")
-    foreach(_line IN LISTS _provenance_lines)
-        string(REPLACE "\t" ";" _fields "${_line}")
-        list(LENGTH _fields _field_count)
-        if(NOT _field_count EQUAL 5)
-            message(FATAL_ERROR "Malformed QtBase provenance row")
-        endif()
-        list(GET _fields 0 _path)
-        list(GET _fields 1 _commit)
-        list(GET _fields 2 _url)
-        list(GET _fields 3 _bytes)
-        list(GET _fields 4 _sha256)
-        list(FIND _qtbase_license_paths "${_path}" _expected_index)
-        list(FIND _seen_paths "${_path}" _seen_index)
-        string(LENGTH "${_sha256}" _hash_length)
-        set(_expected_url "https://code.qt.io/cgit/qt/qtbase.git/plain/${_path}?id=${_qtbase_commit}")
-        if(_expected_index EQUAL -1 OR NOT _seen_index EQUAL -1 OR
-                NOT _commit STREQUAL _qtbase_commit OR NOT _url STREQUAL _expected_url OR
-                NOT _bytes MATCHES "^[0-9]+$" OR NOT _hash_length EQUAL 64 OR
-                NOT _sha256 MATCHES "^[0-9a-f]+$")
-            message(FATAL_ERROR "Invalid QtBase provenance record: ${_path}")
-        endif()
-        list(APPEND _seen_paths "${_path}")
-        set(_source "${MPASTE_SOURCE_ROOT}/${_qtbase_root}/${_path}")
-        if(EXISTS "${_source}")
-            file(SIZE "${_source}" _actual_bytes)
-            file(SHA256 "${_source}" _actual_sha256)
-            if(NOT _actual_bytes EQUAL _bytes OR NOT _actual_sha256 STREQUAL _sha256)
-                message(FATAL_ERROR "QtBase material differs from provenance: ${_path}")
-            endif()
+set(_repo_materials "")
+foreach(_module qtbase qtdeclarative qtsvg)
+    set(_module_root "${_${_module}_root}")
+    set(_module_label "${_${_module}_label}")
+    set(_module_commit "${_${_module}_commit}")
+    set(_module_license_paths "${_${_module}_license_paths}")
+    foreach(_path IN ITEMS ${_module_license_paths} SOURCES.tsv)
+        set(_relative "${_module_root}/${_path}")
+        set(_source "${MPASTE_SOURCE_ROOT}/${_relative}")
+        _mpaste_assert_plain_ancestry("${_source}")
+        if(IS_DIRECTORY "${_source}")
+            message(FATAL_ERROR "Expected a repository material file: ${_source}")
+        elseif(EXISTS "${_source}")
+            list(APPEND _repo_materials "${_relative}")
+        else()
+            string(APPEND _missing_lines "MissingMaterial\trepo\t${_relative}\n")
         endif()
     endforeach()
-endif()
+
+    set(_provenance "${MPASTE_SOURCE_ROOT}/${_module_root}/SOURCES.tsv")
+    if(EXISTS "${_provenance}")
+        file(STRINGS "${_provenance}" _provenance_lines ENCODING UTF-8)
+        list(LENGTH _module_license_paths _expected_record_count)
+        math(EXPR _expected_line_count "${_expected_record_count} + 1")
+        list(LENGTH _provenance_lines _line_count)
+        if(NOT _line_count EQUAL _expected_line_count)
+            message(FATAL_ERROR "${_module_label} provenance must contain a header and ${_expected_record_count} records")
+        endif()
+        list(GET _provenance_lines 0 _header)
+        if(NOT _header STREQUAL "Path\tCommit\tUrl\tBytes\tSha256")
+            message(FATAL_ERROR "Invalid ${_module_label} provenance TSV header")
+        endif()
+        list(REMOVE_AT _provenance_lines 0)
+        set(_seen_paths "")
+        foreach(_line IN LISTS _provenance_lines)
+            string(REPLACE "\t" ";" _fields "${_line}")
+            list(LENGTH _fields _field_count)
+            if(NOT _field_count EQUAL 5)
+                message(FATAL_ERROR "Malformed ${_module_label} provenance row")
+            endif()
+            list(GET _fields 0 _path)
+            list(GET _fields 1 _commit)
+            list(GET _fields 2 _url)
+            list(GET _fields 3 _bytes)
+            list(GET _fields 4 _sha256)
+            list(FIND _module_license_paths "${_path}" _expected_index)
+            list(FIND _seen_paths "${_path}" _seen_index)
+            string(LENGTH "${_sha256}" _hash_length)
+            set(_expected_url "https://code.qt.io/cgit/qt/${_module}.git/plain/${_path}?id=${_module_commit}")
+            if(_expected_index EQUAL -1 OR NOT _seen_index EQUAL -1 OR
+                    NOT _commit STREQUAL _module_commit OR NOT _url STREQUAL _expected_url OR
+                    NOT _bytes MATCHES "^[0-9]+$" OR NOT _hash_length EQUAL 64 OR
+                    NOT _sha256 MATCHES "^[0-9a-f]+$")
+                message(FATAL_ERROR "Invalid ${_module_label} provenance record: ${_path}")
+            endif()
+            list(APPEND _seen_paths "${_path}")
+            set(_source "${MPASTE_SOURCE_ROOT}/${_module_root}/${_path}")
+            if(EXISTS "${_source}")
+                file(SIZE "${_source}" _actual_bytes)
+                file(SHA256 "${_source}" _actual_sha256)
+                if(NOT _actual_bytes EQUAL _bytes OR NOT _actual_sha256 STREQUAL _sha256)
+                    message(FATAL_ERROR "${_module_label} material differs from provenance: ${_path}")
+                endif()
+            endif()
+        endforeach()
+    endif()
+endforeach()
 
 set(_notices_source "${MPASTE_SOURCE_ROOT}/THIRD_PARTY_NOTICES.md")
 _mpaste_assert_plain_ancestry("${_notices_source}")
@@ -389,6 +418,7 @@ string(APPEND _status "The following block records unavailable expected sources 
 string(APPEND _status "```text\nMaterialsStatus=partial\n${_missing_lines}```\n\n")
 string(APPEND _status "When available, the original Qt include/QtZlib/zlib.h and include/QtPng/png.h files are copied in full under licenses/qt/include/. The supplied headers declare zlib 1.3.2 and libpng 1.6.58 and contain their original copyright and permission text, including libpng license versions 1 and 2.\n\n")
 string(APPEND _status "Checked-in QtBase 6.11.2 main license texts, libjpeg-turbo 3.2.0 originals and embedded-component license, attribution, author and copyright-bearing materials are copied with SOURCES.tsv under licenses/qt/qtbase-6.11.2/, preserving their source-relative paths. The provenance records the fixed official source commit, URLs, byte lengths and SHA-256 values. When present, that record is checked against every available original before copying. Package collection requires no network access.\n\n")
+string(APPEND _status "Checked-in QtDeclarative 6.11.2 masm and Yoga materials and QtSvg 6.11.2 XSVG materials are copied under licenses/qt/qtdeclarative-6.11.2/ and licenses/qt/qtsvg-6.11.2/ with each module's SOURCES.tsv. These bounded batches retain original license, attribution, REUSE and copyright-bearing bytes and use the same fixed-commit provenance checks.\n\n")
 string(APPEND _status "Collection remains partial even when every expected local source is available. Open items include complete Qt and embedded third-party material coverage, resource provenance and component-specific terms, and corresponding source provision and other license obligations.\n\n")
 string(APPEND _status "The original Qt module SBOM files retain upstream scope and checksums. A prior audit found differences between their recorded DLL checksums and the local Qt binaries, with the cause unproven. The payload index records actual package bytes and does not assert equality with SBOM checksums. Qt commercial license options in upstream materials do not establish authorization for this fork. See THIRD_PARTY_NOTICES.md.\n")
 file(MAKE_DIRECTORY "${MPASTE_PACKAGE_DIR}/licenses")

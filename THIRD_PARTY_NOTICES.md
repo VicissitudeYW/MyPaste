@@ -61,8 +61,26 @@ PCRE2 refers to `deps/sljit/LICENSE`, while its Qt attribution specifies the
 included root `LICENSE-SLJIT`. Smooth scaling refers to `COPYING.PLAIN`, while
 `LICENSE.QIMAGETRANSFORM.txt` contains the BSD-2-Clause and Imlib2 texts. The
 complete per-file HarfBuzz and smooth-scaling copyright lists remain open.
-QtDeclarative and QtSvg embedded materials, including QML masm, QuickLayouts
-yoga and SVG xsvg, also require further collection.
+
+The package also includes 10 QtDeclarative originals under
+`licenses/qt/qtdeclarative-6.11.2/` and three QtSvg originals under
+`licenses/qt/qtsvg-6.11.2/`. Each module has its own `SOURCES.tsv`, fixed official
+commit, URLs, byte lengths and SHA-256 values. The commits are
+`4e3399c26ec57246c08de019cfcbda8d23604cfa` for QtDeclarative and
+`17ca512f903f935282ebeca496aac5d11ba4199a` for QtSvg, matching their local SBOM
+source locations and upstream v6.11.2 tags.
+
+| Material group | Included originals |
+| --- | --- |
+| JavaScriptCore Macro Assembler | Main BSD-2-Clause LICENSE, Qt attribution, REUSE mapping, x86_64 assembler and udis86 copyright-bearing headers, and the Unlicense text referenced by its mapping |
+| Yoga 2.0.1 | MIT LICENSE, Qt attribution, REUSE mapping and Yoga.h with its original copyright and permission text |
+| XSVG | HPND-sell-variant LICENSE.XSVG.txt, Qt attribution and REUSE mapping |
+
+The material set retains the masm aggregate attribution and selected headers.
+The full per-file copyright coverage, exact compiled file selection and all
+license variants remain open. Yoga retains the Facebook, Meta and Qt notices
+in their respective originals. The XSVG mapping refers to `qsvghandler.cpp`.
+The upstream attribution, main license and REUSE mapping retain that scope.
 
 A prior P15a audit matched packaged Qt files to the corresponding originals in the local toolkit. It also found differences between original SBOM DLL checksum records and the actual Qt DLLs. The cause remains unproven. The original JSON checksums are preserved. The current `licenses/payload-sha256.tsv` records the actual shipped bytes and establishes the current payload inventory. It makes no SBOM checksum equality claim.
 
@@ -92,6 +110,6 @@ The copy sound lacks its original sound-item URL, download or authorization reco
 
 ## Package indexes and open obligations
 
-`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers 91 QtBase originals and their provenance record. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
+`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers 91 QtBase, 10 QtDeclarative and three QtSvg originals, plus their three provenance records, for 107 files. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
 
 Complete Qt license texts and embedded third-party notices, resource attribution and applicable terms, and the complete corresponding source provision and other obligations for the project and its dependencies remain open. The current inventory does not verify those obligations. Future changes to distributed files require their material coverage to be checked again.

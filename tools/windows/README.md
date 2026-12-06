@@ -22,7 +22,9 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 仓库 `third_party/licenses/qtbase-6.11.2/` 保存 QtBase 官方提交 `ef55f427f2c8b410d34f8a7681020a3000cf6866` 的三份 GPLv2、GPLv3、LGPLv3 原件，以及 `src/3rdparty/libjpeg/` 下 libjpeg-turbo 3.2.0 的 `LICENSE`、`ijg-license.txt`、`README.ijg`、`COPYRIGHT.txt` 和 `qt_attribution.json`。P15h 另外接入 83 份 Core/Gui/Network 与 Windows 插件相关许可、attribution、作者及版权承载原件，合计 91 份原件按下载字节保存，Git 属性禁用换行转换。`SOURCES.tsv` 记录上游路径、完整提交、官方 URL、字节数和 SHA-256，收集与打包核验均检查 91 条唯一记录与可用原件一致。包内路径为 `licenses/qt/qtbase-6.11.2/`，保留上游相对目录，离线收集使用仓库副本。
 
-`licenses/materials.tsv` 逐项记录材料种类、源相对路径、包内相对路径和原始字节 SHA-256。`qt`、`mingw` 来源使用对应工具链根，`repo` 来源使用仓库根，后者精确限定为 91 份 QtBase 原件与来源表，共 92 项。`licenses/payload-sha256.tsv` 记录实际载荷的相对路径和 SHA-256，范围排除 `licenses/` 与根目录 `THIRD_PARTY_NOTICES.md`。`package.ps1` 检查精确表头、安全相对路径、重复项、源与目标摘要、可用源材料完整收集及缺项记录，同时拒绝材料目录内未索引文件、载荷遗漏和输入输出链接。根目录 notices 也须与项目原件摘要相同。缺少已知材料时，`licenses/STATUS.md` 在文本围栏内记录 `MaterialsStatus=partial`，每个缺项使用 TAB 分隔的 `MissingMaterial`、`qt|mingw|repo` 和源相对路径。
+P15i 另保存 10 份 QtDeclarative 与三份 QtSvg 原件，分别位于 `third_party/licenses/qtdeclarative-6.11.2/` 和 `third_party/licenses/qtsvg-6.11.2/`，覆盖 masm、Yoga 与 XSVG 的许可、attribution、REUSE 映射和选定版权承载头文件。两个模块使用各自的 `SOURCES.tsv`，固定提交分别为 `4e3399c26ec57246c08de019cfcbda8d23604cfa` 和 `17ca512f903f935282ebeca496aac5d11ba4199a`。原件禁用 Git 换行转换，包内对应目录位于 `licenses/qt/`，保留源相对路径。
+
+`licenses/materials.tsv` 逐项记录材料种类、源相对路径、包内相对路径和原始字节 SHA-256。`qt`、`mingw` 来源使用对应工具链根，`repo` 来源使用仓库根，后者精确限定为 91 份 QtBase、10 份 QtDeclarative、三份 QtSvg 原件与各自来源表，共 107 项。每个模块独立核对固定白名单、来源表记录数、唯一性、提交、URL、长度及摘要。`licenses/payload-sha256.tsv` 记录实际载荷的相对路径和 SHA-256，范围排除 `licenses/` 与根目录 `THIRD_PARTY_NOTICES.md`。`package.ps1` 检查精确表头、安全相对路径、重复项、源与目标摘要、可用源材料完整收集及缺项记录，同时拒绝材料目录内未索引文件、载荷遗漏和输入输出链接。根目录 notices 也须与项目原件摘要相同。缺少已知材料时，`licenses/STATUS.md` 在文本围栏内记录 `MaterialsStatus=partial`，每个缺项使用 TAB 分隔的 `MissingMaterial`、`qt|mingw|repo` 和源相对路径。
 
 `package-result.json` 记录 running/completed/failed 状态、`passed`、源码 HEAD 和 dirty 状态、构建/包/ZIP 路径及包内应用、bridge、ZIP 的 SHA-256。材料验证完成后，`licensingMaterialsStatus` 为 `partial`，`licensingMaterialCount` 与 `licensingPayloadCount` 分别是已核验的材料行数和载荷行数，`licensingMissingMaterials` 为含 `kind`、`sourceRelativePath` 的缺项对象数组，无缺项时为 `[]`，`licensingMaterialsManifestSha256` 为 `materials.tsv` 的 SHA-256。失败时保留目录和失败结果供排查，再次打包需使用新目录。`passed=true` 表示打包命令、必需文件及上述材料和载荷检查完成，桌面验收状态单独记录为 `not_run`。
 
@@ -167,4 +169,4 @@ P01e2修复恢复场景从父面板返回receiver时遗漏的具体PID前台授�
 
 脚本检测常见剪贴板管理器进程并在存在时终止验证，需使用者手动处理；此检查不保证识别所有第三方监听器，也不禁用 Windows 自身的剪贴板历史。运行前应确认当前会话可供测试，不会自动退出其他程序。原系统剪贴板不会被读取或备份，测试结束保留合成内容。仅受控窗口通过不代表任意编辑器、管理员窗口、所有 MIME 格式或视觉复刻已经验收。详见 [P01 验证记录](../../docs/verification/p01-windows-isolation.md)。
 
-P15h 材料包含 HarfBuzz、FreeType、PCRE2/SLJIT、double-conversion、TinyCBOR、MD4C、libpsl/PSL、zlib/libpng 和图形组件等。部分上游 attribution 含字符串内原始换行，收集按原字节核验。HarfBuzz 逐文件版权、smooth scaling 的完整作者名单、二进制与 SBOM 摘要差异、其他 Qt 模块及对应源码/资源义务仍开放，状态继续为 `partial`。
+P15h 材料包含 HarfBuzz、FreeType、PCRE2/SLJIT、double-conversion、TinyCBOR、MD4C、libpsl/PSL、zlib/libpng 和图形组件等。部分上游 attribution 含字符串内原始换行，收集按原字节核验。HarfBuzz、smooth scaling 与 masm 的完整版权范围、二进制与 SBOM 摘要差异，以及对应源码/资源义务仍开放，状态继续为 `partial`。

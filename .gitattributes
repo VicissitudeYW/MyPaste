@@ -90,3 +90,18 @@
 /third_party/licenses/qtbase-6.11.2/src/gui/vulkan/qt_attribution.json -text
 /third_party/licenses/qtbase-6.11.2/util/gradientgen/LICENSE.WEBGRADIENTS.txt -text
 /third_party/licenses/qtbase-6.11.2/util/gradientgen/qt_attribution.json -text
+/third_party/licenses/qtdeclarative-6.11.2/LICENSES/Unlicense.txt -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/assembler/MacroAssemblerX86_64.h -text -whitespace
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/disassembler/udis86/udis86.h -text -whitespace
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/LICENSE -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/qt_attribution.json -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/REUSE.toml -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/LICENSE -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/qt_attribution.json -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/REUSE.toml -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/Yoga.h -text -whitespace
+/third_party/licenses/qtsvg-6.11.2/src/svg/LICENSE.XSVG.txt -text
+/third_party/licenses/qtsvg-6.11.2/src/svg/qt_attribution.json -text
+/third_party/licenses/qtsvg-6.11.2/src/svg/REUSE.toml -text
+/third_party/licenses/qtdeclarative-6.11.2/SOURCES.tsv text eol=lf
+/third_party/licenses/qtsvg-6.11.2/SOURCES.tsv text eol=lf
