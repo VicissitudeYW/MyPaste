@@ -59,6 +59,8 @@
 
 - P04n 已完成 Widgets 大预览头部操作的键盘焦点反馈。Quick Debug exit0，两组含初始化清理共 9 PASS / 0 FAIL / 0 SKIP，2636 ms，PID 1580 已退出。两组独立星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。初始 Space 与聚焦 Return 沿用原入口，浏览器/OCR/选择器及原生桌面边界见 `docs/verification/p04n-preview-actions-keyboard-focus.md`。
 
+- P04o 已完成 Widgets 大预览长标题和来源名的有界收缩与右省略，完整原文及安全 tooltip 保留。修复前六行超宽，最终 Quick Debug exit0，P04o/P04k/P04n 三组含初始化清理共 15 PASS / 0 FAIL / 0 SKIP，3474 ms，PID 66504 已退出。两组独立 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项，串行审查与原生边界见 `docs/verification/p04o-preview-header-width.md`。
+
 ## 未完成切片
 
 ### 样式阶段
@@ -69,6 +71,7 @@
   - [x] P03d｜工具栏 IME 禁用状态反馈。2026-12-06 完成清除、导航及新建文本的内容变淡，浅深与宽窄合成离屏验证及独立审查通过，原生 IME 等边界见正式报告。
   - [x] P03e｜搜索筛选区窄窗口呈现与可达性。2026-12-06 完成单行横向筛选、最低 120 DIP 框宽与焦点揭示，单个 268×168 窗口的实际 Text、正反 Tab、弹窗边界及筛选/清除契约和独立审查通过，尺寸变化与原生边界见正式报告。
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
+  - [x] P04o｜Widgets 大预览长标题与来源名宽度约束。2026-12-06 完成水平可收缩与字面右省略，完整 text()/tooltip 和原生 sizeHint 保留。六个浅深合成文本行及 P04k/P04n 相邻回归、两组独立 Verifier 与干净 Skeptic 通过，屏幕和原生提示边界见正式报告。
   - [x] P04n｜Widgets 大预览头部操作键盘焦点反馈。2026-12-06 完成五个动作与关闭按钮的 TabFocus、局部等外尺寸轮廓及初始焦点。浅深主题文本/图片/链接正反 Tab、Space 单次意图和 Return/Space/Esc 语义契约及独立审查通过，工程尺寸与原生边界见正式报告。
   - [x] P04m｜完整设置开关的键盘焦点反馈。2026-12-06 完成显式 TabFocus、进出焦点重绘及控件内明暗对比轮廓。浅深主题五个启用开关的正反 Tab、像素与提示音 Space 保存契约及独立审查通过，工程尺寸与原生边界见正式报告。
   - [x] P04l｜卡片类型与时间同行。2026-12-06 完成类型与时间基线同行、有界宽度与标题收紧，浅深色常规卡及 184 DIP 置顶短卡的既有定向契约和独立审查通过，工程尺寸选择与动态边界见正式报告。
@@ -139,6 +142,8 @@
 ## 历史决策与踩坑索引
 
 - 2026-12-06 P14i 原图加载交互门禁 -> commit `4fbbb7a`（收尾 amend 前），`docs/verification/p14i-image-loading-interaction.md`。统一使用 imageReady && !loading，MouseArea 的 enabled 独立于 Item.enabled，契约读取 QML 属性并保留真实合成手势。两轮构建通过，最终 5/0/0，首轮失败与 HTTP 403 保留，三份独立审查 PASS。
+
+- 2026-12-06 P04o 大预览长名称约束 -> commit `2fa7fe5`（收尾 amend 前），`docs/verification/p04o-preview-header-width.md`。水平 Ignored 解除完整名称的最小宽度，溢出只改变绘制文本，完整 PlainText 和转义 tooltip 随 showItem 更新。六行 18315/22815 DIP 红证据与最终 15/0/0 保留，三轮独立审查 PASS，实际悬停和多屏/DPI 边界保留。
 
 - 2026-12-06 P04n 大预览操作键盘焦点 -> commit `a311c33`（收尾 amend 前），`docs/verification/p04n-preview-actions-keyboard-focus.md`。五动作关闭 autoDefault 并恢复 TabFocus，揭示后焦点回对话框，透明边框与聚焦轮廓等外尺寸。浅深六数据行与相邻回归 9/0/0，三轮独立审查 PASS，外部动作及原生桌面边界保留。
 

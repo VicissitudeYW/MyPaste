@@ -1,7 +1,7 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered previews with literal headers and keyboard-focused header actions; Windows publication retains the surface.
+// output: Screen-centered previews with shrinkable literal headers and keyboard-focused header actions; Windows publication retains the surface.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
-// update: If I change, update this header block and my folder README.md (preview typography and scoped keyboard focus).
+// update: If I change, update this header block and my folder README.md (bounded preview headers and scoped keyboard focus).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
 #include "SurfacePainter.h"
 #include "AuroraChrome.h"
@@ -45,6 +45,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedLayout>
+#include <QStyle>
 
 #include "data/ContentClassifier.h"
 #include "data/LocalSaver.h"
@@ -91,6 +92,28 @@ void deliverPendingResizes(QWidget *widget) {
         }
     }
 }
+
+// Keep the complete literal text for metadata and accessibility while allowing
+// a long alias or source name to share the header with the fixed action group.
+class PreviewHeaderLabel final : public QLabel {
+public:
+    explicit PreviewHeaderLabel(QWidget *parent) : QLabel(parent) {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        const QString displayed = fontMetrics().elidedText(text(), Qt::ElideRight, contentsRect().width());
+        if (displayed == text()) {
+            QLabel::paintEvent(event);
+            return;
+        }
+        QFrame::paintEvent(event);
+        QPainter painter(this);
+        const int flags = int(QStyle::visualAlignment(layoutDirection(), alignment())) | Qt::TextSingleLine;
+        style()->drawItemText(&painter, contentsRect(), flags, palette(), isEnabled(), displayed, foregroundRole());
+    }
+};
 
 constexpr int kPreviewDialogWidth = 980;
 constexpr int kPreviewDialogHeight = 760;
@@ -477,11 +500,11 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
     auto *titleLayout = new QVBoxLayout;
     titleLayout->setContentsMargins(0, 0, 0, 0);
     titleLayout->setSpacing(1);
-    ui_.titleLabel = new QLabel(this);
+    ui_.titleLabel = new PreviewHeaderLabel(this);
     ui_.titleLabel->setObjectName(QStringLiteral("auroraTitle"));
     ui_.titleLabel->setTextFormat(Qt::PlainText);
     titleLayout->addWidget(ui_.titleLabel);
-    ui_.subtitleLabel = new QLabel(this);
+    ui_.subtitleLabel = new PreviewHeaderLabel(this);
     ui_.subtitleLabel->setObjectName(QStringLiteral("auroraSubtitle"));
     ui_.subtitleLabel->setTextFormat(Qt::PlainText);
     titleLayout->addWidget(ui_.subtitleLabel);
@@ -629,6 +652,7 @@ void ClipboardItemPreviewDialog::showItem(const ClipboardItem &item) {
     ui_.titleLabel->setText(!alias.isEmpty() ? alias
         : (!item.getSourceApp().isEmpty() ? item.getSourceApp()
                                           : uiText(QStringLiteral("Clipboard Preview"), QStringLiteral("剪贴板预览"))));
+    ui_.titleLabel->setToolTip(Qt::convertFromPlainText(ui_.titleLabel->text()));
     QStringList facts;
     if (!alias.isEmpty() && !item.getSourceApp().isEmpty()) {
         facts << item.getSourceApp();
@@ -655,6 +679,7 @@ void ClipboardItemPreviewDialog::showItem(const ClipboardItem &item) {
         facts << uiText(QStringLiteral("%1 files"), QStringLiteral("%1 个文件")).arg(item.getNormalizedUrls().size());
     }
     ui_.subtitleLabel->setText(facts.join(QStringLiteral(" \u00B7 ")));
+    ui_.subtitleLabel->setToolTip(Qt::convertFromPlainText(ui_.subtitleLabel->text()));
 
     if (contentType == Link && showLink(item)) {
         return;

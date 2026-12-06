@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -7,6 +7,7 @@
 #include <QtTest/qtestspontaneevent.h>
 #include <QHideEvent>
 #include <QShowEvent>
+#include <QScreen>
 #include <QMouseEvent>
 #include <QApplication>
 #include <QAccessible>
@@ -87,7 +88,6 @@
 #include "quick/QuickPanelPresentation.h"
 #include <QQuickWindow>
 #include <QQuickItem>
-#include <QScreen>
 #include <QCursor>
 #include <QInputMethodEvent>
 #include <QSortFilterProxyModel>
@@ -1159,6 +1159,101 @@ private slots:
             }
             dialog.close();
             QVERIFY(!dialog.isVisible());
+        }
+    }
+    void widgetsPreviewLongHeadersStayWithinScreen_data() {
+        QTest::addColumn<bool>("dark");
+        QTest::addColumn<int>("headerCase");
+        for (bool dark : {false, true}) {
+            for (int headerCase : {0, 1, 2}) {
+                const QByteArray name = QByteArray(dark ? "dark-" : "light-") + QByteArray::number(headerCase);
+                QTest::newRow(name.constData()) << dark << headerCase;
+            }
+        }
+    }
+    void widgetsPreviewLongHeadersStayWithinScreen() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QFETCH(bool, dark);
+        QFETCH(int, headerCase);
+        ClipboardItemPreviewDialog dialog;
+        const auto closePreview = qScopeGuard([&] { dialog.close(); });
+        auto *title = dialog.findChild<QLabel *>("auroraTitle");
+        auto *subtitle = dialog.findChild<QLabel *>("auroraSubtitle");
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        auto *actions = dialog.findChild<QWidget *>("auroraSegment");
+        auto *close = dialog.findChild<QToolButton *>("auroraClose");
+        QVERIFY(title && subtitle && browser && actions && close);
+        const QString longName = QStringLiteral("<b>Literal&amp;Header</b>_").repeated(100);
+        const QString alias = headerCase == 0 ? longName : headerCase == 1 ? QString() : QStringLiteral("Short alias");
+        const QString source = headerCase == 0 ? QStringLiteral("Synthetic source") : longName;
+        const QString body = QStringLiteral("Synthetic bounded header body");
+        auto item = sample(QStringLiteral("p04o-preview-header"), body);
+        item.setAlias(alias);
+        item.setSourceApp(source);
+        item.setTime(QDateTime());
+        dialog.showItem(item);
+        QTRY_COMPARE(browser->toPlainText(), body);
+        QTRY_VERIFY(dialog.isVisible());
+        dialog.applyTheme(dark);
+        QVERIFY(dialog.screen());
+        const QRect available = dialog.screen()->availableGeometry();
+        const int maximumWidth = qMin(980, qMax(1, available.width() - 32));
+        qInfo() << "P04o headerCase" << headerCase << "dialog" << dialog.geometry()
+                << "minimum" << dialog.minimumSize() << "available" << available;
+        QVERIFY2(dialog.width() <= maximumWidth, qPrintable(QStringLiteral("Preview width %1 exceeds screen-bound width %2")
+            .arg(dialog.width()).arg(maximumWidth)));
+        QVERIFY(available.contains(dialog.frameGeometry()));
+        QCOMPARE(title->text(), alias.isEmpty() ? source : alias);
+        if (!alias.isEmpty()) QVERIFY(subtitle->text().contains(source));
+        for (QWidget *widget : QList<QWidget *>{title, subtitle, actions, close}) {
+            QVERIFY(widget->isVisible());
+            QVERIFY(widget->width() > 0 && widget->height() > 0);
+            QVERIFY(dialog.rect().contains(QRect(widget->mapTo(&dialog, QPoint()), widget->size())));
+        }
+        const QRect titleRect(title->mapTo(&dialog, QPoint()), title->size());
+        const QRect subtitleRect(subtitle->mapTo(&dialog, QPoint()), subtitle->size());
+        const QRect actionRect(actions->mapTo(&dialog, QPoint()), actions->size());
+        QVERIFY(titleRect.right() < actionRect.left());
+        QVERIFY(subtitleRect.right() < actionRect.left());
+        for (QLabel *label : {title, subtitle}) {
+            QCOMPARE(label->textFormat(), Qt::PlainText);
+            QTextDocument tooltip;
+            tooltip.setHtml(label->toolTip());
+            QCOMPARE(tooltip.toPlainText(), label->text());
+            const QString shown = label->fontMetrics().elidedText(label->text(), Qt::ElideRight, label->contentsRect().width());
+            if (shown == label->text()) continue;
+            QVERIFY(shown.endsWith(QChar(0x2026)));
+            const QImage actual = label->grab().toImage();
+            QLabel reference(&dialog);
+            reference.setObjectName(label->objectName());
+            reference.setTextFormat(Qt::PlainText);
+            reference.setText(shown);
+            reference.setFont(label->font());
+            reference.setPalette(label->palette());
+            reference.setAlignment(label->alignment());
+            reference.setContentsMargins(label->contentsMargins());
+            reference.setMargin(label->margin());
+            reference.setIndent(label->indent());
+            reference.setGeometry(label->geometry());
+            reference.show();
+            QCOMPARE(actual, reference.grab().toImage());
+        }
+        const QString imageName = QStringLiteral("artifacts/p04o-%1-%2.png").arg(dark ? "dark" : "light").arg(headerCase);
+        QVERIFY(dialog.grab().save(QDir(RuntimeProfile::rootDir()).filePath(imageName)));
+        dialog.close();
+        item.setAlias(QStringLiteral("Short alias"));
+        item.setSourceApp(QStringLiteral("Short source"));
+        dialog.showItem(item);
+        QTRY_VERIFY(dialog.isVisible());
+        QTRY_COMPARE(browser->toPlainText(), body);
+        QVERIFY(dialog.width() <= maximumWidth);
+        QCOMPARE(title->text(), QStringLiteral("Short alias"));
+        QVERIFY(subtitle->text().startsWith(QStringLiteral("Short source")));
+        for (QLabel *label : {title, subtitle}) {
+            QTextDocument tooltip;
+            tooltip.setHtml(label->toolTip());
+            QCOMPARE(tooltip.toPlainText(), label->text());
         }
     }
     void widgetsPreviewActionsSupportKeyboardFocus_data() {

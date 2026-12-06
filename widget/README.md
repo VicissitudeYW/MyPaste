@@ -16,6 +16,8 @@ P08c 的共享发布控制器在原格式首次导出失败后，只通过条目
 
 P14h 的 `ClipboardBoardModel::NormalizedTextRole` 使用最多 500 个 UTF-16 代码单元的内存摘要，`TextLengthRole` 返回完整规范化正文的准确代码单元数。`DisplayRole` 与正文变更角色判断继续读取完整规范化正文。
 
+P04o 的大预览标题与副标题允许水平收缩，超过实际宽度时右侧省略。标签和经过纯文本转义的 tooltip 继续保存完整原文，短名称沿用原生 QLabel 绘制，长名称不再把布局最小宽度撑到屏幕外。
+
 P04k 将大预览头部的标题与副标题设为 `Qt::PlainText`。别名与来源名中的标签、实体字符按原文显示，原有别名优先、来源回退与类型/时间等信息组合逻辑继续使用。
 
 P07h 在共享 session 新增 `copyItemAsync`，用于 Quick 加入看板时等待实际后台保存。Widgets 的普通采集仍通过原 `addAndSaveItem` 与 `pendingItemReady` 回补。共享新建、正文编辑和撤销同时核对复制中的指纹预留。
