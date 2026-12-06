@@ -1,5 +1,11 @@
 # P02应用与Quick契约
 
+S00a 为四项既有编辑契约补齐重命名前的索引条件。初始合成文件保存并 appendLoaded 后、构造宿主前，五个服务实例各调用 `startAsyncLoad(1, 0)` 并用 `QTRY_VERIFY(isIndexReady())` 等待完整索引。颜色组分别准备 history 与 favorites。服务级加载保留现有模型，同名首批条目由 appendLoaded 拒绝重复插入，图片组继续使用刻意设置的 2×1 轻量缩略图。原编辑、重命名、撤销、元数据、像素及精确 MIME 字节断言全部保留。
+
+颜色与图片组通过菜单触发撤销后，使用 `QTRY_VERIFY(!canUndoItemEdit(id))` 等待 `requestItemEdit` 的 `Qt.callLater` 派发。该菜单路径要求面板窗口及 presentation 可见，并要求其他弹窗已关闭。图片组在宿主初始化后显式选择 history、显示面板并等待窗口可见。颜色组沿用已有显示路径，颜色编辑器的 sourceBoardId 清空等待发生在 onClosed 清理后，随后再派发撤销。撤销后的原始 MIME、像素及元数据检查继续执行。
+
+四组一次运行的精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickTextEditUndoRestoresMimeAndKeepsLaterMetadata,quickRichTextEditorPreservesMimeAndRejectsStaleRevision,quickColorEditorKeepsSourceAlphaAndExactMimeUndo,quickImageTransformsKeepOriginalPixelsMetadataAndExactUndo`。本分区交付夹具源码与定点差异检查，构建及隔离 hidden/offscreen/software 动态结果由主流程登记。
+
 P07j 扩展 `quickBatchBoardCopiesAggregateResultsAndIgnoreLateStatus` 尾部既有缺失来源与两个内建同名正文诱饵夹具。在目标完整索引就绪后先调用单条 `addItemToBoard`，检查返回 false、中文失败状态与 Error、目标零行及空 `.mpaste` 文件集合，来源行的指纹、原路径和轻量 MIME 状态保持，原文件仍不存在。随后继续执行原批量成功/失败汇总与全部既有断言。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickPanelAddsCardToActiveCustomBoard,quickBatchBoardCopiesAggregateResultsAndIgnoreLateStatus`。契约分区仅交付源码与定点差异检查，构建和 hidden/offscreen/software 执行结果由主流程登记。
 
 P03e 将临时几何探针收敛为 `quickNarrowSearchFiltersRemainReadableAndKeyboardReachable`。沿用单一主题与 268×168 合成窗口，通过真实点击搜索框和筛选按钮展开筛选区，检查三个 ComboBox 至少 120 DIP 宽、正文字区域和当前文本无截断，筛选行保持 24 DIP 且卡片列表与当前卡片至少 24 DIP 高。三个当天条目包含 ScopeA 文本、ScopeB 文本和 ScopeA 链接，首条带 `aliasunique`。从 `globalSearchToggle` 固定焦点起点后，实际 Tab 逐一进入类型、来源和时间，每次等待焦点与完整可见，再以 Space 打开真实 popup，检查其 contentItem 左右边界位于筛选视口内，并用 Down、Return 选择索引 1。宿主条件依次成为 Text、ScopeA、Today，结果数按 3→2→1→1 变化并核对末项身份。弹窗关闭后才继续 Tab，已启用的清除按钮及三个筛选控件均覆盖完整正反 Tab 揭示，最后 Space 清除恢复默认条件和三条结果。失败通过 scope guard 隐藏面板，独立 profile 仅保存一张 `p03e-narrow-search-filters.png` 与聚焦几何 JSON。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickNarrowSearchFiltersRemainReadableAndKeyboardReachable`。契约分区仅交付源码与定点差异检查，构建及 hidden/offscreen/software 执行结果由主流程登记，真实桌面、物理 DPI、多主题和其他尺寸待后续验收。

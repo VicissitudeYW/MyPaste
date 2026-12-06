@@ -12,7 +12,7 @@
 - P04i 已完成颜色卡键盘焦点内圈对比色。Quick Debug exit0，单契约连同初始化和清理共 3 PASS / 0 FAIL，10434 ms，PID 24320 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p04i-swatch-keyboard-focus.md`。
 - P04j 已完成归档看板名称的字面显示。Quick Debug exit0，单契约连同初始化和清理共 3 PASS / 0 FAIL，266 ms，PID 42268 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，报告见 `docs/verification/p04j-archived-board-literal-title.md`。下一核心片修复单条加入看板的实际保存结果与目标身份冲突，范围审计见 `build/p04i/next-core-scope.md`。
 - P17c 业务源码保存在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`。最终 Debug exit0，context 2/1/0，19166ms，`LocalWritingContracts.cpp:453` 焦点/可见性断言失败。三轮上限已到，当前会话禁止第四轮，需新会话接管。24 路径源码、摘要和证据保留在交接树，初始功能通过不足以关闭 UI-01。
-- S00 定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引；本轮未修改夹具、索引或重命名路径，尚无删除前二进制动态对照。完整结果见 `docs/verification/p18-removal-and-paste-slices.md`，避免沿用旧报告将本轮记为全绿。
+- S00 当次定向检查的四项编辑契约均在后续 renameItem 因索引未就绪失败。旧夹具只写文件并 appendLoaded，未准备索引。后续 S00a 已补齐索引及菜单前提，四项完整通过记录分属两轮，见 `docs/verification/s00a-edit-contract-preconditions.md`。删除前二进制动态对照仍未执行，S00 历史失败记录保留。
 
 - P07h 已完成单条加入看板的实际保存结果、内容预留和身份冲突处理。Quick Debug exit0，两组定向契约含初始化和清理共 4 PASS / 0 FAIL / 0 SKIP，1174 ms，PID 71616 已退出。两组星驰 Verifier 与独立 Skeptic 均 PASS，确认缺陷 0 项，边界见 `docs/verification/p07h-checked-board-copies.md`。下一片 P05h 修复空结果恢复当前卡片缺口，随后继续 P07i 批量加入看板。
 
@@ -25,6 +25,8 @@
 - P03e 已完成窄窗口筛选框可读与键盘揭示。Quick Debug exit0，单组连同初始化清理共 3 PASS / 0 FAIL / 0 SKIP，203 ms，PID 30772 已退出。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认缺陷 0 项，边界见 `docs/verification/p03e-narrow-search-filters.md`。后续按样式实际缺口优先，再接续 P07j。
 
 - P07j 已完成单条加入看板的原来源载荷隔离。Quick Debug exit0，两组连同初始化清理共 4 PASS / 0 FAIL / 0 SKIP，903 ms，PID 21228 已退出。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认缺陷 0 项，边界见 `docs/verification/p07j-single-board-source-isolation.md`。有限样式与核心核对未确认新业务缺口，接续 S00 四项编辑夹具的索引前置条件修复。
+
+- S00a 已完成四项编辑契约的索引、菜单异步等待与可见性前提。两轮 Quick Debug 均 exit0，文本/富文本在首轮完整通过，颜色/图片修正后仅复验两组，4 PASS / 0 FAIL / 0 SKIP，821 ms；四项通过记录分属两轮，最终二进制只复验后两组。PID 57772/12708 均退出，两组星驰 Verifier 与干净 Skeptic 均 PASS、确认缺陷 0 项，边界见 `docs/verification/s00a-edit-contract-preconditions.md`。
 
 ## 未完成切片
 
@@ -65,6 +67,7 @@
 - [ ] P08｜原格式、纯文本与多项粘贴。P08a/b 已完成直接与多选粘贴，合并文本及去重本地文件列表已实现，真实目标接收待验收。
 - [ ] P09｜临时粘贴队列 Paste Stack。P09a–c 已完成 Paste Stack，原生接收端顺序读回及桌面拖放待验收。
 - [ ] P10｜重命名与编辑内容。P10a–g 已完成文本、富文本、图像、颜色、链接操作及撤销。总项仍开放，各片桌面、格式和资源边界按正式报告保留。
+  - [x] S00a｜修复四项编辑契约的运行前置条件。2026-12-06 完成五个服务索引准备，以及颜色/图片的菜单异步等待与可见性前提，原业务断言保留。四项完整通过分属两轮，定向验证与独立审查通过，边界见正式报告。
 - [ ] P11｜图片文字、颜色与保存为文件。P11a–d 已完成颜色识别、OCR 即时搜索、内容保存及词框高亮。真实 OCR 引擎、倾斜图视觉、原生选择器及焦点恢复待验收。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
@@ -87,6 +90,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 S00a 编辑契约前置条件 -> commit `35be8c5`（收尾 amend 前），`docs/verification/s00a-edit-contract-preconditions.md`。服务级索引准备保留已有模型及 2×1 缩略图，菜单撤销等待既有 callLater 与可见性条件；分轮通过范围明确保留。
 
 - 2026-12-06 P07j 单条来源隔离 -> commit `7bf7eae`（收尾 amend 前），`docs/verification/p07j-single-board-source-isolation.md`。单条与批量都只接受来源绑定 loader，缺失原文件夹具复用双诱饵并确认目标零写入。
 

@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, guarded edits, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for readable keyboard-reachable narrow search filters, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, shared card time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -9311,6 +9311,8 @@ private slots:
         LocalSaver saver;
         QVERIFY(saver.saveToFile(original, path));
         QVERIFY(history.appendLoaded(saver.loadFromFileLight(path)));
+        history.service()->startAsyncLoad(1, 0);
+        QTRY_VERIFY(history.service()->isIndexReady());
         QTemporaryDir metadata;
         QVERIFY(metadata.isValid());
         ClipboardApplication application({{"history", &history}}, &history, nullptr);
@@ -9675,6 +9677,12 @@ private slots:
             originalPayloads.append(payloads);
             paths.append(path);
         }
+        for (auto *board : boards) {
+            board->service()->startAsyncLoad(1, 0);
+        }
+        for (auto *board : boards) {
+            QTRY_VERIFY(board->service()->isIndexReady());
+        }
 
         QTemporaryDir metadata;
         QVERIFY(metadata.isValid());
@@ -9830,7 +9838,7 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(menu, "refreshEditUndo", Qt::DirectConnection));
             QVERIFY(undoAction->property("enabled").toBool());
             QVERIFY(QMetaObject::invokeMethod(undoAction, "triggered", Qt::DirectConnection));
-            QVERIFY(!board.canUndoItemEdit(id));
+            QTRY_VERIFY(!board.canUndoItemEdit(id));
             auto restored = saver.loadFromFileLight(path);
             QVERIFY(!restored.isMimeDataLoaded());
             QCOMPARE(restored.getColor(), originalColors.at(source));
@@ -9969,6 +9977,8 @@ private slots:
         const QString noOpPath = history.service()->filePathForName(noOpId);
         QVERIFY(saver.saveToFile(noOpItem, noOpPath));
         QVERIFY(history.appendLoaded(saver.loadFromFileLight(noOpPath, true)));
+        history.service()->startAsyncLoad(1, 0);
+        QTRY_VERIFY(history.service()->isIndexReady());
 
         QTemporaryDir metadata;
         QVERIFY(metadata.isValid());
@@ -9976,6 +9986,9 @@ private slots:
         QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
         QString error;
         QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard(QStringLiteral("history"));
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
         auto *menu = host.window()->findChild<QObject *>("itemContextMenu");
         auto *undoMenuItem = host.window()->findChild<QObject *>("undoItemEditMenuItem");
         QVERIFY(menu && undoMenuItem);
@@ -10100,7 +10113,7 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(menu, "refreshImageTransformState", Qt::DirectConnection));
             QVERIFY(undoMenuItem->property("enabled").toBool());
             QVERIFY(QMetaObject::invokeMethod(undoMenuItem, "triggered", Qt::DirectConnection));
-            QVERIFY(!history.canUndoItemEdit(id));
+            QTRY_VERIFY(!history.canUndoItemEdit(id));
             auto restored = saver.loadFromFileLight(path, true);
             QVERIFY(LocalSaver::loadMimeSection(path, restored.mimeDataFileOffset(), restored, false, true));
             QStringList restoredFormats = restored.getMimeData()->formats();
@@ -10205,6 +10218,8 @@ private slots:
         QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
         QVERIFY(saver.saveToFile(original, path));
         QVERIFY(history.appendLoaded(saver.loadFromFileLight(path)));
+        history.service()->startAsyncLoad(1, 0);
+        QTRY_VERIFY(history.service()->isIndexReady());
         const auto readFile = [](const QString &filePath) {
             QFile file(filePath);
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
