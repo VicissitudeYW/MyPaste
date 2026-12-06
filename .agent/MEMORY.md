@@ -3,6 +3,10 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- 当前实施根为 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`。C 盘 P05g 隔离树保留其既有状态，当前交付与后续实施以 D 盘主工作区为准。
+- [x] P15o｜当前代码 Windows Release 及三包关联交付。唯一正常入口 exit0、186297ms，305便携文件、668源文件加清单、137材料/164载荷及Qt四副本逐项一致，两独立Verifier与干净Skeptic均规格/质量PASS，确认新增缺陷及未关闭问题0项，B的1项P2证据限定提示已关闭。
+  - 隐藏构建51736与文件核对24752已退出，319冻结项保持。P17d修正与P15n配置已进入新Release，来源dirty、同版本号/空PE版本、诊断及partial边界见 `docs/verification/p15o-final-windows-delivery.md`，应用/安装/测试执行0次。
+
 - [x] P15n｜Qt完整模块源码及供应商构建配置交付。三官方完整归档、七配置与三SBOM形成独立91,901,540字节伴随源码ZIP，唯一正常入口exit0、47714ms。108原件/14文件/15ZIP项核对通过，三材料场景3/0，137材料/164既有载荷。两独立Verifier及干净Skeptic均规格/质量PASS，确认及未关闭问题0项。
   - 隐藏宿主38888/80792已退出，13/152输入、五保护与旧298文件/五外部工件摘要保持。QtDeclarative tree-tag、样本范围、旧Release及相同二进制重建边界见 `docs/verification/p15n-qt-source-and-config.md`，本片应用及完整构建0次。
 - [x] P17d｜真实模型相关推荐与结果导航。前两轮中文误选记录保留，第三轮仅补逐候选资格及独立主题示例，固定中英文各一例唯一相关、稳定ID导航与来源读取排队取消通过。一次最终Quick Debug exit0、4/0/0、10454ms，两组独立Verifier与干净Skeptic均规格/质量PASS，确认及未关闭问题0项。
@@ -156,6 +160,7 @@
   - [x] P11g｜中文及中英混合固定图片 OCR。2026-12-07 完成三行已知源文、每行单次公共requestOcr，按Windows用户识别语言打破非空白长度同分。首红3/2/0与诊断保留，最终5/0/0、倾斜prepare3/0/0，三独立审查最终PASS，复杂图片、其他语言与原生边界见正式报告。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15o｜含P17d及P15n的最新Windows交付。2026-12-07完成一次正常Release、305便携文件、668项目源加清单、Qt伴随源码及三包索引关联，三独立审查PASS，319冻结项保持。dirty、版本身份、警告、许可partial及原生边界见正式报告。
   - [x] P15n｜Qt完整源码与供应商配置。2026-12-07完成三完整6.11.2归档、七配置/三SBOM、来源索引及独立伴随ZIP；一次正常入口和三材料场景3/0、三独立审查PASS。归档108样本一致，完整树/DLL对应和供应商重建边界见正式报告。
   - [x] P15m｜含P04t的最新Release及真实包文件切换。2026-12-07完成298文件便携包、664文件项目源快照加清单及来源绑定，真实A→B→A为72/0，三独立审查PASS。应用执行0次，跨版本应用数据、原生桌面和完整许可边界见正式报告。
   - [x] P15l｜四份新增版权承载原件及材料入口。2026-12-07 完成固定官方响应原字节、三份QtBase与一份QtDeclarative来源记录及双白名单。一次十五场景15/0、130材料/164旧载荷，三独立审查PASS，完整版权、对应源码、资源和旧包复用边界见正式报告。
@@ -186,6 +191,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P15o 最新Windows交付 -> commit `1ede98e`（收尾 amend 前），`docs/verification/p15o-final-windows-delivery.md`。正常Release与三包来源/实物关联，唯一入口exit0、一次文件核对及三独立审查PASS。SBOM成员路径按主索引与关联清单分别定位，应用0次、dirty与partial边界保留。
 
 - 2026-12-07 P15n Qt源码与构建配置 -> commit `0c52ac5`（收尾 amend 前），`docs/verification/p15n-qt-source-and-config.md`。三完整归档及七配置/三SBOM独立ZIP，108样本/14清单/15ZIP核对及三材料场景3/0，三审查PASS。QtDeclarative tag为tree SHA，旧载荷、静态拒绝路径及完整树/重建边界保留。
 
