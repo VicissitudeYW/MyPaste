@@ -6,8 +6,9 @@
 - [x] P04w｜正文编辑器 Tab 焦点导航。
   - 正文KeyNavigation.BeforeItem沿用取消/保存目标，三入口正反Tab保持草稿与Return/Ctrl+Enter单次派发。真实源一次8/0/0、30ms，正常Quick Debug exit0、140088ms，269输入/五保护保持、三登记身份退出。
   - 两组独立Verifier及干净Skeptic均规格/质量PASS，确认新增及未关闭0项。一处conhost计数已复核修正，完整首轮源保留；组件/宿主记录器、滚动文档及原生边界见docs/verification/p04w-item-editor-tab.md。
-- [ ] P04x｜Widgets详情标题按纯文本显示合法来源名。已确认默认AutoText会解释<b>与&lt;，正常采集及v7持久化允许原文，待P04w提交后实施。
-
+- [x] P04x｜Widgets详情来源标题字面显示。
+  - 构造显式PlainText，正常showItem覆盖空来源与标记/实体来源，原文/可见/参考布局及相邻P04k共4/0/0、137ms。一轮正常Quick Debug exit0、192024.5077ms，270输入与五保护保持，三登记身份退出。
+  - 两组独立Verifier与干净Skeptic均规格/质量PASS，新增/夸大/未关闭0项。字体告警流名已更正并复核，完整首轮源、单主题/原生及旧Release边界见docs/verification/p04x-details-literal-source-title.md。
 - [x] P04v｜设置快捷键字段完整显示。
   - 解除100 DIP上限，按内部实际NativeText、字体及留白测宽，外层阻塞恢复和样式/焦点变化排队刷新。两轮Quick Debug均exit0，最终同filter4/0/0、384ms，浅深默认/长组合/恢复及13→20px均完整，269输入/五保护保持、四登记身份退出。
   - 两组独立Verifier与干净Skeptic均规格/质量PASS，业务及当前证据夸大0项，B的一项首轮源码留存P2已关闭。首轮3/1、字体覆盖不足、首轮完整契约副本缺失及原生/旧Release边界见 `docs/verification/p04v-settings-shortcut-text.md`。
@@ -235,6 +236,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P04x 详情来源纯文本 -> commit `b9e4678`（收尾 amend 前），`docs/verification/p04x-details-literal-source-title.md`。唯一业务为QLabel PlainText，真实双方法4/0/0、正常构建exit0、三独立审查PASS。首轮完整源与单主题/原生/旧交付边界保留。
 
 - 2026-12-07 P04w 正文Tab导航 -> commit `5dfc676`（收尾amend前），`docs/verification/p04w-item-editor-tab.md`。单行BeforeItem、真实源8/0/0、正常Quick Debug exit0，三独立审查PASS，完整首轮五文件保留，宿主记录器及原生边界明确。
 

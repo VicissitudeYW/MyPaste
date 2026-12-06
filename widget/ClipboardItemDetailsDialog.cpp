@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItemDetailsDialog.h, ZoomableImageView, Aurora chrome and ClipboardItem accessors.
-// output: Details dialog; Windows paste stays open until publication is confirmed.
+// output: Details dialog with a plain-text source title. Windows paste stays open until publication is confirmed.
 // pos: Widget-layer details dialog implementation for understanding and debugging clipboard items.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItemDetailsDialog.h"
@@ -399,6 +399,7 @@ ClipboardItemDetailsDialog::ClipboardItemDetailsDialog(QWidget *parent)
     titles->setSpacing(2);
     ui_.titleLabel = new QLabel(ui_.card);
     ui_.titleLabel->setObjectName(QStringLiteral("auroraTitle"));
+    ui_.titleLabel->setTextFormat(Qt::PlainText);
     ui_.subtitleLabel = new QLabel(ui_.card);
     ui_.subtitleLabel->setObjectName(QStringLiteral("auroraSubtitle"));
     titles->addWidget(ui_.titleLabel);

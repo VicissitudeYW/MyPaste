@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -83,6 +83,7 @@
 #include "widget/ClipboardBoardModel.h"
 #include "widget/ClipboardBoardProxyModel.h"
 #include "widget/ClipboardCardDelegate.h"
+#include "widget/ClipboardItemDetailsDialog.h"
 #include "widget/ClipboardItemPreviewDialog.h"
 #include "widget/ZoomableImageView.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
@@ -1450,6 +1451,46 @@ private slots:
         QTRY_VERIFY(dialog.isVisible());
         QTest::qWait(450);
         QCOMPARE(browser->toPlainText(), QStringLiteral("text after closed image"));
+    }
+    void widgetsDetailsHeaderKeepsLiteralSource() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        ClipboardItemDetailsDialog dialog;
+        const auto closeDetails = qScopeGuard([&] {
+            dialog.close();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        });
+        auto *title = dialog.findChild<QLabel *>("auroraTitle");
+        QVERIFY(title);
+        const QStringList sources{QString(), QStringLiteral("<b>Editor</b>"), QStringLiteral("Code&lt;Lab")};
+        QString typeLabel;
+        for (const QString &source : sources) {
+            auto item = sample(QStringLiteral("p04x-details-header"), QStringLiteral("Synthetic details body"));
+            item.setSourceApp(source);
+            QCOMPARE(item.getContentType(), Text);
+            dialog.showItem(item);
+            QTRY_VERIFY(dialog.isVisible());
+            QVERIFY(title->isVisible());
+            if (source.isEmpty()) {
+                typeLabel = title->text();
+                QVERIFY(!typeLabel.isEmpty());
+            } else {
+                QCOMPARE(title->text(), source + QStringLiteral(" \u00B7 ") + typeLabel);
+            }
+            QCOMPARE(title->textFormat(), Qt::PlainText);
+            QLabel reference;
+            reference.setFont(title->font());
+            reference.setTextFormat(Qt::PlainText);
+            reference.setText(title->text());
+            reference.setContentsMargins(title->contentsMargins());
+            reference.setMargin(title->margin());
+            reference.setIndent(title->indent());
+            reference.setWordWrap(title->wordWrap());
+            reference.setAlignment(title->alignment());
+            QCOMPARE(title->sizeHint(), reference.sizeHint());
+            dialog.close();
+            QVERIFY(!dialog.isVisible());
+        }
     }
     void widgetsPreviewHeadersKeepLiteralAliasAndSource() {
         QVERIFY(RuntimeProfile::isTest());

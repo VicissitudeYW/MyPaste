@@ -19,6 +19,8 @@ P18 移除构建通过，当次四项编辑契约在重命名时遇到索引未�
 
 P04w 已完成正文编辑器新建、纯文本与富文本的 Tab 焦点导航，真实源三入口双向链及 Return/Ctrl+Enter 共8/0/0，一次正常Quick Debug exit0，三份独立审查PASS。完整首轮源码、合成宿主边界与原生待验项见[P04w报告](../../verification/p04w-item-editor-tab.md)。
 
+P04x 已通过正常详情入口的空来源与标记/实体来源字面标题检查，连同相邻P04k共4/0/0、137ms，一次正常Quick Debug exit0，三份独立审查PASS。首轮源码、工作区与原生待验范围见[P04x报告](../../verification/p04x-details-literal-source-title.md)。
+
 本阶段先使用既有截图和检查记录定位差异，按实际问题实施小片。P04l 的浅深常规卡与 184 DIP 置顶短卡定向契约已通过，尺寸选择与动态边界见[同行标题报告](../../verification/p04l-card-inline-header.md)。测试遵循用户当前要求，减少重复检查，使用合成数据与隐藏/离屏方式，结束关闭本轮测试进程。
 
 ## 第二阶段，核心功能收敛
