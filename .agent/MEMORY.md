@@ -3,6 +3,8 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P15m｜最新Release交付与真实包安装切换。一次完整Release打包exit0、204692ms，298便携文件、664项目源文件加清单、130材料/164载荷逐项绑定。真实A→B→A第二轮72/0，七登记PID退出，两独立Verifier与干净Skeptic均规格/质量PASS，证据限定提示1项已处理、未关闭0项。首轮runner误报、修前源码未留副本、dirty、同版本号/空PE版本及应用执行0次等边界见 docs/verification/p15m-current-release-install.md。
+
 - [x] P04t｜颜色编辑器短窗口焦点揭示。无效HEX后Alpha底部20DIP被裁，现按实际内容坐标在聚焦及视口/内容高度变化后局部滚动。最终真实源九检查点3/0/0、376ms，一次Quick Debug exit0、135115ms，颜色相邻3/0/0、518ms。322构建输入和五保护摘要保持，登记宿主及观测子进程退出，两组Verifier与干净Skeptic均规格/质量PASS、确认新增及未关闭问题0项。首次Backtab编码、夹具6→9差异及原生边界见 `docs/verification/p04t-color-editor-focus.md`。
 - [x] P16b｜官方 Python MCP SDK 第三方联验。一次Quick Debug exit0，官方mcp/mcp-types 2.3.0通过自动发现2026-07-28、真实bridge、中文尾部搜索、1868字节Unicode全文及未授权看板-32001拒绝。322构建输入与五保护摘要保持，两组Verifier及干净Skeptic均规格/质量PASS、确认及未关闭问题0项。客户端/bridge/所属宿主均退出，宿主受控exit1、固定私有进程观测及其他边界见 `docs/verification/p16b-official-python-sdk.md`。
 
@@ -150,6 +152,7 @@
   - [x] P11g｜中文及中英混合固定图片 OCR。2026-12-07 完成三行已知源文、每行单次公共requestOcr，按Windows用户识别语言打破非空白长度同分。首红3/2/0与诊断保留，最终5/0/0、倾斜prepare3/0/0，三独立审查最终PASS，复杂图片、其他语言与原生边界见正式报告。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15m｜含P04t的最新Release及真实包文件切换。2026-12-07完成298文件便携包、664文件项目源快照加清单及来源绑定，真实A→B→A为72/0，三独立审查PASS。应用执行0次，跨版本应用数据、原生桌面和完整许可边界见正式报告。
   - [x] P15l｜四份新增版权承载原件及材料入口。2026-12-07 完成固定官方响应原字节、三份QtBase与一份QtDeclarative来源记录及双白名单。一次十五场景15/0、130材料/164旧载荷，三独立审查PASS，完整版权、对应源码、资源和旧包复用边界见正式报告。
   - [x] P15k｜固定项目源码快照与对应二进制交付。2026-12-07 收尾，实际固定源 Release、伴随源码ZIP、逐文件清单与绑定JSON完成，合成11/0/0及三份独立审查PASS。应用执行0次，依赖完整对应源码、资源出处与材料状态partial继续保留，见正式报告。
   - [x] P15j｜当前源码 Release 便携包。2026-12-06 完成全新 Quick Release、完整打包入口、294 个归档文件及 126 材料/164 载荷核验，独立审查通过。应用执行 0 次，工作树来源、警告、桌面验收及许可 partial 等边界见正式报告。
@@ -177,6 +180,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P15m 最新Release与真实安装切换 -> commit 6e51b35（收尾 amend 前），docs/verification/p15m-current-release-install.md。固定源/ZIP/二进制绑定和真实A→B→A 72/0，三独立审查PASS。首轮runner排序误报和修前源未留副本保留，应用级数据读回、原生与partial边界仍开放。
 
 - 2026-12-07 P04t 颜色编辑焦点 -> commit be0dd89（收尾 amend 前），`docs/verification/p04t-color-editor-focus.md`。内容坐标单次映射和局部延后揭示，最终源3/0/0、宿主3/0/0，三审查PASS；首次Backtab编码和6→9夹具差异保留，P03/P04整体原生验收仍开放。
 
