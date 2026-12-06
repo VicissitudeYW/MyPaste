@@ -3,6 +3,8 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P16b｜官方 Python MCP SDK 第三方联验。一次Quick Debug exit0，官方mcp/mcp-types 2.3.0通过自动发现2026-07-28、真实bridge、中文尾部搜索、1868字节Unicode全文及未授权看板-32001拒绝。322构建输入与五保护摘要保持，两组Verifier及干净Skeptic均规格/质量PASS、确认及未关闭问题0项。客户端/bridge/所属宿主均退出，宿主受控exit1、固定私有进程观测及其他边界见 `docs/verification/p16b-official-python-sdk.md`。
+
 - [x] P15l｜四项新增版权承载原件。固定官方提交补入HarfBuzz两项、qimagescale.cpp及YarrErrorCode.cpp，来源表、原字节属性和双白名单已同步。一次材料核验15/0、exit0、165227ms，实际130材料/164旧载荷，119输入及五保护摘要保持，三独立审查均规格/质量PASS、确认及未关闭问题0项。应用和构建0次，旧载荷、历史PID与partial边界见 `docs/verification/p15l-copyright-originals.md`。
 - [x] P04s｜图片卡叠层标题与扩大缩略图。图片就绪后使用8 DIP内边距及缓存图比例自然高度，固定顶部类型/时间/来源图标叠层配对对比底色，别名/来源可达并移除图片卡分隔线。保留完整Fit、短卡四边滚动、选择与拖动入口。两轮Quick Debug exit0，最终五方法7/0/0、11663ms，两宿主及观测子进程退出，322构建输入与五保护摘要保持。首轮高对比夹具几何修正及原生边界见 `docs/verification/p04s-photo-card-composition.md`。两组Verifier与干净Skeptic均规格/质量PASS，确认新增及未关闭问题0项。
 - [x] P11g｜中文及中英混合图片 OCR。修复非空白长度同分时误选日语候选，优先 Windows 用户识别语言。Quick Debug exit0，最终三行5/0/0、1734ms，倾斜prepare相邻3/0/0、1799ms，两宿主及观测子进程退出。两组Verifier与干净Skeptic最终PASS，证据位置P2已关闭，未关闭0项，三清晰样本与原生边界见 `docs/verification/p11g-chinese-local-ocr.md`。
@@ -156,7 +158,8 @@
 
 ### 核心体验之后的可选扩展
 
-- [ ] P16｜可选 AI 工具访问授权（MCP）。P16a 已完成默认关闭的本地 MCP，第三方客户端、跨用户端点及 Unix 权限执行待验收，后续工具范围待细分。
+- [ ] P16｜可选 AI 工具访问授权（MCP）。P16a 已完成默认关闭的本地 MCP，P16b 已通过官方Python SDK 2.3.0的一次现代stdio自动发现、两项读取和越权拒绝。其他第三方产品、跨用户端点、Unix权限与发布包继续待验收。
+  - [x] P16b｜官方Python SDK联验。2026-12-07完成，Quick Debug exit0、单次会话passed、三份独立审查PASS，固定依赖及进程终止边界见正式报告。
 - [ ] P17｜可选相关推荐与文字润色。P17a/b 已完成本地润色与相关条目，真实模型相关排序质量和屏幕上下文仍待后续验收。
 - [ ] P17c｜可选当前文本框查找。Windows 标准 Win32 Edit 主动上下文查找已实现，窄窗可达性三轮未收敛并暂停，阻塞和源码位置见上方交接及 `docs/verification/p17c-current-application-context.md`。
 
@@ -172,6 +175,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P16b 官方Python SDK联验 -> commit `6af30e4`（收尾 amend 前），`docs/verification/p16b-official-python-sdk.md`。测试专用新profile宿主复用真实board保存/读取/授权，官方SDK自动发现与两读取/越权拒绝通过。一次构建、一次会话和三独立审查PASS，宿主受控exit1、私有观测及跨用户/Unix/其他产品边界保留。
 - 2026-12-07 P15l 四份版权承载原件 -> commit `bf3a722`（收尾 amend 前），`docs/verification/p15l-copyright-originals.md`。四份官方响应保持LF原字节，内存CRLF诊断匹配SPDX。一次15/0、130材料/164旧载荷、三审PASS，旧交付保持；chunked头时序、历史PID、partial及完整许可边界明确保留。
 - 2026-12-07 P04s 图片卡构图 -> commit `d85868d`（收尾 amend 前），`docs/verification/p04s-photo-card-composition.md`。真实缓存图按自然比例布局，唯一标题固定叠层及配对底色。最终7/0/0、三独立审查PASS，首轮几何前提与未知探针、工程尺寸及原生边界保留。
 - 2026-12-07 P11g 中文与混合 OCR -> commit `7995b77`（收尾 amend 前），`docs/verification/p11g-chinese-local-ocr.md`。同分按Windows用户识别语言选择完整结果，固定三图最终5/0/0、倾斜prepare3/0/0。三独立审查最终PASS，首红及证据位置更正保留，复杂图片/其他语言/原生边界继续开放。

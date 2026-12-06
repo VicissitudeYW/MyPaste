@@ -1,5 +1,5 @@
 // input: Synthetic profiles, the real local MCP service and independent stdio bridge process.
-// output: Focused grant/roundtrip/restart and permission/source/cancellation contracts.
+// output: Focused MCP contracts and a fresh-profile Unicode host for official SDK verification.
 // pos: Optional MCP tests, with no desktop integration or system clipboard permission.
 // update: Keep tests/mcp/README.md and P16 verification in sync.
 #include "LocalMcpContracts.h"
@@ -415,6 +415,110 @@ int runLocalMcpContractHost(QApplication &application) {
     host.other.loadFromSaveDirDeferred();
     reportReady();
     QTimer::singleShot(15000, &application, &QCoreApplication::quit);
+    return application.exec();
+}
+
+int runLocalMcpSdkHost(QApplication &application) {
+    if (!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled()
+        || RuntimeProfile::isInteractive() || RuntimeProfile::desktopIntegrationEnabled()) {
+        qCritical("MCP SDK host requires an isolated profile without desktop integration");
+        return 2;
+    }
+
+    Host host;
+    QObject hostContext;
+    auto *service = host.application.localMcpService();
+    const QString itemId = QStringLiteral("sdk-unicode-item");
+    const QString query = QStringLiteral("官方SDK中文联验😀");
+    const QString text = QStringLiteral("MyPaste 合成正文😀\n") + QString(1800, QLatin1Char('a'))
+        + QLatin1Char('\n') + query + QStringLiteral("\n完整尾部🚀");
+    QString clientId;
+    quint64 verificationToken = 0;
+    bool seedStarted = false;
+    bool saveVerified = false;
+    bool ready = false;
+    bool failed = false;
+    const auto fail = [&](const QString &message) {
+        if (failed) return;
+        failed = true;
+        qCritical().noquote() << message;
+        application.exit(2);
+    };
+    const auto reportReady = [&] {
+        if (failed || ready || !saveVerified || clientId.isEmpty()
+            || !host.history.service()->isIndexReady() || !host.other.service()->isIndexReady()
+            || !service->isListening()) return;
+        const QJsonObject bridge = service->bridgeConfiguration(clientId);
+        if (bridge.isEmpty()) {
+            fail(QStringLiteral("MCP SDK host could not produce its bridge configuration"));
+            return;
+        }
+        const QJsonObject event{{QStringLiteral("event"), QStringLiteral("mcp-sdk-host-ready")},
+            {QStringLiteral("bridge"), bridge}, {QStringLiteral("clientId"), clientId},
+            {QStringLiteral("boardId"), allowedBoard}, {QStringLiteral("deniedBoardId"), QStringLiteral("other")},
+            {QStringLiteral("itemId"), itemId}, {QStringLiteral("text"), text},
+            {QStringLiteral("query"), query}, {QStringLiteral("hostPid"), QCoreApplication::applicationPid()}};
+        const QByteArray line = QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+        if (std::fputs(line.constData(), stdout) == EOF || std::fflush(stdout) != 0) {
+            fail(QStringLiteral("MCP SDK host could not write its ready event"));
+            return;
+        }
+        ready = true;
+    };
+    QObject::connect(service, &LocalMcpService::stateChanged, &hostContext, reportReady);
+    QObject::connect(host.history.service(), &ClipboardBoardService::externalPlainTextFinished,
+        &hostContext, [&](quint64 token, const ClipboardBoardService::ExternalPlainTextResult &result) {
+            if (failed || verificationToken == 0 || token != verificationToken) return;
+            verificationToken = 0;
+            if (result.status != ClipboardBoardService::ExternalAccessStatus::Ok
+                || result.source.meta.name != itemId || result.text != text || result.truncated
+                || result.sourcePayloadBytes != text.toUtf8().size()) {
+                fail(QStringLiteral("MCP SDK host could not verify the complete saved Unicode text"));
+                return;
+            }
+            saveVerified = true;
+            QString error;
+            clientId = service->addClient(QStringLiteral("Official Python SDK synthetic reader"),
+                {QStringLiteral("search_items"), QStringLiteral("get_item_text")}, {allowedBoard}, &error);
+            if (clientId.isEmpty()) {
+                fail(QStringLiteral("MCP SDK host could not grant its synthetic reader: ") + error);
+                return;
+            }
+            if (!service->setEnabled(true, &error)) {
+                fail(QStringLiteral("MCP SDK host could not enable its local listener: ") + error);
+                return;
+            }
+            reportReady();
+        });
+    const auto seedWhenIndexed = [&] {
+        if (failed || seedStarted || !host.history.service()->isIndexReady()
+            || !host.other.service()->isIndexReady()) return;
+        seedStarted = true;
+        host.history.service()->processPendingItemCheckedAsync(textItem(itemId, text),
+            [&](bool success, const ClipboardItem &saved) {
+                if (failed) return;
+                if (!success || saved.getName() != itemId) {
+                    fail(QStringLiteral("MCP SDK host could not save its synthetic item"));
+                    return;
+                }
+                verificationToken = host.history.service()->requestExternalPlainText(itemId, 65536);
+                if (verificationToken == 0)
+                    fail(QStringLiteral("MCP SDK host could not request its saved text verification"));
+            });
+    };
+    QObject::connect(host.history.service(), &ClipboardBoardService::indexReady, &hostContext, seedWhenIndexed);
+    QObject::connect(host.other.service(), &ClipboardBoardService::indexReady, &hostContext, seedWhenIndexed);
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &hostContext, [&] {
+        fail(QStringLiteral("MCP SDK host reached its 90 second lifetime limit"));
+    });
+    timeout.start(90000);
+    QTimer::singleShot(0, &hostContext, [&] {
+        host.history.loadFromSaveDirDeferred();
+        host.other.loadFromSaveDirDeferred();
+        seedWhenIndexed();
+    });
     return application.exec();
 }
 

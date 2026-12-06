@@ -1,7 +1,7 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: Widgets/Quick宿主、隔离应用/MCP/润色契约、单实例及平台初始化。
+// output: Widgets/Quick宿主、隔离应用/MCP/润色契约与官方SDK宿主、单实例及平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
-// update: 修改本文件时，同步更新文件头注释与根目录 README.md。
+// update: 修改本文件时，同步更新文件头注释、根目录 README.md 与 tests/mcp/README.md。
 #include <QApplication>
 #include <iostream>
 #include <QElapsedTimer>
@@ -238,6 +238,7 @@ int main(int argc, char* argv[]) {
     const bool writingContracts=startupArguments.contains(QStringLiteral("--writing-contracts"));
     const bool mcpContracts=startupArguments.contains(QStringLiteral("--mcp-contracts"));
     const bool mcpContractHost=startupArguments.contains(QStringLiteral("--mcp-contract-host"));
+    const bool mcpSdkHost=startupArguments.contains(QStringLiteral("--mcp-sdk-host"));
     const bool quickSmoke=startupArguments.contains(QStringLiteral("--quick-host-smoke"));
     const bool nativeClipboardSmoke=startupArguments.contains(QStringLiteral("--p02-native-clipboard-smoke"));
     const bool nativeClipboardReadback=startupArguments.contains(QStringLiteral("--p02-native-clipboard-readback"));
@@ -265,21 +266,40 @@ int main(int argc, char* argv[]) {
 #else
         if (!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled()
             || RuntimeProfile::isInteractive() || applicationContracts || quickSmoke
-            || nativeClipboardSmoke || nativeClipboardReadback || mcpContracts || mcpContractHost
+            || nativeClipboardSmoke || nativeClipboardReadback || mcpContracts || mcpContractHost || mcpSdkHost
             || startupArguments.contains("--fixture-smoke") || startupArguments.contains("--prepare-manual-profile")) {
             std::cerr << "Writing contracts require only an isolated profile" << std::endl; return 2;
         }
 #endif
     }
-    if (mcpContracts || mcpContractHost) {
+    if (mcpContracts || mcpContractHost || mcpSdkHost) {
 #ifndef MPASTE_BUILD_TESTS
         std::cerr << "MCP contracts require a test build" << std::endl; return 2;
 #else
         if (!RuntimeProfile::isTest() || RuntimeProfile::systemClipboardEnabled()
             || RuntimeProfile::isInteractive() || applicationContracts || quickSmoke
-            || nativeClipboardSmoke || nativeClipboardReadback || (mcpContracts && mcpContractHost)
+            || nativeClipboardSmoke || nativeClipboardReadback || writingContracts
+            || (int(mcpContracts) + int(mcpContractHost) + int(mcpSdkHost) > 1)
             || startupArguments.contains("--fixture-smoke") || startupArguments.contains("--prepare-manual-profile")) {
             std::cerr << "MCP contracts require only an isolated profile" << std::endl; return 2;
+        }
+        if (mcpSdkHost) {
+            const QDir profileDirectory(RuntimeProfile::rootDir());
+            const QDir::Filters entries = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+            if (QFileInfo::exists(RuntimeProfile::settingsFile())
+                || profileDirectory.entryList(entries).size() != 3
+                || !QDir(RuntimeProfile::dataDir()).entryList(entries).isEmpty()
+                || !QDir(RuntimeProfile::logDir()).entryList(entries).isEmpty()) {
+                std::cerr << "MCP SDK host requires a new empty test profile" << std::endl;
+                return 2;
+            }
+            // NewOnly makes the freshness check exclusive before any logger,
+            // settings, history seed or credential store can write this profile.
+            QFile claim(profileDirectory.filePath(QStringLiteral(".mypaste-mcp-sdk-host")));
+            if (!claim.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                std::cerr << "MCP SDK host could not claim its new test profile" << std::endl;
+                return 2;
+            }
         }
 #endif
     }
@@ -375,6 +395,7 @@ int main(int argc, char* argv[]) {
     if(writingContracts) return runLocalWritingContracts();
     if(mcpContracts) return runLocalMcpContracts();
     if(mcpContractHost) return runLocalMcpContractHost(app);
+    if(mcpSdkHost) return runLocalMcpSdkHost(app);
     if(applicationContracts) return runApplicationContracts();
 #ifdef Q_OS_WIN
     if(nativeClipboardReadback) return runNativeClipboardReadback();
