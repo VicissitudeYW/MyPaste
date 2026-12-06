@@ -143,6 +143,13 @@ foreach(_relative
         sbom/qtbase-6.11.2.spdx.json
         sbom/qtdeclarative-6.11.2.spdx.json
         sbom/qtsvg-6.11.2.spdx.json
+        config_qtbase.opt
+        config_qtbase.summary
+        config_qtdeclarative.opt
+        config_qtdeclarative.summary
+        config_qtsvg.opt
+        config_qtsvg.summary
+        mkspecs/qconfig.pri
         include/QtZlib/zlib.h
         include/QtPng/png.h)
     set(_source "${MPASTE_QT_ROOT}/${_relative}")
@@ -386,7 +393,7 @@ foreach(_kind qt mingw repo)
     endif()
     string(LENGTH "${_source_prefix}" _prefix_length)
     foreach(_relative IN LISTS _sources)
-        if(_kind STREQUAL "qt" AND _relative MATCHES "^include/")
+        if(_kind STREQUAL "qt" AND NOT _relative MATCHES "^sbom/")
             set(_suffix "${_relative}")
         else()
             string(SUBSTRING "${_relative}" ${_prefix_length} -1 _suffix)

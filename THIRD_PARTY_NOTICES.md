@@ -12,6 +12,21 @@ The package uses Qt libraries, plugins and QML modules, including the Base, Decl
 - `licenses/qt/qtdeclarative-6.11.2.spdx.json`
 - `licenses/qt/qtsvg-6.11.2.spdx.json`
 
+The collector also includes the supplier's `config_qtbase.opt`,
+`config_qtbase.summary`, `config_qtdeclarative.opt`,
+`config_qtdeclarative.summary`, `config_qtsvg.opt`, `config_qtsvg.summary`
+and `mkspecs/qconfig.pri` under `licenses/qt/`, retaining their original bytes
+and paths. These records describe the supplier's build options and environment.
+
+The separate `tools/windows/collect-qt-sources.ps1` entry downloads the official
+complete QtBase, QtDeclarative and QtSvg 6.11.2 source archives, checks fixed
+published SHA-256 values and creates `MPaste-qt-6.11.2-source.zip`. It includes
+the seven supplier configuration files and three original SBOMs, with source
+URLs, fixed module commit identities and a per-file byte/hash manifest.
+The ZIP stores those materials below `MPaste/` and the manifest at its root.
+An identical-binary Qt rebuild has not been verified. Run the documented entry
+and distribute its output alongside a corresponding binary package.
+
 These records describe upstream module scope, which also includes components and build tools outside this portable package. Existing copyright and SPDX headers in shipped QML files are retained. The JSON includes copyright statements, license expressions and some extracted license text. Qt Base includes PCRE2 exception, ICC, Lcs-Telegraphics, SHA1 public-domain and Qt commercial license references. The other two records also include a Qt commercial license reference. These commercial options do not establish that this fork has commercial authorization.
 
 The collector also copies the following complete original headers from the Qt installation when available, preserving their bytes and their copyright, disclaimer and permission text.

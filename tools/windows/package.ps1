@@ -202,7 +202,10 @@ try {
     $expectedSources = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
     $expectedMissing = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $qtMaterialSources = @('sbom/qtbase-6.11.2.spdx.json', 'sbom/qtdeclarative-6.11.2.spdx.json',
-        'sbom/qtsvg-6.11.2.spdx.json', 'include/QtZlib/zlib.h', 'include/QtPng/png.h')
+        'sbom/qtsvg-6.11.2.spdx.json', 'config_qtbase.opt', 'config_qtbase.summary',
+        'config_qtdeclarative.opt', 'config_qtdeclarative.summary',
+        'config_qtsvg.opt', 'config_qtsvg.summary', 'mkspecs/qconfig.pri',
+        'include/QtZlib/zlib.h', 'include/QtPng/png.h')
     foreach ($sourceRelativePath in $qtMaterialSources) {
         $sourcePath = Resolve-LicensingPath $qtRoot $sourceRelativePath
         if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {

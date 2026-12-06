@@ -5,6 +5,8 @@
 
 当前 Paste 功能对应、已完成边界及“先样式、再功能”的顺序见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。
 
+Windows 包的 Qt 材料收集包含三模块的七份供应商构建配置。独立源码归档入口 `tools/windows/collect-qt-sources.ps1 -OutputRoot 'build/qt-source-6.11.2'` 保存经过固定 SHA-256 校验的 QtBase、QtDeclarative、QtSvg 6.11.2 完整源码归档、供应商配置与原始 SBOM，并生成伴随源码 ZIP 和逐项清单。命令、目录结构及当前交付范围见[Windows 开发工具](tools/windows/README.md)。
+
 P02 adds an optional independent Qt Quick host (MPASTE_ENABLE_QUICK_UI=ON, --ui=quick) backed by the same C++ sessions/application as the default Widgets UI. Build with -WithTests -WithQuick in build/p02-qml-build; --ui=widgets selects the fallback. Real Quick desktop acceptance and Paste visual parity remain pending. See [P02 verification](docs/verification/p02-qml-adapter.md) and tools/windows/p02.ps1 -PrepareOnly for synthetic comparison.
 
 Windows test builds also support `tools/windows/verify.ps1 -NativeClipboard` for opt-in cross-process text, HTML, plain-text and image export checks through the available hosts and a repeated synthetic profile. The check replaces the shared clipboard with synthetic content and retains readback reports. Physical hotkeys and foreground paste acceptance remain separate checks.

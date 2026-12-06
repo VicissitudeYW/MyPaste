@@ -13,6 +13,9 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 - `package.ps1` 先通过 `source-snapshot.ps1` 捕获当前项目源文件，再复用快照内 `build.ps1` 的配置入口和工具链 manifest，以 Release、Quick 开启、测试关闭和 Windows 部署开启调用 CMake `package` 目标。默认每次新建唯一的 `build/p15a-release-<时间>-<随机值>` 目录，`-BuildDirectory` 可指定仓库内的新目录，已有目录及带链接的路径会被拒绝。`-ToolchainRoot`、`-Parallel` 与构建入口含义相同。
 - `source-snapshot.ps1` 提供 `New-MyPasteSourceSnapshot` 和 `Export-MyPasteSourceArchive`。Git 提供跟踪路径及来源记录，文件内容取本次捕获时工作树的实际字节，支持 staged、unstaged 与已删除跟踪文件。未跟踪输入按当前 CMake 源文件规则、Windows 工具脚本和 QRC/RC 显式资源引用收集，引用的资源即使命中 ignore 也按清单纳入。构建产物、任务 CSV 和 IDE 用户配置从源码集合中排除，链接、子模块、逃逸路径与大小写重名会被拒绝。
 - `test-source-snapshot.ps1` 在唯一的合成 Git 仓库中检查快照和 ZIP 导出，结果与夹具保留在本轮输出目录。运行命令为 `./tools/windows/test-source-snapshot.ps1`，此入口只操作合成源文件。
+- `collect-qt-sources.ps1` 读取同一工具链 manifest，为 Qt 6.11.2 下载三个官方完整模块源码归档，核对脚本固定的公布 SHA-256，并保存七份供应商构建配置及三份原始 SBOM。`-OutputRoot` 必填且须为仓库内的新目录，已有输出和带链接的路径会被拒绝。
+
+在 PowerShell 7 执行 `./tools/windows/collect-qt-sources.ps1 -OutputRoot 'build/qt-source-6.11.2'` 可生成 `MPaste-qt-6.11.2-source.zip`。`-ToolchainRoot` 与打包入口使用相同默认值。展开的 `qt-source/` 保存 `sources/` 下的三个 `.tar.xz`、`supplier-config/` 下的七份配置、`sbom/` 下的三份记录及 `qt-source-origins.json`。外部 `qt-source-files.json` 逐项记录路径、长度与摘要，ZIP 复用现有逐项回读核验，内部路径为 `MPaste/<相对路径>` 及根 `source-files.json`。`qt-source-result.json` 保存 running/completed/failed 状态与归档摘要，失败保留当次材料，重试使用新目录。该入口单独生成 Qt 伴随源码包。供应商配置记录了原构建环境和选项，相同二进制的重建结果仍待验证。
 
 准备好带 Quick 的工具链后，在 PowerShell 7 执行便携打包。
 
@@ -20,7 +23,7 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 ./tools/windows/package.ps1
 ```
 
-产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，完整原始头文件 `include/QtZlib/zlib.h` 和 `include/QtPng/png.h` 分别位于 `licenses/qt/include/QtZlib/zlib.h` 和 `licenses/qt/include/QtPng/png.h`，保留直接观察到的 zlib 1.3.2 与 libpng 1.6.58 版本、版权及许可全文。MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
+产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，三模块各自的 `config_qt*.opt`、`config_qt*.summary` 与 `mkspecs/qconfig.pri` 共七份供应商配置也保存在 `licenses/qt/`，保留其原相对路径，完整原始头文件 `include/QtZlib/zlib.h` 和 `include/QtPng/png.h` 分别位于 `licenses/qt/include/QtZlib/zlib.h` 和 `licenses/qt/include/QtPng/png.h`，保留直接观察到的 zlib 1.3.2 与 libpng 1.6.58 版本、版权及许可全文。MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
 
 同目录增加 `MPaste-<版本>-source.zip` 和 `MPaste-<版本>-source-binding.json`。源码 ZIP 内含 `MPaste/` 项目快照及根 `source-files.json`，逐项记录相对路径、长度、SHA-256 和来源。实际编译目录为本轮目录下 `source/MPaste/build`，原始快照保留在 `source/MPaste`，构建后导出源码前再次核对固定文件集合和摘要。外层保留既有 `package/MPaste`、便携 ZIP 及实际 `CMakeCache.txt` 的原字节副本，供调用方核对。
 
