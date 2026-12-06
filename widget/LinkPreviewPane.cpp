@@ -1,11 +1,12 @@
 // input: Depends on LinkPreviewPane.h, UrlTidy and Qt Widgets.
-// output: Implements link details and copy actions using shared URL/Markdown formatting.
+// output: Implements link details and keyboard-focused copy actions using shared URL/Markdown formatting.
 // pos: Widget-layer implementation of the preview dialog's link page.
 // update: If I change, update this header block and my folder README.md.
 #include "LinkPreviewPane.h"
 
 #include "utils/UrlTidy.h"
 
+#include <QApplication>
 #include <QFontDatabase>
 #include <QFrame>
 #include <QGridLayout>
@@ -216,7 +217,8 @@ LinkPreviewPane::LinkPreviewPane(QWidget *parent)
     cleanButton_ = new QPushButton(parametersHeader_);
     cleanButton_->setObjectName(QStringLiteral("auroraPrimary"));
     cleanButton_->setCursor(Qt::PointingHandCursor);
-    cleanButton_->setFocusPolicy(Qt::NoFocus);
+    cleanButton_->setFocusPolicy(Qt::TabFocus);
+    cleanButton_->setAutoDefault(false);
     connect(cleanButton_, &QPushButton::clicked, this, [this]() { emit copyTextRequested(cleanAddress()); });
     header->addWidget(cleanButton_, 0, Qt::AlignVCenter);
     headerBlock->addLayout(header);
@@ -245,7 +247,8 @@ LinkPreviewPane::LinkPreviewPane(QWidget *parent)
         auto *button = new QPushButton(column_);
         button->setObjectName(QStringLiteral("auroraSecondary"));
         button->setCursor(Qt::PointingHandCursor);
-        button->setFocusPolicy(Qt::NoFocus);
+        button->setFocusPolicy(Qt::TabFocus);
+        button->setAutoDefault(false);
         buttons->addWidget(button);
         return button;
     };
@@ -261,6 +264,11 @@ LinkPreviewPane::LinkPreviewPane(QWidget *parent)
     buttons->addStretch(1);
     column->addLayout(buttons);
 
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *focused) {
+        if (qobject_cast<QPushButton *>(focused) && column_->isAncestorOf(focused)) {
+            scroll_->ensureWidgetVisible(focused);
+        }
+    });
     applyTheme(true);
 }
 
@@ -452,6 +460,12 @@ void LinkPreviewPane::applyTheme(bool dark) {
         "QLabel#linkKey { color: %1; background: transparent; }"
         "QLabel#linkKeyTracking { color: %3; background: transparent; }"
         "QLabel#linkChip { color: %2; background: %4; border-radius: 6px; padding: 1px 7px; font-size: 11px; }"
+        // Keep AuroraChrome's 32 DIP outer height and horizontal padding footprint.
+        "QPushButton#auroraPrimary, QPushButton#auroraSecondary { min-height: 28px; max-height: 28px;"
+        "  border: 2px solid transparent; }"
+        "QPushButton#auroraPrimary { padding: 0 14px; }"
+        "QPushButton#auroraSecondary { padding: 0 12px; }"
+        "QPushButton#auroraPrimary:focus, QPushButton#auroraSecondary:focus { border-color: #5B8DEF; }"
         "QScrollArea#linkScroll QScrollBar:vertical { width: 6px; background: transparent; margin: 0; }"
         "QScrollArea#linkScroll QScrollBar::handle:vertical { background: %3; border-radius: 3px; min-height: 32px; }"
         "QScrollArea#linkScroll QScrollBar::add-line:vertical, QScrollArea#linkScroll QScrollBar::sub-line:vertical { height: 0; }"
