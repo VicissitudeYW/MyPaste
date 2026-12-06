@@ -1,5 +1,13 @@
 # P02应用与Quick契约
 
+P06f 新增单组 `quickLocatedResultKeepsIdentityAcrossDeferredChanges`，使用真实 `QuickPanelHost` 初始化并显示面板，以 GUID 分类的三条历史和三条收藏合成数据形成全局查询。两个看板含相同 `shared` ID 的不同正文，收藏另有不同 ID 的历史内容副本。正常 `showSearchResultInBoard` 或按指纹解析的 `showSearchResultInHistory` 返回后，同步调用真实 `revealLocatedItem`，在其 `Qt.callLater` 执行前通过正常 `addOneItem` 插入或模型移动改变目标行，检查最新 current 和 lead 的完整双键、实际 currentItem 的双键、正文及列表焦点。
+
+18 个数据行覆盖两个入口的插入、重排、目标删除、切到含同名 ID 的另一板、切板往返、查询改后清空、筛选条件往返、全局范围往返、隐藏重显、合成 IME 预编辑开始后取消、第二次成功或失败定位、主动 toggle/全选及编辑弹窗门禁。第二次成功定位额外核对延后队列仅产生一次 lead 变化，取消场景保持原 sentinel 卡片和预期 lead/焦点。两行通过实际全局结果卡片右键打开菜单，核对菜单双键与全局上下文、目标动作可见启用及其所属菜单。来源动作直接获取真实焦点，历史动作使用最多 menu.count 次真实 Down 导航，让菜单内部列表滚动到初始视口外的目标。动作聚焦后检查 activeFocusItem、所属菜单和经过祖先 clipping 的可见范围，确认导航期间零次 triggered，再发送 Return，等待真实 triggered 恰为一次与菜单自然关闭，随后检查完整定位身份、正文及列表焦点。测试复用正常选择修剪排空延后队列，断言不读取定位代次，scope guard 负责隐藏宿主。
+
+首轮执行为 19 PASS / 2 FAIL，两条失败均为原鼠标点击菜单夹具。日志显示动作几何在点击辅助函数 polish 时变化，其中历史动作的可见范围归零，原夹具缺少 triggered 观测。第二轮使用 Return 激活后为 3 PASS / 1 FAIL，来源菜单行通过，历史行在获取焦点前的视口可见断言失败。第三轮将历史行的视口检查放在真实 Down 导航之后，保留最终可见及完整定位断言，仅复验该行为 3 PASS / 0 FAIL / 0 SKIP，147 ms。18 个新增数据行的完整通过记录分属三轮，最终二进制仅复验历史菜单行。两轮失败及证据分析见 `build/p06f/menu-failure-analysis.md`，鼠标点击菜单定位仍待验证。
+
+精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickLocatedResultKeepsIdentityAcrossDeferredChanges,quickJumpToHistoryRequiresMatchingContentAndKeepsFailedSearch`。本分区仅交付契约源码与指定文件 `git diff --check`，构建及独立 profile 的 hidden/offscreen/software 执行结果由主流程登记。系统剪贴板、原生输入、物理 IME、真实桌面和实体目标应用接收仍待相应验收。
+
 P03f 新增单组 `quickHighContrastPaletteMapsAndRestores`，通过正常 `QuickPanelHost` 与 Main 的实际 `presentationTokens`，只向 token 的 `contrastPalette` 写入完整合成 map。普通文本、微信来源文本和浅色颜色样本均带共同 `HC` 别名，正常搜索后在真实搜索框全选该文本。两套非默认浅底深字与深底浅字色板分别覆盖浅深主题，核对面板、普通与微信卡片的实际背景和文字像素、类型/时间/来源文字可见，以及搜索选择的 `palette.highlightedText`、`selectedTextColor` 和实际选择文字/背景像素。选中导航仅检查背景、边框颜色与宽度属性，并记录裁剪后的实际几何，导航边框像素归属与标题可见性仍待独立核对。颜色样本保留原色及黑色文字，稳定 ID、来源看板与原始 MIME 字节逐项保持。
 
 每个主题完成合成色板检查后清空 map，核对普通与微信卡片、面板及相关 token 恢复到注入前的该主题配色，并比较根窗口 `palette.window`、`palette.toolTipBase`、`palette.toolTipText`、`palette.highlightedText` 四字段的原值恢复。保留两张 `p03f-high-contrast-light.png`、`p03f-high-contrast-dark.png` 合成截图。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickHighContrastPaletteMapsAndRestores`。契约分区交付源码与定点静态差异检查，构建及独立 profile 的 hidden/offscreen/software 动态结果由主流程记录。本组验证 token 注入路径，宿主原生 getter 与通知由独立静态审查核对，真实 Windows 高对比主题切换与物理 DPI 留待桌面验收。

@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -9799,6 +9799,228 @@ private slots:
         QCOMPARE(history.itemNamesInOrder(), originalOrder);
         QCOMPARE(history.resolve("actual-history-id").getTime(), originalHistory.getTime());
         QCOMPARE(pinboard.resolve("different-pinboard-id").getAlias(), QStringLiteral("独立看板别名"));
+    }
+    void quickLocatedResultKeepsIdentityAcrossDeferredChanges_data() {
+        QTest::addColumn<QString>("change");
+        for (const auto &change : {"board-insert", "history-insert", "reorder", "delete",
+                                  "switch-board", "board-roundtrip", "query-roundtrip",
+                                  "filters-roundtrip", "scope-roundtrip", "hide-roundtrip",
+                                  "composition-roundtrip", "second-location", "failed-location",
+                                  "toggle-selection", "select-all", "popup", "menu-board", "menu-history"})
+            QTest::newRow(change) << QString::fromLatin1(change);
+    }
+    void quickLocatedResultKeepsIdentityAcrossDeferredChanges() {
+        QFETCH(QString, change);
+        const QString category = "P06f-locate-" + QUuid::createUuid().toString(QUuid::Id128);
+        const QString historyId = MPasteSettings::CLIPBOARD_CATEGORY_NAME;
+        const QString favoritesId = MPasteSettings::STAR_CATEGORY_NAME;
+        ClipboardBoardSession history(category), favorites(category + "-favorites");
+        const auto target = sample("shared", "located history target");
+        auto copy = target;
+        copy.setName("history-copy");
+        QVERIFY(history.appendLoaded(sample("sentinel", "history sentinel")));
+        QVERIFY(history.appendLoaded(target));
+        QVERIFY(history.appendLoaded(sample("tail", "history tail")));
+        QVERIFY(favorites.appendLoaded(sample("sentinel", "favorite sentinel")));
+        QVERIFY(favorites.appendLoaded(sample("shared", "located favorite with reused id")));
+        QVERIFY(favorites.appendLoaded(copy));
+        ClipboardApplication application({{historyId, &history}, {favoritesId, &favorites}}, &history, &favorites);
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
+        const auto hideOnExit = qScopeGuard([&] { host.hidePanel(); });
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard(favoritesId);
+        host.showPanel();
+        auto *window = host.window();
+        window->resize(1200, 720);
+        auto *cards = visualItem(window->contentItem(), "clipList");
+        auto *search = visualItem(window->contentItem(), "searchField");
+        auto *toolbar = visualItem(window->contentItem(), "panelToolbar");
+        QVERIFY(cards && search && toolbar);
+        const auto identity = [](const QString &board, const QString &id) {
+            return QVariantMap{{"boardId", board}, {"itemId", id}};
+        };
+        const auto lead = [window] {
+            return window->property("selectionLead").value<QJSValue>().toVariant().toMap();
+        };
+        const auto currentIdentity = [&] {
+            const auto entries = host.selectionEntries();
+            const int row = cards->property("currentIndex").toInt();
+            if (row < 0 || row >= entries.size()) return QVariantMap{};
+            const auto entry = entries.at(row).toMap();
+            return identity(entry.value("boardId").toString(), entry.value("itemId").toString());
+        };
+        const auto reveal = [window](int row) {
+            return QMetaObject::invokeMethod(window, "revealLocatedItem", Qt::DirectConnection, Q_ARG(QVariant, row));
+        };
+        QTRY_VERIFY(window->isVisible() && host.presentationVisible());
+        QTRY_COMPARE(cards->property("count").toInt(), 3);
+        QVERIFY(search->setProperty("text", "located"));
+        host.setGlobalSearchEnabled(true);
+        QTRY_COMPARE(host.selectionEntries().size(), 3);
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+
+        QString expectedBoard = historyId;
+        QString expectedId = "shared";
+        bool expectedLead = true;
+        bool expectedCardFocus = true;
+        if (change.startsWith("menu-")) {
+            // A real menu activation must close the popup before the normal deferred location runs.
+            const QString sourceId = change == "menu-history" ? "history-copy" : "shared";
+            const auto entries = host.selectionEntries();
+            int sourceRow = -1;
+            for (int row = 0; row < entries.size(); ++row) {
+                const auto entry = entries.at(row).toMap();
+                if (entry.value("boardId").toString() == favoritesId
+                    && entry.value("itemId").toString() == sourceId) sourceRow = row;
+            }
+            QVERIFY(sourceRow >= 0);
+            QVERIFY(cards->setProperty("currentIndex", sourceRow));
+            QQuickItem *sourceCard = nullptr;
+            QTRY_VERIFY((sourceCard = cards->property("currentItem").value<QQuickItem *>())
+                && sourceCard->property("sourceBoardId").toString() == favoritesId
+                && sourceCard->property("stableId").toString() == sourceId);
+            clickQuickItem(window, sourceCard, Qt::RightButton);
+            auto *menu = window->findChild<QObject *>("itemContextMenu");
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QCOMPARE(menu->property("sourceBoardId").toString(), favoritesId);
+            QCOMPARE(menu->property("itemId").toString(), sourceId);
+            QVERIFY(menu->property("globalResult").toBool());
+            QVERIFY(window->property("popupOpen").toBool());
+            auto *action = window->findChild<QQuickItem *>(change == "menu-history"
+                ? "showSearchResultInHistory" : "showSearchResultInBoard");
+            QVERIFY(action && action->isVisible() && action->isEnabled());
+            auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
+            QVERIFY(menuContent && menuContent->isAncestorOf(action));
+            QSignalSpy actionTriggered(action, SIGNAL(triggered()));
+            QVERIFY(actionTriggered.isValid());
+            if (change == "menu-history") {
+                // Menu navigation scrolls its ListView to an initially clipped action.
+                const int maxSteps = menu->property("count").toInt();
+                QVERIFY(maxSteps > 0);
+                QTRY_VERIFY(menu->property("activeFocus").toBool());
+                QCoreApplication::processEvents();
+                for (int step = 0; step < maxSteps && !action->hasActiveFocus(); ++step) {
+                    QTest::keyClick(window, Qt::Key_Down);
+                    QCoreApplication::processEvents();
+                    auto *focused = window->activeFocusItem();
+                    qInfo() << "P06f history menu Down" << step + 1
+                            << menu->property("currentIndex")
+                            << (focused ? focused->objectName() : QString());
+                }
+            } else {
+                QTRY_VERIFY(visibleSceneRect(action).width() > 1 && visibleSceneRect(action).height() > 1);
+                action->forceActiveFocus(Qt::TabFocusReason);
+            }
+            QTRY_VERIFY(action->hasActiveFocus());
+            QCOMPARE(window->activeFocusItem(), action);
+            QVERIFY(menuContent->isAncestorOf(action));
+            QTRY_VERIFY(visibleSceneRect(action).width() > 1 && visibleSceneRect(action).height() > 1);
+            QCOMPARE(actionTriggered.count(), 0);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(actionTriggered.count(), 1);
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            if (change == "menu-board") expectedBoard = favoritesId;
+        } else {
+            const int row = change == "history-insert"
+                ? host.showSearchResultInHistory(favoritesId, "history-copy")
+                : host.showSearchResultInBoard(historyId, "shared");
+            QCOMPARE(row, 1);
+            QCOMPARE(host.selectedBoard(), historyId);
+            QVERIFY(cards->setProperty("currentIndex", 0));
+            QVERIFY(reveal(row));
+            // Keep each mutation synchronous so it precedes Qt.callLater without a test hook.
+            if (change.endsWith("-insert")) {
+                QVERIFY(history.addOneItem(sample("inserted", "new captured item")));
+                QCOMPARE(history.model()->rowForName("shared"), 2);
+            } else if (change == "reorder") {
+                QVERIFY(history.model()->moveItemToRow(history.model()->rowForName("shared"), 2));
+                QCOMPARE(history.model()->rowForName("shared"), 2);
+            } else if (change == "second-location") {
+                QVERIFY(reveal(host.showSearchResultInBoard(historyId, "tail")));
+                expectedId = "tail";
+            } else {
+                expectedId = "sentinel";
+                expectedLead = false;
+                expectedCardFocus = false;
+                if (change == "delete") {
+                    QVERIFY(history.model()->removeItemAt(history.model()->rowForName("shared")));
+                } else if (change == "switch-board" || change == "board-roundtrip") {
+                    host.selectBoard(favoritesId);
+                    expectedBoard = favoritesId;
+                    if (change == "board-roundtrip") {
+                        host.selectBoard(historyId);
+                        expectedBoard = historyId;
+                    }
+                } else if (change == "query-roundtrip") {
+                    QVERIFY(search->setProperty("text", "later query"));
+                    QVERIFY(search->setProperty("text", ""));
+                } else if (change == "filters-roundtrip") {
+                    host.setSearchFilters(Text, {}, QuickPanelHost::AnyTime);
+                    host.clearSearchFilters();
+                } else if (change == "scope-roundtrip") {
+                    host.setGlobalSearchEnabled(true);
+                    host.setGlobalSearchEnabled(false);
+                } else if (change == "hide-roundtrip") {
+                    host.hidePanel();
+                    host.showPanel();
+                } else if (change == "composition-roundtrip") {
+                    QInputMethodEvent preedit(QStringLiteral("中"), {});
+                    QCoreApplication::sendEvent(search, &preedit);
+                    QVERIFY(toolbar->property("selectionInputPending").toBool());
+                    QInputMethodEvent cancel;
+                    QCoreApplication::sendEvent(search, &cancel);
+                    QVERIFY(!toolbar->property("selectionInputPending").toBool());
+                } else if (change == "failed-location") {
+                    const int missing = host.showSearchResultInBoard(historyId, "missing");
+                    QCOMPARE(missing, -1);
+                    QVERIFY(reveal(missing));
+                } else if (change == "toggle-selection") {
+                    QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+                        Q_ARG(QVariant, historyId), Q_ARG(QVariant, QString("sentinel"))));
+                    expectedLead = true;
+                    expectedCardFocus = true;
+                } else if (change == "select-all") {
+                    cards->forceActiveFocus();
+                    QVERIFY(QMetaObject::invokeMethod(window, "selectAllItems"));
+                    expectedLead = true;
+                    expectedCardFocus = true;
+                } else if (change == "popup") {
+                    auto *editor = window->findChild<QObject *>("itemEditorDialog");
+                    QVERIFY(editor);
+                    QVERIFY(QMetaObject::invokeMethod(editor, "openNew", Q_ARG(QVariant, historyId),
+                        Q_ARG(QVariant, QVariant::fromValue(search))));
+                    QVERIFY(editor->property("visible").toBool());
+                }
+            }
+        }
+
+        QSignalSpy deferredLeadChanges(window, SIGNAL(selectionLeadChanged()));
+        QVERIFY(deferredLeadChanges.isValid());
+        // Complete the ordinary deferred queue before checking skipped requests as well as successes.
+        QVERIFY(QMetaObject::invokeMethod(window, "scheduleSelectionPrune"));
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        const auto expected = identity(expectedBoard, expectedId);
+        QTRY_COMPARE(currentIdentity(), expected);
+        QCOMPARE(lead(), expectedLead ? expected : QVariantMap{});
+        if (change == "second-location") QCOMPARE(deferredLeadChanges.count(), 1);
+        QQuickItem *currentCard = nullptr;
+        QTRY_VERIFY((currentCard = cards->property("currentItem").value<QQuickItem *>())
+            && currentCard->property("sourceBoardId").toString() == expectedBoard
+            && currentCard->property("stableId").toString() == expectedId);
+        auto *text = visualItem(currentCard, "cardText");
+        QVERIFY(text && text->isVisible());
+        auto *board = expectedBoard == historyId ? &history : &favorites;
+        QCOMPARE(text->property("text").toString(), board->resolve(expectedId).getNormalizedText());
+        QVERIFY(currentCard->property("current").toBool());
+        QCOMPARE(cards->hasActiveFocus(), expectedCardFocus);
+        if (expectedLead && expectedId == "shared") {
+            QVERIFY(window->property("selectedItemIds").value<QJSValue>().toVariant().toList().isEmpty());
+            QVERIFY(window->property("selectionAnchor").value<QJSValue>().toVariant().toMap().isEmpty());
+        }
     }
     void quickTextEditorPersistsTheSelectedBoardAndCompleteText() {
         ClipboardBoardSession history("P10a-history"), favorites("P10a-favorites");

@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with shared relative time, batch board copies, recoverable current selection, scoped edit keys and local result previews.
+// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, recoverable current selection, scoped edit keys and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -40,6 +40,7 @@ ApplicationWindow {
     property var selectionAnchor: null
     property var selectionLead: null
     property bool selectionPruneScheduled: false
+    property int locatedItemGeneration: 0
     property var pendingLocalInferenceDialog: null
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
@@ -51,14 +52,21 @@ ApplicationWindow {
         }
     }
     function revealLocatedItem(row) {
+        ++locatedItemGeneration
         if (row < 0) return
+        const identity = selectionIdentity(panel.selectionEntries()[row])
+        if (!identity) return
         clearSelectedItems()
         filterToggle.checked = false
         toolbar.clearSearch()
+        const generation = locatedItemGeneration
         Qt.callLater(function() {
+            if (generation !== root.locatedItemGeneration || !root.canChangeSelection(false)) return
             cards.forceLayout()
-            cards.currentIndex = row
-            cards.positionViewAtIndex(row, ListView.Contain)
+            const entries = panel.selectionEntries()
+            const currentRow = selectionRow(entries, identity)
+            if (currentRow < 0) return
+            setSelectionCurrent(entries, currentRow)
             cards.forceActiveFocus()
         })
     }
@@ -95,6 +103,7 @@ ApplicationWindow {
         return board ? board.kind : "history"
     }
     function clearSelectedItems() {
+        ++locatedItemGeneration
         if (selectedItemIds.length > 0)
             selectedItemIds = []
         selectionAnchor = null
@@ -189,6 +198,7 @@ ApplicationWindow {
         })
     }
     function setSelectionCurrent(entries, row) {
+        ++locatedItemGeneration
         selectionLead = selectionIdentity(entries[row])
         cards.currentIndex = row
         cards.positionViewAtIndex(row, ListView.Contain)
@@ -261,6 +271,7 @@ ApplicationWindow {
     }
     function selectAllItems() {
         if (!canChangeSelection(true)) return
+        ++locatedItemGeneration
         const entries = panel.selectionEntries()
         pruneSelection(entries)
         selectedItemIds = entries.filter(selectionEligible).map(selectionIdentity)
@@ -1568,6 +1579,8 @@ ApplicationWindow {
             tokens: root.presentationTokens
             navigationBoards: panel.navigationBoards
             selectedBoard: panel.selectedBoard
+            onSearchTextChanged: ++root.locatedItemGeneration
+            onSelectionInputPendingChanged: ++root.locatedItemGeneration
             onBoardSelected: function(boardId) {
                 root.clearSelectedItems()
                 if (panel.globalSearchEnabled) panel.setGlobalSearchEnabled(false)
