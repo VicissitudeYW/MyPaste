@@ -1,5 +1,5 @@
 // input: A fixed source board/item identity and explicit host editing commands.
-// output: Local plain/rich text drafts committed only by a successful save command.
+// output: Local plain/rich text drafts committed with their opening MIME revision.
 // pos: Quick item creation, alias and capability-checked text editing surface.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -72,7 +72,7 @@ Dialog {
         sourceBoardId = boardId
         itemId = stableId
         textEditingAllowed = richTextAllowed || (!!details && !!details.canEditText)
-        editRevision = richTextAllowed ? (details.editRevision || "") : ""
+        editRevision = textEditingAllowed ? (details.editRevision || "") : ""
         returnFocusItem = previousFocus
         editorBody.text = textEditingAllowed
             ? (richTextAllowed ? (details.html || "") : (details.text || "")) : ""
@@ -96,7 +96,7 @@ Dialog {
             }
             saved = host.editItemRichText(sourceBoardId, itemId, formattedText, editRevision)
         } else
-            saved = host.editItemText(sourceBoardId, itemId, editorBody.text)
+            saved = host.editItemText(sourceBoardId, itemId, editorBody.text, editRevision)
         if (saved)
             close()
         else

@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P10h 的 `editItemText` 新增四参数版本入口，严格校验完整 SHA-256 的十六进制表示并传给共享 session。三参数即时编辑入口继续可用。普通文本详情返回打开版本，QML 保存时携带该版本，失败状态继续由既有 `status` 提供。
+
 P06f 复用宿主的安全 `selectionEntries()` 双键快照，为 `showSearchResultInBoard`、`showSearchResultInHistory` 及相关条目入口返回的行捕获目标身份。QML 延后定位前按最新快照找行，成功后保留稳定 lead，删除目标或后续用户操作使旧请求失效。来源解析与历史指纹核对继续由宿主负责。
 
 P03f 的只读 `contrastPalette` 在 Windows 高对比启用时提供 `active`、`window`、`windowText`、`highlight` 与 `highlightedText`，颜色取自 `SPI_GETHIGHCONTRAST` 和对应的 `GetSysColor` 系统色。未启用、偏好读取失败或非 Windows 平台返回空 map。系统应用调色板事件及 Qt 6.10 起的高对比偏好信号触发既有 `appearanceChanged`，每次 `showPanel()` 继续刷新外观，使较早 Qt 版本也能在重显时读取当前状态。Qt 6.10 之前的构建通过编译保护跳过 `QAccessibilityHints`。QML 使用这些颜色提供不透明的文字底色，窗口材质沿用现有路径。宿主只读取系统设置。

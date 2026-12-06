@@ -1,5 +1,5 @@
 // input: Existing board service/model and optional presentation-policy callbacks.
-// output: Shared board ownership, checked asynchronous copies/deletion, guarded edits and local MIME revision checks.
+// output: Shared board ownership, checked copies/deletion, revision-guarded drafts and compatible immediate edits.
 // pos: Application layer; standalone operation never constructs a QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #pragma once
@@ -32,6 +32,8 @@ public:
     QString createTextItem(const QString &text, const QString &alias, QString *errorMessage = nullptr);
     bool renameItem(const QString &itemId, const QString &alias, QString *errorMessage = nullptr);
     bool updateItemText(const QString &itemId, const QString &text, QString *errorMessage = nullptr);
+    bool updateItemText(const QString &itemId, const QString &text,
+                        const QByteArray &expectedRevision, QString *errorMessage = nullptr);
     bool updateItemRichText(const QString &itemId, const QString &editedHtml,
                             const QByteArray &expectedRevision, QString *errorMessage = nullptr);
     QVariantMap itemColorEditDetails(const QString &itemId) const;

@@ -1,5 +1,5 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with guarded single/batch async-copy status, stable selection metadata, local edits and read-only contrast colors.
+// output: Resizable Quick surface with stable selection, guarded copies and versioned local text drafts.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -125,6 +125,8 @@ public:
     Q_INVOKABLE QString createTextItem(const QString &boardId, const QString &text);
     Q_INVOKABLE bool renameItem(const QString &boardId, const QString &itemId, const QString &title);
     Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId, const QString &text);
+    Q_INVOKABLE bool editItemText(const QString &boardId, const QString &itemId,
+                                 const QString &text, const QString &expectedRevision);
     Q_INVOKABLE bool editItemRichText(const QString &boardId, const QString &itemId,
                                     const QString &html, const QString &expectedRevision);
     Q_INVOKABLE bool editItemColor(const QString &boardId, const QString &itemId,

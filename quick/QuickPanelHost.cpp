@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window, read-only contrast colors, cancellable search, source-bound single/batch copies, guarded async-copy status and shared application commands.
+// output: Independent QML window with versioned text drafts, cancellable search and source-bound application commands.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -816,6 +816,21 @@ bool QuickPanelHost::editItemText(const QString &boardId, const QString &itemId,
     auto *board = activeBoard(boardId);
     QString error;
     const bool saved = board && board->updateItemText(itemId, text, &error);
+    setStatus(board ? error : tr("看板已不可用"));
+    return saved;
+}
+
+bool QuickPanelHost::editItemText(const QString &boardId, const QString &itemId,
+                                const QString &text, const QString &expectedRevision) {
+    const QByteArray revisionHex = expectedRevision.toLatin1();
+    const QByteArray revision = QByteArray::fromHex(revisionHex);
+    if (revision.size() != 32 || revision.toHex() != revisionHex.toLower()) {
+        setStatus(tr("编辑内容版本无效，请重新打开编辑器"));
+        return false;
+    }
+    auto *board = activeBoard(boardId);
+    QString error;
+    const bool saved = board && board->updateItemText(itemId, text, revision, &error);
     setStatus(board ? error : tr("看板已不可用"));
     return saved;
 }

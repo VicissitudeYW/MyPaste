@@ -1,11 +1,13 @@
 <!--
 input: 各宿主共享的看板、应用服务和本地持久化状态。
-output: 共享编排、checked 异步复制与删除、历史过期清理、本地相关查找与普通编辑摘要说明。
+output: 共享编排、checked 复制与删除、历史过期清理、本地相关查找及带版本的纯文本编辑说明。
 pos: application 目录职责与接口维护入口。
 update: 修改共享应用接口时同步本目录 README。
 -->
 
 # 共享应用层
+
+P10h 的纯文本详情从精确磁盘来源读取原始正文和完整 MIME 版本，核对模型指纹及原始载荷后返回 `editRevision`。带版本的 `updateItemText` 重载在无变化判断前比较打开版本、当前磁盘版本及可见模型，冲突保留文件和此前有效撤销。实际保存采用最新磁盘元信息，继续使用 checked save 与完整 MIME 单步撤销。旧签名在调用时读取当前版本并立即进入同一校验路径。读取与提交之间的外部并发沿用现有保存边界。
 
 P07h 的 `ClipboardBoardSession::copyItemAsync` 在完整索引就绪后预留内容指纹和目标名称，返回 Started、AlreadyPresent、Pending 或 Rejected。目标已有名称、文件或处理中身份时分配独立 UUID，Windows 名称预留按大小写不敏感比较。checked 后台保存成功后才加入模型，失败释放预留供重试，session 销毁后丢弃回调。新建、正文编辑和撤销的内容去重同时检查复制预留。普通采集的 `addAndSaveItem` 入口继续消费既有异步回补信号。
 

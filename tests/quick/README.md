@@ -1,5 +1,13 @@
 # P02应用与Quick契约
 
+P10h 新增单组 `quickPlainTextEditorRejectsStaleRevision`，12 个数据行为 save-undo、disk-body、disk-current-noop、model-body、model-whitespace、disk-whitespace、disk-mime-formats、stale-light-header、metadata、noop-keeps-other-undo、legacy-api 和 invalid-revision。每行将双 text/plain 原始字节保存到 GUID 分类，经 S00a 的异步索引就绪前置条件后创建真实宿主，使用实际 `openText`、正文控件和 `submit` 检查 64 位十六进制打开版本及严格保存。正常编辑逐字节核对完整 MIME 与 Undo，元信息行在打开后经正常路径重命名、置顶，再更新磁盘时间和来源，保存及撤销均保留最新值。
+
+冲突行覆盖磁盘正文替换、草稿恰为当前磁盘正文、物化模型正文变化，以及 fingerprint 相同的空白字节和 MIME 集合变化。打开前轻量 header 与磁盘已冲突时检查编辑禁用、空版本和可见错误。失败及无变化提交核对精确文件、原始完整 MIME、模型行与头字段，轻量模型保持未物化，已物化模型另核对原始载荷。真实编辑器保留草稿、来源双键、旧版本与错误，另一条目此前有效的 Undo 仍实际恢复精确 MIME。兼容行连续调用 session 旧签名及 host 三参数入口，原 QML 草稿随后拒绝过期版本。非法版本行覆盖空值、非十六进制、长度错误和格式有效但不匹配的版本，并检查严格 session 重载拒绝非法字节长度。
+
+精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickPlainTextEditorRejectsStaleRevision`。两轮 Quick Debug 构建均 exit 0，独立 profile 的 hidden/offscreen/software 首轮中，本组 12 行与既有文本撤销、富文本组完整通过。旧文本编辑组补齐索引前提后，第二轮仅复验该组，3 PASS / 0 FAIL / 0 SKIP，176 ms。四组完整通过记录分属两轮，两个所属 PID 均退出。完整证据见 `docs/verification/p10h-plain-text-draft-revision.md`。系统剪贴板、原生输入与真实桌面仍待对应验收。
+
+相邻 `quickTextEditorPersistsTheSelectedBoardAndCompleteText` 在构造宿主前，对 history 与 favorites 分别启动服务索引并等待 `isIndexReady()`，使其后正常新建条目的重命名满足当前索引门禁。原跨板、完整长正文、格式拒绝及检索断言继续执行。
+
 P08c 新增单组 `originalPublicationKeepsExactSource`，八行数据为 missing、corrupt、no-origin、resident 与 v4–v7 offset。前三行将真实普通文本保存后轻读到 GUID 来源模型，分别删除原文件、截断原文件，或从真实字节轻读但不提供来源路径。在隔离 profile 的 Stared 与 Clipboard 中保存同 ID、不同正文的双诱饵，通过正常 `ClipboardApplication::requestItemClipboard` 请求原格式，等待失败通知恰为一次、成功回调零次、内存 publisher 零次调用。失败后核对来源模型顺序、行、ID、路径、指纹与未物化状态，以及原文件和两份诱饵的实际字节。missing/corrupt 随后将原字节恢复到同一路径，对同一模型条目重新请求并核对只发布原正文一次。
 
 resident 行使用已驻留的文本、HTML 与含 NUL 的自定义二进制 MIME，来源路径为空，核对发布后完整原始格式字节。四个 offset 行复用 v4–v6 helper 和 v7 正常保存器，轻读后重写同一文件的更长头部，确认模型仍捕获旧 offset，再经同一应用请求核对原正文和自定义 MIME。旧版本文件名与头部 name 不同，断言轻读保持 canonical 文件名身份。成功和失败均核对原模型、文件字节与双诱饵保持可核对的状态，测试断言不调用 `rehydrate` 或私有导出函数。

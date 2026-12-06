@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -10233,8 +10233,307 @@ private slots:
             QVERIFY(window->property("selectionAnchor").value<QJSValue>().toVariant().toMap().isEmpty());
         }
     }
+    void quickPlainTextEditorRejectsStaleRevision_data() {
+        QTest::addColumn<QString>("change");
+        for (const auto *change : {"save-undo", "disk-body", "disk-current-noop", "model-body",
+                                  "model-whitespace", "disk-whitespace", "disk-mime-formats",
+                                  "stale-light-header", "metadata", "noop-keeps-other-undo",
+                                  "legacy-api", "invalid-revision"})
+            QTest::newRow(change) << QString::fromLatin1(change);
+    }
+    void quickPlainTextEditorRejectsStaleRevision() {
+        QFETCH(QString, change);
+        ClipboardBoardSession history(QStringLiteral("P10h-plain-")
+            + QUuid::createUuid().toString(QUuid::Id128));
+        const QString id = QStringLiteral("plain-editor");
+        const QString otherId = QStringLiteral("other-edit");
+        const QString plainFormat = QStringLiteral("text/plain");
+        const QString charsetFormat = QStringLiteral("text/plain;charset=utf-8");
+        const QByteArray originalBytes = QStringLiteral("  原始正文\n保留字节  \n").toUtf8();
+        const QByteArray externalBytes = QStringLiteral("磁盘最新正文\n外部末行\n").toUtf8();
+        const auto makeItem = [&](const QString &name, const QByteArray &bytes, bool charset) {
+            QMimeData mime;
+            mime.setData(plainFormat, bytes);
+            if (charset) mime.setData(charsetFormat, bytes);
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName(name);
+            item.setAlias(QStringLiteral("打开时别名"));
+            item.setSourceApp(QStringLiteral("P10h original source"));
+            item.setTime(QDateTime::fromString(QStringLiteral("2026-12-01T08:00:00Z"), Qt::ISODate));
+            return item;
+        };
+        const auto original = makeItem(id, originalBytes, true);
+        const auto other = makeItem(otherId, QByteArray("other original body\r\n"), true);
+        const auto originalMime = exactMimePayloads(original);
+        auto expectedDiskMime = originalMime;
+        auto otherUndoMime = exactMimePayloads(other);
+        const QString path = history.service()->filePathForName(id);
+        const QString otherPath = history.service()->filePathForName(otherId);
+        LocalSaver saver;
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QVERIFY(saver.saveToFile(original, path));
+        QVERIFY(saver.saveToFile(other, otherPath));
+        QVERIFY(history.appendLoaded(saver.loadFromFileLight(path)));
+        QVERIFY(history.appendLoaded(saver.loadFromFileLight(otherPath)));
+        history.service()->startAsyncLoad(1, 0);
+        QTRY_VERIFY(history.service()->isIndexReady());
+        QVERIFY(!history.resolve(id).isMimeDataLoaded());
+        const auto readFile = [](const QString &filePath) {
+            QFile file(filePath);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray originalFile = readFile(path);
+        QVERIFY(!originalFile.isEmpty());
+        QString error;
+        QVERIFY2(history.updateItemText(otherId, QStringLiteral("other first edited body"), &error),
+            qPrintable(error));
+        QVERIFY(history.canUndoItemEdit(otherId));
+
+        QTemporaryDir metadata;
+        QVERIFY(metadata.isValid());
+        ClipboardApplication application({{"history", &history}}, &history, nullptr);
+        QuickPanelHost host(&application, nullptr, metadata.filePath(QStringLiteral("pinboards.json")));
+        const auto hideOnExit = qScopeGuard([&] { host.hidePanel(); });
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.selectBoard(QStringLiteral("history"));
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        auto *editor = host.window()->findChild<QObject *>("itemEditorDialog");
+        auto *body = host.window()->findChild<QQuickItem *>("itemEditorBodyField");
+        auto *status = host.window()->findChild<QObject *>("itemEditorStatus");
+        auto *save = host.window()->findChild<QQuickItem *>("saveItemEditorButton");
+        QVERIFY(editor && body && status && save);
+
+        if (change == "stale-light-header") {
+            const auto external = makeItem(id, externalBytes, true);
+            expectedDiskMime = exactMimePayloads(external);
+            QVERIFY(saver.saveToFile(external, path));
+            QVERIFY(!history.resolve(id).isMimeDataLoaded());
+            QCOMPARE(history.resolve(id).fingerprint(), original.fingerprint());
+            QVERIFY(history.resolve(id).fingerprint() != saver.loadFromFileLight(path).fingerprint());
+        }
+        const QVariantMap details = host.itemEditorData(QStringLiteral("history"), id);
+        const QString openingRevision = details.value("editRevision").toString();
+        const bool blockedAtOpen = change == "stale-light-header";
+        QCOMPARE(details.value("canEditText").toBool(), !blockedAtOpen);
+        QVERIFY(!details.value("canEditRichText").toBool());
+        if (blockedAtOpen) {
+            QVERIFY(openingRevision.isEmpty());
+            QCOMPARE(details.value("error").toString(), ClipboardBoardSession::tr(
+                "The item changed. Reopen the editor to load its current content."));
+        } else {
+            QCOMPARE(openingRevision.size(), 64);
+            QCOMPARE(QByteArray::fromHex(openingRevision.toLatin1()).size(), 32);
+            QCOMPARE(QString::fromLatin1(QByteArray::fromHex(openingRevision.toLatin1()).toHex()),
+                openingRevision);
+            QCOMPARE(details.value("text").toString(), QString::fromUtf8(originalBytes));
+        }
+        QVERIFY(!history.resolve(id).isMimeDataLoaded());
+        QVERIFY(QMetaObject::invokeMethod(editor, "openText", Qt::DirectConnection,
+            Q_ARG(QVariant, QVariant("history")), Q_ARG(QVariant, QVariant(id)),
+            Q_ARG(QVariant, QVariant::fromValue(host.window()->contentItem()))));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(editor->property("operation").toString(), QStringLiteral("text"));
+        QCOMPARE(editor->property("sourceBoardId").toString(), QStringLiteral("history"));
+        QCOMPARE(editor->property("itemId").toString(), id);
+        QCOMPARE(editor->property("textEditingAllowed").toBool(), !blockedAtOpen);
+        QCOMPARE(editor->property("editRevision").toString(), openingRevision);
+        QCOMPARE(body->property("text").toString(), blockedAtOpen ? QString() : QString::fromUtf8(originalBytes));
+
+        QString draft = QStringLiteral("  保存后的新正文\n末行  \n");
+        if (change == "noop-keeps-other-undo") draft = QString::fromUtf8(originalBytes);
+        if (change == "disk-current-noop") draft = QString::fromUtf8(externalBytes);
+        if (blockedAtOpen) draft.clear();
+        if (!blockedAtOpen) QVERIFY(body->setProperty("text", draft));
+        QString expectedEditorRevision = openingRevision;
+
+        if (change == "disk-body" || change == "disk-current-noop") {
+            const auto external = makeItem(id, externalBytes, true);
+            expectedDiskMime = exactMimePayloads(external);
+            QVERIFY(saver.saveToFile(external, path));
+        } else if (change == "disk-whitespace" || change == "disk-mime-formats") {
+            const QByteArray bytes = change == "disk-whitespace"
+                ? QStringLiteral("\t原始正文\r\n保留字节\t\r\n").toUtf8() : originalBytes;
+            const auto changed = makeItem(id, bytes, change != "disk-mime-formats");
+            QCOMPARE(changed.fingerprint(), original.fingerprint());
+            QVERIFY(exactMimePayloads(changed) != originalMime);
+            expectedDiskMime = exactMimePayloads(changed);
+            QVERIFY(saver.saveToFile(changed, path));
+        } else if (change == "model-body" || change == "model-whitespace") {
+            const QByteArray bytes = change == "model-body" ? QByteArray("materialized model body")
+                : QStringLiteral("\t原始正文\r\n保留字节\t\r\n").toUtf8();
+            auto changed = makeItem(id, bytes, true);
+            changed.setSourceFilePath(path);
+            changed.setMimeDataFileOffset(history.resolve(id).mimeDataFileOffset());
+            if (change == "model-whitespace") QCOMPARE(changed.fingerprint(), original.fingerprint());
+            else QVERIFY(changed.fingerprint() != original.fingerprint());
+            QVERIFY(history.model()->updateItem(history.model()->rowForName(id), changed, true));
+            QVERIFY(history.resolve(id).isMimeDataLoaded());
+            QCOMPARE(exactMimePayloads(history.resolve(id)), exactMimePayloads(changed));
+            QCOMPARE(readFile(path), originalFile);
+        } else if (change == "metadata") {
+            QVERIFY2(history.renameItem(id, QStringLiteral("打开后最新别名"), &error), qPrintable(error));
+            const int row = history.model()->rowForName(id);
+            QVERIFY(row >= 0);
+            QVERIFY(ClipboardBoardActionService::applyPinnedState(history.model(), history.service(), row, 0, true));
+            auto latest = saver.loadFromFile(path);
+            latest.setTime(original.getTime().addSecs(3600));
+            latest.setSourceApp(QStringLiteral("P10h latest disk source"));
+            QVERIFY(saver.saveToFile(latest, path));
+            QCOMPARE(host.itemEditorData(QStringLiteral("history"), id).value("editRevision").toString(),
+                openingRevision);
+        } else if (change == "legacy-api") {
+            const QString sessionText = QStringLiteral("session 即时编辑\n");
+            QVERIFY2(history.updateItemText(id, sessionText, &error), qPrintable(error));
+            const QMap<QString, QByteArray> sessionMime{{plainFormat, sessionText.toUtf8()}};
+            QCOMPARE(exactMimePayloads(saver.loadFromFile(path)), sessionMime);
+            QCOMPARE(exactMimePayloads(history.resolve(id)), sessionMime);
+            const QString hostText = QStringLiteral("host 即时编辑\n");
+            QVERIFY2(host.editItemText(QStringLiteral("history"), id, hostText), qPrintable(host.status()));
+            const QMap<QString, QByteArray> hostMime{{plainFormat, hostText.toUtf8()}};
+            QCOMPARE(exactMimePayloads(saver.loadFromFile(path)), hostMime);
+            QCOMPARE(exactMimePayloads(history.resolve(id)), hostMime);
+            expectedDiskMime = hostMime;
+            otherUndoMime = exactMimePayloads(history.resolve(otherId));
+            QVERIFY2(history.updateItemText(otherId, QStringLiteral("other second edited body"), &error),
+                qPrintable(error));
+        }
+
+        const QByteArray beforeFile = readFile(path);
+        QVERIFY(!beforeFile.isEmpty());
+        auto beforeDisk = saver.loadFromFileLight(path);
+        QVERIFY(LocalSaver::loadMimeSection(path, beforeDisk.mimeDataFileOffset(), beforeDisk, false, true));
+        const auto beforeDiskMime = exactMimePayloads(beforeDisk);
+        QCOMPARE(beforeDiskMime, expectedDiskMime);
+        if (change == "metadata") {
+            QCOMPARE(beforeDisk.getAlias(), QStringLiteral("打开后最新别名"));
+            QVERIFY(beforeDisk.isPinned());
+            QCOMPARE(beforeDisk.getTime(), original.getTime().addSecs(3600));
+            QCOMPARE(beforeDisk.getSourceApp(), QStringLiteral("P10h latest disk source"));
+        }
+        const auto beforeModel = history.resolve(id);
+        const bool modelWasLoaded = beforeModel.isMimeDataLoaded();
+        QCOMPARE(modelWasLoaded, change == "model-body" || change == "model-whitespace");
+        const auto beforeModelMime = modelWasLoaded ? exactMimePayloads(beforeModel) : QMap<QString, QByteArray>();
+        const int beforeRow = history.model()->rowForName(id);
+        const bool noChange = change == "noop-keeps-other-undo";
+        const bool saved = change == "save-undo" || change == "metadata" || noChange;
+        QVERIFY(history.canUndoItemEdit(otherId));
+
+        if (change == "invalid-revision") {
+            const QStringList invalidRevisions{QString(), QStringLiteral("zz"), QString(63, QLatin1Char('a')),
+                QString(64, QLatin1Char('g')), QString(64, QLatin1Char('0'))};
+            for (const auto &invalid : invalidRevisions) {
+                QVERIFY(editor->setProperty("editRevision", invalid));
+                QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+                QVERIFY(editor->property("visible").toBool());
+                QCOMPARE(editor->property("editRevision").toString(), invalid);
+                QCOMPARE(body->property("text").toString(), draft);
+                QVERIFY(!host.status().isEmpty());
+                QCOMPARE(editor->property("errorText").toString(), host.status());
+                QCOMPARE(readFile(path), beforeFile);
+                QVERIFY(history.canUndoItemEdit(otherId));
+                expectedEditorRevision = invalid;
+            }
+            for (const auto &invalid : {QByteArray(), QByteArray(31, 'x'), QByteArray(33, 'x'), QByteArray(32, '\0')}) {
+                QVERIFY(!history.updateItemText(id, draft, invalid, &error));
+                QVERIFY(!error.isEmpty());
+                QCOMPARE(readFile(path), beforeFile);
+                QVERIFY(history.canUndoItemEdit(otherId));
+            }
+        } else {
+            QVERIFY(QMetaObject::invokeMethod(editor, "submit", Qt::DirectConnection));
+        }
+
+        if (saved) {
+            QTRY_VERIFY(!editor->property("visible").toBool());
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            if (!noChange) {
+                const QMap<QString, QByteArray> editedMime{{plainFormat, draft.toUtf8()}};
+                const auto edited = saver.loadFromFile(path);
+                QCOMPARE(exactMimePayloads(edited), editedMime);
+                QCOMPARE(exactMimePayloads(history.resolve(id)), editedMime);
+                QCOMPARE(edited.getName(), id);
+                QCOMPARE(edited.getAlias(), beforeDisk.getAlias());
+                QCOMPARE(edited.isPinned(), beforeDisk.isPinned());
+                QCOMPARE(edited.getTime(), beforeDisk.getTime());
+                QCOMPARE(edited.getSourceApp(), beforeDisk.getSourceApp());
+                const auto editedModel = history.resolve(id);
+                QCOMPARE(editedModel.getName(), id);
+                QCOMPARE(editedModel.getAlias(), beforeDisk.getAlias());
+                QCOMPARE(editedModel.isPinned(), beforeDisk.isPinned());
+                QCOMPARE(editedModel.getTime(), beforeDisk.getTime());
+                QCOMPARE(editedModel.getSourceApp(), beforeDisk.getSourceApp());
+                QVERIFY(history.canUndoItemEdit(id));
+                QVERIFY(host.undoBoardItemEdit(QStringLiteral("history"), id));
+                auto restored = saver.loadFromFileLight(path);
+                QVERIFY(LocalSaver::loadMimeSection(path, restored.mimeDataFileOffset(), restored, false, true));
+                QCOMPARE(exactMimePayloads(restored), beforeDiskMime);
+                QCOMPARE(exactMimePayloads(history.resolve(id)), beforeDiskMime);
+                QCOMPARE(restored.getAlias(), beforeDisk.getAlias());
+                QCOMPARE(restored.isPinned(), beforeDisk.isPinned());
+                QCOMPARE(restored.getTime(), beforeDisk.getTime());
+                QCOMPARE(restored.getSourceApp(), beforeDisk.getSourceApp());
+                const auto restoredModel = history.resolve(id);
+                QCOMPARE(restoredModel.getAlias(), beforeDisk.getAlias());
+                QCOMPARE(restoredModel.isPinned(), beforeDisk.isPinned());
+                QCOMPARE(restoredModel.getTime(), beforeDisk.getTime());
+                QCOMPARE(restoredModel.getSourceApp(), beforeDisk.getSourceApp());
+                QVERIFY(!history.canUndoItemEdit(id));
+            }
+        } else {
+            QVERIFY(editor->property("visible").toBool());
+            QCOMPARE(body->property("text").toString(), draft);
+            QCOMPARE(editor->property("editRevision").toString(), expectedEditorRevision);
+            QCOMPARE(editor->property("sourceBoardId").toString(), QStringLiteral("history"));
+            QCOMPARE(editor->property("itemId").toString(), id);
+            QVERIFY(!editor->property("errorText").toString().isEmpty());
+            QCOMPARE(status->property("text").toString(), editor->property("errorText").toString());
+            if (blockedAtOpen) {
+                QCOMPARE(editor->property("errorText").toString(), details.value("error").toString());
+                QVERIFY(!save->isEnabled());
+            } else {
+                QCOMPARE(editor->property("errorText").toString(), host.status());
+                if (change != "invalid-revision") QCOMPARE(host.status(), ClipboardBoardSession::tr(
+                    "The item changed. Reopen the editor to load its current content."));
+            }
+            QVERIFY(QMetaObject::invokeMethod(editor, "close", Qt::DirectConnection));
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+        }
+        if (!saved || noChange) {
+            QCOMPARE(readFile(path), beforeFile);
+            auto unchangedDisk = saver.loadFromFileLight(path);
+            QVERIFY(LocalSaver::loadMimeSection(path, unchangedDisk.mimeDataFileOffset(), unchangedDisk, false, true));
+            QCOMPARE(exactMimePayloads(unchangedDisk), beforeDiskMime);
+            const auto unchangedModel = history.resolve(id);
+            QCOMPARE(history.model()->rowForName(id), beforeRow);
+            QCOMPARE(unchangedModel.isMimeDataLoaded(), modelWasLoaded);
+            QCOMPARE(unchangedModel.getName(), beforeModel.getName());
+            QCOMPARE(unchangedModel.getNormalizedText(), beforeModel.getNormalizedText());
+            QCOMPARE(unchangedModel.fingerprint(), beforeModel.fingerprint());
+            QCOMPARE(unchangedModel.sourceFilePath(), beforeModel.sourceFilePath());
+            QCOMPARE(unchangedModel.mimeDataFileOffset(), beforeModel.mimeDataFileOffset());
+            QCOMPARE(unchangedModel.getAlias(), beforeModel.getAlias());
+            QCOMPARE(unchangedModel.isPinned(), beforeModel.isPinned());
+            QCOMPARE(unchangedModel.getTime(), beforeModel.getTime());
+            QCOMPARE(unchangedModel.getSourceApp(), beforeModel.getSourceApp());
+            if (modelWasLoaded) QCOMPARE(exactMimePayloads(unchangedModel), beforeModelMime);
+            QVERIFY(history.canUndoItemEdit(otherId));
+            QVERIFY(host.undoBoardItemEdit(QStringLiteral("history"), otherId));
+            auto restoredOther = saver.loadFromFileLight(otherPath);
+            QVERIFY(LocalSaver::loadMimeSection(otherPath, restoredOther.mimeDataFileOffset(), restoredOther, false, true));
+            QCOMPARE(exactMimePayloads(restoredOther), otherUndoMime);
+            QCOMPARE(exactMimePayloads(history.resolve(otherId)), otherUndoMime);
+            QVERIFY(!history.canUndoItemEdit(otherId));
+            QCOMPARE(readFile(path), beforeFile);
+        }
+    }
     void quickTextEditorPersistsTheSelectedBoardAndCompleteText() {
         ClipboardBoardSession history("P10a-history"), favorites("P10a-favorites");
+        history.service()->startAsyncLoad(1, 0);
+        favorites.service()->startAsyncLoad(1, 0);
+        QTRY_VERIFY(history.service()->isIndexReady());
+        QTRY_VERIFY(favorites.service()->isIndexReady());
         ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
         QuickPanelHost host(&application);
         QString error;
