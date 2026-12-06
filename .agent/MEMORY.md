@@ -3,6 +3,22 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [ ] P15p｜实际 GitHub Actions 构建与产物联验，工作流登记阻塞。
+  1. 有限样式审视沿现有收敛结论，本片承接 P15 已登记的实际 Actions 余项及用户持续授权。
+  2. 初始只读核查确认凭据可用、Actions启用、默认分支已有手动工作流文件；随后已推送固定开发提交，结果见下方交接。
+  3. 两子智能体并行，A仅编写build/p15p内的API helper，B只读核对待推送提交及当前工作流，root独占状态/文档与远程写动作。
+  4. 固定03ff112来源与五保护、P15o交付摘要，检查待推送路径及工作流调用现有脚本、手动触发和发布条件。
+  5. 仅以非强制方式推送codex/p01-windows-isolation至origin同名分支，记录目标SHA和远程读回。
+  6. 使用禁交互的既有凭据按release.yml及该分支发起一次workflow_dispatch，记录HTTP状态和run身份。
+  7. 在当前任务跟踪真实run及Windows/Ubuntu job，按实际失败诊断修复可恢复问题，保留原始失败与重跑记录。
+  8. 成功后下载本轮工作流产物到build/p15p，核对来源SHA、三文件摘要、源码/绑定及实际包内材料，执行计数按实记录。
+  9. 本片不依赖本地应用启动；真实检查后由独立Verifier与干净Skeptic核对CI身份、产物与证据限定。
+  10. 精确更新正式报告、MEMORY及总表并提交回填，update_plan不可用，根CSV五步保持恰好一项IN_PROGRESS。
+
+- P15p 已非强制推送 `03ff112455f2b6cc2405812707961c039ec7b724` 至 origin 同名开发分支并读回一致。dispatch 404、单工作流 enable 404、仓库 enabled=true 重设 204 后工作流仍为 0、文件名查询 404、运行 0。三种有限恢复已到上限，本会话停止进一步恢复试探。
+- 默认 master 已有合法路径及 workflow_dispatch 文件，两个固定工作流人工检查未确认源码缺陷。隐藏 Actions 页未登录且已关闭，owner 首次启用门禁尚未确认。下一步检查 owner 已登录页面提示，登记恢复后再派发与核对 CI 产物，见 `docs/verification/p15p-github-actions-registration.md`。
+- P15p 根 CSV 保留第二步 IN_PROGRESS。现有 P15o 交付及五保护共 16 文件保持，应用/安装/测试执行 0 次。实际 Actions run、Windows/Ubuntu job 与下载产物继续待验。 两独立 Verifier 与干净 Skeptic 均规格/质量 PASS、确认及未关闭问题 0 项，结论限于阻塞交接。
+
 - 当前实施根为 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`。C 盘 P05g 隔离树保留其既有状态，当前交付与后续实施以 D 盘主工作区为准。
 - [x] P15o｜当前代码 Windows Release 及三包关联交付。唯一正常入口 exit0、186297ms，305便携文件、668源文件加清单、137材料/164载荷及Qt四副本逐项一致，两独立Verifier与干净Skeptic均规格/质量PASS，确认新增缺陷及未关闭问题0项，B的1项P2证据限定提示已关闭。
   - 隐藏构建51736与文件核对24752已退出，319冻结项保持。P17d修正与P15n配置已进入新Release，来源dirty、同版本号/空PE版本、诊断及partial边界见 `docs/verification/p15o-final-windows-delivery.md`，应用/安装/测试执行0次。
@@ -191,6 +207,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P15p Actions登记阻塞交接 -> commit `7b0ee5c`（交接 amend 前），`docs/verification/p15p-github-actions-registration.md`。固定开发提交已推送并读回，dispatch404、workflow enable404、repo开关204后仍零工作流/运行，三种有限恢复停止。owner页面待核、CSV未完成，16冻结保持及三独立审查PASS，实际CI继续开放。
 
 - 2026-12-07 P15o 最新Windows交付 -> commit `1ede98e`（收尾 amend 前），`docs/verification/p15o-final-windows-delivery.md`。正常Release与三包来源/实物关联，唯一入口exit0、一次文件核对及三独立审查PASS。SBOM成员路径按主索引与关联清单分别定位，应用0次、dirty与partial边界保留。
 
