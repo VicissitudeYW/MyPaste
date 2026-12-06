@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -6544,6 +6544,7 @@ private slots:
         QVERIFY(history.appendLoaded(sample("dialog-paste-sentinel","must not paste")));
         ClipboardApplication application({{"Clipboard",&history},{"Stared",&favorites}},&history,&favorites);
         QuickPanelHost host(&application,nullptr,QDir(temporary.path()).filePath("pinboards.json"));
+        const auto hideOnExit=qScopeGuard([&] { host.hidePanel(); });
         QSignalSpy paste(&application,&ClipboardApplication::pasteRequested);
         QSignalSpy failed(&application,&ClipboardApplication::publicationFailed);
         QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
@@ -6573,6 +6574,65 @@ private slots:
         QTest::keyClick(host.window(),Qt::Key_A,Qt::ControlModifier);
         QTest::keyClick(host.window(),Qt::Key_Backspace);
         QCOMPARE(title->property("text").toString(),QString());
+        auto *firstSwatch=visualItem(host.window()->contentItem(),"boardColor:0"); QVERIFY(firstSwatch);
+        auto *focusRing=visualItem(firstSwatch,"boardColorKeyboardFocusRing:0"); QVERIFY(focusRing);
+        QCOMPARE(QSizeF(firstSwatch->width(),firstSwatch->height()),QSizeF(24,24));
+        QCOMPARE(QRectF(focusRing->x(),focusRing->y(),focusRing->width(),focusRing->height()),QRectF(4,4,16,16));
+        QCOMPARE(QQmlProperty(focusRing,"border.width").read().toReal(),1.0);
+        QCOMPARE(QQmlProperty(focusRing,"border.color").read().value<QColor>(),QColor("#15151b"));
+        const QString firstColor=host.boardPalette().constFirst();
+        QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QVERIFY(firstSwatch->property("checked").toBool()); QVERIFY(!focusRing->isVisible());
+        const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        QVERIFY(QDir().mkpath(artifacts));
+        const qreal dpr=host.window()->devicePixelRatio();
+        const auto captureSwatch=[&] {
+            const QImage windowFrame=host.window()->grabWindow();
+            const QPointF origin=firstSwatch->mapToScene(QPointF());
+            const QRect pixels(qRound(origin.x()*dpr),qRound(origin.y()*dpr),
+                qRound(firstSwatch->width()*dpr),qRound(firstSwatch->height()*dpr));
+            return windowFrame.rect().contains(pixels) ? windowFrame.copy(pixels) : QImage();
+        };
+        // The inner left edge excludes the selected dot, outer border and rounded corners.
+        const QRect innerEdge(qRound(4*dpr),qRound(10*dpr),qMax(1,qRound(2*dpr)),qMax(1,qRound(4*dpr)));
+        const QPoint selectedPoint(qRound(12*dpr),qRound(12*dpr));
+        QImage idleFrame,focusFrame;
+        QTRY_VERIFY(([&] {
+            idleFrame=captureSwatch();
+            return !idleFrame.isNull() && idleFrame.pixelColor(selectedPoint)==QColor("#15151b")
+                && idleFrame.pixelColor(innerEdge.center())==QColor(firstColor);
+        })());
+        QVERIFY(idleFrame.save(artifacts+"/p04y-selected-color-idle.png"));
+        const auto focusPixelsMatch=[&](bool focused) {
+            focusFrame=captureSwatch();
+            return QSizeF(firstSwatch->width(),firstSwatch->height())==QSizeF(24,24)
+                && !focusFrame.isNull() && focusFrame.pixelColor(selectedPoint)==QColor("#15151b")
+                && (focusFrame.copy(innerEdge)!=idleFrame.copy(innerEdge))==focused;
+        };
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTRY_VERIFY(firstSwatch->hasActiveFocus() && focusRing->isVisible());
+        QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QVERIFY(firstSwatch->property("checked").toBool());
+        QTRY_VERIFY(focusPixelsMatch(true));
+        QVERIFY(focusFrame.save(artifacts+"/p04y-selected-color-tab.png"));
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTRY_VERIFY(!firstSwatch->hasActiveFocus() && !focusRing->isVisible());
+        QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QVERIFY(firstSwatch->property("checked").toBool());
+        QTRY_VERIFY(focusPixelsMatch(false));
+        QVERIFY(focusFrame.save(artifacts+"/p04y-selected-color-out.png"));
+        QTest::keyClick(host.window(),Qt::Key_Backtab,Qt::ShiftModifier);
+        QTRY_VERIFY(firstSwatch->hasActiveFocus() && focusRing->isVisible());
+        QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QVERIFY(firstSwatch->property("checked").toBool());
+        QTRY_VERIFY(focusPixelsMatch(true));
+        QVERIFY(focusFrame.save(artifacts+"/p04y-selected-color-backtab.png"));
+        QSignalSpy colorClicked(firstSwatch,SIGNAL(clicked())); QVERIFY(colorClicked.isValid());
+        QTest::keyClick(host.window(),Qt::Key_Space);
+        QTRY_COMPARE(colorClicked.count(),1);
+        QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QCOMPARE(paste.count(),0);
+        title->forceActiveFocus(); QTRY_VERIFY(title->hasActiveFocus());
         for(int i=0;i<8;++i) {
             QTest::keyClick(host.window(),Qt::Key_Tab);
             auto *swatch=visualItem(host.window()->contentItem(),"boardColor:"+QString::number(i)); QVERIFY(swatch);
@@ -6590,7 +6650,6 @@ private slots:
         QVERIFY(dialog->property("y").toReal()>=8);
         QVERIFY(dialog->property("x").toReal()+dialog->property("width").toReal()<=host.window()->width()-7);
         QVERIFY(dialog->property("y").toReal()+dialog->property("height").toReal()<=host.window()->height()-7);
-        const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
         QVERIFY(host.window()->grabWindow().save(artifacts+"/p07a-dialog-narrow.png"));
         clickQuickItem(host.window(),cancel);
         QTRY_VERIFY(!dialog->property("visible").toBool());

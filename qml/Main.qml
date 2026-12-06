@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, role-aware current selection, scoped edit keys and local result previews.
+// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, role-aware current selection, scoped edit keys, keyboard focus on selected board colors and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -549,6 +549,16 @@ ApplicationWindow {
                             color: swatch.modelData
                             border.width: swatch.checked || swatch.visualFocus ? 2 : 0
                             border.color: tokens.ink
+                            Rectangle {
+                                objectName: "boardColorKeyboardFocusRing:" + swatch.index
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                radius: Math.max(0, parent.radius - 4)
+                                color: "transparent"
+                                border.width: 1
+                                border.color: "#15151b"
+                                visible: swatch.checked && swatch.visualFocus
+                            }
                         }
                         contentItem: Item {
                             Rectangle {

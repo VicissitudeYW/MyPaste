@@ -1,5 +1,7 @@
 # Quick底部面板
 
+P04y 的新建与编辑看板共用表单在已选颜色按钮持有键盘焦点时显示透明内圈。内圈位于 24×24 DIP 按钮背景内，向内 4 DIP、描边 1 DIP，复用选中点的 `#15151b`。`boardColorKeyboardFocusRing:<index>` 定位各色块内圈，显隐条件为 `checked && visualFocus`。4 DIP 内缩和 1 DIP 描边为沿用 P03h 的工程选择。
+
 P03h 为高对比模式下已选中且持有键盘焦点的看板按钮增加内部焦点轮廓。轮廓位于原背景内 4 DIP，使用 1 DIP 的系统 windowText 色，与既有选中外圈同时显示。仅在 visualFocus 成立时出现，正反 Tab 进入时显示，激活返回搜索框或离开焦点后隐藏。该子项不参与按钮隐式尺寸与导航布局，正常浅深主题继续使用原有焦点边框。
 
 P03g 的 `PanelSearchFilters.highContrast` 跟随 Main 的现有高对比 token。三个筛选框在高对比下使用成对的系统普通色和按下色，并为框体及箭头提供局部可恢复绑定。下拉选项在高亮、按下或键盘焦点时使用 highlight/highlightedText，普通及禁用项使用普通前景与背景。正常浅深主题的高亮背景使用当前 button 配色，保留文字、PlainText、省略、默认尺寸和现有筛选派发。

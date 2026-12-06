@@ -3,6 +3,9 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P04y｜看板弹窗已选颜色键盘焦点。
+  - 局部4 DIP内缩与1 DIP内圈沿既有选中点色，真实首色四阶段像素、Tab/Backtab及既有取消/Esc共3/0/0、421ms。一次正常Quick Debug exit0、178839.1431ms，270输入与五保护保持、四登记身份退出。
+  - 两组独立Verifier及干净Skeptic均规格/质量PASS，新增/夸大/未关闭0项。Space后单选显示为已登记的既有逻辑候选，首轮完整源、单主题与原生/旧Release边界见docs/verification/p04y-board-color-keyboard-focus.md。
 - [x] P04w｜正文编辑器 Tab 焦点导航。
   - 正文KeyNavigation.BeforeItem沿用取消/保存目标，三入口正反Tab保持草稿与Return/Ctrl+Enter单次派发。真实源一次8/0/0、30ms，正常Quick Debug exit0、140088ms，269输入/五保护保持、三登记身份退出。
   - 两组独立Verifier及干净Skeptic均规格/质量PASS，确认新增及未关闭0项。一处conhost计数已复核修正，完整首轮源保留；组件/宿主记录器、滚动文档及原生边界见docs/verification/p04w-item-editor-tab.md。
@@ -236,6 +239,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P04y 已选看板颜色焦点 -> commit `2f15b02`（收尾amend前），docs/verification/p04y-board-color-keyboard-focus.md。局部4 DIP内缩与1 DIP描边，正常入口四帧像素与键盘导航3/0/0，三份独立审查PASS；Space后单选反馈作为既有逻辑另片处理。
 
 - 2026-12-07 P04x 详情来源纯文本 -> commit `b9e4678`（收尾 amend 前），`docs/verification/p04x-details-literal-source-title.md`。唯一业务为QLabel PlainText，真实双方法4/0/0、正常构建exit0、三独立审查PASS。首轮完整源与单主题/原生/旧交付边界保留。
 

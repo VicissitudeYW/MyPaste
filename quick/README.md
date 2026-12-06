@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P04y 的看板新建与编辑表单在 QML 背景内使用 `boardColorKeyboardFocusRing:<index>` 呈现已选颜色的键盘焦点，条件为 `checked && visualFocus`。轮廓采用 4 DIP 内缩、1 DIP 描边和选中点已有的 `#15151b`，颜色数据与选择通过 `boardPalette`、`selectedColor` 和既有 `onClicked` 绑定。内圈尺寸由 24×24 DIP 背景内锚点计算。
+
 P10h 的 `editItemText` 新增四参数版本入口，严格校验完整 SHA-256 的十六进制表示并传给共享 session。三参数即时编辑入口继续可用。普通文本详情返回打开版本，QML 保存时携带该版本，失败状态继续由既有 `status` 提供。
 
 P04w 在 `PanelItemEditor` 正文使用 `KeyNavigation.BeforeItem`，让 Tab 与反向 Tab 在文本框默认处理前转向取消和保存按钮。新建、纯文本及富文本编辑共用该正文控件，普通 Return 换行，Ctrl+Enter 通过编辑器的现有提交入口派发。

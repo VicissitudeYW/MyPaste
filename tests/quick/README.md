@@ -165,6 +165,8 @@ P02f5单标记原生剪贴板入口的CLI参数、空标记拒绝和复用profil
 
 P07a两项真实Main.qml契约quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste、quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste覆盖268×168 DIP加号Tab/Space、可访问名称、取消及Escape层级、空名称Enter/Shift+Enter隔离、中文IME预编辑保护、八色点选、中文名称/颜色落盘、动态导航选中及自定义空态。用临时路径目录阻塞真实原子保存，断言失败后名称/颜色/选择保持、状态可见及移除阻塞后Enter重试成功；publicationFailed和pasteRequested均为零。原工具栏几何契约改为检查最右加号。隔离截图只证明QML布局，不代表原生IME/Alt+V/失焦桌面验收。
 
+P04y 仅扩展现有正常新建与取消方法 `quickPanelPlusOpensAndCancelsCreateBoardDialogWithoutPaste`，沿用当前单主题及 268×168 DIP 小窗。在名称字段焦点下抓取默认已选首色，再用真实 Tab、移出和 Backtab 返回，检查 24 DIP 外尺寸、4 DIP 内缩与 1 DIP 内圈、首色选中状态和 `selectedColor` 保持。每个实际窗口帧通过 `QQuickWindow::grabWindow()`、`mapToScene` 和窗口 DPR 裁出同一首色色块，比较避开选中点及外边框的左侧内圈区域，要求进入焦点后像素变化、移出恢复，同时核对中心选中点仍为 `#15151b`。`QTRY` 等待实际帧，四张色块 PNG 为 `p04y-selected-color-idle.png`、`p04y-selected-color-tab.png`、`p04y-selected-color-out.png` 和 `p04y-selected-color-backtab.png`。Space 经 `QSignalSpy` 检查首色 `clicked` 恰为一次及原色值保持，恢复名称焦点后继续既有八色导航、取消及 Escape 层级，`pasteRequested` 和 `publicationFailed` 均保持零。精确筛选沿用该方法名，构建及隔离 Hidden/offscreen/software 执行结果由主流程登记。
+
 P07a键盘回归还覆盖裁切视口外的长标题自定义板块：点击搜索后焦点必须落在搜索框，单次Tab必须让目标按钮立即获得焦点，随后焦点揭示将按钮滚入视口且不改变选中板块。失败诊断记录activeFocusItem、委托实例、ListView宽度/内容宽度/滚动位置；测试不重发按键或用延长超时掩盖焦点链缺口。
 
 P07b的 `quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 使用真实Quick导航按钮和隔离元数据文件，验证内建板块右键不显示菜单、自定义板块右键打开编辑表单、中文名称及调色板颜色更新、当前选择/会话/规范UUID保留、重名和原子保存失败不改磁盘与导航、失败保留输入且恢复路径后重试成功，以及新宿主重新读取已保存值。该用例的Quick ON offscreen定向契约日志为3 passed/0 failed；此证据不覆盖EmEditor、日常窗口或系统剪贴板。完整边界见[P07b验证](../../docs/verification/p07b-edit-pinboard.md)。
