@@ -55,6 +55,9 @@
 - P11e 已完成真实 Windows 本地 OCR 的单图公共入口验证。Quick Debug exit0，单组连同初始化清理共 3 PASS / 0 FAIL / 0 SKIP，635 ms，公共请求 614 ms。PID 54828 与观测的两个直接子进程均退出，临时目录残留为零。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。单样本、词框视觉与应用侧车边界见 `docs/verification/p11e-windows-local-ocr.md`，P11 总项继续开放。
 
 - P11f 已完成倾斜图片 OCR 的保存、重开与词框显示验收。首轮 `2 PASS / 1 FAIL / 0 SKIP` 暴露多空格候选被原始长度误选，修复为非空白 UTF-16 代码单元计分后，第二轮 prepare/restore 各 `3 PASS / 0 FAIL / 0 SKIP`，正文 `PASTE SAMPLE`，两阶段侧车、搜索、适应及缩放平移叠框和进程清理均通过。两组 Verifier 与独立 Skeptic 均 PASS，正式报告见 `docs/verification/p11f-tilted-ocr-persistence.md`，其他语言质量、真实桌面和原生选择器边界继续保留。
+- 本轮并行实施 P04n 与 P14i。P04n 处理 Widgets 大预览头部动作的 Tab/Shift+Tab 键盘焦点与可见轮廓，P14i 处理图片原图异步加载期间的缩放、滚轮与拖动门禁。两片均使用隐藏/offscreen/software 定向验证，完成后各自补正式报告、独立审查与提交，避免触碰既有脏文件。
+
+- P04n 已完成 Widgets 大预览头部操作的键盘焦点反馈。Quick Debug exit0，两组含初始化清理共 9 PASS / 0 FAIL / 0 SKIP，2636 ms，PID 1580 已退出。两组独立星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。初始 Space 与聚焦 Return 沿用原入口，浏览器/OCR/选择器及原生桌面边界见 `docs/verification/p04n-preview-actions-keyboard-focus.md`。
 
 ## 未完成切片
 
@@ -66,6 +69,7 @@
   - [x] P03d｜工具栏 IME 禁用状态反馈。2026-12-06 完成清除、导航及新建文本的内容变淡，浅深与宽窄合成离屏验证及独立审查通过，原生 IME 等边界见正式报告。
   - [x] P03e｜搜索筛选区窄窗口呈现与可达性。2026-12-06 完成单行横向筛选、最低 120 DIP 框宽与焦点揭示，单个 268×168 窗口的实际 Text、正反 Tab、弹窗边界及筛选/清除契约和独立审查通过，尺寸变化与原生边界见正式报告。
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
+  - [x] P04n｜Widgets 大预览头部操作键盘焦点反馈。2026-12-06 完成五个动作与关闭按钮的 TabFocus、局部等外尺寸轮廓及初始焦点。浅深主题文本/图片/链接正反 Tab、Space 单次意图和 Return/Space/Esc 语义契约及独立审查通过，工程尺寸与原生边界见正式报告。
   - [x] P04m｜完整设置开关的键盘焦点反馈。2026-12-06 完成显式 TabFocus、进出焦点重绘及控件内明暗对比轮廓。浅深主题五个启用开关的正反 Tab、像素与提示音 Space 保存契约及独立审查通过，工程尺寸与原生边界见正式报告。
   - [x] P04l｜卡片类型与时间同行。2026-12-06 完成类型与时间基线同行、有界宽度与标题收紧，浅深色常规卡及 184 DIP 置顶短卡的既有定向契约和独立审查通过，工程尺寸选择与动态边界见正式报告。
   - [x] P04b｜图片卡片完整展示已有缩略图，避免动态预览比例造成二次裁切。2026-12-06 完成等比完整展示，浅深主题普通图/长图的高矮卡片边缘及相邻回归通过，独立审查通过，边界见正式报告。
@@ -132,6 +136,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 P04n 大预览操作键盘焦点 -> commit `a311c33`（收尾 amend 前），`docs/verification/p04n-preview-actions-keyboard-focus.md`。五动作关闭 autoDefault 并恢复 TabFocus，揭示后焦点回对话框，透明边框与聚焦轮廓等外尺寸。浅深六数据行与相邻回归 9/0/0，三轮独立审查 PASS，外部动作及原生桌面边界保留。
 
 - 2026-12-06 P11f 倾斜图片 OCR 保存与词框 -> commit `322e7d8`，`docs/verification/p11f-tilted-ocr-persistence.md`。首轮原始长度误选多空格候选，修复为非空白 UTF-16 代码单元计分并保留同分顺序。第二轮两进程实际侧车恢复、搜索与两种视图叠框通过，两组 Verifier 和独立 Skeptic PASS，真实桌面及其他语言边界明确保留。
 

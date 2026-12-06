@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -1159,6 +1159,153 @@ private slots:
             }
             dialog.close();
             QVERIFY(!dialog.isVisible());
+        }
+    }
+    void widgetsPreviewActionsSupportKeyboardFocus_data() {
+        QTest::addColumn<bool>("dark");
+        QTest::addColumn<int>("kind");
+        for (bool dark : {false, true}) {
+            for (int kind : {int(Text), int(Image), int(Link)}) {
+                const QByteArray name = QByteArray(dark ? "dark-" : "light-") + QByteArray::number(kind);
+                QTest::newRow(name.constData()) << dark << kind;
+            }
+        }
+    }
+    void widgetsPreviewActionsSupportKeyboardFocus() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QFETCH(bool, dark);
+        QFETCH(int, kind);
+        ClipboardItemPreviewDialog dialog;
+        const auto closePreview = qScopeGuard([&] {
+            dialog.close();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        });
+        auto *segment = dialog.findChild<QWidget *>("auroraSegment");
+        auto *close = dialog.findChild<QToolButton *>("auroraClose");
+        QVERIFY(segment && close);
+        const auto actions = segment->findChildren<QPushButton *>(QString(), Qt::FindDirectChildrenOnly);
+        QCOMPARE(actions.size(), 5);
+        for (auto *button : actions) {
+            QCOMPARE(button->focusPolicy(), Qt::TabFocus);
+            QVERIFY(!button->autoDefault());
+            QVERIFY(!button->isDefault());
+        }
+        QCOMPARE(close->focusPolicy(), Qt::TabFocus);
+        auto item = sample(QStringLiteral("p04n-preview-actions"), kind == int(Link)
+            ? QStringLiteral("https://example.invalid/p04n") : QStringLiteral("Synthetic keyboard preview"));
+        if (kind == int(Image)) {
+            QImage pixels(240, 120, QImage::Format_RGB32);
+            pixels.fill(QColor(QStringLiteral("#4682b4")));
+            QMimeData mime;
+            mime.setImageData(pixels);
+            item = ClipboardItem(QPixmap(), &mime);
+            item.setName(QStringLiteral("p04n-preview-actions"));
+        }
+        QCOMPARE(int(item.getContentType()), kind);
+        QSignalSpy paste(&dialog, &ClipboardItemPreviewDialog::pasteRequested);
+        QSignalSpy copy(&dialog, &ClipboardItemPreviewDialog::copyRequested);
+        QSignalSpy ocr(&dialog, &ClipboardItemPreviewDialog::ocrRequested);
+        QSignalSpy save(&dialog, &ClipboardItemPreviewDialog::saveRequested);
+        const auto requestCount = [&] { return paste.count() + copy.count() + ocr.count() + save.count(); };
+        const auto edgeColor = [](QWidget *button) {
+            const QImage pixels = button->grab().toImage();
+            return pixels.pixelColor(pixels.width() / 2, qRound(pixels.devicePixelRatio()));
+        };
+        const auto tabTo = [](QWidget *target) {
+            for (int step = 0; step < 16 && QApplication::focusWidget() != target; ++step) {
+                auto *focused = QApplication::focusWidget();
+                if (!focused) return false;
+                QTest::keyClick(focused, Qt::Key_Tab);
+                QCoreApplication::processEvents();
+            }
+            return QApplication::focusWidget() == target;
+        };
+        dialog.showItem(item);
+        QTRY_VERIFY(dialog.isVisible());
+        dialog.applyTheme(dark);
+        QTRY_COMPARE(QApplication::focusWidget(), &dialog);
+        QTest::mouseMove(&dialog, QPoint(1, 1));
+        QList<QWidget *> visible;
+        for (int index = 0; index < actions.size(); ++index) {
+            const bool expected = index < 2 || (index == 2 && kind == int(Link))
+                || (index == 3 && kind == int(Image)) || (index == 4 && kind != int(Link));
+            QCOMPARE(actions.at(index)->isVisible(), expected);
+            if (expected) {
+                QCOMPARE(actions.at(index)->height(), 28);
+                visible << actions.at(index);
+            }
+        }
+        visible << close;
+        QCOMPARE(close->size(), QSize(32, 32));
+        QList<QColor> unfocusedEdges;
+        QList<QRect> geometries;
+        for (auto *button : visible) {
+            unfocusedEdges << edgeColor(button);
+            geometries << button->geometry();
+        }
+        const QColor focusColor(QStringLiteral("#5B8DEF"));
+        for (int index = 0; index < visible.size(); ++index) {
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+            QTRY_COMPARE(QApplication::focusWidget(), visible.at(index));
+            QTRY_COMPARE(edgeColor(visible.at(index)), focusColor);
+            QCOMPARE(visible.at(index)->geometry(), geometries.at(index));
+            if (index > 0) QTRY_COMPARE(edgeColor(visible.at(index - 1)), unfocusedEdges.at(index - 1));
+            if (visible.at(index) == actions.at(1)) {
+                const QString name = QStringLiteral("artifacts/p04n-%1-%2.png").arg(dark ? "dark" : "light").arg(kind);
+                QVERIFY(dialog.grab().save(QDir(RuntimeProfile::rootDir()).filePath(name)));
+            }
+        }
+        for (int index = visible.size() - 2; index >= 0; --index) {
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab, Qt::ShiftModifier);
+            QTRY_COMPARE(QApplication::focusWidget(), visible.at(index));
+            QTRY_COMPARE(edgeColor(visible.at(index)), focusColor);
+            QTRY_COMPARE(edgeColor(visible.at(index + 1)), unfocusedEdges.at(index + 1));
+        }
+        dialog.setFocus(Qt::OtherFocusReason);
+        QTRY_COMPARE(edgeColor(visible.first()), unfocusedEdges.first());
+        QCOMPARE(requestCount(), 0);
+        dialog.close();
+        for (auto *button : actions) {
+            if (!visible.contains(button) || button == actions.at(2)) continue;
+            dialog.showItem(item);
+            QTRY_VERIFY(dialog.isVisible());
+            QTRY_COMPARE(QApplication::focusWidget(), &dialog);
+            QVERIFY(tabTo(button));
+            const int before = requestCount();
+            QSignalSpy clicked(button, &QPushButton::clicked);
+            QTest::keyClick(button, Qt::Key_Space);
+            QCOMPARE(clicked.count(), 1);
+            QCOMPARE(requestCount(), before + 1);
+            const auto &requested = button == actions.at(0) ? paste : button == actions.at(1) ? copy
+                : button == actions.at(3) ? ocr : save;
+            QVERIFY(!requested.isEmpty());
+            QCOMPARE(qvariant_cast<ClipboardItem>(requested.last().at(0)).getName(), item.getName());
+            QCOMPARE(button->isChecked(), button == actions.at(0));
+            dialog.close();
+        }
+        for (bool focusedCopy : {false, true}) {
+            dialog.showItem(item);
+            QTRY_VERIFY(dialog.isVisible());
+            QTRY_COMPARE(QApplication::focusWidget(), &dialog);
+            if (focusedCopy) QVERIFY(tabTo(actions.at(1)));
+            const int beforePaste = paste.count();
+            const int beforeOther = copy.count() + ocr.count() + save.count();
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+            QCOMPARE(paste.count(), beforePaste + 1);
+            QCOMPARE(copy.count() + ocr.count() + save.count(), beforeOther);
+            dialog.close();
+        }
+        for (int mode = 0; mode < 3; ++mode) {
+            dialog.showItem(item);
+            QTRY_VERIFY(dialog.isVisible());
+            QTRY_COMPARE(QApplication::focusWidget(), &dialog);
+            if (mode == 1) QVERIFY(tabTo(actions.at(1)));
+            if (mode == 2) QVERIFY(tabTo(close));
+            const int before = requestCount();
+            QTest::keyClick(QApplication::focusWidget(), mode == 1 ? Qt::Key_Escape : Qt::Key_Space);
+            QTRY_VERIFY(!dialog.isVisible());
+            QCOMPARE(requestCount(), before);
         }
     }
     void historyRetentionConfigurationAndCheckedSaveContracts() {

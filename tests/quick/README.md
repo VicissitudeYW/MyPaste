@@ -231,3 +231,5 @@ P10g 的 `quickLinkMenuPublishesDerivedTextAndKeepsSource` 使用真实 Main.qml
 ## P13d1 历史保留设置
 
 新增且仅新增两个业务方法 `historyRetentionConfigurationAndCheckedSaveContracts` 与 `historyRetentionSharedHostsAndCaptureContracts`。前者驱动 profile_tests 的 retention JSON probe，覆盖四键读取表、旧编辑识别、整数边界、日历与缩短方向、checked 失败后的内存/通知/草稿保留、解除阻塞重试和跨进程恢复。后者复用同一内容核对双宿主草稿、父页保存、合成 spontaneous hide/show 后的草稿与既有确认保留、确认取消与策略变化后的重新确认、Quick 单实例/唤起门禁/关闭/owner 销毁以及下一次正常 capture 生效。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=historyRetentionConfigurationAndCheckedSaveContracts,historyRetentionSharedHostsAndCaptureContracts`，要求 Debug、WithTests、WithQuick 的正常构建和隔离 profile。保留现有删除/过期夹具，P12c/d 集成保护由其验证证据承接。
+
+P04n 的 `widgetsPreviewActionsSupportKeyboardFocus` 使用浅深主题的文本、图片和链接六个数据行，核对五个动作初始 TabFocus/autoDefault、按类型显隐、正反 Tab 顺序、28 DIP 动作和 32 DIP 关闭按钮的焦点像素进出及几何稳定。复制焦点帧各保存一张合成 PNG。粘贴、复制、OCR、另存为分别以 Space 检查一次 clicked 和一次对应信号及条目身份，初始和复制焦点下 Return 均检查粘贴，初始 Space、聚焦动作 Esc、聚焦关闭按钮 Space 均关闭且零发布意图。链接浏览器动作覆盖可达性和轮廓，外部浏览器调用未动态执行。使用精确 FILTER、独立 profile 和 hidden/offscreen/software 运行，实际系统剪贴板与原生桌面边界见 [P04n 报告](../../docs/verification/p04n-preview-actions-keyboard-focus.md)。

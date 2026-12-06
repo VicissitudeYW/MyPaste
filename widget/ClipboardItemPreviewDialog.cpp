@@ -1,7 +1,7 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered previews with literal header names; Windows copy/paste retains the surface until publication completes.
+// output: Screen-centered previews with literal headers and keyboard-focused header actions; Windows publication retains the surface.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
-// update: If I change, update this header block and my folder README.md (tuned preview font size + hidden caret/focus).
+// update: If I change, update this header block and my folder README.md (preview typography and scoped keyboard focus).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
 #include "SurfacePainter.h"
 #include "AuroraChrome.h"
@@ -496,7 +496,8 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
     auto addAction = [this, actionsLayout](const QString &text, bool primary, auto handler) {
         auto *button = new QPushButton(text, ui_.actions);
         button->setCursor(Qt::PointingHandCursor);
-        button->setFocusPolicy(Qt::NoFocus);
+        button->setFocusPolicy(Qt::TabFocus);
+        button->setAutoDefault(false);
         button->setCheckable(true);
         button->setChecked(primary);   // the chosen look marks the main action
         connect(button, &QPushButton::clicked, this, [this, button, primary, handler]() {
@@ -537,6 +538,7 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
 
     ui_.closeButton = new QToolButton(this);
     ui_.closeButton->setObjectName(QStringLiteral("auroraClose"));
+    ui_.closeButton->setFocusPolicy(Qt::TabFocus);
     ui_.closeButton->setText(QStringLiteral("\u2715"));
     ui_.closeButton->setCursor(Qt::PointingHandCursor);
     ui_.closeButton->setToolTip(uiText(QStringLiteral("Close"), QStringLiteral("关闭")));
@@ -989,6 +991,8 @@ void ClipboardItemPreviewDialog::revealSizedToContent() {
     AuroraChrome::attachBackdrop(this, darkTheme_);
     raise();
     activateWindow();
+    // Opening with Space leaves Space as close until the user tabs to an action.
+    setFocus(Qt::OtherFocusReason);
     if (isImagePreviewActive()) {
         QTimer::singleShot(0, this, [this]() {
             ui_.imageView->resetZoom();
@@ -1008,7 +1012,14 @@ void ClipboardItemPreviewDialog::applyTheme(bool dark) {
         ui_.browser->setStyleSheet(QString());
     }
     setStyleSheet(AuroraChrome::styleSheet(darkTheme_)
-                  + QStringLiteral("QTextBrowser#auroraWell { font-size: 15px; padding: 12px 14px; }"));
+                  + QStringLiteral(
+                      "QTextBrowser#auroraWell { font-size: 15px; padding: 12px 14px; }"
+                      "QWidget#auroraSegment QPushButton { min-height: 24px; max-height: 24px;"
+                      "  padding: 0 11px; border: 2px solid transparent; }"
+                      "QWidget#auroraSegment QPushButton:focus { border-color: #5B8DEF; }"
+                      "QToolButton#auroraClose { min-width: 28px; max-width: 28px;"
+                      "  min-height: 28px; max-height: 28px; border: 2px solid transparent; }"
+                      "QToolButton#auroraClose:focus { border-color: #5B8DEF; }"));
     if (ui_.linkPane) {
         ui_.linkPane->applyTheme(darkTheme_);
     }
