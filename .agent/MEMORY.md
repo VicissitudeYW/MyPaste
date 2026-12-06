@@ -1,8 +1,9 @@
 # Active Tasks
 
-> 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-06。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
+> 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P15k｜Windows 便携包对应的项目源码快照。固定工作树实际字节后构建 Release，完整入口一次 exit0、398842ms，便携294文件与源码651+根清单逐项摘要一致。合成11/0/0共120断言，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷及证据夸大0项，应用执行0次。dirty、警告、CI及完整依赖许可边界见 `docs/verification/p15k-project-source-snapshot.md`。
 - [x] P04r｜Widgets 预览正文键盘滚动。Quick Debug exit0，浅深纯/富文本及头部/关闭相邻共22 PASS / 0 FAIL / 0 SKIP、12948ms，PID41332已退出，五保护摘要一致。两组独立Verifier与干净Skeptic均PASS、确认缺陷0项，短正文与原生边界见 `docs/verification/p04r-preview-body-keyboard-scroll.md`。
 - [x] P14m｜Widgets 大预览关闭生命周期。Quick Debug exit0，新增关闭/重开及P04k/n/o相邻宿主共25/0/0、12869ms，P04p真实源组件10/0/0、392ms。两登记PID退出，五保护摘要一致，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项。零延时适配、显式hide与原生边界见 `docs/verification/p14m-preview-close-lifecycle.md`。
 
@@ -140,6 +141,7 @@
   - [x] P11f｜倾斜图片 OCR 的保存、重开与词框显示验收。2026-12-06 完成 1200×700、11° 合成图片的一次公共 OCR、两个分类的实际 v3 侧车保存、第二进程正常恢复、`SAMPLE` 搜索及适应/缩放平移词框画面。首轮 `2/1/0` 失败记录保留于 `build/p11f/round1/`，修复非空白 UTF-16 计分后第二轮两阶段各 `3/0/0`，两组 Verifier 与独立 Skeptic PASS。报告见 `docs/verification/p11f-tilted-ocr-persistence.md`，同分候选、其他语言、真实桌面和原生选择器边界保留。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15k｜固定项目源码快照与对应二进制交付。2026-12-07 收尾，实际固定源 Release、伴随源码ZIP、逐文件清单与绑定JSON完成，合成11/0/0及三份独立审查PASS。应用执行0次，依赖完整对应源码、资源出处与材料状态partial继续保留，见正式报告。
   - [x] P15j｜当前源码 Release 便携包。2026-12-06 完成全新 Quick Release、完整打包入口、294 个归档文件及 126 材料/164 载荷核验，独立审查通过。应用执行 0 次，工作树来源、警告、桌面验收及许可 partial 等边界见正式报告。
   - [x] P15i｜QtDeclarative 与 QtSvg 嵌入材料批次。2026-12-06 完成两个固定官方提交的 13 份原件、模块来源表及双脚本接入。31 项检查分两轮通过，126 项材料与 164 项旧载荷摘要一致，独立审查通过。整体保持 partial，覆盖和交付边界见正式报告。
   - [x] P15h｜QtBase 嵌入组件材料批次。2026-12-06 按同一固定提交补齐 83 份许可、attribution、作者及版权承载原件，来源表与双白名单扩至 91 份原件。十三项分轮材料检查与独立审查通过，整体状态保持 partial，旧载荷、SBOM 与完整版权范围见正式报告。
@@ -164,6 +166,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-07 P15k 固定源码交付 -> commit `dfb57a8`（收尾 amend 前），`docs/verification/p15k-project-source-snapshot.md`。按实际工作树字节冻结并编译，源码清单/ZIP/便携包/二进制/真实Cache摘要绑定；完整Release一次exit0、合成11/0/0、三份独立审查PASS，原始失败、dirty及完整依赖许可边界保留。
+
 - 2026-12-06 P04r 正文键盘滚动 -> commit `e2b8b0e`（收尾 amend 前），`docs/verification/p04r-preview-body-keyboard-scroll.md`。mouse-only后设置TabFocus，Ctrl首尾仅当前可见聚焦正文接受。Quick Debug exit0、宿主22/0/0，三独立审查PASS，短正文/切页静态边界与原生验收保留。
 
 - 2026-12-06 P14m 大预览关闭生命周期 -> commit `5d1daf7`（收尾 amend 前），`docs/verification/p14m-preview-close-lifecycle.md`。reject/close/显式hide推进token并清pending，两处0ms适配捕获代次。完整Quick Debug exit0，宿主25/0/0、P04p组件10/0/0，三独立审查PASS，关闭后重开及原生边界保留。

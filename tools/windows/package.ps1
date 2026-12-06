@@ -1,5 +1,5 @@
 # input: The bootstrap toolchain manifest, checked-in QtBase, QtDeclarative and QtSvg originals with module provenance and this source checkout with Qt Quick.
-# output: A new repository-local Release portable ZIP and package-result.json with binary and licensing material hashes.
+# output: Release portable and matching project-source ZIPs built from a fixed snapshot, with source/binary binding and licensing material hashes.
 # pos: Windows portable packaging through build.ps1 configuration and the CMake package target.
 # update: When changing this script, update tools/windows/README.md.
 #requires -Version 7.0
@@ -10,6 +10,7 @@ param(
     [string]$BuildDirectory = ('build/p15a-release-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'source-snapshot.ps1')
 
 function Assert-UnlinkedPath {
     param([string]$Path)
@@ -95,6 +96,9 @@ New-Item -ItemType Directory -Path $buildRoot | Out-Null
 
 $packageRoot = Join-Path $buildRoot 'package\MPaste'
 $reportFile = Join-Path $buildRoot 'package-result.json'
+$projectSourceRoot = Join-Path $buildRoot 'source/MPaste'
+$actualBuildRoot = Join-Path $projectSourceRoot 'build'
+$sourceManifestPath = Join-Path $buildRoot 'source-files.json'
 $report = [ordered]@{
     schemaVersion = 1
     status = 'running'
@@ -108,6 +112,14 @@ $report = [ordered]@{
     quickEnabled = $true
     testsEnabled = $false
     buildDirectory = $buildRoot
+    actualBuildDirectory = $actualBuildRoot
+    sourceSnapshotDirectory = $projectSourceRoot
+    sourceManifestPath = $sourceManifestPath
+    sourceManifestSha256 = $null
+    sourceArchivePath = $null
+    sourceArchiveSha256 = $null
+    sourceBindingPath = $null
+    sourceBindingSha256 = $null
     packageDirectory = $packageRoot
     zipPath = $null
     binarySha256 = $null
@@ -126,12 +138,11 @@ $previousPath = $env:PATH
 $previousQt = $env:QT_ROOT_DIR
 try {
     if (-not $IsWindows) { throw 'Windows packaging requires Windows and PowerShell 7.' }
-    $revision = & git -C $repoRoot rev-parse HEAD
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot record source revision.' }
-    $report.sourceHead = "$revision".Trim()
-    $report.sourceChanges = @(& git -C $repoRoot status --short --untracked-files=normal)
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot record source status.' }
-    $report.sourceDirty = $report.sourceChanges.Count -gt 0
+    $snapshot = New-MyPasteSourceSnapshot -RepositoryRoot $repoRoot -DestinationRoot $projectSourceRoot -ManifestPath $sourceManifestPath
+    $report.sourceHead = $snapshot.head
+    $report.sourceChanges = @($snapshot.changes)
+    $report.sourceDirty = $snapshot.dirty
+    $report.sourceManifestSha256 = (Get-FileHash -LiteralPath $sourceManifestPath -Algorithm SHA256).Hash
 
     $ToolchainRoot = [IO.Path]::GetFullPath($ToolchainRoot, $repoRoot)
     $manifest = Get-Content -LiteralPath (Join-Path $ToolchainRoot 'mypaste-toolchain.json') -Raw | ConvertFrom-Json
@@ -146,14 +157,21 @@ try {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing toolchain file: $required" }
     }
 
-    # Reuse the normal configuration entry, including its toolchain and path validation.
-    & (Join-Path $PSScriptRoot 'build.ps1') -ToolchainRoot $ToolchainRoot -Configuration Release -WithQuick -ConfigureOnly -BuildDirectory $buildRoot -Parallel $Parallel
+    # Build only the captured sources through their unchanged normal build entry.
+    & (Join-Path $projectSourceRoot 'tools/windows/build.ps1') -ToolchainRoot $ToolchainRoot -Configuration Release -WithQuick -ConfigureOnly -BuildDirectory $actualBuildRoot -Parallel $Parallel
     $env:QT_ROOT_DIR = $manifest.qtRoot
     $env:PATH = "$($manifest.mingwBin);$($manifest.qtRoot)\bin;$([IO.Path]::GetDirectoryName($manifest.cmake));$previousPath"
-    & $manifest.cmake -S $repoRoot -B $buildRoot -DMPASTE_ENABLE_WINDOWS_DEPLOY=ON "-DMPASTE_MINGW_BIN_DIR=$($manifest.mingwBin)"
+    & $manifest.cmake -S $projectSourceRoot -B $actualBuildRoot -DMPASTE_ENABLE_WINDOWS_DEPLOY=ON "-DMPASTE_MINGW_BIN_DIR=$($manifest.mingwBin)"
     if ($LASTEXITCODE -ne 0) { throw 'CMake deployment configure failed.' }
-    & $manifest.cmake --build $buildRoot --target package --parallel $Parallel
+    & $manifest.cmake --build $actualBuildRoot --target package --parallel $Parallel
     if ($LASTEXITCODE -ne 0) { throw 'CMake package build failed.' }
+
+    $null = Get-UnlinkedFileInventory (Join-Path $actualBuildRoot 'package/MPaste')
+    Copy-Item -LiteralPath (Join-Path $actualBuildRoot 'package') -Destination $buildRoot -Recurse
+    Copy-Item -LiteralPath (Join-Path $actualBuildRoot 'CMakeCache.txt') -Destination (Join-Path $buildRoot 'CMakeCache.txt')
+    $builtArchives = @(Get-ChildItem -LiteralPath $actualBuildRoot -Filter 'MPaste-*-win64.zip' -File)
+    if ($builtArchives.Count -ne 1) { throw 'Expected exactly one portable ZIP from the captured source build.' }
+    Copy-Item -LiteralPath $builtArchives[0].FullName -Destination $buildRoot
 
     $packageFiles = Get-UnlinkedFileInventory $packageRoot
     foreach ($relativePath in @('MPaste.exe', 'MPasteMcpBridge.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
@@ -327,14 +345,14 @@ try {
         $moduleMaterialSources = @($module.paths + 'SOURCES.tsv' | ForEach-Object { $module.sourcePrefix + $_ })
         $repoMaterialSources += $moduleMaterialSources
         foreach ($sourceRelativePath in $moduleMaterialSources) {
-            $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
+            $sourcePath = Resolve-LicensingPath $projectSourceRoot $sourceRelativePath
             if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
                 $expectedSources.Add("repo/$sourceRelativePath", $sourcePath)
             } elseif (Test-Path -LiteralPath $sourcePath) {
                 throw "Expected repository material is not a file: $sourceRelativePath"
             } else { [void]$expectedMissing.Add("repo/$sourceRelativePath") }
         }
-        $provenancePath = Resolve-LicensingPath $repoRoot ($module.sourcePrefix + 'SOURCES.tsv')
+        $provenancePath = Resolve-LicensingPath $projectSourceRoot ($module.sourcePrefix + 'SOURCES.tsv')
         if (Test-Path -LiteralPath $provenancePath -PathType Leaf) {
             $provenanceLines = @(Get-Content -LiteralPath $provenancePath -Encoding utf8)
             if ($provenanceLines.Count -ne ($module.paths.Count + 1) -or $provenanceLines[0] -cne "Path`tCommit`tUrl`tBytes`tSha256") {
@@ -351,7 +369,7 @@ try {
                     $bytes -cnotmatch '^[0-9]+$' -or $sha256 -cnotmatch '^[0-9a-f]{64}$') {
                     throw "Invalid $($module.label) provenance record: $relativePath"
                 }
-                $sourcePath = Resolve-LicensingPath $repoRoot ($module.sourcePrefix + $relativePath)
+                $sourcePath = Resolve-LicensingPath $projectSourceRoot ($module.sourcePrefix + $relativePath)
                 if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
                     if ((Get-Item -LiteralPath $sourcePath).Length.ToString([Globalization.CultureInfo]::InvariantCulture) -cne $bytes -or
                         (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ine $sha256) {
@@ -394,7 +412,7 @@ try {
                 if ($sourceRelativePath -cnotin $repoMaterialSources) {
                     throw "Unexpected repository material source: $sourceRelativePath"
                 }
-                $sourcePath = Resolve-LicensingPath $repoRoot $sourceRelativePath
+                $sourcePath = Resolve-LicensingPath $projectSourceRoot $sourceRelativePath
                 $expectedTarget = 'licenses/qt/' + $sourceRelativePath.Substring('third_party/licenses/'.Length)
             }
             default { throw "Unexpected licensing material kind: $kind" }
@@ -439,13 +457,13 @@ try {
                 throw 'Malformed licensing MissingMaterial line.'
             }
             $kind, $sourceRelativePath = $fields[1], $fields[2]
-            $sourceRoot = switch -CaseSensitive ($kind) {
+            $missingSourceRoot = switch -CaseSensitive ($kind) {
                 'qt' { $qtRoot }
                 'mingw' { $mingwRoot }
-                'repo' { $repoRoot }
+                'repo' { $projectSourceRoot }
                 default { throw "Invalid missing licensing material kind: $kind" }
             }
-            $null = Resolve-LicensingPath $sourceRoot $sourceRelativePath
+            $null = Resolve-LicensingPath $missingSourceRoot $sourceRelativePath
             $sourceKey = "$kind/$sourceRelativePath"
             if (-not $expectedMissing.Contains($sourceKey) -or -not $missingSources.Add($sourceKey)) {
                 throw "Unexpected or repeated missing licensing material: $sourceKey"
@@ -486,7 +504,7 @@ try {
         if ($relativePath -ieq 'THIRD_PARTY_NOTICES.md') { continue }
         if (-not $payloadTargets.Contains($relativePath)) { throw "Unindexed package payload file: $relativePath" }
     }
-    $sourceNotices = Resolve-LicensingPath $repoRoot 'THIRD_PARTY_NOTICES.md'
+    $sourceNotices = Resolve-LicensingPath $projectSourceRoot 'THIRD_PARTY_NOTICES.md'
     $packageNotices = Resolve-LicensingPath $packageRoot 'THIRD_PARTY_NOTICES.md'
     if ((Get-FileHash -LiteralPath $sourceNotices -Algorithm SHA256).Hash -ne
         (Get-FileHash -LiteralPath $packageNotices -Algorithm SHA256).Hash) {
@@ -505,6 +523,40 @@ try {
     $report.binarySha256 = (Get-FileHash -LiteralPath (Join-Path $packageRoot 'MPaste.exe') -Algorithm SHA256).Hash
     $report.bridgeSha256 = (Get-FileHash -LiteralPath (Join-Path $packageRoot 'MPasteMcpBridge.exe') -Algorithm SHA256).Hash
     $report.zipSha256 = (Get-FileHash -LiteralPath $report.zipPath -Algorithm SHA256).Hash
+    $sourceArchivePath = Join-Path $buildRoot ($archives[0].Name -replace '-win64\.zip$', '-source.zip')
+    $sourceArchive = Export-MyPasteSourceArchive -SnapshotRoot $projectSourceRoot -ManifestPath $sourceManifestPath -ZipPath $sourceArchivePath
+    $report.sourceArchivePath = $sourceArchive.path
+    $report.sourceArchiveSha256 = $sourceArchive.sha256
+    $report.sourceBindingPath = Join-Path $buildRoot ($archives[0].Name -replace '-win64\.zip$', '-source-binding.json')
+    $cachePath = Join-Path $buildRoot 'CMakeCache.txt'
+    $cacheEntries = @(Get-Content -LiteralPath $cachePath | Where-Object {
+        $_ -match '^(CMAKE_(BUILD_TYPE|CXX_COMPILER|CXX_FLAGS[^:]*|RC_COMPILER)|MPASTE_[^:]+):'
+    })
+    $binding = [ordered]@{
+        schemaVersion = 1
+        project = 'MPaste'
+        sourceHead = $report.sourceHead
+        sourceDirty = $report.sourceDirty
+        sourceManifestSha256 = $report.sourceManifestSha256
+        sourceArchive = [ordered]@{ name = [IO.Path]::GetFileName($report.sourceArchivePath); sha256 = $report.sourceArchiveSha256; fileCount = $sourceArchive.fileCount }
+        portableArchive = [ordered]@{ name = $archives[0].Name; sha256 = $report.zipSha256 }
+        binaries = [ordered]@{ 'MPaste.exe' = $report.binarySha256; 'MPasteMcpBridge.exe' = $report.bridgeSha256 }
+        build = [ordered]@{
+            configuration = 'Release'
+            quickEnabled = $true
+            testsEnabled = $false
+            sourceDirectory = $projectSourceRoot
+            actualBuildDirectory = $actualBuildRoot
+            cmakeCacheSha256 = (Get-FileHash -LiteralPath $cachePath -Algorithm SHA256).Hash
+            cacheEntries = $cacheEntries
+            qtVersion = $manifest.qtVersion
+            mingwVersion = $manifest.mingwVersion
+            cmakeVersion = $manifest.cmakeVersion
+        }
+        licensingMaterialsStatus = $report.licensingMaterialsStatus
+    }
+    $binding | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $report.sourceBindingPath -Encoding utf8
+    $report.sourceBindingSha256 = (Get-FileHash -LiteralPath $report.sourceBindingPath -Algorithm SHA256).Hash
     $report.status = 'completed'
     $report.passed = $true
 } catch {
@@ -518,4 +570,6 @@ try {
     $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $reportFile -Encoding utf8
 }
 Write-Host "Portable ZIP: $($report.zipPath)"
+Write-Host "Project source ZIP: $($report.sourceArchivePath)"
+Write-Host "Source binding: $($report.sourceBindingPath)"
 Write-Host "Package result: $reportFile"

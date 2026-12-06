@@ -10,7 +10,9 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 - `bootstrap.ps1`：下载并校验发布工作流同源的 Qt 6.11.2、MinGW 13.1，以及官方便携版 CMake 3.31.6。默认安装到 `%LOCALAPPDATA%\MyPasteDev\toolchains`，不修改系统 PATH、不覆盖仓库根运行包；需要已有的 `7z` 兼容解压器（如 NanaZip）。Qt 归档按官方 `.sha1` 校验，并在本地 manifest 记录 SHA-256；CMake 使用固定 SHA-256。
 - `build.ps1`：读取工具链 manifest，只给当前进程配置 Qt/MinGW PATH，在仓库 `build/` 生成独立 Debug 构建；默认关闭自动部署。默认 4 个编译任务，可用 `-Parallel` 调整；`-ConfigureOnly` 只配置，`-WithTests` 开启可选 Qt Test 和 fixture 入口，普通构建关闭测试入口。`-BuildDirectory` 可指定仓库内其他构建目录，默认仍为 `build`。
-- `package.ps1` 复用 `build.ps1` 的配置入口和工具链 manifest，以 Release、Quick 开启、测试关闭和 Windows 部署开启调用 CMake `package` 目标。默认每次新建唯一的 `build/p15a-release-<时间>-<随机值>` 目录，`-BuildDirectory` 可指定仓库内的新目录，已有目录及带链接的路径会被拒绝。`-ToolchainRoot`、`-Parallel` 与构建入口含义相同。
+- `package.ps1` 先通过 `source-snapshot.ps1` 捕获当前项目源文件，再复用快照内 `build.ps1` 的配置入口和工具链 manifest，以 Release、Quick 开启、测试关闭和 Windows 部署开启调用 CMake `package` 目标。默认每次新建唯一的 `build/p15a-release-<时间>-<随机值>` 目录，`-BuildDirectory` 可指定仓库内的新目录，已有目录及带链接的路径会被拒绝。`-ToolchainRoot`、`-Parallel` 与构建入口含义相同。
+- `source-snapshot.ps1` 提供 `New-MyPasteSourceSnapshot` 和 `Export-MyPasteSourceArchive`。Git 提供跟踪路径及来源记录，文件内容取本次捕获时工作树的实际字节，支持 staged、unstaged 与已删除跟踪文件。未跟踪输入按当前 CMake 源文件规则、Windows 工具脚本和 QRC/RC 显式资源引用收集，引用的资源即使命中 ignore 也按清单纳入。构建产物、任务 CSV 和 IDE 用户配置从源码集合中排除，链接、子模块、逃逸路径与大小写重名会被拒绝。
+- `test-source-snapshot.ps1` 在唯一的合成 Git 仓库中检查快照和 ZIP 导出，结果与夹具保留在本轮输出目录。运行命令为 `./tools/windows/test-source-snapshot.ps1`，此入口只操作合成源文件。
 
 准备好带 Quick 的工具链后，在 PowerShell 7 执行便携打包。
 
@@ -20,13 +22,16 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，完整原始头文件 `include/QtZlib/zlib.h` 和 `include/QtPng/png.h` 分别位于 `licenses/qt/include/QtZlib/zlib.h` 和 `licenses/qt/include/QtPng/png.h`，保留直接观察到的 zlib 1.3.2 与 libpng 1.6.58 版本、版权及许可全文。MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
 
+同目录增加 `MPaste-<版本>-source.zip` 和 `MPaste-<版本>-source-binding.json`。源码 ZIP 内含 `MPaste/` 项目快照及根 `source-files.json`，逐项记录相对路径、长度、SHA-256 和来源。实际编译目录为本轮目录下 `source/MPaste/build`，原始快照保留在 `source/MPaste`，构建后导出源码前再次核对固定文件集合和摘要。外层保留既有 `package/MPaste`、便携 ZIP 及实际 `CMakeCache.txt` 的原字节副本，供调用方核对。
+
+绑定 JSON 关联源码清单、源码 ZIP、便携 ZIP、应用和 bridge 的 SHA-256，同时记录构建选项、实际构建路径、CMakeCache 摘要及工具链版本。源码 ZIP 使用固定快照，原工作树随后编辑不会改变本次编译输入。依赖的完整源码和资源出处等许可开放项继续在 notices 中记录，材料状态保持 `partial`。
 仓库 `third_party/licenses/qtbase-6.11.2/` 保存 QtBase 官方提交 `ef55f427f2c8b410d34f8a7681020a3000cf6866` 的三份 GPLv2、GPLv3、LGPLv3 原件，以及 `src/3rdparty/libjpeg/` 下 libjpeg-turbo 3.2.0 的 `LICENSE`、`ijg-license.txt`、`README.ijg`、`COPYRIGHT.txt` 和 `qt_attribution.json`。P15h 另外接入 83 份 Core/Gui/Network 与 Windows 插件相关许可、attribution、作者及版权承载原件，合计 91 份原件按下载字节保存，Git 属性禁用换行转换。`SOURCES.tsv` 记录上游路径、完整提交、官方 URL、字节数和 SHA-256，收集与打包核验均检查 91 条唯一记录与可用原件一致。包内路径为 `licenses/qt/qtbase-6.11.2/`，保留上游相对目录，离线收集使用仓库副本。
 
 P15i 另保存 10 份 QtDeclarative 与三份 QtSvg 原件，分别位于 `third_party/licenses/qtdeclarative-6.11.2/` 和 `third_party/licenses/qtsvg-6.11.2/`，覆盖 masm、Yoga 与 XSVG 的许可、attribution、REUSE 映射和选定版权承载头文件。两个模块使用各自的 `SOURCES.tsv`，固定提交分别为 `4e3399c26ec57246c08de019cfcbda8d23604cfa` 和 `17ca512f903f935282ebeca496aac5d11ba4199a`。原件禁用 Git 换行转换，包内对应目录位于 `licenses/qt/`，保留源相对路径。
 
 `licenses/materials.tsv` 逐项记录材料种类、源相对路径、包内相对路径和原始字节 SHA-256。`qt`、`mingw` 来源使用对应工具链根，`repo` 来源使用仓库根，后者精确限定为 91 份 QtBase、10 份 QtDeclarative、三份 QtSvg 原件与各自来源表，共 107 项。每个模块独立核对固定白名单、来源表记录数、唯一性、提交、URL、长度及摘要。`licenses/payload-sha256.tsv` 记录实际载荷的相对路径和 SHA-256，范围排除 `licenses/` 与根目录 `THIRD_PARTY_NOTICES.md`。`package.ps1` 检查精确表头、安全相对路径、重复项、源与目标摘要、可用源材料完整收集及缺项记录，同时拒绝材料目录内未索引文件、载荷遗漏和输入输出链接。根目录 notices 也须与项目原件摘要相同。缺少已知材料时，`licenses/STATUS.md` 在文本围栏内记录 `MaterialsStatus=partial`，每个缺项使用 TAB 分隔的 `MissingMaterial`、`qt|mingw|repo` 和源相对路径。
 
-`package-result.json` 记录 running/completed/failed 状态、`passed`、源码 HEAD 和 dirty 状态、构建/包/ZIP 路径及包内应用、bridge、ZIP 的 SHA-256。材料验证完成后，`licensingMaterialsStatus` 为 `partial`，`licensingMaterialCount` 与 `licensingPayloadCount` 分别是已核验的材料行数和载荷行数，`licensingMissingMaterials` 为含 `kind`、`sourceRelativePath` 的缺项对象数组，无缺项时为 `[]`，`licensingMaterialsManifestSha256` 为 `materials.tsv` 的 SHA-256。失败时保留目录和失败结果供排查，再次打包需使用新目录。`passed=true` 表示打包命令、必需文件及上述材料和载荷检查完成，桌面验收状态单独记录为 `not_run`。
+`package-result.json` 记录 running/completed/failed 状态、`passed`、源码 HEAD 和 dirty 状态、外层与实际构建目录、源码快照及清单路径，以及包内应用、bridge、便携 ZIP、源码清单、源码 ZIP 和绑定 JSON 的 SHA-256。材料验证完成后，`licensingMaterialsStatus` 为 `partial`，`licensingMaterialCount` 与 `licensingPayloadCount` 分别是已核验的材料行数和载荷行数，`licensingMissingMaterials` 为含 `kind`、`sourceRelativePath` 的缺项对象数组，无缺项时为 `[]`，`licensingMaterialsManifestSha256` 为 `materials.tsv` 的 SHA-256。失败时保留目录和失败结果供排查，再次打包需使用新目录。`passed=true` 表示打包命令、必需文件及上述材料和载荷检查完成，桌面验收状态单独记录为 `not_run`。
 
 材料状态始终为 `partial`。Qt SBOM 保留上游模块范围及原始摘要，实际载荷摘要另列在索引中。Qt 完整许可正文、内嵌第三方 notices、资源来源及对应源码义务继续列为开放项，详见随包 `THIRD_PARTY_NOTICES.md` 与 `licenses/STATUS.md`。
 
@@ -34,7 +39,7 @@ P15i 另保存 10 份 QtDeclarative 与三份 QtSvg 原件，分别位于 `third
 
 `.github/workflows/release.yml` 的 Windows job 在 PowerShell 7 中复用本地入口。准备阶段调用 `bootstrap.ps1 -WithQuick`，工具链位于 runner 临时目录下的 `mypaste-toolchains`。打包阶段将相同 `-ToolchainRoot` 传给 `package.ps1`，使用全新的 `build/p15c-ci-windows-<run_id>-<run_attempt>` 目录，由打包脚本创建。每次运行及重跑均有独立目录。
 
-CI 读取本轮 `package-result.json`，要求 `passed=true`、`status=completed`、`configuration=Release`、`quickEnabled=true`、`testsEnabled=false`，并检查报告中的 ZIP 路径存在。同时核对同目录 `CMakeCache.txt` 中 Quick 开启、测试关闭、Windows 部署开启与 Release 配置。结果 JSON 输出到步骤日志，artifact 上传范围为本轮 `MPaste-<版本>-win64.zip`，缺失时步骤失败。
+CI 读取本轮 `package-result.json`，要求 `passed=true`、`status=completed`、`configuration=Release`、`quickEnabled=true`、`testsEnabled=false`，并逐项检查便携 ZIP、源码 ZIP 和绑定 JSON 存在且 SHA-256 与报告一致。同时核对外层 `CMakeCache.txt` 中 Quick 开启、测试关闭、Windows 部署开启与 Release 配置。结果 JSON 输出到步骤日志，artifact 使用明确的三项路径上传这三个产物，缺项或摘要不符时步骤失败。
 
 手动 `workflow_dispatch` 生成工作流产物，选择 tag ref 时也只构建。发布 job 仅在 push 事件且 ref 类型为 tag 时执行。
 

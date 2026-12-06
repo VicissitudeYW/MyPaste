@@ -73,8 +73,20 @@ jobs:
               throw "Unexpected package-result.json field '$field': $($result.$field)"
             }
           }
-          if ([string]::IsNullOrWhiteSpace($result.zipPath) -or -not (Test-Path -LiteralPath $result.zipPath -PathType Leaf)) {
-            throw 'The portable ZIP reported by package-result.json does not exist.'
+          foreach ($pair in @(
+            @{ path = 'zipPath'; hash = 'zipSha256' }
+            @{ path = 'sourceArchivePath'; hash = 'sourceArchiveSha256' }
+            @{ path = 'sourceBindingPath'; hash = 'sourceBindingSha256' }
+          )) {
+            $artifactPath = $result.($pair.path)
+            $artifactHash = $result.($pair.hash)
+            if ([string]::IsNullOrWhiteSpace($artifactPath) -or -not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
+              throw "Missing package artifact '$($pair.path)'."
+            }
+            if ($artifactHash -notmatch '^[a-fA-F0-9]{64}$' -or
+                (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash -ne $artifactHash) {
+              throw "Package artifact hash mismatch '$($pair.path)'."
+            }
           }
 
           $cache = Get-Content -LiteralPath (Join-Path $buildDirectory 'CMakeCache.txt')
@@ -92,7 +104,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MPaste-${{ needs.version.outputs.version }}-win64
-          path: build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-win64.zip
+          path: |
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-win64.zip
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source.zip
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source-binding.json
           if-no-files-found: error
 
   ubuntu:
