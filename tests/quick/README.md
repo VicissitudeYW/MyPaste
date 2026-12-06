@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P03h 新增独立 Qt Quick Test `tst_toolbarFocus.qml`，通过相对导入加载真实 PanelToolbar 与 PanelTokens。普通浅深及两套合成高对比色板分别覆盖内建历史、自定义看板的正反 Tab 焦点像素、外尺寸稳定和 Space 单次派发。窄工具栏检查每个经过的看板均完整揭示，选中焦点轮廓可见，Tab 本身不切板。高对比关闭时核对普通焦点帧恢复。
+
+Windows 工具链准备完成后运行 `qmltestrunner.exe -input tests/quick/tst_toolbarFocus.qml -o build/p03h/results.txt,txt`。沿用 Hidden/offscreen/software、显式平台插件路径和 QML_DISABLE_DISK_CACHE=1。夹具通过 FontLoader 读取本机 C:/Windows/Fonts/segoeui.ttf 作为合成英文样本字体，未复制或打包字体文件。完整窗口抓帧经 mapToItem 定位按钮采样，相关红绿证据及原生边界见 [P03h 报告](../../docs/verification/p03h-selected-board-focus.md)。
+
 P03g 新增独立 Qt Quick Test `tst_filterPalette.qml`，直接导入生产 `PanelSearchFilters` 与 `PanelTokens`，在隔离 offscreen/software 进程中运行。六个数据组合包括正常浅深主题，以及 P03f 两套高对比色板叠加两种主题。三个筛选框分别检查高亮、普通、指针按下、禁用选项和禁用框体的颜色配对、PlainText、实际键盘打开与选择信号，并核对关闭高对比后的 Basic 背景、边框及箭头恢复。高亮、按下和仍带背景的禁用行通过完整窗口抓帧及场景映射检查背景像素，在正文区域查找更接近前景色的抗锯齿文字像素。每组文本/背景色属性对比度至少 4.5，阈值用于本组合成数据。
 
 原始红契约只运行 `FilterPaletteStates::test_highlightedContrast:hc-dark-on-light`，固定复现 1.1776 的原有对比度。完整源组件命令为 `qmltestrunner -input tests/quick/tst_filterPalette.qml`，设置 `QT_QPA_PLATFORM=offscreen`、显式平台插件路径、`QT_QUICK_BACKEND=software` 和 `QML_DISABLE_DISK_CACHE=1`，把工作目录设为独立证据目录以保存截图。该夹具用 Control 复刻 Main 的局部 palette 映射，并补上 ThemeManager 的正常 window 背景值，未启动完整应用。完整应用的 268×168 正反 Tab、Space/Down/Return 筛选与清除继续使用 `quickNarrowSearchFiltersRemainReadableAndKeyboardReachable`。构建、应用回归及独立审查结果见 `docs/verification/p03g-filter-state-palette.md`。

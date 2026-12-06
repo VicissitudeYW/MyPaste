@@ -288,6 +288,16 @@ Item {
                             || boardButton.activeFocus ? 2 : boardButton.hovered ? 1 : 0)
                         : boardButton.dropTargeted ? 2 : boardButton.visualFocus ? 1 : 0
                     border.color: toolbar.tokens.accent
+                    Rectangle {
+                        objectName: "boardKeyboardFocusRing:" + boardButton.modelData.boardId
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        radius: Math.max(0, parent.radius - 4)
+                        color: "transparent"
+                        border.width: 1
+                        border.color: toolbar.tokens.ink
+                        visible: toolbar.tokens.highContrast && boardButton.checked && boardButton.visualFocus
+                    }
                 }
                 TapHandler {
                     objectName: "boardContextClickHandler:" + boardButton.modelData.boardId
