@@ -213,7 +213,9 @@ set(_qtbase_license_paths
     src/3rdparty/freetype/src/pcf/README
     src/3rdparty/harfbuzz-ng/AUTHORS
     src/3rdparty/harfbuzz-ng/COPYING
+    src/3rdparty/harfbuzz-ng/config.h
     src/3rdparty/harfbuzz-ng/qt_attribution.json
+    src/3rdparty/harfbuzz-ng/src/OT/Color/COLR/colrv1-depend.hh
     src/3rdparty/icc/LICENSE.txt
     src/3rdparty/icc/qt_attribution.json
     src/3rdparty/libpng/LICENSE
@@ -258,6 +260,7 @@ set(_qtbase_license_paths
     src/gui/painting/LICENSE.QIMAGETRANSFORM.txt
     src/gui/painting/LICENSE.XCONSORTIUM.txt
     src/gui/painting/qt_attribution.json
+    src/gui/painting/qimagescale.cpp
     src/gui/rhi/LICENSE.MiniEngine.txt
     src/gui/rhi/qt_attribution.json
     src/gui/text/LICENSE.AGLFN.txt
@@ -276,6 +279,7 @@ set(_qtdeclarative_license_paths
     src/3rdparty/masm/LICENSE
     src/3rdparty/masm/qt_attribution.json
     src/3rdparty/masm/REUSE.toml
+    src/3rdparty/masm/yarr/YarrErrorCode.cpp
     src/3rdparty/yoga/LICENSE
     src/3rdparty/yoga/qt_attribution.json
     src/3rdparty/yoga/REUSE.toml

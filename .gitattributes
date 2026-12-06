@@ -37,7 +37,9 @@
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/freetype/src/pcf/README -text
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/harfbuzz-ng/AUTHORS -text
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/harfbuzz-ng/COPYING -text
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/harfbuzz-ng/config.h -text
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/harfbuzz-ng/qt_attribution.json -text
+/third_party/licenses/qtbase-6.11.2/src/3rdparty/harfbuzz-ng/src/OT/Color/COLR/colrv1-depend.hh -text
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/icc/LICENSE.txt -text
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/icc/qt_attribution.json -text
 /third_party/licenses/qtbase-6.11.2/src/3rdparty/libpng/LICENSE -text
@@ -81,6 +83,7 @@
 /third_party/licenses/qtbase-6.11.2/src/gui/opengl/qt_attribution.json -text
 /third_party/licenses/qtbase-6.11.2/src/gui/painting/LICENSE.QIMAGETRANSFORM.txt -text
 /third_party/licenses/qtbase-6.11.2/src/gui/painting/LICENSE.XCONSORTIUM.txt -text
+/third_party/licenses/qtbase-6.11.2/src/gui/painting/qimagescale.cpp -text
 /third_party/licenses/qtbase-6.11.2/src/gui/painting/qt_attribution.json -text
 /third_party/licenses/qtbase-6.11.2/src/gui/rhi/LICENSE.MiniEngine.txt -text -whitespace
 /third_party/licenses/qtbase-6.11.2/src/gui/rhi/qt_attribution.json -text
@@ -96,6 +99,7 @@
 /third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/LICENSE -text
 /third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/qt_attribution.json -text
 /third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/REUSE.toml -text
+/third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/masm/yarr/YarrErrorCode.cpp -text
 /third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/LICENSE -text
 /third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/qt_attribution.json -text
 /third_party/licenses/qtdeclarative-6.11.2/src/3rdparty/yoga/REUSE.toml -text

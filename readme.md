@@ -240,14 +240,17 @@ checked-in QtBase GPLv2, GPLv3 and LGPLv3 originals and five libjpeg-turbo 3.2.0
 license, copyright and attribution originals under `licenses/qt/qtbase-6.11.2/`.
 The package additionally collects 83 QtBase originals for Core, Gui, Network
 and Windows plugin dependencies, including HarfBuzz, FreeType, PCRE2/SLJIT,
-compression, image and graphics component materials. The adjacent `SOURCES.tsv`
+compression, image and graphics component materials. Three additional
+copyright-bearing originals cover the HarfBuzz configuration and COLRv1 code
+and the smooth-scaling source file. The adjacent `SOURCES.tsv`
 records the fixed official source commit, URLs, byte lengths and SHA-256 values
-for all 91 originals and is checked against available files. Another 10
+for all 94 originals and is checked against available files. Another 11
 QtDeclarative and three QtSvg originals cover masm, Yoga and XSVG, including
 license texts, attribution, REUSE mappings and selected copyright-bearing
-headers. Their module-specific directories and source records under
+headers and the masm YarrErrorCode.cpp notice. Their module-specific directories
+and source records under
 `licenses/qt/` retain their own fixed official commits. Collection and package
-verification check 104 originals and three source records offline. The headers retain the
+verification check 108 originals and three source records offline. The headers retain the
 directly observed zlib 1.3.2 and libpng 1.6.58 versions and original copyright
 and permission text under `licenses/qt/include/`. The package
 includes source/package SHA-256 material indexes and an actual payload index.

@@ -36,8 +36,8 @@ This software is based in part on the work of the Independent JPEG Group.
 
 The package additionally includes 83 QtBase originals covering Core, Gui,
 Network and Windows plugin dependencies. They retain the same source commit
-and upstream paths under `licenses/qt/qtbase-6.11.2/`, with 91 originals in
-`SOURCES.tsv` overall. Their material groups include the following.
+and upstream paths under `licenses/qt/qtbase-6.11.2/`, with 94 originals in
+`SOURCES.tsv` overall after the additional copyright-bearing files below. Their material groups include the following.
 
 | Material group | Included originals |
 | --- | --- |
@@ -59,10 +59,15 @@ files contain raw newlines in strings and are preserved byte for byte.
 Some referenced files remain unavailable at this fixed QtBase commit.
 PCRE2 refers to `deps/sljit/LICENSE`, while its Qt attribution specifies the
 included root `LICENSE-SLJIT`. Smooth scaling refers to `COPYING.PLAIN`, while
-`LICENSE.QIMAGETRANSFORM.txt` contains the BSD-2-Clause and Imlib2 texts. The
-complete per-file HarfBuzz and smooth-scaling copyright lists remain open.
+`LICENSE.QIMAGETRANSFORM.txt` contains the BSD-2-Clause and Imlib2 texts. The same fixed commit also supplies the original HarfBuzz `config.h` with
+Konstantin Ritt and Qt notices, `src/OT/Color/COLR/colrv1-depend.hh` with its
+2025 Skef Iterum notice, and `src/gui/painting/qimagescale.cpp` with the
+smooth-scaling copyright statements. The painting attribution identifies that
+exact source file. These files are covered by the module provenance and offline
+byte checks. Complete per-file HarfBuzz and smooth-scaling copyright lists
+remain open.
 
-The package also includes 10 QtDeclarative originals under
+The package also includes 11 QtDeclarative originals under
 `licenses/qt/qtdeclarative-6.11.2/` and three QtSvg originals under
 `licenses/qt/qtsvg-6.11.2/`. Each module has its own `SOURCES.tsv`, fixed official
 commit, URLs, byte lengths and SHA-256 values. The commits are
@@ -76,7 +81,8 @@ source locations and upstream v6.11.2 tags.
 | Yoga 2.0.1 | MIT LICENSE, Qt attribution, REUSE mapping and Yoga.h with its original copyright and permission text |
 | XSVG | HPND-sell-variant LICENSE.XSVG.txt, Qt attribution and REUSE mapping |
 
-The material set retains the masm aggregate attribution and selected headers.
+The material set retains the masm aggregate attribution, selected headers and
+`src/3rdparty/masm/yarr/YarrErrorCode.cpp` with its 2017 Yusuke Suzuki notice.
 The full per-file copyright coverage, exact compiled file selection and all
 license variants remain open. Yoga retains the Facebook, Meta and Qt notices
 in their respective originals. The XSVG mapping refers to `qsvghandler.cpp`.
@@ -110,6 +116,6 @@ The copy sound lacks its original sound-item URL, download or authorization reco
 
 ## Package indexes and open obligations
 
-`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers 91 QtBase, 10 QtDeclarative and three QtSvg originals, plus their three provenance records, for 107 files. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
+`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers 94 QtBase, 11 QtDeclarative and three QtSvg originals, plus their three provenance records, for 111 files. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
 
 Complete Qt license texts and embedded third-party notices, resource attribution and applicable terms, and the complete corresponding source provision and other obligations for the project and its dependencies remain open. The current inventory does not verify those obligations. Future changes to distributed files require their material coverage to be checked again.

@@ -3,6 +3,7 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P15l｜四项新增版权承载原件。固定官方提交补入HarfBuzz两项、qimagescale.cpp及YarrErrorCode.cpp，来源表、原字节属性和双白名单已同步。一次材料核验15/0、exit0、165227ms，实际130材料/164旧载荷，119输入及五保护摘要保持，三独立审查均规格/质量PASS、确认及未关闭问题0项。应用和构建0次，旧载荷、历史PID与partial边界见 `docs/verification/p15l-copyright-originals.md`。
 - [x] P04s｜图片卡叠层标题与扩大缩略图。图片就绪后使用8 DIP内边距及缓存图比例自然高度，固定顶部类型/时间/来源图标叠层配对对比底色，别名/来源可达并移除图片卡分隔线。保留完整Fit、短卡四边滚动、选择与拖动入口。两轮Quick Debug exit0，最终五方法7/0/0、11663ms，两宿主及观测子进程退出，322构建输入与五保护摘要保持。首轮高对比夹具几何修正及原生边界见 `docs/verification/p04s-photo-card-composition.md`。两组Verifier与干净Skeptic均规格/质量PASS，确认新增及未关闭问题0项。
 - [x] P11g｜中文及中英混合图片 OCR。修复非空白长度同分时误选日语候选，优先 Windows 用户识别语言。Quick Debug exit0，最终三行5/0/0、1734ms，倾斜prepare相邻3/0/0、1799ms，两宿主及观测子进程退出。两组Verifier与干净Skeptic最终PASS，证据位置P2已关闭，未关闭0项，三清晰样本与原生边界见 `docs/verification/p11g-chinese-local-ocr.md`。
 - [x] P15k｜Windows 便携包对应的项目源码快照。固定工作树实际字节后构建 Release，完整入口一次 exit0、398842ms，便携294文件与源码651+根清单逐项摘要一致。合成11/0/0共120断言，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷及证据夸大0项，应用执行0次。dirty、警告、CI及完整依赖许可边界见 `docs/verification/p15k-project-source-snapshot.md`。
@@ -145,6 +146,7 @@
   - [x] P11g｜中文及中英混合固定图片 OCR。2026-12-07 完成三行已知源文、每行单次公共requestOcr，按Windows用户识别语言打破非空白长度同分。首红3/2/0与诊断保留，最终5/0/0、倾斜prepare3/0/0，三独立审查最终PASS，复杂图片、其他语言与原生边界见正式报告。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15l｜四份新增版权承载原件及材料入口。2026-12-07 完成固定官方响应原字节、三份QtBase与一份QtDeclarative来源记录及双白名单。一次十五场景15/0、130材料/164旧载荷，三独立审查PASS，完整版权、对应源码、资源和旧包复用边界见正式报告。
   - [x] P15k｜固定项目源码快照与对应二进制交付。2026-12-07 收尾，实际固定源 Release、伴随源码ZIP、逐文件清单与绑定JSON完成，合成11/0/0及三份独立审查PASS。应用执行0次，依赖完整对应源码、资源出处与材料状态partial继续保留，见正式报告。
   - [x] P15j｜当前源码 Release 便携包。2026-12-06 完成全新 Quick Release、完整打包入口、294 个归档文件及 126 材料/164 载荷核验，独立审查通过。应用执行 0 次，工作树来源、警告、桌面验收及许可 partial 等边界见正式报告。
   - [x] P15i｜QtDeclarative 与 QtSvg 嵌入材料批次。2026-12-06 完成两个固定官方提交的 13 份原件、模块来源表及双脚本接入。31 项检查分两轮通过，126 项材料与 164 项旧载荷摘要一致，独立审查通过。整体保持 partial，覆盖和交付边界见正式报告。
@@ -170,6 +172,7 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-07 P15l 四份版权承载原件 -> commit `bf3a722`（收尾 amend 前），`docs/verification/p15l-copyright-originals.md`。四份官方响应保持LF原字节，内存CRLF诊断匹配SPDX。一次15/0、130材料/164旧载荷、三审PASS，旧交付保持；chunked头时序、历史PID、partial及完整许可边界明确保留。
 - 2026-12-07 P04s 图片卡构图 -> commit `d85868d`（收尾 amend 前），`docs/verification/p04s-photo-card-composition.md`。真实缓存图按自然比例布局，唯一标题固定叠层及配对底色。最终7/0/0、三独立审查PASS，首轮几何前提与未知探针、工程尺寸及原生边界保留。
 - 2026-12-07 P11g 中文与混合 OCR -> commit `7995b77`（收尾 amend 前），`docs/verification/p11g-chinese-local-ocr.md`。同分按Windows用户识别语言选择完整结果，固定三图最终5/0/0、倾斜prepare3/0/0。三独立审查最终PASS，首红及证据位置更正保留，复杂图片/其他语言/原生边界继续开放。
 - 2026-12-07 P15k 固定源码交付 -> commit `dfb57a8`（收尾 amend 前），`docs/verification/p15k-project-source-snapshot.md`。按实际工作树字节冻结并编译，源码清单/ZIP/便携包/二进制/真实Cache摘要绑定；完整Release一次exit0、合成11/0/0、三份独立审查PASS，原始失败、dirty及完整依赖许可边界保留。
