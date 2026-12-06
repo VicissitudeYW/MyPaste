@@ -3,6 +3,7 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P11g｜中文及中英混合图片 OCR。修复非空白长度同分时误选日语候选，优先 Windows 用户识别语言。Quick Debug exit0，最终三行5/0/0、1734ms，倾斜prepare相邻3/0/0、1799ms，两宿主及观测子进程退出。两组Verifier与干净Skeptic最终PASS，证据位置P2已关闭，未关闭0项，三清晰样本与原生边界见 `docs/verification/p11g-chinese-local-ocr.md`。
 - [x] P15k｜Windows 便携包对应的项目源码快照。固定工作树实际字节后构建 Release，完整入口一次 exit0、398842ms，便携294文件与源码651+根清单逐项摘要一致。合成11/0/0共120断言，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷及证据夸大0项，应用执行0次。dirty、警告、CI及完整依赖许可边界见 `docs/verification/p15k-project-source-snapshot.md`。
 - [x] P04r｜Widgets 预览正文键盘滚动。Quick Debug exit0，浅深纯/富文本及头部/关闭相邻共22 PASS / 0 FAIL / 0 SKIP、12948ms，PID41332已退出，五保护摘要一致。两组独立Verifier与干净Skeptic均PASS、确认缺陷0项，短正文与原生边界见 `docs/verification/p04r-preview-body-keyboard-scroll.md`。
 - [x] P14m｜Widgets 大预览关闭生命周期。Quick Debug exit0，新增关闭/重开及P04k/n/o相邻宿主共25/0/0、12869ms，P04p真实源组件10/0/0、392ms。两登记PID退出，五保护摘要一致，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项。零延时适配、显式hide与原生边界见 `docs/verification/p14m-preview-close-lifecycle.md`。
@@ -136,9 +137,10 @@
 - [ ] P10｜重命名与编辑内容。P10a–g 已完成文本、富文本、图像、颜色、链接操作及撤销。总项仍开放，各片桌面、格式和资源边界按正式报告保留。
   - [x] P10h｜纯文本草稿按打开时完整 MIME 版本提交。2026-12-06 完成精确磁盘来源、模型及完整版本校验，冲突保留草稿与 Undo，成功保留最新元信息及旧即时入口兼容。12 行与相邻契约分两轮通过，独立审查通过，跨进程提交及最终二进制覆盖边界见正式报告。
   - [x] S00a｜修复四项编辑契约的运行前置条件。2026-12-06 完成五个服务索引准备，以及颜色/图片的菜单异步等待与可见性前提，原业务断言保留。四项完整通过分属两轮，定向验证与独立审查通过，边界见正式报告。
-- [ ] P11｜图片文字、颜色与保存为文件。P11a–d 已完成颜色识别、OCR 即时搜索、内容保存及词框高亮。P11e/f 已完成英文单图识别、倾斜词框保存和跨进程恢复。其他语言质量、原生选择器、焦点恢复及真实桌面体验仍待验收。
+- [ ] P11｜图片文字、颜色与保存为文件。P11a–d 已完成颜色识别、OCR 即时搜索、内容保存及词框高亮。P11e/f/g 已完成英文单图、清晰中文及中英混合识别、倾斜词框保存和跨进程恢复。其他语言质量、原生选择器、焦点恢复及真实桌面体验仍待验收。
   - [x] P11e｜真实 Windows 本地 OCR 的单图公共入口验证。2026-12-06 完成一次隔离 requestOcr、HELLO WORLD 正文与两个有效词框、主线程单次回调和尺寸摘要核验。单组及独立审查通过，后端内部语言循环、线程对象与侧车边界见正式报告。
   - [x] P11f｜倾斜图片 OCR 的保存、重开与词框显示验收。2026-12-06 完成 1200×700、11° 合成图片的一次公共 OCR、两个分类的实际 v3 侧车保存、第二进程正常恢复、`SAMPLE` 搜索及适应/缩放平移词框画面。首轮 `2/1/0` 失败记录保留于 `build/p11f/round1/`，修复非空白 UTF-16 计分后第二轮两阶段各 `3/0/0`，两组 Verifier 与独立 Skeptic PASS。报告见 `docs/verification/p11f-tilted-ocr-persistence.md`，同分候选、其他语言、真实桌面和原生选择器边界保留。
+  - [x] P11g｜中文及中英混合固定图片 OCR。2026-12-07 完成三行已知源文、每行单次公共requestOcr，按Windows用户识别语言打破非空白长度同分。首红3/2/0与诊断保留，最终5/0/0、倾斜prepare3/0/0，三独立审查最终PASS，复杂图片、其他语言与原生边界见正式报告。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
   - [x] P15k｜固定项目源码快照与对应二进制交付。2026-12-07 收尾，实际固定源 Release、伴随源码ZIP、逐文件清单与绑定JSON完成，合成11/0/0及三份独立审查PASS。应用执行0次，依赖完整对应源码、资源出处与材料状态partial继续保留，见正式报告。
@@ -166,6 +168,7 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-07 P11g 中文与混合 OCR -> commit `7995b77`（收尾 amend 前），`docs/verification/p11g-chinese-local-ocr.md`。同分按Windows用户识别语言选择完整结果，固定三图最终5/0/0、倾斜prepare3/0/0。三独立审查最终PASS，首红及证据位置更正保留，复杂图片/其他语言/原生边界继续开放。
 - 2026-12-07 P15k 固定源码交付 -> commit `dfb57a8`（收尾 amend 前），`docs/verification/p15k-project-source-snapshot.md`。按实际工作树字节冻结并编译，源码清单/ZIP/便携包/二进制/真实Cache摘要绑定；完整Release一次exit0、合成11/0/0、三份独立审查PASS，原始失败、dirty及完整依赖许可边界保留。
 
 - 2026-12-06 P04r 正文键盘滚动 -> commit `e2b8b0e`（收尾 amend 前），`docs/verification/p04r-preview-body-keyboard-scroll.md`。mouse-only后设置TabFocus，Ctrl首尾仅当前可见聚焦正文接受。Quick Debug exit0、宿主22/0/0，三独立审查PASS，短正文/切页静态边界与原生验收保留。

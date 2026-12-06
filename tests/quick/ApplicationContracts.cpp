@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -657,6 +657,18 @@ private slots:
         }
     }
 #endif
+    void windowsLocalOcrRecognizesSyntheticText_data() {
+        QTest::addColumn<QString>("sourceText");
+        QTest::addColumn<QString>("fontFamily");
+        QTest::addColumn<QString>("artifactStem");
+        QTest::addColumn<bool>("stripWordSpacing");
+        QTest::newRow("hello-world") << QStringLiteral("HELLO WORLD") << QStringLiteral("Arial")
+            << QStringLiteral("p11-local-ocr") << false;
+        QTest::newRow("chinese") << QStringLiteral("剪贴板历史记录") << QStringLiteral("Microsoft YaHei")
+            << QStringLiteral("p11-local-ocr-chinese") << true;
+        QTest::newRow("mixed") << QStringLiteral("Paste 剪贴板 2026") << QStringLiteral("Microsoft YaHei")
+            << QStringLiteral("p11-local-ocr-mixed") << true;
+    }
     void windowsLocalOcrRecognizesSyntheticText() {
 #ifdef Q_OS_WIN
         if (qgetenv("MPASTE_APPLICATION_CONTRACTS_FILTER")
@@ -665,18 +677,25 @@ private slots:
         QVERIFY(RuntimeProfile::isTest());
         QVERIFY(!RuntimeProfile::systemClipboardEnabled());
         QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        QFETCH(QString, sourceText);
+        QFETCH(QString, fontFamily);
+        QFETCH(QString, artifactStem);
+        QFETCH(bool, stripWordSpacing);
+        const QString dataRow = QString::fromLatin1(QTest::currentDataTag());
         const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath(QStringLiteral("artifacts")));
         QVERIFY(QDir().mkpath(artifacts.path()));
         QImage image(960, 180, QImage::Format_ARGB32);
         image.fill(Qt::white);
         QPainter painter(&image);
-        QFont font(QStringLiteral("Arial"));
+        QFont font(fontFamily);
         font.setPixelSize(64);
         painter.setFont(font);
         painter.setPen(Qt::black);
-        painter.drawText(image.rect(), Qt::AlignCenter, QStringLiteral("HELLO WORLD"));
+        const QRect sourceBounds = painter.boundingRect(image.rect(), Qt::AlignCenter, sourceText);
+        painter.drawText(image.rect(), Qt::AlignCenter, sourceText);
         painter.end();
-        QVERIFY(image.save(artifacts.filePath(QStringLiteral("p11-local-ocr-input.png")), "PNG"));
+        QVERIFY(image.save(artifacts.filePath(artifactStem + QStringLiteral("-input.png")), "PNG"));
+        QVERIFY2(image.rect().contains(sourceBounds), "Synthetic OCR text must fit completely within the input image");
         const QByteArray digest = OcrService::imageDigest(image);
         auto *settings = MPasteSettings::getInst();
         const auto previousBackend = settings->getOcrBackend();
@@ -694,7 +713,7 @@ private slots:
                 callbackOnMainThread = QThread::currentThread() == qApp->thread();
                 ++completions;
             });
-        const QString requestId = QStringLiteral("p11-synthetic-hello-world");
+        const QString requestId = QStringLiteral("p11-synthetic-") + dataRow;
         QElapsedTimer elapsed;
         elapsed.start();
         service.requestOcr(requestId, image);
@@ -719,14 +738,25 @@ private slots:
             words.append(QJsonObject{{"start", word.start}, {"length", word.length}, {"line", word.line},
                 {"text", result.text.mid(word.start, word.length)}, {"polygon", polygon}});
         }
-        const QJsonObject evidence{{"requestId", requestId}, {"receivedId", receivedId}, {"completions", completions},
+        QString normalizedText = result.text.simplified();
+        QString expectedNormalizedText = sourceText.simplified();
+        if (stripWordSpacing) {
+            normalizedText.remove(QChar(u' '));
+            expectedNormalizedText.remove(QChar(u' '));
+        }
+        const QJsonObject evidence{{"dataRow", dataRow}, {"sourceText", sourceText}, {"fontFamily", fontFamily},
+            {"resolvedFontFamily", QFontInfo(font).family()}, {"fontPixelSize", font.pixelSize()},
+            {"sourceBounds", QJsonArray{sourceBounds.x(), sourceBounds.y(), sourceBounds.width(), sourceBounds.height()}},
+            {"normalization", stripWordSpacing ? "unicode-whitespace-removed" : "simplified"},
+            {"normalizedText", normalizedText}, {"expectedNormalizedText", expectedNormalizedText},
+            {"requestId", requestId}, {"receivedId", receivedId}, {"completions", completions},
             {"budgetMs", 45000}, {"elapsedMs", double(elapsed.elapsed())}, {"completedInBudget", completedInBudget},
             {"callbackOnMainThread", callbackOnMainThread}, {"status", int(result.status)}, {"error", result.errorMessage},
             {"text", result.text}, {"inputWidth", image.width()}, {"inputHeight", image.height()},
             {"resultWidth", result.imageSize.width()}, {"resultHeight", result.imageSize.height()},
             {"inputSha256", QString::fromLatin1(digest.toHex())}, {"resultSha256", QString::fromLatin1(result.imageSha256.toHex())},
-            {"validWords", validWords}, {"words", words}, {"backend", "windows-builtin-all-installed-languages-longest-text"}};
-        QSaveFile file(artifacts.filePath(QStringLiteral("p11-local-ocr-result.json")));
+            {"validWords", validWords}, {"words", words}, {"backend", "windows-builtin-longest-text-user-language-tie"}};
+        QSaveFile file(artifacts.filePath(artifactStem + QStringLiteral("-result.json")));
         const QByteArray bytes = QJsonDocument(evidence).toJson(QJsonDocument::Indented);
         QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit());
         QVERIFY2(completedInBudget, qPrintable(result.errorMessage));
@@ -735,7 +765,10 @@ private slots:
         QCOMPARE(receivedId, requestId);
         QVERIFY2(result.status == OcrService::Ready, qPrintable(result.errorMessage));
         QVERIFY2(result.errorMessage.isEmpty(), qPrintable(result.errorMessage));
-        QCOMPARE(result.text.simplified(), QStringLiteral("HELLO WORLD"));
+        if (stripWordSpacing)
+            QCOMPARE(normalizedText, expectedNormalizedText);
+        else
+            QCOMPARE(result.text.simplified(), QStringLiteral("HELLO WORLD"));
         QCOMPARE(result.imageSize, image.size());
         QCOMPARE(result.imageSha256, digest);
         QVERIFY(validWords);

@@ -1,5 +1,5 @@
 // input: Image snapshots, opaque request IDs and configured OCR backend settings.
-// output: Background OCR text/geometry with pixel digests and atomic v3 sidecars.
+// output: Background OCR text/geometry with pixel digests, user-language Windows ties and atomic v3 sidecars.
 // pos: Shared OCR backend implementation; Windows request files are independently owned.
 // update: Keep utils/README.md in sync.
 #include "OcrService.h"
@@ -407,8 +407,11 @@ try {
         $transform,
         [Windows.Graphics.Imaging.ExifOrientationMode]::IgnoreExifOrientation,
         [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    $preferredEngine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+    $preferredLanguage = if ($null -ne $preferredEngine) { $preferredEngine.RecognizerLanguage.LanguageTag } else { '' }
     $bestResult = $null
     $bestScore = -1
+    $bestIsPreferred = $false
     $engineCount = 0
     foreach ($language in $languages) {
         $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
@@ -416,9 +419,11 @@ try {
             $engineCount++
             $recognized = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
             $score = ($recognized.Text -replace '\s', '').Length
-            if ($score -gt $bestScore) {
+            $isPreferred = $engine.RecognizerLanguage.LanguageTag -eq $preferredLanguage
+            if ($score -gt $bestScore -or ($score -eq $bestScore -and $isPreferred -and -not $bestIsPreferred)) {
                 $bestResult = $recognized
                 $bestScore = $score
+                $bestIsPreferred = $isPreferred
             }
         }
     }
