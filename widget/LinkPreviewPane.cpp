@@ -1,5 +1,5 @@
 // input: Depends on LinkPreviewPane.h, UrlTidy and Qt Widgets.
-// output: Implements link details and keyboard-focused copy actions using shared URL/Markdown formatting.
+// output: Implements link details and keyboard-focused copy actions using shared URL/Markdown formatting and complete selectable plain-text wrapping.
 // pos: Widget-layer implementation of the preview dialog's link page.
 // update: If I change, update this header block and my folder README.md.
 #include "LinkPreviewPane.h"
@@ -7,6 +7,7 @@
 #include "utils/UrlTidy.h"
 
 #include <QApplication>
+#include <QAbstractTextDocumentLayout>
 #include <QFontDatabase>
 #include <QFrame>
 #include <QGridLayout>
@@ -21,6 +22,7 @@
 #include <QSpacerItem>
 #include <QTextBrowser>
 #include <QTextDocument>
+#include <QTextOption>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -40,6 +42,73 @@ QFont monospaceFont(int pixelSize) {
     return font;
 }
 
+// QLabel's word wrap can retain an unbroken token's minimum width. Keep the
+// existing label identity and original text, with a selectable plain document
+// that can break within a token and report its full height to the outer scroll.
+class WrappingLinkLabel : public QLabel {
+public:
+    explicit WrappingLinkLabel(QWidget *parent) : QLabel(parent), body_(new QTextBrowser(this)) {
+        setTextFormat(Qt::PlainText);
+        setWordWrap(true);
+        setTextInteractionFlags(Qt::TextSelectableByMouse);
+        QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        policy.setHeightForWidth(true);
+        setSizePolicy(policy);
+        body_->setFrameShape(QFrame::NoFrame);
+        body_->setStyleSheet(QStringLiteral("QTextBrowser { background: transparent; border: 0; padding: 0; }"));
+        body_->setFocusPolicy(Qt::NoFocus);
+        body_->setOpenLinks(false);
+        body_->setOpenExternalLinks(false);
+        body_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        body_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        body_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        body_->document()->setDocumentMargin(0);
+        body_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    }
+
+    void setContent(const QString &text) {
+        QLabel::setText(text);
+        body_->setPlainText(text);
+        updateGeometry();
+    }
+
+    int heightForWidth(int width) const override {
+        QTextDocument document;
+        document.setDocumentMargin(0);
+        document.setDefaultFont(font());
+        QTextOption option;
+        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        document.setDefaultTextOption(option);
+        document.setPlainText(text());
+        document.setTextWidth(qMax(1, width));
+        return qCeil(document.size().height()) + 2;
+    }
+
+    QSize sizeHint() const override {
+        const int width = qMin(176, qMax(1, fontMetrics().horizontalAdvance(text())));
+        return QSize(width, heightForWidth(width));
+    }
+    QSize minimumSizeHint() const override { return QSize(1, fontMetrics().height() + 2); }
+
+protected:
+    void paintEvent(QPaintEvent *) override {}
+    void resizeEvent(QResizeEvent *event) override {
+        QLabel::resizeEvent(event);
+        body_->setGeometry(contentsRect());
+    }
+    void changeEvent(QEvent *event) override {
+        QLabel::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange
+            || event->type() == QEvent::StyleChange) {
+            body_->setFont(font());
+            body_->setPalette(palette());
+            updateGeometry();
+        }
+    }
+
+private:
+    QTextBrowser *body_;
+};
 // What the site's band shows without a picture: its first letter.
 QString initialOf(const QString &host) {
     QString name = host;
@@ -173,7 +242,7 @@ LinkPreviewPane::LinkPreviewPane(QWidget *parent)
     site_->setTextFormat(Qt::PlainText);
     column->addWidget(site_);
 
-    titleLabel_ = new QLabel(column_);
+    titleLabel_ = new WrappingLinkLabel(column_);
     titleLabel_->setObjectName(QStringLiteral("linkTitle"));
     titleLabel_->setTextFormat(Qt::PlainText);
     titleLabel_->setWordWrap(true);
@@ -283,7 +352,7 @@ void LinkPreviewPane::setLink(const QUrl &url, const QString &title, const QPixm
     picture_->setContent(picture, favicon, host, accent);
     site_->setText(host);
     site_->setVisible(!title_.isEmpty());   // without a title the site is the title
-    titleLabel_->setText(title_.isEmpty() ? host : title_);
+    static_cast<WrappingLinkLabel *>(titleLabel_)->setContent(title_.isEmpty() ? host : title_);
     addressHeading_->setText(tr2(chinese_, "Address", QStringLiteral("网址")));
     cleanButton_->setText(tr2(chinese_, "Copy clean link", QStringLiteral("复制干净链接")));
     for (QPushButton *button : column_->findChildren<QPushButton *>()) {
@@ -367,7 +436,8 @@ void LinkPreviewPane::rebuildParameters() {
     for (int row = 0; row < parameters.size(); ++row) {
         const UrlTidy::Parameter &parameter = parameters.at(row);
         tracking += parameter.tracking ? 1 : 0;
-        auto *key = new QLabel(parameter.key, parametersPanel_);
+        auto *key = new WrappingLinkLabel(parametersPanel_);
+        key->setContent(parameter.key);
         key->setObjectName(parameter.tracking ? QStringLiteral("linkKeyTracking") : QStringLiteral("linkKey"));
         key->setTextFormat(Qt::PlainText);
         key->setFont(monospaceFont(13));
@@ -378,7 +448,8 @@ void LinkPreviewPane::rebuildParameters() {
         auto *valueLayout = new QHBoxLayout(valueRow);
         valueLayout->setContentsMargins(0, 0, 0, 0);
         valueLayout->setSpacing(8);
-        auto *value = new QLabel(parameter.value, valueRow);
+        auto *value = new WrappingLinkLabel(valueRow);
+        value->setContent(parameter.value);
         value->setObjectName(parameter.tracking ? QStringLiteral("linkKeyTracking") : QStringLiteral("linkKey"));
         value->setTextFormat(Qt::PlainText);
         value->setFont(monospaceFont(13));
@@ -456,9 +527,9 @@ void LinkPreviewPane::applyTheme(bool dark) {
     setStyleSheet(QStringLiteral(
         "QScrollArea#linkScroll, QWidget#linkColumn { background: transparent; border: none; }"
         "QLabel#linkHost { color: %2; font-size: 13px; font-weight: 500; background: transparent; }"
-        "QLabel#linkTitle { color: %1; font-size: 21px; font-weight: 700; background: transparent; }"
-        "QLabel#linkKey { color: %1; background: transparent; }"
-        "QLabel#linkKeyTracking { color: %3; background: transparent; }"
+        "QLabel#linkTitle, QLabel#linkTitle QTextBrowser { color: %1; font-size: 21px; font-weight: 700; background: transparent; }"
+        "QLabel#linkKey, QLabel#linkKey QTextBrowser { color: %1; background: transparent; }"
+        "QLabel#linkKeyTracking, QLabel#linkKeyTracking QTextBrowser { color: %3; background: transparent; }"
         "QLabel#linkChip { color: %2; background: %4; border-radius: 6px; padding: 1px 7px; font-size: 11px; }"
         // Keep AuroraChrome's 32 DIP outer height and horizontal padding footprint.
         "QPushButton#auroraPrimary, QPushButton#auroraSecondary { min-height: 28px; max-height: 28px;"

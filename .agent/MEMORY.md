@@ -3,6 +3,8 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-06。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P04q｜链接正文长令牌完整纯文本换行。最终真实源14/0/0、P04p相邻10/0/0，完整Quick Debug exit0，宿主相邻15/0/0，十个登记PID退出，643保护摘要一致。两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项，原始失败、OOM、不同夹具及原生边界见 `docs/verification/p04q-link-long-token.md`。
+
 - [x] P03i｜长看板名下展开搜索保留正文宽度。最终真实源三档逻辑缩放各38/0/0、相邻P03h为28/0/0，完整Quick Debug exit0，宿主9/0/0，34个登记PID退出，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项。半宽导航和18 DIP正文保底、DPR采样修正、首轮OOM及原生验收边界见 `docs/verification/p03i-long-board-search-width.md`。
 
 - [x] P14l｜纯展示更新避免重建全量选择快照。C++ 仅放行明确非空的四角色展示白名单，源精确 PreviewStateRole 才映射，ItemRole/元数据/结构保守修剪。三轮 Quick Debug 均 exit0，最终50行连初始化清理52/0/0且QWARN0，相邻23/0/0含70条旧夹具警告，七所属PID退出，三份独立审查PASS，首红夹具修正、警告分类及验收边界见 `docs/verification/p14l-presentation-selection-prune.md`。
@@ -157,6 +159,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-06 P04q 链接正文长令牌 -> commit `5cd3e48`（收尾 amend 前），`docs/verification/p04q-link-long-token.md`。局部可选择纯文本文档按实际宽度报告完整高度，主题字体显式同步。最终源14/0/0、P04p10/0/0、宿主15/0/0，三独立审查PASS；不同夹具、OOM与原生边界保留。
+
 - 2026-12-06 P03i 长看板搜索正文宽度 -> commit `c7a2874`（收尾 amend 前），`docs/verification/p03i-long-board-search-width.md`。导航预留上限为工具栏一半，正文/预编辑/组合保留左右padding之外一个图标宽度；三档逻辑缩放各38/0，缩放像素用Screen DPR定位并排除光标，正文ROI与窄窗几何分别核对。
 
 - 2026-12-06 P14l 纯展示选择快照分流 -> commit `2833424`（收尾 amend 前），`docs/verification/p14l-presentation-selection-prune.md`。四角色白名单与源精确单角色映射，带ItemRole继续全角色。最终52/0/0、相邻23/0/0，三审查PASS；首红额外夹具失败、首绿警告与相邻70条分类及原生/规模性能边界保留。
