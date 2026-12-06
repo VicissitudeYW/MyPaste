@@ -22,9 +22,11 @@ P04h 的相对时间由 Main 的共享 `displayTimeMs` 驱动，各卡片使用�
 
 P04g 的主面板状态同时保存文本与 `StatusTone`。成功完成加入看板、撤销、Paste Stack 入队或复制、图片处理和文件保存时使用 `Success`，图片处理中与重复加入看板使用 `Info`，其余非空调用默认 `Error`。空文本统一复位为 `Info`，文本或语义变化均发送 `statusChanged`。C++ 可读取 `statusTone()`，QML 通过只读 `statusIsError` 选择已有错误色或中性色。
 
+P04s 由 `ClipboardCard.photoReady` 将图片就绪布局接到现有缓存 provider。图片按 `Image.implicitWidth/implicitHeight` 比例取得自然高度，内容视口以纵向滚动揭示完整缩略图和别名。卡片内边距为 8 DIP，类型、时间、置顶和来源图标使用固定叠层，`photoHeaderBacking` 在普通主题配约 75% 不透明黑底与白字，高对比配 `tokens.card`、`headerForeground` 和 `headerSecondary` 的系统色。来源文字固定在卡片底部，分隔线随图片就绪隐藏，标题继续承担原拖动手柄和悬停提示入口。实际构建、定向结果与原生边界见 [P04s报告](../docs/verification/p04s-photo-card-composition.md)。
+
 P04c 让卡片来源图标按 provider 实际加载状态切换。非 `Ready` 状态使用既有通用图标，真实缓存与失效 token 的浅深主题回归见 [P04c](../docs/verification/p04c-source-icon-fallback.md)。
 
-P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `CardPreviewMetrics.h` 的完整展示约定。长图缩略图已带透明留边，预览槽的动态高度由现有卡片布局分配，验证见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
+P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `CardPreviewMetrics.h` 的完整展示约定。长图缩略图已带透明留边，P04s 中就绪图片槽的自然高度由缓存宽高比计算，原完整展示验证见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
 
 2026-12-06 移除 P18 条目快照菜单与托盘共享入口，保留本地编辑、MCP 和润色命令。
 

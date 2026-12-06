@@ -1,5 +1,5 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Type-specific cards with single, toggle and range selection intents.
+// output: Type-specific cards with fixed photo headers, complete cached previews and selection intents.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -31,6 +31,7 @@ Rectangle {
     readonly property bool swatch: kind === 6
     readonly property bool hasImage: entry.imageUrl.length > 0
     readonly property bool imageAvailable: hasImage && previewImage.status === Image.Ready
+    readonly property bool photoReady: photo && imageAvailable
     readonly property bool imageLoading: entry.previewState === 2 || (hasImage && previewImage.status === Image.Loading)
     readonly property string caption: entry["alias"] || entry.title || (link ? entry.previewText : "")
     readonly property color swatchColor: entry.itemColor
@@ -47,6 +48,8 @@ Rectangle {
         : wechatSource ? tokens.wechatInk : tokens.ink
     readonly property color secondary: swatch ? foreground
         : wechatSource ? tokens.wechatMuted : tokens.muted
+    readonly property color headerForeground: photoReady ? (tokens.highContrast ? tokens.ink : "#ffffff") : foreground
+    readonly property color headerSecondary: photoReady ? (tokens.highContrast ? tokens.muted : "#ffffff") : secondary
     signal chosen()
     signal selectionToggleRequested(string itemId)
     signal selectionRangeRequested(string itemId)
@@ -145,81 +148,14 @@ Rectangle {
     ColumnLayout {
         id: cardLayout
         anchors.fill: parent
-        anchors.margins: Math.min(card.shortCard ? 5 : 14, card.width / 8, card.height / 8)
+        anchors.margins: card.photoReady ? 8 : Math.min(card.shortCard ? 5 : 14, card.width / 8, card.height / 8)
         spacing: card.shortCard ? 2 : tokens.cardSectionGap
 
-        RowLayout {
-            id: cardHeader
-            objectName: "cardDragHandle"
+        Item {
+            visible: !card.photoReady
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(22, implicitHeight)
-            spacing: 8
-
-            ToolTip.visible: card.nativeDragEnabled && headerHover.hovered && !cardDragHandler.active
-            ToolTip.delay: 600
-            ToolTip.text: qsTr("拖动卡片标题到其他应用")
-            HoverHandler {
-                id: headerHover
-                cursorShape: Qt.OpenHandCursor
-            }
-
-            RowLayout {
-                objectName: "cardTypeTime"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                spacing: 8
-                Label {
-                    objectName: "cardType"
-                    text: card.typeName
-                    textFormat: Text.PlainText
-                    color: card.foreground
-                    font.pixelSize: tokens.bodySize
-                    font.weight: Font.Medium
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
-                    Layout.alignment: Qt.AlignBaseline
-                    elide: Text.ElideRight
-                }
-                Label {
-                    objectName: "cardTime"
-                    text: card.relativeTime(entry.copiedAt)
-                    textFormat: Text.PlainText
-                    color: card.secondary
-                    font.pixelSize: tokens.smallSize
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignBaseline
-                }
-            }
-            PanelIcon {
-                visible: entry.pinned
-                name: "pin"
-                color: card.foreground
-                size: 14
-                Layout.minimumWidth: 14
-            }
-            Image {
-                id: sourceAppIcon
-                objectName: "cardSourceAppIcon"
-                source: entry.iconUrl
-                visible: status === Image.Ready
-                sourceSize: Qt.size(22,22)
-                Layout.preferredWidth: 22
-                Layout.minimumWidth: 22
-                Layout.preferredHeight: 22
-                fillMode: Image.PreserveAspectFit
-                Accessible.name: entry.sourceApp
-            }
-            PanelIcon {
-                objectName: "cardSourceFallbackIcon"
-                visible: sourceAppIcon.status !== Image.Ready
-                name: "clipboard"
-                size: 18
-                color: card.secondary
-                Layout.minimumWidth: 18
-            }
+            Layout.minimumHeight: cardHeader.implicitHeight
+            Layout.preferredHeight: cardHeader.height
         }
 
         Flickable {
@@ -240,10 +176,11 @@ Rectangle {
             ColumnLayout {
                 id: content
                 width: viewport.width
-                height: Math.max(implicitHeight, viewport.height)
+                height: card.photoReady ? implicitHeight : Math.max(implicitHeight, viewport.height)
                 spacing: card.shortCard ? 6 : tokens.cardContentGap
                 Image {
                     id: previewImage
+                    readonly property real naturalHeight: implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
                     objectName: "cardImage"
                     source: entry.imageUrl
                     visible: card.imageAvailable
@@ -253,9 +190,10 @@ Rectangle {
                     sourceSize: Qt.size(480,400)
                     clip: true
                     Layout.fillWidth: true
-                    Layout.fillHeight: card.photo && visible
-                    Layout.preferredHeight: card.photo ? Math.max(72, viewport.height - (card.caption.length > 0 ? 90 : 32)) : 96
-                    Layout.minimumHeight: visible ? 72 : 0
+                    Layout.preferredHeight: card.photoReady ? naturalHeight
+                        : card.photo ? Math.max(72, viewport.height - (card.caption.length > 0 ? 90 : 32)) : 96
+                    Layout.minimumHeight: card.photoReady ? naturalHeight : visible ? 72 : 0
+                    Layout.maximumHeight: card.photoReady ? naturalHeight : Number.POSITIVE_INFINITY
                     Accessible.name: card.caption || card.typeName
                 }
                 Item {
@@ -367,6 +305,7 @@ Rectangle {
 
         Rectangle {
             objectName: "cardMetadataDivider"
+            visible: !card.photoReady
             Layout.fillWidth: true
             Layout.preferredHeight: 1
             color: card.secondary
@@ -389,6 +328,97 @@ Rectangle {
             }
         }
     }
+    Rectangle {
+        objectName: "photoHeaderBacking"
+        visible: card.photoReady
+        x: cardHeader.x - 4
+        y: cardHeader.y - 4
+        width: cardHeader.width + 8
+        height: cardHeader.height + 8
+        radius: 6
+        color: tokens.highContrast ? tokens.card : "#bf000000"
+        z: 1
+    }
+    RowLayout {
+        id: cardHeader
+        objectName: "cardDragHandle"
+        anchors.left: cardLayout.left
+        anchors.right: cardLayout.right
+        anchors.top: cardLayout.top
+        anchors.leftMargin: card.photoReady ? 6 : 0
+        anchors.rightMargin: card.photoReady ? 6 : 0
+        anchors.topMargin: card.photoReady ? 12 : 0
+        height: Math.max(22, implicitHeight)
+        z: 2
+        spacing: 8
+
+        ToolTip.visible: card.nativeDragEnabled && headerHover.hovered && !cardDragHandler.active
+        ToolTip.delay: 600
+        ToolTip.text: qsTr("拖动卡片标题到其他应用")
+        HoverHandler {
+            id: headerHover
+            cursorShape: Qt.OpenHandCursor
+        }
+
+        RowLayout {
+            objectName: "cardTypeTime"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 8
+            Label {
+                objectName: "cardType"
+                text: card.typeName
+                textFormat: Text.PlainText
+                color: card.headerForeground
+                font.pixelSize: tokens.bodySize
+                font.weight: Font.Medium
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: implicitWidth
+                Layout.alignment: Qt.AlignBaseline
+                elide: Text.ElideRight
+            }
+            Label {
+                objectName: "cardTime"
+                text: card.relativeTime(entry.copiedAt)
+                textFormat: Text.PlainText
+                color: card.headerSecondary
+                font.pixelSize: tokens.smallSize
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignBaseline
+            }
+        }
+        PanelIcon {
+            visible: entry.pinned
+            name: "pin"
+            color: card.headerForeground
+            size: 14
+            Layout.minimumWidth: 14
+        }
+        Image {
+            id: sourceAppIcon
+            objectName: "cardSourceAppIcon"
+            source: entry.iconUrl
+            visible: status === Image.Ready
+            sourceSize: Qt.size(22,22)
+            Layout.preferredWidth: 22
+            Layout.minimumWidth: 22
+            Layout.preferredHeight: 22
+            fillMode: Image.PreserveAspectFit
+            Accessible.name: entry.sourceApp
+        }
+        PanelIcon {
+            objectName: "cardSourceFallbackIcon"
+            visible: sourceAppIcon.status !== Image.Ready
+            name: "clipboard"
+            size: 18
+            color: card.headerSecondary
+            Layout.minimumWidth: 18
+        }
+    }
+
     Rectangle {
         id: hoverOverlay
         objectName: "cardKeyboardFocusRing"

@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -4866,8 +4866,25 @@ private slots:
                 const qreal timeBaseline=time->mapToScene(QPointF(0,time->baselineOffset())).y();
                 QVERIFY(qAbs(typeBaseline-timeBaseline)<=0.5);
                 QVERIFY(header->height()<32.0);
-                const qreal bodyGap=visibleSceneRect(viewport).top()-visibleSceneRect(header).bottom();
-                QVERIFY(bodyGap>=-0.5 && bodyGap<=8.5);
+                auto *backing=visualItem(card,"photoHeaderBacking"); QVERIFY(backing);
+                auto *divider=visualItem(card,"cardMetadataDivider"); QVERIFY(divider);
+                QTRY_COMPARE(backing->isVisible(),i==2);
+                QTRY_COMPARE(divider->isVisible(),i!=2);
+                if(i==2) {
+                    auto *preview=visualItem(card,"cardImage"); QVERIFY(preview);
+                    QTRY_COMPARE(preview->property("status").toInt(),1);
+                    QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).x()-8.0)<=0.5);
+                    QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).y()-8.0)<=0.5);
+                    QTRY_VERIFY(qAbs(preview->width()-(card->width()-16.0))<=0.5);
+                    const auto imageRect=preview->mapRectToScene(preview->boundingRect());
+                    const auto headerRect=header->mapRectToScene(header->boundingRect());
+                    QVERIFY(imageRect.contains(headerRect));
+                    QVERIFY(headerRect.top()>imageRect.top());
+                    QCOMPARE(card->findChildren<QQuickItem*>("cardDragHandle").size(),1);
+                } else {
+                    const qreal bodyGap=visibleSceneRect(viewport).top()-visibleSceneRect(header).bottom();
+                    QVERIFY(bodyGap>=-0.5 && bodyGap<=8.5);
+                }
                 QCOMPARE(type->property("text").toString(),types.at(i));
                 QCOMPARE(time->property("text").toString(),QStringLiteral("1 小时"));
             }
@@ -5040,7 +5057,15 @@ private slots:
         ClipboardItem swatch(QPixmap(), &colorMime);
         swatch.setName("contrast-swatch");
         swatch.setSourceApp(QStringLiteral("Synthetic"));
-        QList<ClipboardItem> entries{plain, wechat, swatch};
+        QImage photoPixels(256, 180, QImage::Format_ARGB32);
+        photoPixels.fill(QColor("#60a49c"));
+        QMimeData photoMime;
+        photoMime.setImageData(photoPixels);
+        ClipboardItem photo(QPixmap(), &photoMime);
+        photo.setName("contrast-photo");
+        photo.setSourceApp(QStringLiteral("Synthetic Photo"));
+        photo.setThumbnail(QPixmap::fromImage(photoPixels));
+        QList<ClipboardItem> entries{plain, wechat, swatch, photo};
         QMap<QString, QMap<QString, QByteArray>> originalPayloads;
         const auto copiedAt = QDateTime::fromString("2026-11-30T08:00:00Z", Qt::ISODate);
         for (auto &entry : entries) {
@@ -5064,7 +5089,7 @@ private slots:
         host.showPanel();
         window->resize(1100, 360);
         QTRY_VERIFY(window->isVisible());
-        QTRY_COMPARE(host.displayModel()->rowCount(), 3);
+        QTRY_COMPARE(host.displayModel()->rowCount(), entries.size());
         auto *surface = visualItem(window->contentItem(), "panelSurface"); QVERIFY(surface);
         auto *search = visualItem(window->contentItem(), "searchField"); QVERIFY(search);
         QVERIFY(search->setProperty("text", QStringLiteral("HC")));
@@ -5078,7 +5103,28 @@ private slots:
             QQuickItem *card = nullptr;
             QTRY_VERIFY((card = visualItem(window->contentItem(), "clipboardCard:" + entry.getName())));
             cards.append(card);
+            if (entry.getName() == photo.getName()) {
+                auto *preview = visualItem(card, "cardImage"); QVERIFY(preview);
+                QTRY_COMPARE(preview->property("status").toInt(), 1);
+            }
         }
+        auto *cardList = visualItem(window->contentItem(), "clipList"); QVERIFY(cardList);
+        auto *lastCard = cards.last();
+        const auto logGeometry = [&](const char *phase) {
+            qInfo() << "P04s high contrast geometry" << phase << "window" << window->size()
+                << "list" << cardList->mapRectToScene(cardList->boundingRect())
+                << "visibleList" << visibleSceneRect(cardList)
+                << "contentWidth" << cardList->property("contentWidth")
+                << "contentX" << cardList->property("contentX")
+                << "lastCard" << lastCard->mapRectToScene(lastCard->boundingRect())
+                << "visibleLastCard" << visibleSceneRect(lastCard);
+        };
+        logGeometry("after-photo-ready");
+        // The first-show correction is queued by the host's visibleChanged handler.
+        window->resize(1100, 360);
+        QTRY_COMPARE(window->size(), QSize(1100, 360));
+        QTRY_VERIFY(visibleSceneRect(lastCard).width() >= lastCard->width() - 0.5);
+        logGeometry("final");
         QVERIFY(window->setProperty("displayTimeMs", qreal(copiedAt.addSecs(120).toMSecsSinceEpoch())));
         search->forceActiveFocus();
         QVERIFY(QMetaObject::invokeMethod(search, "selectAll"));
@@ -5153,6 +5199,16 @@ private slots:
                 QCOMPARE(search->property("selectedTextColor").value<QColor>(), highlightedText);
                 QCOMPARE(search->property("selectionColor").value<QColor>(), highlight);
                 QImage frame;
+                bool palettePassed = false;
+                const auto preserveFailure = qScopeGuard([&] {
+                    if (palettePassed) return;
+                    logGeometry("palette-failed");
+                    const auto screenshot = QDir(RuntimeProfile::rootDir()).filePath(
+                        QString("artifacts/p04s-hc-failure-%1-palette%2.png")
+                            .arg(dark ? "dark" : "light").arg(paletteIndex));
+                    qInfo() << "P04s high contrast failed frame" << screenshot
+                        << "size" << frame.size() << "saved" << frame.save(screenshot);
+                });
                 const auto paletteIsRendered = [&] {
                     frame = window->grabWindow();
                     const auto panelProbe = surface->mapRectToScene(QRectF(60, 4, 12, 4));
@@ -5168,7 +5224,13 @@ private slots:
                         const QColor textColor = i == 2 ? QColor(Qt::black) : foreground;
                         const auto backing = card->mapRectToScene(QRectF(card->width() / 2, card->height() - 10, 8, 4));
                         if (matchingPixels(frame, backing, cardBackground) < 12) return false;
-                        auto *body = i == 2 ? visualText(card, "#D7EDBF") : visualItem(card, "cardText");
+                        auto *body = i == 2 ? visualText(card, "#D7EDBF")
+                            : i == 3 ? visualText(card, "HC") : visualItem(card, "cardText");
+                        if (i == 3) {
+                            auto *headerBacking = visualItem(card, "photoHeaderBacking");
+                            if (!headerBacking || !headerBacking->isVisible()
+                                || matchingPixels(frame, visibleSceneRect(headerBacking), background) < 12) return false;
+                        }
                         for (auto *label : {body, visualItem(card, "cardType"),
                                 visualItem(card, "cardTime"), visualItem(card, "cardSourceApp")}) {
                             if (!label || !label->isVisible()
@@ -5178,12 +5240,19 @@ private slots:
                     return true;
                 };
                 QTRY_VERIFY2(paletteIsRendered(), qPrintable(QString("theme=%1 palette=%2").arg(dark).arg(paletteIndex)));
+                palettePassed = true;
                 for (int i = 0; i < cards.size(); ++i) {
                     auto *card = cards.at(i);
                     QCOMPARE(card->property("stableId").toString(), entries.at(i).getName());
                     QCOMPARE(card->property("sourceBoardId").toString(), host.selectedBoard());
                     QCOMPARE(card->property("color").value<QColor>(), i == 2 ? swatchColor : background);
                     QCOMPARE(card->property("foreground").value<QColor>(), i == 2 ? QColor(Qt::black) : foreground);
+                    if (i == 3) {
+                        auto *headerBacking = visualItem(card, "photoHeaderBacking"); QVERIFY(headerBacking);
+                        QCOMPARE(headerBacking->property("color").value<QColor>(), background);
+                        QCOMPARE(visualItem(card, "cardType")->property("color").value<QColor>(), foreground);
+                        QCOMPARE(visualItem(card, "cardTime")->property("color").value<QColor>(), foreground);
+                    }
                     auto *source = visualItem(card, "cardSourceApp"); QVERIFY(source);
                     QCOMPARE(source->property("text").toString(), entries.at(i).getSourceApp());
                     auto *time = visualItem(card, "cardTime"); QVERIFY(time);
@@ -5217,6 +5286,11 @@ private slots:
                 QCOMPARE(cards.at(i)->property("color").value<QColor>(), normalCardColors.at(i));
                 QCOMPARE(cards.at(i)->property("foreground").value<QColor>(), normalForegrounds.at(i));
             }
+            auto *photoCard = cards.last();
+            auto *headerBacking = visualItem(photoCard, "photoHeaderBacking"); QVERIFY(headerBacking);
+            QCOMPARE(headerBacking->property("color").value<QColor>(), QColor("#bf000000"));
+            QCOMPARE(visualItem(photoCard, "cardType")->property("color").value<QColor>(), QColor(Qt::white));
+            QCOMPARE(visualItem(photoCard, "cardTime")->property("color").value<QColor>(), QColor(Qt::white));
         }
         host.hidePanel();
     }
@@ -5265,10 +5339,17 @@ private slots:
                 auto *preview=visualItem(card,"cardImage"); QVERIFY(preview);
                 auto *viewport=visualItem(card,"cardContentViewport"); QVERIFY(viewport);
                 auto *time=visualItem(card,"cardTime"); QVERIFY(time);
+                auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
                 QTRY_COMPARE(preview->property("status").toInt(),1);
                 for(const int height:{240,104}) {
                     window.resize(238,height); card->setSize(QSizeF(238,height));
+                    viewport->setProperty("contentY",0.0);
                     QTRY_VERIFY(viewport->height()>10 && preview->width()>10 && preview->height()>=72);
+                    QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).x()-8.0)<=0.5);
+                    QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).y()-8.0)<=0.5);
+                    QTRY_VERIFY(qAbs(preview->width()-222.0)<=0.5);
+                    QTRY_VERIFY(qAbs(preview->height()-222.0*kCardPreviewHeight/kCardPreviewWidth)<=0.5);
+                    const auto fixedHeaderPosition=header->mapToScene(QPointF());
                     QTRY_VERIFY(preview->property("paintedWidth").toReal()>0);
                     QTRY_VERIFY(preview->property("paintedWidth").toReal()<=preview->width()+0.5);
                     QTRY_VERIFY(preview->property("paintedHeight").toReal()<=preview->height()+0.5);
@@ -5282,7 +5363,8 @@ private slots:
                             const qreal paintedHeight=preview->property("paintedHeight").toReal();
                             const QPointF point((preview->width()-paintedWidth)/2+probes.at(edge).x()*paintedWidth/kCardPreviewWidth,
                                 (preview->height()-paintedHeight)/2+probes.at(edge).y()*paintedHeight/kCardPreviewHeight);
-                            const qreal targetY=viewport->property("contentY").toReal()+preview->mapToItem(viewport,point).y()-viewport->height()/2;
+                            // Reveal edges below the fixed header overlay, while the top strip stays above it.
+                            const qreal targetY=viewport->property("contentY").toReal()+preview->mapToItem(viewport,point).y()-viewport->height()*0.85;
                             viewport->setProperty("contentY",qBound(0.0,targetY,qMax(0.0,viewport->property("contentHeight").toReal()-viewport->height())));
                             if(!visibleSceneRect(preview).contains(preview->mapToScene(point))) return false;
                             const auto frame=window.grabWindow();
@@ -5295,7 +5377,9 @@ private slots:
                                 && qAbs(actual.blue()-expected.blue())<20;
                         };
                         QTRY_VERIFY2(pixelMatches(),qPrintable(QString("theme=%1 image=%2 height=%3 edge=%4 actual=%5").arg(dark).arg(imageIndex).arg(height).arg(edge).arg(actual.name())));
+                        QVERIFY(visibleSceneRect(time).width()>=time->width()-0.5);
                         QVERIFY(visibleSceneRect(time).height()>=time->height()-0.5);
+                        QCOMPARE(header->mapToScene(QPointF()),fixedHeaderPosition);
                     }
                     QVERIFY(window.grabWindow().save(artifacts+QString("/p04b-%1-image%2-height%3.png").arg(dark ? "dark" : "light").arg(imageIndex).arg(height)));
                 }
@@ -5340,7 +5424,15 @@ private slots:
                 if(i==0) {
                     auto *caption=visualText(card,QStringLiteral("完整显示的图片说明")); QVERIFY(caption);
                     QTRY_VERIFY(visibleSceneRect(caption).height()>=caption->height()-0.5);
+                    QCOMPARE(caption->property("textFormat").toInt(),int(Qt::PlainText));
                     QCOMPARE(foreground,tokens->property("ink").value<QColor>());
+                    auto *backing=visualItem(card,"photoHeaderBacking"); QVERIFY(backing);
+                    QTRY_VERIFY(backing->isVisible());
+                    QCOMPARE(backing->property("color").value<QColor>(),QColor("#bf000000"));
+                    for(const auto &name:{"cardType","cardTime","cardSourceFallbackIcon"}) {
+                        auto *label=visualItem(card,name); QVERIFY(label);
+                        QCOMPARE(label->property("color").value<QColor>(),QColor(Qt::white));
+                    }
                 } else {
                     QVERIFY2(background.alpha()==255,"Translucent swatches must have a known display backing");
                     const auto a=luminance(background),b=luminance(foreground);

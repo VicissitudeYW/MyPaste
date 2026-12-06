@@ -3,6 +3,7 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P04s｜图片卡叠层标题与扩大缩略图。图片就绪后使用8 DIP内边距及缓存图比例自然高度，固定顶部类型/时间/来源图标叠层配对对比底色，别名/来源可达并移除图片卡分隔线。保留完整Fit、短卡四边滚动、选择与拖动入口。两轮Quick Debug exit0，最终五方法7/0/0、11663ms，两宿主及观测子进程退出，322构建输入与五保护摘要保持。首轮高对比夹具几何修正及原生边界见 `docs/verification/p04s-photo-card-composition.md`。两组Verifier与干净Skeptic均规格/质量PASS，确认新增及未关闭问题0项。
 - [x] P11g｜中文及中英混合图片 OCR。修复非空白长度同分时误选日语候选，优先 Windows 用户识别语言。Quick Debug exit0，最终三行5/0/0、1734ms，倾斜prepare相邻3/0/0、1799ms，两宿主及观测子进程退出。两组Verifier与干净Skeptic最终PASS，证据位置P2已关闭，未关闭0项，三清晰样本与原生边界见 `docs/verification/p11g-chinese-local-ocr.md`。
 - [x] P15k｜Windows 便携包对应的项目源码快照。固定工作树实际字节后构建 Release，完整入口一次 exit0、398842ms，便携294文件与源码651+根清单逐项摘要一致。合成11/0/0共120断言，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷及证据夸大0项，应用执行0次。dirty、警告、CI及完整依赖许可边界见 `docs/verification/p15k-project-source-snapshot.md`。
 - [x] P04r｜Widgets 预览正文键盘滚动。Quick Debug exit0，浅深纯/富文本及头部/关闭相邻共22 PASS / 0 FAIL / 0 SKIP、12948ms，PID41332已退出，五保护摘要一致。两组独立Verifier与干净Skeptic均PASS、确认缺陷0项，短正文与原生边界见 `docs/verification/p04r-preview-body-keyboard-scroll.md`。
@@ -92,6 +93,7 @@
   - [x] P03d｜工具栏 IME 禁用状态反馈。2026-12-06 完成清除、导航及新建文本的内容变淡，浅深与宽窄合成离屏验证及独立审查通过，原生 IME 等边界见正式报告。
   - [x] P03e｜搜索筛选区窄窗口呈现与可达性。2026-12-06 完成单行横向筛选、最低 120 DIP 框宽与焦点揭示，单个 268×168 窗口的实际 Text、正反 Tab、弹窗边界及筛选/清除契约和独立审查通过，尺寸变化与原生边界见正式报告。
 - [ ] P04｜类型卡片与预览样式。P04a 卡片短视口修复已完成，卡片视觉与预览总项仍开放。
+  - [x] P04s｜图片卡叠层标题与扩大缩略图。2026-12-07 完成Ready图片8 DIP留边、缓存自然比例及固定标题背板，保留Fit、说明滚动与来源固定。两轮Quick Debug exit0，最终五方法7/0/0、11663ms，三份独立审查PASS，工程尺寸及原生边界见正式报告。
   - [x] P04r｜Widgets 预览正文键盘滚动。2026-12-06 完成正文 TabFocus、等外尺寸焦点边框与局部 Ctrl+Home/End，正常只读导航、正反Tab及关粘贴契约与相邻回归22/0/0，三份独立审查PASS，动态与原生边界见正式报告。
   - [x] P04p｜链接预览正文复制按钮键盘焦点反馈。2026-12-06 完成四动作 TabFocus、非自动默认、等外尺寸轮廓和长参数焦点滚动揭示。源组件最终10/0/0、同夹具旧源4/6/0、完整Quick Debug exit0、宿主相邻15/0/0，三份独立审查PASS，Return与原生边界见正式报告。
   - [x] P04o｜Widgets 大预览长标题与来源名宽度约束。2026-12-06 完成水平可收缩与字面右省略，完整 text()/tooltip 和原生 sizeHint 保留。六个浅深合成文本行及 P04k/P04n 相邻回归、两组独立 Verifier 与干净 Skeptic 通过，屏幕和原生提示边界见正式报告。
@@ -168,6 +170,7 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-07 P04s 图片卡构图 -> commit `d85868d`（收尾 amend 前），`docs/verification/p04s-photo-card-composition.md`。真实缓存图按自然比例布局，唯一标题固定叠层及配对底色。最终7/0/0、三独立审查PASS，首轮几何前提与未知探针、工程尺寸及原生边界保留。
 - 2026-12-07 P11g 中文与混合 OCR -> commit `7995b77`（收尾 amend 前），`docs/verification/p11g-chinese-local-ocr.md`。同分按Windows用户识别语言选择完整结果，固定三图最终5/0/0、倾斜prepare3/0/0。三独立审查最终PASS，首红及证据位置更正保留，复杂图片/其他语言/原生边界继续开放。
 - 2026-12-07 P15k 固定源码交付 -> commit `dfb57a8`（收尾 amend 前），`docs/verification/p15k-project-source-snapshot.md`。按实际工作树字节冻结并编译，源码清单/ZIP/便携包/二进制/真实Cache摘要绑定；完整Release一次exit0、合成11/0/0、三份独立审查PASS，原始失败、dirty及完整依赖许可边界保留。
 

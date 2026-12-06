@@ -1,5 +1,11 @@
 # P02应用与Quick契约
 
+P04s 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles`、`photoCardsKeepThumbnailEdgesAtDifferentHeights`、`normalPhotoCaptionAndSwatchesRemainReadable` 与 `quickHighContrastPaletteMapsAndRestores`。Ready 图片以 8 DIP 内边距和缓存缩略图比例自然高度呈现，契约核对完整图像范围内的唯一固定标题、隐藏的图片分隔线，以及普通黑色约 75% backing 配白字。高对比沿用 P03f 原两套色板与浅深主题矩阵，增加一张图片，检查 backing 与类型/时间实际像素使用成对系统色，以及关闭高对比后恢复普通叠层色。普通卡片的标题正文间距、来源图标、元信息和图片说明与焦点内圈继续由原断言覆盖。
+
+四边契约保留真实 provider、严格 RGB 边缘比较及原八张 `p04b` 实际帧。每档高度先核对 222 DIP 图宽与自然高度，滚动把边缘揭示到视口约 85% 处，并核对标题位置和完整时间始终固定。原 `p02c-types-light.png`、`p02c-types-dark.png` 与高对比帧继续保留。相邻文本短卡沿用 `shortCardsKeepHeaderTimeAndBodyVisible`。两轮 Quick Debug 均 exit0，最终五方法含初始化清理共 7 PASS / 0 FAIL / 0 SKIP、11663ms。首轮高对比合并像素检查失败，第二轮日志确认首显排队校正将窗口改为768宽，末卡仅可见64.88 DIP；图片Ready后恢复1100×360并确认完整可见后通过，原阈值保留。两轮所属进程均退出，画面、证据及边界见 `docs/verification/p04s-photo-card-composition.md`。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=cardsUseTypeSpecificLayoutsAndLiteralTitles,photoCardsKeepThumbnailEdgesAtDifferentHeights,normalPhotoCaptionAndSwatchesRemainReadable,quickHighContrastPaletteMapsAndRestores,shortCardsKeepHeaderTimeAndBodyVisible`。
+
+宿主首显的 `visibleChanged` 会排队执行一次窗口几何校正。P04s 高对比夹具保留首显和图片 Ready 等待，在等待后记录实际窗口、列表与末卡裁剪几何，再固定为 1100×360 并要求末卡横向完整可见，然后记录最终几何。原像素检查失败时，guard 仅保存已有抓帧一次为 `p04s-hc-failure-<theme>-palette<index>.png`，同时输出窗口和末卡几何。最终记录已确认从768宽、末卡可见64.88 DIP恢复到1100宽、末卡完整203.04 DIP，修正后五方法7/0/0，原始记录见上述P04s报告。
+
 P04r 新增 `widgetsPreviewBodySupportsKeyboardScroll`，浅深主题分别覆盖 240 行纯文本和富文本，通过真实焦点与 Tab 进入正文，核对焦点边框、Down/PageDown、Ctrl+Home/End、原生 Home/End、正反 Tab、无焦点陈旧投递及 Return/Enter/Space/Esc。合成样本仅运行于独立 offscreen 测试 profile，执行结果与原生边界见 `docs/verification/p04r-preview-body-keyboard-scroll.md`。
 
 P03h 新增独立 Qt Quick Test `tst_toolbarFocus.qml`，通过相对导入加载真实 PanelToolbar 与 PanelTokens。普通浅深及两套合成高对比色板分别覆盖内建历史、自定义看板的正反 Tab 焦点像素、外尺寸稳定和 Space 单次派发。窄工具栏检查每个经过的看板均完整揭示，选中焦点轮廓可见，Tab 本身不切板。高对比关闭时核对普通焦点帧恢复。
@@ -40,7 +46,7 @@ P06f 新增单组 `quickLocatedResultKeepsIdentityAcrossDeferredChanges`，使�
 
 精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickLocatedResultKeepsIdentityAcrossDeferredChanges,quickJumpToHistoryRequiresMatchingContentAndKeepsFailedSearch`。本分区仅交付契约源码与指定文件 `git diff --check`，构建及独立 profile 的 hidden/offscreen/software 执行结果由主流程登记。系统剪贴板、原生输入、物理 IME、真实桌面和实体目标应用接收仍待相应验收。
 
-P03f 新增单组 `quickHighContrastPaletteMapsAndRestores`，通过正常 `QuickPanelHost` 与 Main 的实际 `presentationTokens`，只向 token 的 `contrastPalette` 写入完整合成 map。普通文本、微信来源文本和浅色颜色样本均带共同 `HC` 别名，正常搜索后在真实搜索框全选该文本。两套非默认浅底深字与深底浅字色板分别覆盖浅深主题，核对面板、普通与微信卡片的实际背景和文字像素、类型/时间/来源文字可见，以及搜索选择的 `palette.highlightedText`、`selectedTextColor` 和实际选择文字/背景像素。选中导航仅检查背景、边框颜色与宽度属性，并记录裁剪后的实际几何，导航边框像素归属与标题可见性仍待独立核对。颜色样本保留原色及黑色文字，稳定 ID、来源看板与原始 MIME 字节逐项保持。
+P03f 新增单组 `quickHighContrastPaletteMapsAndRestores`，通过正常 `QuickPanelHost` 与 Main 的实际 `presentationTokens`，只向 token 的 `contrastPalette` 写入完整合成 map。普通文本、微信来源文本、浅色颜色与图片样本均带共同 `HC` 别名，正常搜索后在真实搜索框全选该文本。两套非默认浅底深字与深底浅字色板分别覆盖浅深主题，核对面板、普通与微信卡片的实际背景和文字像素、类型/时间/来源文字可见，以及搜索选择的 `palette.highlightedText`、`selectedTextColor` 和实际选择文字/背景像素。选中导航仅检查背景、边框颜色与宽度属性，并记录裁剪后的实际几何，导航边框像素归属与标题可见性仍待独立核对。颜色样本保留原色及黑色文字，稳定 ID、来源看板与原始 MIME 字节逐项保持。
 
 每个主题完成合成色板检查后清空 map，核对普通与微信卡片、面板及相关 token 恢复到注入前的该主题配色，并比较根窗口 `palette.window`、`palette.toolTipBase`、`palette.toolTipText`、`palette.highlightedText` 四字段的原值恢复。保留两张 `p03f-high-contrast-light.png`、`p03f-high-contrast-dark.png` 合成截图。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickHighContrastPaletteMapsAndRestores`。契约分区交付源码与定点静态差异检查，构建及独立 profile 的 hidden/offscreen/software 动态结果由主流程记录。本组验证 token 注入路径，宿主原生 getter 与通知由独立静态审查核对，真实 Windows 高对比主题切换与物理 DPI 留待桌面验收。
 
@@ -98,7 +104,7 @@ P04f 复用 `quickPanelCreatesBoardFromChineseTitleAndPaletteWithoutPaste`，在
 
 P04c 扩展 `missingProviderImageShowsUnavailableInsteadOfBlank`，保留主预览失效断言，并在浅深主题依次设置空来源 URL、合成有效图标、非空失效 URL 和有效恢复。通过真实 provider 核对实际状态、互斥可见性、22/18 DIP 尺寸、右上位置及实际帧墨色，执行结果见 [P04c](../../docs/verification/p04c-source-icon-fallback.md)。
 
-P04b 新增 `photoCardsKeepThumbnailEdgesAtDifferentHeights`，使用普通彩色四边缩略图和经过生产 `cardPictureThumbnail` 生成的透明留边长图，经真实 provider 与 QML 卡片，在浅深主题、238×240 和 238×104 局部窗口检查 painted 尺寸及实际帧边缘像素。短视口把采样位置滚入可见区，并核对头部时间固定可见。相邻宿主回归沿用图片说明与短卡片正文契约，执行结果见 [P04b](../../docs/verification/p04b-picture-thumbnail-fit.md)。
+P04b 新增 `photoCardsKeepThumbnailEdgesAtDifferentHeights`，使用普通彩色四边缩略图和经过生产 `cardPictureThumbnail` 生成的透明留边长图，经真实 provider 与 QML 卡片，在浅深主题、238×240 和 238×104 局部窗口检查 painted 尺寸及实际帧边缘像素。短视口把采样位置揭示到视口约 85% 处，并核对头部位置及时间完整固定可见。相邻宿主回归沿用图片说明与短卡片正文契约，执行结果见 [P04b](../../docs/verification/p04b-picture-thumbnail-fit.md)。
 
 P03d 扩展 `toolbarCapturesLightDarkAndInteractionStates`，先填已提交搜索文字再发送合成预编辑，覆盖浅深主题及 1440×360、300×200。检查清除、看板导航、新建文本的 enabled/内容透明度、被禁点击零命令、搜索与几何稳定，结束组词后恢复。导航正文的实际像素从完整墨色变淡后才保存禁用截图，结果见 [P03d](../../docs/verification/p03d-toolbar-disabled-feedback.md)。
 
