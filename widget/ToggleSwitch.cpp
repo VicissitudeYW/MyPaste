@@ -1,8 +1,9 @@
-// input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: 提供 ToggleSwitch 的实现逻辑。
+// input: 依赖对应头文件及 Qt 绘制、焦点事件和属性动画类型。
+// output: 提供 ToggleSwitch 的开关动画与键盘焦点内轮廓。
 // pos: widget 层中的 ToggleSwitch 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #include "ToggleSwitch.h"
+#include <QFocusEvent>
 #include <QPainter>
 #include <QPropertyAnimation>
 #include <QMouseEvent>
@@ -16,6 +17,7 @@ ToggleSwitch::ToggleSwitch(QWidget *parent)
     : QAbstractButton(parent)
 {
     setCheckable(true);
+    setFocusPolicy(Qt::TabFocus);
     setCursor(Qt::PointingHandCursor);
     setFixedSize(TRACK_W, TRACK_H);
 
@@ -43,6 +45,18 @@ void ToggleSwitch::updateAnimation()
     animation_->setStartValue(handlePos_);
     animation_->setEndValue(isChecked() ? 1.0 : 0.0);
     animation_->start();
+}
+
+void ToggleSwitch::focusInEvent(QFocusEvent *event)
+{
+    QAbstractButton::focusInEvent(event);
+    update();
+}
+
+void ToggleSwitch::focusOutEvent(QFocusEvent *event)
+{
+    QAbstractButton::focusOutEvent(event);
+    update();
 }
 
 void ToggleSwitch::mouseReleaseEvent(QMouseEvent *event)
@@ -74,4 +88,10 @@ void ToggleSwitch::paintEvent(QPaintEvent *)
 
     p.setBrush(Qt::white);
     p.drawEllipse(QRectF(x, y, HANDLE_D, HANDLE_D));
+
+    if (hasFocus()) {
+        p.setPen(QPen(isChecked() ? QColor(Qt::white) : QColor("#26262c"), 2.0));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 10.0, 10.0);
+    }
 }

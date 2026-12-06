@@ -176,6 +176,10 @@ P04d 扩展前一项契约，在无匹配查找后检查实际 `ocrResultFeedbac
 
 P04e 的 `settingsButtonsSupportKeyboardFocus` 使用隔离配置，在浅深主题发送真实 Tab、Shift+Tab、方向键与 Space，检查六个侧栏按钮的可达性、切页和三个主题按钮切换。Qt 互斥组只保留一个 Tab 入口，组内使用方向键移动并激活。契约同时比较聚焦/失焦边缘像素、180×40 DIP 侧栏尺寸与 28 DIP 主题按钮高度，并保存四张合成截图。结束恢复原主题值。
 
+P04m 仅扩展同一 `settingsButtonsSupportKeyboardFocus` 组，在任何开关获得焦点前核对全部实际 `ToggleSwitch` 的 `TabFocus` 与 44×22 DIP 尺寸。通过现有侧栏进入通用、隐私与文字识别页，Windows 的六个开关中自启动继续保持测试 profile 原有的禁用与关闭状态，其余五个分别检查真实正反 Tab 可达性。非 Windows 沿用五个开关、四个启用项的现有页面组成。
+
+浅深主题均在相同 checked 与 hover 条件下，采样轨道顶部中段 8 DIP 的实际局部像素，避开圆钮及圆角抗锯齿边缘，检查进入焦点显示开启白色或关闭 `#26262c` 轮廓、离开焦点恢复对应轨道颜色。提示音先覆盖隔离配置原状态，再发送一次 Space，核对仅一条 `toggled`、控件和 settings 实际值及 `main/playSound` 落盘值。两种状态均等待现有 `handlePos` 动画终点后检查正反 Tab 与像素。P04m 新增浅深各一张 `p04m-light-switch.png`、`p04m-dark-switch.png`，保留 P04e 原四张截图与断言，结束恢复并读回原提示音值及原主题。精确筛选继续使用 `MPASTE_APPLICATION_CONTRACTS_FILTER=settingsButtonsSupportKeyboardFocus`。Quick Debug 构建与隔离 hidden/offscreen/software 动态结果见 [P04m 验证](../../docs/verification/p04m-settings-switch-focus.md)，原生桌面、多屏及物理 DPI 验收继续开放。
+
 P11d 的 `quickOcrGeometryMapsUtf16AndValidatesSidecars` 用固定 JSON 核对中文、emoji、重复词、换行的 UTF-16 区间，90° 旋转与实际宽高比例、像素摘要 golden，以及 v3 往返、损坏几何和 v2 兼容。已有缓存界面契约扩展为核对图片和词框、全部与活动搜索命中、晚回调失效、摘要失配保留正文，以及 300×200 默认文字页可达。结果见 [P11d 验证](../../docs/verification/p11d-ocr-word-highlights.md)。
 
 P14b 扩展同一 `quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible`，从当前同代次缓存 presentation 注入 Pending，切换窗口 `motionEnabled` 为 false/true，核对转圈 running、静态 image 图标可见性、22×22 DIP 槽和等待文本。在两种等待标识各自可见时通过 `QAccessible` 检查名称，并经同一接口检查正文描述，再恢复 Ready 并检查关闭清理。该合成状态断言的执行结果由本切片验证记录提供。

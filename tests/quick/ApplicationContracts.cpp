@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for exact compressed light text, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery and stable scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -71,6 +71,7 @@
 #include "tests/windows/MultiPasteContract.h"
 #include "widget/ScrollItemsWidget.h"
 #include "widget/MPasteSettingsWidget.h"
+#include "widget/ToggleSwitch.h"
 #include "widget/HistoryRetentionSettingsWidget.h"
 #include "widget/ClipboardBoardActionService.h"
 #include "widget/ClipboardBoardModel.h"
@@ -800,10 +801,13 @@ private slots:
         QVERIFY(loaded.value("error").toString().isEmpty());
     }
     void settingsButtonsSupportKeyboardFocus() {
+        QVERIFY(RuntimeProfile::isTest());
         auto *settings = MPasteSettings::getInst();
         const auto originalTheme = settings->getThemeMode();
-        const auto restoreTheme = qScopeGuard([&] {
+        const bool originalSound = settings->isPlaySound();
+        const auto restoreSettings = qScopeGuard([&] {
             settings->setThemeMode(originalTheme);
+            settings->setPlaySound(originalSound);
             settings->saveSettings();
         });
         const QColor focusColor(QStringLiteral("#5B8DEF"));
@@ -811,18 +815,33 @@ private slots:
             const QImage pixels = button->grab().toImage();
             return pixels.pixelColor(pixels.width() / 2, qRound(pixels.devicePixelRatio()));
         };
-        const auto tabTo = [](QWidget *target) {
+        const auto tabTo = [](QWidget *target, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
             for (int step = 0; step < 64 && QApplication::focusWidget() != target; ++step) {
                 auto *focused = QApplication::focusWidget();
                 if (!focused) return false;
-                QTest::keyClick(focused, Qt::Key_Tab);
+                QTest::keyClick(focused, Qt::Key_Tab, modifiers);
                 QCoreApplication::processEvents();
             }
             return QApplication::focusWidget() == target;
         };
+        const auto trackTopMatches = [](ToggleSwitch *toggle, const QColor &expected) {
+            const QImage pixels = toggle->grab().toImage();
+            const qreal dpr = pixels.devicePixelRatio();
+            // The straight top center stays clear of the knob and rounded antialiased ends.
+            const QRect sample(qRound(18 * dpr), qRound(dpr),
+                               qMax(1, qRound(8 * dpr)), qMax(1, static_cast<int>(dpr)));
+            if (!pixels.rect().contains(sample)) return false;
+            for (int y = sample.top(); y <= sample.bottom(); ++y) {
+                for (int x = sample.left(); x <= sample.right(); ++x) {
+                    if (pixels.pixelColor(x, y) != expected) return false;
+                }
+            }
+            return true;
+        };
         for (bool dark : {false, true}) {
             const auto theme = dark ? MPasteSettings::ThemeDark : MPasteSettings::ThemeLight;
             settings->setThemeMode(theme);
+            settings->setPlaySound(originalSound);
             MPasteSettingsWidget widgets;
             auto *stack = widgets.findChild<QStackedWidget *>("settingsStack");
             const auto navigation = widgets.findChildren<QToolButton *>("navBtn");
@@ -834,6 +853,28 @@ private slots:
             // Check before focusInEvent can add TabFocus to a programmatically focused button.
             for (auto *button : navigation) QCOMPARE(button->focusPolicy(), Qt::TabFocus);
             for (auto *button : themes) QCOMPARE(button->focusPolicy(), Qt::TabFocus);
+            const auto switches = widgets.findChildren<ToggleSwitch *>();
+#ifdef Q_OS_WIN
+            QCOMPARE(switches.size(), 6);
+#else
+            QCOMPARE(switches.size(), 5);
+#endif
+            for (auto *toggle : switches) {
+                QCOMPARE(toggle->focusPolicy(), Qt::TabFocus);
+                QCOMPARE(toggle->size(), QSize(44, 22));
+            }
+            const auto generalSwitches = stack->widget(0)->findChildren<ToggleSwitch *>();
+            QCOMPARE(generalSwitches.size(), 2);
+            ToggleSwitch *soundSwitch = nullptr;
+            ToggleSwitch *startupSwitch = nullptr;
+            for (auto *toggle : generalSwitches) {
+                if (toggle->isEnabled()) soundSwitch = toggle;
+                else startupSwitch = toggle;
+            }
+            QVERIFY(soundSwitch && startupSwitch);
+            QVERIFY(!startupSwitch->isEnabled());
+            QVERIFY(!startupSwitch->isChecked());
+            QCOMPARE(soundSwitch->isChecked(), originalSound);
             widgets.show();
             widgets.activateWindow();
             QTRY_VERIFY(widgets.isActiveWindow());
@@ -907,8 +948,91 @@ private slots:
             QVERIFY(QApplication::focusWidget() != themes.at(targetIndex));
             QTRY_VERIFY(edgeColor(themes.at(targetIndex)) != focusColor);
             QCOMPARE(themes.at(targetIndex)->size(), focusedSize);
+
+            QSignalSpy soundToggled(soundSwitch, &QAbstractButton::toggled);
+            QVERIFY(soundToggled.isValid());
+            int enabledSwitchCount = 0;
+            for (int pageIndex : {0, 3, 4}) {
+                navigation.at(pageIndex)->click();
+                QCOMPARE(stack->currentIndex(), pageIndex);
+                QTest::mouseMove(&widgets, QPoint(12, 12));
+                const auto pageSwitches = stack->currentWidget()->findChildren<ToggleSwitch *>();
+                for (auto *toggle : pageSwitches) {
+                    if (!toggle->isEnabled()) continue;
+                    ++enabledSwitchCount;
+                    QVERIFY(toggle->isVisible());
+                    navigation.at(pageIndex)->setFocus(Qt::TabFocusReason);
+                    QTRY_COMPARE(QApplication::focusWidget(), navigation.at(pageIndex));
+                    const bool hovered = toggle->underMouse();
+                    const int stateCount = toggle == soundSwitch ? 2 : 1;
+                    for (int state = 0; state < stateCount; ++state) {
+                        if (state == 1) {
+                            QVERIFY2(tabTo(toggle), "Copy sound switch is unreachable before Space activation");
+                            QCOMPARE(soundToggled.count(), 0);
+                            QTest::keyClick(toggle, Qt::Key_Space);
+                            QCOMPARE(soundToggled.count(), 1);
+                            QCOMPARE(soundSwitch->isChecked(), !originalSound);
+                            QCOMPARE(settings->isPlaySound(), !originalSound);
+                            QSettings stored(RuntimeProfile::settingsFile(), QSettings::IniFormat);
+                            stored.setFallbacksEnabled(false);
+                            QVERIFY(stored.contains("main/playSound"));
+                            QCOMPARE(stored.value("main/playSound").toBool(), !originalSound);
+                            QTest::keyClick(toggle, Qt::Key_Tab);
+                        }
+                        const bool checked = toggle->isChecked();
+                        QTRY_COMPARE(toggle->property("handlePos").toReal(), checked ? 1.0 : 0.0);
+                        const QColor trackColor(checked
+                            ? (hovered ? "#006CBC" : "#0078D4")
+                            : (hovered ? "#999999" : "#B0B0B0"));
+                        const QColor outlineColor(checked ? "#ffffff" : "#26262c");
+                        QVERIFY(QApplication::focusWidget() != toggle);
+                        QTRY_VERIFY(trackTopMatches(toggle, trackColor));
+                        QVERIFY2(tabTo(toggle), "Enabled settings switch is unreachable through Tab navigation");
+                        QCOMPARE(toggle->isChecked(), checked);
+                        QCOMPARE(toggle->underMouse(), hovered);
+                        QTRY_VERIFY(trackTopMatches(toggle, outlineColor));
+                        QTest::keyClick(toggle, Qt::Key_Tab);
+                        QVERIFY(QApplication::focusWidget() != toggle);
+                        QCOMPARE(toggle->isChecked(), checked);
+                        QCOMPARE(toggle->underMouse(), hovered);
+                        QTRY_VERIFY(trackTopMatches(toggle, trackColor));
+                        QVERIFY2(tabTo(toggle, Qt::ShiftModifier),
+                                 "Enabled settings switch is unreachable through Shift+Tab navigation");
+                        QCOMPARE(toggle->isChecked(), checked);
+                        QCOMPARE(toggle->underMouse(), hovered);
+                        QTRY_VERIFY(trackTopMatches(toggle, outlineColor));
+                        if (toggle == soundSwitch && state == 1) {
+                            QVERIFY(widgets.grab().save(QDir(RuntimeProfile::rootDir())
+                                .filePath("artifacts/p04m-" + themeName + "-switch.png")));
+                        }
+                        QTest::keyClick(toggle, Qt::Key_Tab, Qt::ShiftModifier);
+                        QVERIFY(QApplication::focusWidget() != toggle);
+                        QCOMPARE(toggle->isChecked(), checked);
+                        QCOMPARE(toggle->underMouse(), hovered);
+                        QTRY_VERIFY(trackTopMatches(toggle, trackColor));
+                        QCOMPARE(toggle->size(), QSize(44, 22));
+                    }
+                }
+            }
+#ifdef Q_OS_WIN
+            QCOMPARE(enabledSwitchCount, 5);
+#else
+            QCOMPARE(enabledSwitchCount, 4);
+#endif
+            QCOMPARE(soundToggled.count(), 1);
+            QVERIFY(!startupSwitch->isEnabled());
+            QVERIFY(!startupSwitch->isChecked());
             widgets.close();
         }
+        settings->setThemeMode(originalTheme);
+        settings->setPlaySound(originalSound);
+        settings->saveSettings();
+        QCOMPARE(settings->getThemeMode(), originalTheme);
+        QCOMPARE(settings->isPlaySound(), originalSound);
+        QSettings restored(RuntimeProfile::settingsFile(), QSettings::IniFormat);
+        restored.setFallbacksEnabled(false);
+        QVERIFY(restored.contains("main/playSound"));
+        QCOMPARE(restored.value("main/playSound").toBool(), originalSound);
     }
     void historyRetentionSharedHostsAndCaptureContracts() {
         QVERIFY(RuntimeProfile::isTest());

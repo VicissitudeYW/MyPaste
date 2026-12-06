@@ -1,6 +1,6 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 对外提供 ToggleSwitch 的声明接口。
-// pos: widget 层中的 ToggleSwitch 接口定义。
+// output: 对外提供 ToggleSwitch 的声明接口及焦点事件覆盖。
+// pos: widget 层中的开关控件与键盘焦点反馈接口。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef TOGGLESWITCH_H
 #define TOGGLESWITCH_H
@@ -20,6 +20,8 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
