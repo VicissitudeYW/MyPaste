@@ -196,6 +196,8 @@ P14f 的 `persistedPanelPresentationBaseline` 只接受精确单方法 FILTER、
 
 P12 的去重、保留保护、MIME、懒加载、旧格式迁移和重启读回证据已汇总为 [P12 验收映射](../../docs/verification/p12-history-capture-integrity.md)。
 
+P14i 新增 `quickImagePreviewBlocksGesturesWhileOriginalLoads`，直接创建真实 `PanelImagePreview.qml` 和图片 provider，以 Ready 缩略图配合注入的 `imageLoading=true` 保持原图等待。成功与失败回退两轮分别检查适应窗口、100% 按钮、实际滚轮、左键拖动及直接 `showOriginalSize`/`zoomAt` 调用均不改变缩放和平移。`resetView` 在等待期间仍复位。正常换入合成原图或设置读取失败并保留缩略图后，核对实际来源、提示状态及恢复的原尺寸、拖动、滚轮和适应窗口操作。拖动中重新进入等待后停止平移，关闭清空来源并复位。保存四张加载/恢复实际帧，使用独立 profile、hidden/offscreen/software，后台磁盘等待时序与原生桌面仍由相应验收覆盖。精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickImagePreviewBlocksGesturesWhileOriginalLoads`，正式结果见 `../../docs/verification/p14i-image-loading-interaction.md`。
+
 P10b 的 `quickOriginalImagePreviewLoadsPixelsAndReleasesClosedRequests` 检查内存和磁盘图片的原始像素、预览关闭后的缓存释放，以及关闭前已发起的后台读取结果失效。`quickOriginalImagePreviewZoomsAndPans` 通过真实 QML 图片视口验证原尺寸、拖动、滚轮缩放、适应窗口及短窗操作可达。均使用离屏窗口和合成数据。
 
 P11b 的 quickOcrCachedResultKeepsBoardIdentityAndCopyFailureVisible 使用同 ID、不同看板和内容的合成图片侧车，验证缓存来源、QML 纯文本与查找、复制失败保留结果、短窗和关闭清理。quickOcrSidecarRefreshesActiveSearchAndRejectsStaleFingerprint 验证正在查询时侧车更新、过期指纹拒绝和旧侧车兼容。仅运行离屏缓存路径，系统 OCR 引擎和系统剪贴板均未访问。

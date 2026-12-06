@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -8888,6 +8888,115 @@ private slots:
         QVERIFY(host.expandedPreview().isEmpty());
         QCOMPARE(image->property("source").toUrl(), QUrl());
         host.hidePanel();
+    }
+    void quickImagePreviewBlocksGesturesWhileOriginalLoads() {
+        auto cache = std::make_shared<ClipboardImageCache>();
+        QImage pixels(1400, 800, QImage::Format_RGB32);
+        pixels.fill(QColor("#36926b"));
+        const QString thumbnail = "image://clipboard/" + cache->publish("p14i-thumbnail", pixels.scaled(140, 80));
+        const QString original = "image://clipboard/" + cache->publish("p14i-original", pixels);
+        QQmlEngine engine;
+        engine.addImageProvider("clipboard", new ClipboardImageProvider(cache));
+        QQmlComponent tokensComponent(&engine, QUrl("qrc:/p02/qml/PanelTokens.qml"));
+        QScopedPointer<QObject> tokens(tokensComponent.create());
+        QVERIFY2(tokens, qPrintable(tokensComponent.errorString()));
+        QQmlComponent component(&engine, QUrl("qrc:/p02/qml/PanelImagePreview.qml"));
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        for (const bool originalSucceeds : {true, false}) {
+            QScopedPointer<QObject> object(component.createWithInitialProperties({
+                {"tokens", QVariant::fromValue(tokens.data())}, {"previewActive", true},
+                {"itemKey", QStringLiteral("p14i-image")}, {"thumbnailUrl", thumbnail},
+                {"imageLoading", true}, {"imageWidth", pixels.width()}, {"imageHeight", pixels.height()}}));
+            QVERIFY2(object, qPrintable(component.errorString()));
+            auto *viewer = qobject_cast<QQuickItem *>(object.data());
+            QVERIFY(viewer);
+            QQuickWindow window;
+            window.resize(340, 240);
+            viewer->setParentItem(window.contentItem());
+            viewer->setSize(QSizeF(window.size()));
+            const auto detach = qScopeGuard([&] { window.hide(); viewer->setParentItem(nullptr); });
+            window.show();
+            auto *pointer = visualItem(viewer, "expandedPreviewImagePointer");
+            auto *fit = visualItem(viewer, "expandedPreviewFitButton");
+            auto *originalSize = visualItem(viewer, "expandedPreviewOriginalSizeButton");
+            auto *status = visualItem(viewer, "expandedPreviewImageStatus");
+            QVERIFY(pointer && fit && originalSize && status);
+            QTRY_VERIFY(viewer->property("imageReady").toBool());
+            QTRY_VERIFY(visibleSceneRect(pointer).height() > 100);
+            QVERIFY(viewer->property("loading").toBool());
+            QCOMPARE(viewer->property("imageSource").toString(), thumbnail);
+            // MouseArea.enabled is distinct from QQuickItem::isEnabled().
+            QVERIFY(!viewer->property("interactionEnabled").toBool());
+            QVERIFY(!pointer->property("enabled").toBool() && !fit->isEnabled() && !originalSize->isEnabled());
+            QVERIFY(status->isVisible());
+            QCOMPARE(status->property("text").toString(), QStringLiteral("正在载入原图"));
+            QVERIFY(viewer->setProperty("fitToWindow", false));
+            QVERIFY(viewer->setProperty("zoomFactor", 1.25));
+            QVERIFY(viewer->setProperty("panX", 25.0));
+            QVERIFY(viewer->setProperty("panY", 15.0));
+            const auto viewState = [viewer] {
+                return QVariantList{viewer->property("fitToWindow"), viewer->property("zoomFactor"),
+                                    viewer->property("panX"), viewer->property("panY")};
+            };
+            const auto waitingState = viewState();
+            QVERIFY(QMetaObject::invokeMethod(viewer, "showOriginalSize"));
+            QCOMPARE(viewState(), waitingState);
+            QVERIFY(QMetaObject::invokeMethod(viewer, "zoomAt", Q_ARG(QVariant, 1.2),
+                Q_ARG(QVariant, 170.0), Q_ARG(QVariant, 100.0)));
+            QCOMPARE(viewState(), waitingState);
+            clickQuickItem(&window, fit);
+            QCOMPARE(viewState(), waitingState);
+            clickQuickItem(&window, originalSize);
+            QCOMPARE(viewState(), waitingState);
+            wheelQuickItem(&window, pointer, QPoint(0, 120));
+            QCOMPARE(viewState(), waitingState);
+            const QPoint start = visibleSceneRect(pointer).center().toPoint();
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+            QTest::mouseMove(&window, start + QPoint(25, 15), 20);
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, start + QPoint(25, 15));
+            QCOMPARE(viewState(), waitingState);
+            const QString outcome = originalSucceeds ? "success" : "fallback";
+            QTRY_VERIFY(!window.grabWindow().isNull());
+            QVERIFY(window.grabWindow().save(artifacts.filePath("p14i-loading-" + outcome + ".png")));
+
+            // Lifecycle resets remain valid while the original request is pending.
+            QVERIFY(QMetaObject::invokeMethod(viewer, "resetView"));
+            QCOMPARE(viewState(), (QVariantList{true, 1.0, 0.0, 0.0}));
+            if (originalSucceeds) {
+                QVERIFY(viewer->setProperty("originalImageUrl", original));
+            } else {
+                QVERIFY(viewer->setProperty("imageError", QStringLiteral("合成原图读取失败")));
+            }
+            QVERIFY(viewer->setProperty("imageLoading", false));
+            QTRY_VERIFY(viewer->property("imageReady").toBool() && !viewer->property("loading").toBool());
+            QTRY_VERIFY(pointer->property("enabled").toBool() && fit->isEnabled() && originalSize->isEnabled());
+            QCOMPARE(viewer->property("imageSource").toString(), originalSucceeds ? original : thumbnail);
+            QCOMPARE(status->isVisible(), !originalSucceeds);
+            clickQuickItem(&window, originalSize);
+            QTRY_COMPARE(viewer->property("imageScale").toReal(), qreal(1));
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+            QTest::mouseMove(&window, start + QPoint(25, 15), 20);
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, start + QPoint(25, 15));
+            QTRY_VERIFY(viewer->property("panX").toReal() > 0 && viewer->property("panY").toReal() > 0);
+            wheelQuickItem(&window, pointer, QPoint(0, 120));
+            QTRY_VERIFY(viewer->property("imageScale").toReal() > 1);
+            clickQuickItem(&window, fit);
+            QTRY_COMPARE(viewState(), (QVariantList{true, 1.0, 0.0, 0.0}));
+            QVERIFY(window.grabWindow().save(artifacts.filePath("p14i-restored-" + outcome + ".png")));
+
+            clickQuickItem(&window, originalSize);
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+            const auto beforeCancellation = viewState();
+            QVERIFY(viewer->setProperty("imageLoading", true));
+            QVERIFY(!pointer->property("enabled").toBool());
+            QTest::mouseMove(&window, start + QPoint(30, 20), 20);
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, start + QPoint(30, 20));
+            QCOMPARE(viewState(), beforeCancellation);
+            QVERIFY(viewer->setProperty("previewActive", false));
+            QTRY_COMPARE(viewer->property("imageSource").toString(), QString());
+            QCOMPARE(viewState(), (QVariantList{true, 1.0, 0.0, 0.0}));
+        }
     }
     void quickOcrGeometryMapsUtf16AndValidatesSidecars() {
         const QString raw = QStringLiteral("\r\n 中 文 😀 echo echo\n中 文 \t");

@@ -55,7 +55,7 @@
 - P11e 已完成真实 Windows 本地 OCR 的单图公共入口验证。Quick Debug exit0，单组连同初始化清理共 3 PASS / 0 FAIL / 0 SKIP，635 ms，公共请求 614 ms。PID 54828 与观测的两个直接子进程均退出，临时目录残留为零。两组星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。单样本、词框视觉与应用侧车边界见 `docs/verification/p11e-windows-local-ocr.md`，P11 总项继续开放。
 
 - P11f 已完成倾斜图片 OCR 的保存、重开与词框显示验收。首轮 `2 PASS / 1 FAIL / 0 SKIP` 暴露多空格候选被原始长度误选，修复为非空白 UTF-16 代码单元计分后，第二轮 prepare/restore 各 `3 PASS / 0 FAIL / 0 SKIP`，正文 `PASTE SAMPLE`，两阶段侧车、搜索、适应及缩放平移叠框和进程清理均通过。两组 Verifier 与独立 Skeptic 均 PASS，正式报告见 `docs/verification/p11f-tilted-ocr-persistence.md`，其他语言质量、真实桌面和原生选择器边界继续保留。
-- 本轮并行实施 P04n 与 P14i。P04n 处理 Widgets 大预览头部动作的 Tab/Shift+Tab 键盘焦点与可见轮廓，P14i 处理图片原图异步加载期间的缩放、滚轮与拖动门禁。两片均使用隐藏/offscreen/software 定向验证，完成后各自补正式报告、独立审查与提交，避免触碰既有脏文件。
+- P14i 已完成原图加载期间的统一交互门禁。两轮 Quick Debug 均 exit0，最终三组含初始化清理共 5 PASS / 0 FAIL / 0 SKIP，593 ms，PID 40860 已退出。两组平台星驰 Verifier 与干净 Skeptic 均为规格/质量 PASS，确认新增及未关闭缺陷 0 项。首轮 MouseArea 基类 getter 误读及 HTTP 403 证据保留，组件注入、真实磁盘等待和原生边界见 `docs/verification/p14i-image-loading-interaction.md`。
 
 - P04n 已完成 Widgets 大预览头部操作的键盘焦点反馈。Quick Debug exit0，两组含初始化清理共 9 PASS / 0 FAIL / 0 SKIP，2636 ms，PID 1580 已退出。两组独立星驰 Verifier 与干净 Skeptic 均 PASS、确认新增缺陷 0 项。初始 Space 与聚焦 Return 沿用原入口，浏览器/OCR/选择器及原生桌面边界见 `docs/verification/p04n-preview-actions-keyboard-focus.md`。
 
@@ -87,6 +87,7 @@
   - [x] P14f｜正常首卡可读与重显基线。2026-12-06 完成正常载入/显示顺序、身份/正文/几何/实际文字像素终点与三档各十次完全隐藏后重显，真实矩阵及独立审查通过，暖缓存、单首显样本和软件离屏边界见 `docs/verification/p14f-panel-readable-baseline.md`。
   - [x] P14g｜连续输入时取消过期磁盘搜索。2026-12-06 完成文件间协作取消、原 token 完成与最新查询接续，查询/范围及同板数据失效跳过剩余文件，别板刷新保留有效扫描。定向契约与独立审查通过，性能及原生边界见正式报告。
   - [x] P14h｜压缩持久化轻量长文的内存缓存。2026-12-06 完成保留全部 UTF-16 代码单元的压缩表示、有界摘要与准确长度，全文搜索/预览/合并及 MIME 回退定向契约与独立审查通过。一万条测量降低常驻内存，同时增加载入与查询耗时，历史比较和证据边界见正式报告。
+  - [x] P14i｜原图加载期间的缩放与拖动门禁。2026-12-06 完成按钮、MouseArea、缩放函数及拖动回调的共享条件，等待期间保留生命周期复位，成功与失败回退后恢复交互。新契约和相邻两组最终 5/0/0，三份独立审查 PASS，组件注入及原生边界见正式报告。
 - [x] C01｜2026-12-06 完成精确清理命令交付。原 P02b/c/d 七目标已清理，旧入口已自删；当前仅对已跟踪的全 DONE P02f4 CSV 提供默认预览命令，实际清理由用户执行，证据与保留约定见正式报告。
 
 ### 核心功能与交付阶段
@@ -136,6 +137,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-06 P14i 原图加载交互门禁 -> commit `4fbbb7a`（收尾 amend 前），`docs/verification/p14i-image-loading-interaction.md`。统一使用 imageReady && !loading，MouseArea 的 enabled 独立于 Item.enabled，契约读取 QML 属性并保留真实合成手势。两轮构建通过，最终 5/0/0，首轮失败与 HTTP 403 保留，三份独立审查 PASS。
 
 - 2026-12-06 P04n 大预览操作键盘焦点 -> commit `a311c33`（收尾 amend 前），`docs/verification/p04n-preview-actions-keyboard-focus.md`。五动作关闭 autoDefault 并恢复 TabFocus，揭示后焦点回对话框，透明边框与聚焦轮廓等外尺寸。浅深六数据行与相邻回归 9/0/0，三轮独立审查 PASS，外部动作及原生桌面边界保留。
 

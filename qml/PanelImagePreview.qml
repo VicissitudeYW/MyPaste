@@ -38,6 +38,7 @@ Item {
     readonly property bool canPan: previewImage.width > imageViewport.width + 0.5
         || previewImage.height > imageViewport.height + 0.5
     readonly property bool loading: imageLoading || previewImage.status === Image.Loading
+    readonly property bool interactionEnabled: imageReady && !loading
     readonly property string errorText: imageError || (previewImage.status === Image.Error
         ? qsTr("图片预览不可用") : "")
     readonly property color overlayAccent: tokens.accent
@@ -56,14 +57,14 @@ Item {
         panY = Math.max(-maximumY, Math.min(maximumY, panY))
     }
     function showOriginalSize() {
-        if (!imageReady) return
+        if (!interactionEnabled) return
         fitToWindow = false
         zoomFactor = 1
         panX = 0
         panY = 0
     }
     function zoomAt(factor, pointerX, pointerY) {
-        if (!imageReady || factor <= 0) return
+        if (!interactionEnabled || factor <= 0) return
         const previousScale = imageScale
         const nextScale = Math.max(Math.min(fitScale, 0.05), Math.min(8, previousScale * factor))
         const ratio = nextScale / previousScale
@@ -174,7 +175,7 @@ Item {
                 id: imagePointer
                 objectName: "expandedPreviewImagePointer"
                 anchors.fill: parent
-                enabled: preview.previewActive && preview.imageReady
+                enabled: preview.previewActive && preview.interactionEnabled
                 acceptedButtons: Qt.LeftButton
                 hoverEnabled: true
                 preventStealing: true
@@ -190,7 +191,7 @@ Item {
                     initialPanY = preview.panY
                 }
                 onPositionChanged: function(mouse) {
-                    if (!(pressedButtons & Qt.LeftButton)) return
+                    if (!preview.interactionEnabled || !(pressedButtons & Qt.LeftButton)) return
                     preview.panX = initialPanX + mouse.x - pressX
                     preview.panY = initialPanY + mouse.y - pressY
                     preview.clampPan()
@@ -235,7 +236,7 @@ Item {
                 Layout.maximumWidth: 112
                 Layout.preferredHeight: 26
                 text: preview.width < 210 ? qsTr("适应") : qsTr("适应窗口")
-                enabled: preview.imageReady
+                enabled: preview.interactionEnabled
                 leftPadding: 6
                 rightPadding: 6
                 Accessible.name: qsTr("图片适应窗口")
@@ -248,7 +249,7 @@ Item {
                 Layout.maximumWidth: 80
                 Layout.preferredHeight: 26
                 text: "100%"
-                enabled: preview.imageReady
+                enabled: preview.interactionEnabled
                 leftPadding: 6
                 rightPadding: 6
                 Accessible.name: qsTr("图片原始尺寸")
