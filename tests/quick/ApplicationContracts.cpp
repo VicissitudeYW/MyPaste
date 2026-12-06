@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -79,6 +79,7 @@
 #include "widget/ClipboardBoardProxyModel.h"
 #include "widget/ClipboardCardDelegate.h"
 #include "widget/ClipboardItemPreviewDialog.h"
+#include "widget/ZoomableImageView.h"
 #ifdef MPASTE_ENABLE_QUICK_UI
 #include "quick/QuickPanelVisibilityPolicy.h"
 #include "quick/QuickBoardMetadataStore.h"
@@ -1302,6 +1303,115 @@ private slots:
         QCOMPARE(fallback.getMimeData()->text(), text);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), raw);
+    }
+    void widgetsPreviewCloseInvalidatesPending_data() {
+        QTest::addColumn<int>("action");
+        QTest::addColumn<bool>("dropPayload");
+        for (int action = 0; action < 4; ++action) {
+            QTest::newRow(qPrintable(QStringLiteral("close-%1-result").arg(action))) << action << false;
+            QTest::newRow(qPrintable(QStringLiteral("close-%1-fallback").arg(action))) << action << true;
+        }
+    }
+    void widgetsPreviewCloseInvalidatesPending() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QFETCH(int, action);
+        QFETCH(bool, dropPayload);
+        ClipboardItemPreviewDialog dialog;
+        const auto cleanup = qScopeGuard([&] { dialog.close(); });
+        struct Observer : QObject {
+            int payloads = 0;
+            int shows = 0;
+            bool drop = false;
+            bool eventFilter(QObject *, QEvent *event) override {
+                if (event->type() == QEvent::Show) ++shows;
+                if (event->type() == QEvent::MetaCall) {
+                    ++payloads;
+                    return drop;
+                }
+                return false;
+            }
+        } observer;
+        observer.drop = dropPayload;
+        dialog.installEventFilter(&observer);
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        QVERIFY(browser);
+        const auto item = sample("p14m-closing", "closed synthetic body");
+        dialog.showItem(item);
+        QVERIFY(!dialog.isVisible());
+        const QString loading = browser->toPlainText();
+        if (action == 0) dialog.reject();
+        if (action == 1) QVERIFY(dialog.close());
+        if (action == 2) static_cast<QWidget *>(&dialog)->hide();
+        if (action == 3) static_cast<QWidget *>(&dialog)->setVisible(false);
+        QTRY_VERIFY(observer.payloads > 0);
+        QTest::qWait(450);
+        QVERIFY(!dialog.isVisible());
+        QCOMPARE(observer.shows, 0);
+        QCOMPARE(browser->toPlainText(), loading);
+        observer.drop = false;
+        dialog.showItem(sample("p14m-reopen", "reopened synthetic body"));
+        QTRY_VERIFY(dialog.isVisible());
+        QTRY_COMPARE(browser->toPlainText(), QStringLiteral("reopened synthetic body"));
+        QCOMPARE(observer.shows, 1);
+        dialog.hide();
+        QTest::qWait(450);
+        QVERIFY(!dialog.isVisible());
+        QCOMPARE(observer.shows, 1);
+    }
+    void widgetsPreviewOldResultCannotReplaceNewItem() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        ClipboardItemPreviewDialog dialog;
+        const auto cleanup = qScopeGuard([&] { dialog.close(); });
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        QVERIFY(browser);
+        dialog.showItem(sample("p14m-old", "old synthetic body"));
+        dialog.reject();
+        dialog.showItem(sample("p14m-new", "new synthetic body"));
+        QTRY_VERIFY(dialog.isVisible());
+        QTRY_COMPARE(browser->toPlainText(), QStringLiteral("new synthetic body"));
+        QTest::qWait(450);
+        QVERIFY(dialog.isVisible());
+        QCOMPARE(browser->toPlainText(), QStringLiteral("new synthetic body"));
+    }
+    void widgetsPreviewClosedImageCallbacksKeepZoom() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        ClipboardItemPreviewDialog dialog;
+        const auto cleanup = qScopeGuard([&] { dialog.close(); });
+        auto *imageView = dialog.findChild<ZoomableImageView *>();
+        QVERIFY(imageView);
+        QImage image(800, 600, QImage::Format_RGB32);
+        image.fill(Qt::cyan);
+        QMimeData mime;
+        mime.setImageData(image);
+        ClipboardItem item(QPixmap(), &mime);
+        item.setName("p14m-image");
+        QCOMPARE(item.getContentType(), Image);
+        dialog.showItem(item);
+        // Deliver only the worker result. The two zero-time image fits it
+        // posts remain queued until the next delivery, after explicit hide.
+        QElapsedTimer wait;
+        wait.start();
+        while (!imageView->hasImage() && wait.elapsed() < 5000) {
+            QThread::msleep(2);
+            QCoreApplication::sendPostedEvents(&dialog, QEvent::MetaCall);
+        }
+        QVERIFY(imageView->hasImage());
+        QVERIFY(dialog.isVisible());
+        dialog.hide();
+        imageView->zoomBy(2.0);
+        const QSize zoomed = imageView->widget()->size();
+        QCoreApplication::sendPostedEvents(&dialog, QEvent::MetaCall);
+        QCOMPARE(imageView->widget()->size(), zoomed);
+        QVERIFY(!dialog.isVisible());
+        dialog.showItem(sample("p14m-after-image", "text after closed image"));
+        auto *browser = dialog.findChild<QTextBrowser *>("auroraWell");
+        QTRY_COMPARE(browser->toPlainText(), QStringLiteral("text after closed image"));
+        QTRY_VERIFY(dialog.isVisible());
+        QTest::qWait(450);
+        QCOMPARE(browser->toPlainText(), QStringLiteral("text after closed image"));
     }
     void widgetsPreviewHeadersKeepLiteralAliasAndSource() {
         QVERIFY(RuntimeProfile::isTest());

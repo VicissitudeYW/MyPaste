@@ -3,6 +3,8 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-06。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P14m｜Widgets 大预览关闭生命周期。Quick Debug exit0，新增关闭/重开及P04k/n/o相邻宿主共25/0/0、12869ms，P04p真实源组件10/0/0、392ms。两登记PID退出，五保护摘要一致，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项。零延时适配、显式hide与原生边界见 `docs/verification/p14m-preview-close-lifecycle.md`。
+
 - [x] P04q｜链接正文长令牌完整纯文本换行。最终真实源14/0/0、P04p相邻10/0/0，完整Quick Debug exit0，宿主相邻15/0/0，十个登记PID退出，643保护摘要一致。两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项，原始失败、OOM、不同夹具及原生边界见 `docs/verification/p04q-link-long-token.md`。
 
 - [x] P03i｜长看板名下展开搜索保留正文宽度。最终真实源三档逻辑缩放各38/0/0、相邻P03h为28/0/0，完整Quick Debug exit0，宿主9/0/0，34个登记PID退出，两组独立Verifier与干净Skeptic均规格/质量PASS、确认缺陷0项。半宽导航和18 DIP正文保底、DPR采样修正、首轮OOM及原生验收边界见 `docs/verification/p03i-long-board-search-width.md`。
@@ -103,6 +105,7 @@
   - [x] P04j｜归档看板列表按纯文本显示名称。2026-12-06 完成合法标记名称的原文、PlainText 与同字体省略布局检查，归档/恢复原数据断言及独立审查通过，单主题与原生边界见正式报告。
   - [x] P04k｜Widgets 大预览的别名与来源名按纯文本显示。2026-12-06 完成两个 QLabel 的 PlainText、标签与实体名称原文、来源标题回退及参考布局检查，单组定向契约与独立审查通过，边界见正式报告。
 - [ ] P14｜动效与大量历史下的流畅度。P14a–d 已完成轻量搜索过滤、OCR 等待动效、原图 token 复用及滚动动效偏好，固定机器综合性能矩阵与真实交互/高对比验收待完成。
+  - [x] P14m｜Widgets 大预览关闭时失效旧请求。2026-12-06 完成首显前reject/close/直接hide失效，后台/fallback与两处图片适配按token保护，关闭后可重开。宿主25/0/0、P04p组件10/0/0，三独立审查PASS，动态覆盖与原生边界见正式报告。
   - [x] P14e｜固定机器持久化检索与载荷驻留基线。2026-12-06 完成 100/1000/10000 条合成混合历史、三类正常异步查询的原始耗时与 p50/p95、隐藏 CPU/内存采样和 MIME 驻留统计，真实矩阵及独立审查通过，测量边界见 `docs/verification/p14e-persisted-search-baseline.md`。
   - [x] P14f｜正常首卡可读与重显基线。2026-12-06 完成正常载入/显示顺序、身份/正文/几何/实际文字像素终点与三档各十次完全隐藏后重显，真实矩阵及独立审查通过，暖缓存、单首显样本和软件离屏边界见 `docs/verification/p14f-panel-readable-baseline.md`。
   - [x] P14g｜连续输入时取消过期磁盘搜索。2026-12-06 完成文件间协作取消、原 token 完成与最新查询接续，查询/范围及同板数据失效跳过剩余文件，别板刷新保留有效扫描。定向契约与独立审查通过，性能及原生边界见正式报告。
@@ -159,6 +162,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+- 2026-12-06 P14m 大预览关闭生命周期 -> commit `5d1daf7`（收尾 amend 前），`docs/verification/p14m-preview-close-lifecycle.md`。reject/close/显式hide推进token并清pending，两处0ms适配捕获代次。完整Quick Debug exit0，宿主25/0/0、P04p组件10/0/0，三独立审查PASS，关闭后重开及原生边界保留。
+
 - 2026-12-06 P04q 链接正文长令牌 -> commit `5cd3e48`（收尾 amend 前），`docs/verification/p04q-link-long-token.md`。局部可选择纯文本文档按实际宽度报告完整高度，主题字体显式同步。最终源14/0/0、P04p10/0/0、宿主15/0/0，三独立审查PASS；不同夹具、OOM与原生边界保留。
 
 - 2026-12-06 P03i 长看板搜索正文宽度 -> commit `c7a2874`（收尾 amend 前），`docs/verification/p03i-long-board-search-width.md`。导航预留上限为工具栏一半，正文/预编辑/组合保留左右padding之外一个图标宽度；三档逻辑缩放各38/0，缩放像素用Screen DPR定位并排除光标，正文ROI与窄窗几何分别核对。

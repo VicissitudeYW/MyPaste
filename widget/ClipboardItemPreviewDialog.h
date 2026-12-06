@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data plus Qt dialog/text browser widgets.
-// output: Exposes a centered read-only preview dialog for larger clipboard inspection with image zoom.
+// output: Exposes a centered read-only preview dialog for larger clipboard inspection with image zoom and request-scoped close/hide invalidation.
 // pos: Widget-layer preview dialog used by item context actions and keyboard preview shortcuts.
 // update: If I change, update this header block and my folder README.md.
 #ifndef MPASTE_CLIPBOARDITEMPREVIEWDIALOG_H
@@ -24,6 +24,7 @@ public:
     void showItem(const ClipboardItem &item);
     static bool supportsPreview(const ClipboardItem &item);
     void reject() override;
+    void setVisible(bool visible) override;
     void applyTheme(bool dark);
 
 signals:
@@ -38,6 +39,8 @@ signals:
     void copyTextRequested(const QString &text);
 
 protected:
+    void closeEvent(QCloseEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
@@ -46,6 +49,7 @@ protected:
 
 private:
     QString uiText(const QString &source, const QString &zhFallback) const;
+    void invalidatePreviewRequest();
     void releasePreviewContent();
     bool handleImageZoomKey(QKeyEvent *event);
     bool isImagePreviewActive() const;

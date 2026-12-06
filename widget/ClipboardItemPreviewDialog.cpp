@@ -1,7 +1,7 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered previews with shrinkable literal headers and keyboard-focused header actions; Windows publication retains the surface.
+// output: Screen-centered previews with shrinkable literal headers and keyboard-focused header actions; close/hide invalidates pending reveal and image-fit callbacks.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
-// update: If I change, update this header block and my folder README.md (bounded preview headers and scoped keyboard focus).
+// update: If I change, update this header block and my folder README.md (bounded headers, scoped focus, and close/hide request invalidation).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
 #include "SurfacePainter.h"
 #include "AuroraChrome.h"
@@ -11,6 +11,8 @@
 #include "LinkPreviewPane.h"
 
 #include <QCursor>
+#include <QCloseEvent>
+#include <QHideEvent>
 #include <QDesktopServices>
 #include <QBuffer>
 #include <cmath>
@@ -901,8 +903,8 @@ void ClipboardItemPreviewDialog::showItem(const ClipboardItem &item) {
                         // Viewport size may not be valid until after the
                         // layout switch.  Reset zoom and re-fit after
                         // the layout settles with the correct viewport.
-                        QTimer::singleShot(0, guard.data(), [guard]() {
-                            if (!guard) return;
+                        QTimer::singleShot(0, guard.data(), [guard, token]() {
+                            if (!guard || guard->previewToken_ != token || !guard->isImagePreviewActive()) return;
                             guard->ui_.imageView->resetZoom();
                         });
                         break;
@@ -1002,6 +1004,7 @@ int ClipboardItemPreviewDialog::heightForContent() const {
 }
 
 void ClipboardItemPreviewDialog::revealSizedToContent() {
+    const quint64 token = previewToken_;
     revealPending_ = false;
     ensurePolished();
     if (layout()) {
@@ -1013,21 +1016,52 @@ void ClipboardItemPreviewDialog::revealSizedToContent() {
         move(screenArea_.center() - QPoint(width() / 2, height() / 2));
     }
     show();
+    // show events may synchronously close the dialog or open another item.
+    if (previewToken_ != token || !isVisible()) {
+        return;
+    }
     AuroraChrome::attachBackdrop(this, darkTheme_);
     raise();
     activateWindow();
     // Opening with Space leaves Space as close until the user tabs to an action.
     setFocus(Qt::OtherFocusReason);
     if (isImagePreviewActive()) {
-        QTimer::singleShot(0, this, [this]() {
+        QTimer::singleShot(0, this, [this, token]() {
+            if (previewToken_ != token || !isImagePreviewActive()) return;
             ui_.imageView->resetZoom();
         });
     }
 }
 
-void ClipboardItemPreviewDialog::reject() {
-    QDialog::reject();
+void ClipboardItemPreviewDialog::invalidatePreviewRequest() {
+    ++previewToken_;
+    revealPending_ = false;
+}
 
+void ClipboardItemPreviewDialog::reject() {
+    invalidatePreviewRequest();
+    QDialog::reject();
+}
+
+void ClipboardItemPreviewDialog::setVisible(bool visible) {
+    // hide() also reaches this virtual entry point before a first reveal,
+    // when an already-hidden widget will not receive another hide event.
+    if (!visible) {
+        invalidatePreviewRequest();
+    }
+    QDialog::setVisible(visible);
+}
+
+void ClipboardItemPreviewDialog::closeEvent(QCloseEvent *event) {
+    invalidatePreviewRequest();
+    QDialog::closeEvent(event);
+}
+
+void ClipboardItemPreviewDialog::hideEvent(QHideEvent *event) {
+    if (!event->spontaneous()) {
+        invalidatePreviewRequest();
+    }
+    QDialog::hideEvent(event);
 }
 
 void ClipboardItemPreviewDialog::applyTheme(bool dark) {

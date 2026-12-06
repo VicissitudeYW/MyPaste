@@ -1,7 +1,7 @@
 <!--
 
 input: 依赖 widget 目录的实际结构、界面职责与近期实现变化。
-output: 提供 widget 目录说明，记录共享纯文本版本接口、原格式发布来源隔离、卡片与预览、checked 复制及设置职责。
+output: 提供 widget 目录说明，记录共享纯文本版本接口、原格式发布来源隔离、卡片与预览、checked 复制、预览关闭失效及设置职责。
 pos: 界面层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -289,3 +289,4 @@ P17b 增加独立默认关闭的 `localRelatedItemsEnabled` 复选框，润色�
 P04n 恢复 Widgets 大预览头部五个动作的 `TabFocus`，关闭自动默认按钮，并在动作和关闭按钮的原外尺寸内使用 2 DIP `#5B8DEF` 焦点轮廓。显示后焦点落回对话框，初始 Space 关闭，Tab 到动作后 Space 单次激活，Enter 沿用预览粘贴入口。
 
 P04q 的链接正文标题、参数名和参数值采用局部 `WrappingLinkLabel`。外层保留 QLabel 的原文和样式身份，内层无焦点 QTextBrowser 通过 `WrapAtWordBoundaryOrAnywhere` 展示可选择的完整纯文本。高度随实际宽度计算，额外正文通过现有外层滚动区访问。参数列首选宽度上限为 176 DIP，浅深色正文显式沿用父标签的主题颜色和字体。长内容不新增 tooltip，复制信号继续使用原始数据。
+P14m 在大预览 reject、close 与显式 hide 时推进请求代次并清除待首显状态。尚未显示时 QWidget 指针的 hide 同样失效请求，旧后台结果、400 ms fallback 和两处 0 ms 图片适配均受请求代次保护。关闭后可继续 showItem，show 事件同步关闭或换项后也会中止原请求的激活流程。
