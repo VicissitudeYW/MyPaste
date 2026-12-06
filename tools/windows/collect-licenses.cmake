@@ -1,4 +1,4 @@
-# input: Absolute package/source roots, checked-in QtBase/libjpeg license and attribution originals and local toolchain roots.
+# input: Absolute package/source roots, checked-in QtBase license, attribution, author and copyright-bearing originals and local toolchain roots.
 # output: Original materials, provenance, THIRD_PARTY_NOTICES.md and partial-status/hash indexes in the package.
 # pos: Windows package target material collection immediately before ZIP creation.
 # update: When changing this script, update tools/windows/README.md and root readme.md.
@@ -181,7 +181,90 @@ set(_qtbase_license_paths
     src/3rdparty/libjpeg/ijg-license.txt
     src/3rdparty/libjpeg/README.ijg
     src/3rdparty/libjpeg/COPYRIGHT.txt
-    src/3rdparty/libjpeg/qt_attribution.json)
+    src/3rdparty/libjpeg/qt_attribution.json
+    LICENSES/Apache-2.0.txt
+    LICENSES/CC0-1.0.txt
+    LICENSES/LicenseRef-SHA1-Public-Domain.txt
+    LICENSES/Unicode-3.0.txt
+    src/3rdparty/D3D12MemoryAllocator/LICENSE.txt
+    src/3rdparty/D3D12MemoryAllocator/qt_attribution.json
+    src/3rdparty/VulkanMemoryAllocator/LICENSE.txt
+    src/3rdparty/VulkanMemoryAllocator/qt_attribution.json
+    src/3rdparty/blake2/COPYING
+    src/3rdparty/blake2/qt_attribution.json
+    src/3rdparty/double-conversion/LICENSE
+    src/3rdparty/double-conversion/qt_attribution.json
+    src/3rdparty/easing/LICENSE
+    src/3rdparty/easing/qt_attribution.json
+    src/3rdparty/emoji-segmenter/emoji_presentation_scanner.c
+    src/3rdparty/emoji-segmenter/qt_attribution.json
+    src/3rdparty/freetype/BDF-LICENSE.txt
+    src/3rdparty/freetype/LICENSE.txt
+    src/3rdparty/freetype/PCF-LICENSE.txt
+    src/3rdparty/freetype/ZLIB-LICENSE.txt
+    src/3rdparty/freetype/docs/FTL.TXT
+    src/3rdparty/freetype/docs/GPLv2.TXT
+    src/3rdparty/freetype/include/freetype/internal/fthash.h
+    src/3rdparty/freetype/qt_attribution.json
+    src/3rdparty/freetype/src/base/fthash.c
+    src/3rdparty/freetype/src/bdf/README
+    src/3rdparty/freetype/src/gzip/zlib.h
+    src/3rdparty/freetype/src/pcf/README
+    src/3rdparty/harfbuzz-ng/AUTHORS
+    src/3rdparty/harfbuzz-ng/COPYING
+    src/3rdparty/harfbuzz-ng/qt_attribution.json
+    src/3rdparty/icc/LICENSE.txt
+    src/3rdparty/icc/qt_attribution.json
+    src/3rdparty/libpng/LICENSE
+    src/3rdparty/libpng/qt_attribution.json
+    src/3rdparty/libpsl/PSL-LICENSE.txt
+    src/3rdparty/libpsl/qt_attribution.json
+    src/3rdparty/libpsl/src/LICENSE.chromium
+    src/3rdparty/md4/md4.cpp
+    src/3rdparty/md4/md4.h
+    src/3rdparty/md4/qt_attribution.json
+    src/3rdparty/md4c/LICENSE.md
+    src/3rdparty/md4c/qt_attribution.json
+    src/3rdparty/md5/md5.cpp
+    src/3rdparty/md5/md5.h
+    src/3rdparty/md5/qt_attribution.json
+    src/3rdparty/pcre2/AUTHORS.md
+    src/3rdparty/pcre2/LICENCE.md
+    src/3rdparty/pcre2/LICENSE-SLJIT
+    src/3rdparty/pcre2/qt_attribution.json
+    src/3rdparty/rfc6234/LICENSE
+    src/3rdparty/rfc6234/qt_attribution.json
+    src/3rdparty/sha1/qt_attribution.json
+    src/3rdparty/sha1/sha1.cpp
+    src/3rdparty/sha3/BRG_ENDIAN_LICENSE
+    src/3rdparty/sha3/CC0_LICENSE
+    src/3rdparty/sha3/qt_attribution.json
+    src/3rdparty/siphash/qt_attribution.json
+    src/3rdparty/siphash/siphash.cpp
+    src/3rdparty/tinycbor/LICENSE
+    src/3rdparty/tinycbor/qt_attribution.json
+    src/3rdparty/wintab/pktdef.h
+    src/3rdparty/wintab/qt_attribution.json
+    src/3rdparty/wintab/wintab.h
+    src/3rdparty/zlib/LICENSE
+    src/3rdparty/zlib/qt_attribution.json
+    src/corelib/global/qexpected_p.h
+    src/corelib/global/qt_attribution.json
+    src/corelib/mimetypes/3rdparty/qt_attribution.json
+    src/corelib/text/qt_attribution.json
+    src/gui/opengl/LICENSE.KHRONOS.txt
+    src/gui/opengl/qt_attribution.json
+    src/gui/painting/LICENSE.QIMAGETRANSFORM.txt
+    src/gui/painting/LICENSE.XCONSORTIUM.txt
+    src/gui/painting/qt_attribution.json
+    src/gui/rhi/LICENSE.MiniEngine.txt
+    src/gui/rhi/qt_attribution.json
+    src/gui/text/LICENSE.AGLFN.txt
+    src/gui/text/qt_attribution.json
+    src/gui/vulkan/LICENSE.txt
+    src/gui/vulkan/qt_attribution.json
+    util/gradientgen/LICENSE.WEBGRADIENTS.txt
+    util/gradientgen/qt_attribution.json)
 set(_repo_materials "")
 foreach(_path IN ITEMS ${_qtbase_license_paths} SOURCES.tsv)
     set(_relative "${_qtbase_root}/${_path}")
@@ -305,8 +388,8 @@ string(APPEND _status "This package collects available local and checked-in mate
 string(APPEND _status "The following block records unavailable expected sources relative to their toolchain roots or the repository root for kind repo.\n\n")
 string(APPEND _status "```text\nMaterialsStatus=partial\n${_missing_lines}```\n\n")
 string(APPEND _status "When available, the original Qt include/QtZlib/zlib.h and include/QtPng/png.h files are copied in full under licenses/qt/include/. The supplied headers declare zlib 1.3.2 and libpng 1.6.58 and contain their original copyright and permission text, including libpng license versions 1 and 2.\n\n")
-string(APPEND _status "Checked-in QtBase 6.11.2 GPL-2.0-only, GPL-3.0-only and LGPL-3.0-only texts and SOURCES.tsv are copied under licenses/qt/qtbase-6.11.2/. The libjpeg-turbo 3.2.0 LICENSE, ijg-license.txt, README.ijg, COPYRIGHT.txt and qt_attribution.json originals are copied under licenses/qt/qtbase-6.11.2/src/3rdparty/libjpeg/. The provenance records the fixed official source commit, URLs, byte lengths and SHA-256 values. When present, that record is checked against every available original before copying. Package collection requires no network access.\n\n")
-string(APPEND _status "Collection remains partial even when every expected local source is available. Open items include complete Qt license texts and embedded third-party notices, resource provenance and component-specific terms, and corresponding source provision and other license obligations.\n\n")
+string(APPEND _status "Checked-in QtBase 6.11.2 main license texts, libjpeg-turbo 3.2.0 originals and embedded-component license, attribution, author and copyright-bearing materials are copied with SOURCES.tsv under licenses/qt/qtbase-6.11.2/, preserving their source-relative paths. The provenance records the fixed official source commit, URLs, byte lengths and SHA-256 values. When present, that record is checked against every available original before copying. Package collection requires no network access.\n\n")
+string(APPEND _status "Collection remains partial even when every expected local source is available. Open items include complete Qt and embedded third-party material coverage, resource provenance and component-specific terms, and corresponding source provision and other license obligations.\n\n")
 string(APPEND _status "The original Qt module SBOM files retain upstream scope and checksums. A prior audit found differences between their recorded DLL checksums and the local Qt binaries, with the cause unproven. The payload index records actual package bytes and does not assert equality with SBOM checksums. Qt commercial license options in upstream materials do not establish authorization for this fork. See THIRD_PARTY_NOTICES.md.\n")
 file(MAKE_DIRECTORY "${MPASTE_PACKAGE_DIR}/licenses")
 foreach(_generated STATUS.md materials.tsv payload-sha256.tsv)

@@ -34,7 +34,35 @@ also covered by `SOURCES.tsv` and the offline byte verification.
 
 This software is based in part on the work of the Independent JPEG Group.
 
-The local Qt installation does not provide a complete `LICENSES` collection. The SBOM expressions include MIT, BSD, Zlib, libpng, IJG, FTL, Unicode, Apache and MPL families whose complete texts and component-specific notices have not all been collected. Bundled components include PCRE2, zlib, libpng, libjpeg-turbo, FreeType, HarfBuzz, QML masm, QuickLayouts yoga and SVG xsvg. The remaining material coverage must account for the components embedded in the shipped modules.
+The package additionally includes 83 QtBase originals covering Core, Gui,
+Network and Windows plugin dependencies. They retain the same source commit
+and upstream paths under `licenses/qt/qtbase-6.11.2/`, with 91 originals in
+`SOURCES.tsv` overall. Their material groups include the following.
+
+| Material group | Included originals |
+| --- | --- |
+| Fonts and text | HarfBuzz 14.3.0 COPYING and AUTHORS, FreeType 2.14.3 main and referenced licenses, BDF/PCF/zlib notices and referenced copyright files, AGLFN, Unicode UCD/CLDR and emoji segmenter materials |
+| Matching, serialization and hashes | PCRE2 10.47 and SLJIT licenses and authors, double-conversion 3.4.0, TinyCBOR 7.0, MD4C 0.5.3, tl::expected, SipHash, BLAKE2, MD4/MD5, SHA1/SHA3 and RFC6234 notices or copyright-bearing source files |
+| Images and graphics | libpng 1.6.58, ICC profile, D3D12MemoryAllocator, VulkanMemoryAllocator 3.2.1, OpenGL/ES headers, Vulkan registry, grayraster, smooth scaling, X Server helper, D3D12 mipmap, Wintab and WebGradients materials |
+| Compression and network data | zlib 1.3.2, libpsl and Public Suffix List notices, plus the original Qt attribution records |
+| Shared license texts | Apache-2.0, CC0-1.0, Unicode-3.0 and the SHA1 public-domain text |
+
+The FreeType license, copyright statements and referenced files are preserved
+under `src/3rdparty/freetype/`. Portions of this software are copyright © 2026
+The FreeType Project (www.freetype.org). All rights reserved.
+
+These materials preserve component-specific scope. The FreeType gzip header
+identifies its embedded zlib as 1.3.1 / 2024, while the separate QtBase zlib
+component identifies 1.3.2. The original libpsl, SHA3 and corelib/text attribution
+files contain raw newlines in strings and are preserved byte for byte.
+
+Some referenced files remain unavailable at this fixed QtBase commit.
+PCRE2 refers to `deps/sljit/LICENSE`, while its Qt attribution specifies the
+included root `LICENSE-SLJIT`. Smooth scaling refers to `COPYING.PLAIN`, while
+`LICENSE.QIMAGETRANSFORM.txt` contains the BSD-2-Clause and Imlib2 texts. The
+complete per-file HarfBuzz and smooth-scaling copyright lists remain open.
+QtDeclarative and QtSvg embedded materials, including QML masm, QuickLayouts
+yoga and SVG xsvg, also require further collection.
 
 A prior P15a audit matched packaged Qt files to the corresponding originals in the local toolkit. It also found differences between original SBOM DLL checksum records and the actual Qt DLLs. The cause remains unproven. The original JSON checksums are preserved. The current `licenses/payload-sha256.tsv` records the actual shipped bytes and establishes the current payload inventory. It makes no SBOM checksum equality claim.
 
@@ -64,6 +92,6 @@ The copy sound lacks its original sound-item URL, download or authorization reco
 
 ## Package indexes and open obligations
 
-`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers the three QtBase main license texts, five libjpeg-turbo originals and their provenance record. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
+`licenses/materials.tsv` records each copied Qt, MinGW or repository source-relative path, package-relative target and SHA-256 of the original bytes. The `repo` kind resolves against the repository root and covers 91 QtBase originals and their provenance record. The collector compares source and destination hashes. `licenses/payload-sha256.tsv` records actual package files outside `licenses/` and the root notices file. `licenses/STATUS.md` reports expected sources that were unavailable when collecting.
 
 Complete Qt license texts and embedded third-party notices, resource attribution and applicable terms, and the complete corresponding source provision and other obligations for the project and its dependencies remain open. The current inventory does not verify those obligations. Future changes to distributed files require their material coverage to be checked again.
