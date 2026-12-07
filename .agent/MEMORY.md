@@ -3,6 +3,9 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P15s｜包含最近四项界面与颜色修正的统一Windows Release。
+  - 唯一正常隐藏打包exit0、209234ms，305便携文件、680项目源加清单、137材料/164载荷、Qt四副本及七配置/三SBOM逐项一致，三ZIP由交付索引关联。1056冻结项保持至文件核对结束，479观察身份及三个登记宿主退出，本片应用/安装/测试0次。
+  - 两组独立Verifier与干净Skeptic均规格/质量PASS，确认新增、夸大及未关闭问题0项。当前交付根build/p15s-release-20261207-r1，来源dirty、0.8.9/空PE版本、诊断、许可partial和P04v首轮完整契约副本缺失见docs/verification/p15s-current-ui-release.md。有限剩余表见build/p15s/remaining-scope.md，未确认新的独立源码缺口。
 - [x] P07k｜看板颜色重复激活保持单选。
   - 同父色块增加autoExclusive，首色及第二色重复Space/鼠标、唯一checked、实际中心点/焦点内圈及重开恢复共3/0/0、310ms。一次正常Quick Debug exit0、184058.8861ms，270输入与五保护保持，四登记身份退出。
   - 两组独立Verifier与干净Skeptic均规格/质量PASS，新增业务缺陷0项。宿主尺寸口径1项已更正关闭，完整首轮源、单主题新建取消与编辑保存源码范围见docs/verification/p07k-board-color-exclusive-selection.md；随后P15s统一交付。
@@ -209,6 +212,7 @@
   - [x] P11g｜中文及中英混合固定图片 OCR。2026-12-07 完成三行已知源文、每行单次公共requestOcr，按Windows用户识别语言打破非空白长度同分。首红3/2/0与诊断保留，最终5/0/0、倾斜prepare3/0/0，三独立审查最终PASS，复杂图片、其他语言与原生边界见正式报告。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15s｜最近四项界面与颜色修正统一交付。2026-12-07完成唯一正常Release、305便携/680项目源加清单及Qt三包关联，三独立审查PASS，1056冻结保持至核对结束、479观察身份和三宿主退出。dirty、版本、诊断、partial及原生边界见正式报告。
   - [x] P15r｜含P04u/P04v的最新Windows交付。2026-12-07完成一次正常Release、305便携文件、674项目源加清单、137材料/164载荷及Qt伴随源码三包关联，三独立审查PASS，1048冻结保持至核对结束、489观察身份退出。dirty、版本身份、警告、partial及原生边界见正式报告。
   - [x] P15q｜固定实际Release之间合成别名持久化。2026-12-07完成A1→B→A2两次写入、五次1868字节全文读回、49冻结及八PID退出，三独立审查PASS。两个构建均0.8.9，正常退出、正文编辑及不同语义版本迁移等边界见正式报告。
   - [x] P15o｜含P17d及P15n的最新Windows交付。2026-12-07完成一次正常Release、305便携文件、668项目源加清单、Qt伴随源码及三包索引关联，三独立审查PASS，319冻结项保持。dirty、版本身份、警告、许可partial及原生边界见正式报告。
@@ -243,6 +247,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P15s 统一界面交付 -> commit `8b1e2c7`（收尾amend前），docs/verification/p15s-current-ui-release.md。固定P07k来源包含正文Tab、来源字面标题、颜色焦点及单选修正，唯一正常Release与三包关联通过、三份独立审查PASS。dirty、空PE版本、诊断、partial、P04v首轮源码留存及原生边界保留。
 
 - 2026-12-07 P07k 看板颜色单选 -> commit `7d91223`（收尾amend前），docs/verification/p07k-board-color-exclusive-selection.md。一行autoExclusive修复重复激活显示丢失，正常入口3/0/0、三独立审查PASS。宿主尺寸口径1项已关闭，完整首轮源、单主题与原生边界保留。
 
