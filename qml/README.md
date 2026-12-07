@@ -1,5 +1,7 @@
 # Quick底部面板
 
+P07k 的看板颜色按钮设置 `autoExclusive: true`，由同一 `Row` 下的颜色按钮维持单选。重复按 Space 或点击当前颜色时维持 `checked`，选中点与聚焦时的 P04y 内圈据此显示。颜色切换通过 `onClicked` 更新 `selectedColor`，创建与编辑保存读取该色值。
+
 P04y 的新建与编辑看板共用表单在已选颜色按钮持有键盘焦点时显示透明内圈。内圈位于 24×24 DIP 按钮背景内，向内 4 DIP、描边 1 DIP，复用选中点的 `#15151b`。`boardColorKeyboardFocusRing:<index>` 定位各色块内圈，显隐条件为 `checked && visualFocus`。4 DIP 内缩和 1 DIP 描边为沿用 P03h 的工程选择。
 
 P03h 为高对比模式下已选中且持有键盘焦点的看板按钮增加内部焦点轮廓。轮廓位于原背景内 4 DIP，使用 1 DIP 的系统 windowText 色，与既有选中外圈同时显示。仅在 visualFocus 成立时出现，正反 Tab 进入时显示，激活返回搜索框或离开焦点后隐藏。该子项不参与按钮隐式尺寸与导航布局，正常浅深主题继续使用原有焦点边框。

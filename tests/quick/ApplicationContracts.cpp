@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with single Space activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, compact baseline-aligned card headers and shared time, Ready-photo overlay headers with contrasting backing and natural-size inset thumbnails, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -6586,11 +6586,11 @@ private slots:
         const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
         QVERIFY(QDir().mkpath(artifacts));
         const qreal dpr=host.window()->devicePixelRatio();
-        const auto captureSwatch=[&] {
+        const auto captureSwatch=[&](QQuickItem *swatch) {
             const QImage windowFrame=host.window()->grabWindow();
-            const QPointF origin=firstSwatch->mapToScene(QPointF());
+            const QPointF origin=swatch->mapToScene(QPointF());
             const QRect pixels(qRound(origin.x()*dpr),qRound(origin.y()*dpr),
-                qRound(firstSwatch->width()*dpr),qRound(firstSwatch->height()*dpr));
+                qRound(swatch->width()*dpr),qRound(swatch->height()*dpr));
             return windowFrame.rect().contains(pixels) ? windowFrame.copy(pixels) : QImage();
         };
         // The inner left edge excludes the selected dot, outer border and rounded corners.
@@ -6598,39 +6598,71 @@ private slots:
         const QPoint selectedPoint(qRound(12*dpr),qRound(12*dpr));
         QImage idleFrame,focusFrame;
         QTRY_VERIFY(([&] {
-            idleFrame=captureSwatch();
+            idleFrame=captureSwatch(firstSwatch);
             return !idleFrame.isNull() && idleFrame.pixelColor(selectedPoint)==QColor("#15151b")
                 && idleFrame.pixelColor(innerEdge.center())==QColor(firstColor);
         })());
         QVERIFY(idleFrame.save(artifacts+"/p04y-selected-color-idle.png"));
-        const auto focusPixelsMatch=[&](bool focused) {
-            focusFrame=captureSwatch();
-            return QSizeF(firstSwatch->width(),firstSwatch->height())==QSizeF(24,24)
+        const auto focusPixelsMatch=[&](QQuickItem *swatch,const QImage &idle,bool focused) {
+            focusFrame=captureSwatch(swatch);
+            return QSizeF(swatch->width(),swatch->height())==QSizeF(24,24)
                 && !focusFrame.isNull() && focusFrame.pixelColor(selectedPoint)==QColor("#15151b")
-                && (focusFrame.copy(innerEdge)!=idleFrame.copy(innerEdge))==focused;
+                && (focusFrame.copy(innerEdge)!=idle.copy(innerEdge))==focused;
         };
         QTest::keyClick(host.window(),Qt::Key_Tab);
         QTRY_VERIFY(firstSwatch->hasActiveFocus() && focusRing->isVisible());
         QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
         QVERIFY(firstSwatch->property("checked").toBool());
-        QTRY_VERIFY(focusPixelsMatch(true));
+        QTRY_VERIFY(focusPixelsMatch(firstSwatch,idleFrame,true));
         QVERIFY(focusFrame.save(artifacts+"/p04y-selected-color-tab.png"));
         QTest::keyClick(host.window(),Qt::Key_Tab);
         QTRY_VERIFY(!firstSwatch->hasActiveFocus() && !focusRing->isVisible());
         QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
         QVERIFY(firstSwatch->property("checked").toBool());
-        QTRY_VERIFY(focusPixelsMatch(false));
+        QTRY_VERIFY(focusPixelsMatch(firstSwatch,idleFrame,false));
         QVERIFY(focusFrame.save(artifacts+"/p04y-selected-color-out.png"));
         QTest::keyClick(host.window(),Qt::Key_Backtab,Qt::ShiftModifier);
         QTRY_VERIFY(firstSwatch->hasActiveFocus() && focusRing->isVisible());
         QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
         QVERIFY(firstSwatch->property("checked").toBool());
-        QTRY_VERIFY(focusPixelsMatch(true));
+        QTRY_VERIFY(focusPixelsMatch(firstSwatch,idleFrame,true));
         QVERIFY(focusFrame.save(artifacts+"/p04y-selected-color-backtab.png"));
+        const auto checkedColorCount=[&] {
+            int count=0;
+            for(auto *swatch:firstSwatch->parentItem()->childItems())
+                count+=swatch->property("checked").toBool();
+            return count;
+        };
         QSignalSpy colorClicked(firstSwatch,SIGNAL(clicked())); QVERIFY(colorClicked.isValid());
         QTest::keyClick(host.window(),Qt::Key_Space);
         QTRY_COMPARE(colorClicked.count(),1);
         QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QVERIFY(firstSwatch->property("checked").toBool()); QCOMPARE(checkedColorCount(),1);
+        QTRY_VERIFY(focusRing->isVisible() && focusPixelsMatch(firstSwatch,idleFrame,true));
+        auto *secondSwatch=visualItem(host.window()->contentItem(),"boardColor:1"); QVERIFY(secondSwatch);
+        auto *secondFocusRing=visualItem(secondSwatch,"boardColorKeyboardFocusRing:1"); QVERIFY(secondFocusRing);
+        const QString secondColor=host.boardPalette().at(1);
+        QSignalSpy secondClicked(secondSwatch,SIGNAL(clicked())); QVERIFY(secondClicked.isValid());
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTRY_VERIFY(secondSwatch->hasActiveFocus());
+        QImage secondIdleFrame;
+        QTRY_VERIFY(([&] {
+            secondIdleFrame=captureSwatch(secondSwatch);
+            return !secondIdleFrame.isNull() && secondIdleFrame.pixelColor(selectedPoint)==QColor(secondColor)
+                && secondIdleFrame.pixelColor(innerEdge.center())==QColor(secondColor);
+        })());
+        for(int activation=1;activation<=2;++activation) {
+            QTest::keyClick(host.window(),Qt::Key_Space);
+            QTRY_COMPARE(secondClicked.count(),activation);
+            QCOMPARE(dialog->property("selectedColor").toString(),secondColor);
+            QVERIFY(secondSwatch->property("checked").toBool()); QCOMPARE(checkedColorCount(),1);
+            QTRY_VERIFY(secondFocusRing->isVisible() && focusPixelsMatch(secondSwatch,secondIdleFrame,true));
+        }
+        clickQuickItem(host.window(),secondSwatch);
+        QTRY_COMPARE(secondClicked.count(),3);
+        QCOMPARE(dialog->property("selectedColor").toString(),secondColor);
+        QVERIFY(secondSwatch->property("checked").toBool()); QCOMPARE(checkedColorCount(),1);
+        QTRY_VERIFY(focusPixelsMatch(secondSwatch,secondIdleFrame,secondFocusRing->isVisible()));
         QCOMPARE(paste.count(),0);
         title->forceActiveFocus(); QTRY_VERIFY(title->hasActiveFocus());
         for(int i=0;i<8;++i) {
@@ -6656,6 +6688,8 @@ private slots:
         QVERIFY(host.window()->isVisible());
         clickQuickItem(host.window(),plus);
         QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("selectedColor").toString(),firstColor);
+        QVERIFY(firstSwatch->property("checked").toBool()); QCOMPARE(checkedColorCount(),1);
         QTest::keyClick(host.window(),Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(host.window()->isVisible());

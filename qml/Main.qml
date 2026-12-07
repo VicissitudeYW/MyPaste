@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, role-aware current selection, scoped edit keys, keyboard focus on selected board colors and local result previews.
+// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, role-aware current selection, scoped edit keys, exclusive board color selection with keyboard focus and local result previews.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -542,6 +542,7 @@ ApplicationWindow {
                         width: 24; height: 24
                         focusPolicy: Qt.TabFocus
                         checkable: true
+                        autoExclusive: true
                         checked: createBoardDialog.selectedColor === modelData
                         Accessible.name: qsTr("看板颜色 %1").arg(modelData)
                         background: Rectangle {

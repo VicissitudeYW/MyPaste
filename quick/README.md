@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P07k 在共享看板表单的颜色 Button 上设置 `autoExclusive: true`，同一 `Row` 下的按钮互斥，重复键盘或鼠标激活当前色维持其 `checked`。颜色显示绑定 `selectedColor`，`onClicked` 更新该值，创建与编辑保存消费此色值。
+
 P04y 的看板新建与编辑表单在 QML 背景内使用 `boardColorKeyboardFocusRing:<index>` 呈现已选颜色的键盘焦点，条件为 `checked && visualFocus`。轮廓采用 4 DIP 内缩、1 DIP 描边和选中点已有的 `#15151b`，颜色数据与选择通过 `boardPalette`、`selectedColor` 和既有 `onClicked` 绑定。内圈尺寸由 24×24 DIP 背景内锚点计算。
 
 P10h 的 `editItemText` 新增四参数版本入口，严格校验完整 SHA-256 的十六进制表示并传给共享 session。三参数即时编辑入口继续可用。普通文本详情返回打开版本，QML 保存时携带该版本，失败状态继续由既有 `status` 提供。
