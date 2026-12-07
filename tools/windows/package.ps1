@@ -1,5 +1,5 @@
 # input: The bootstrap toolchain manifest, checked-in QtBase, QtDeclarative and QtSvg originals with module provenance and this source checkout with Qt Quick.
-# output: Release portable and matching project-source ZIPs built from a fixed snapshot, with source/binary binding and licensing material hashes.
+# output: Release portable, matching project-source and Qt-source ZIPs with verified supplier association and a delivery index.
 # pos: Windows portable packaging through build.ps1 configuration and the CMake package target.
 # update: When changing this script, update tools/windows/README.md.
 #requires -Version 7.0
@@ -7,10 +7,12 @@
 param(
     [string]$ToolchainRoot = (Join-Path $env:LOCALAPPDATA 'MyPasteDev\toolchains'),
     [ValidateRange(1,64)][int]$Parallel = 4,
-    [string]$BuildDirectory = ('build/p15a-release-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
+    [string]$BuildDirectory = ('build/p15a-release-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)),
+    [string]$QtSourceRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'source-snapshot.ps1')
+. (Join-Path $PSScriptRoot 'qt-source-delivery.ps1')
 
 function Assert-UnlinkedPath {
     param([string]$Path)
@@ -120,6 +122,13 @@ $report = [ordered]@{
     sourceArchiveSha256 = $null
     sourceBindingPath = $null
     sourceBindingSha256 = $null
+    qtSourceCollectionDirectory = $null
+    qtSourceArchivePath = $null
+    qtSourceArchiveSha256 = $null
+    qtSourceManifestPath = $null
+    qtSourceManifestSha256 = $null
+    deliveryIndexPath = $null
+    deliveryIndexSha256 = $null
     packageDirectory = $packageRoot
     zipPath = $null
     binarySha256 = $null
@@ -534,6 +543,18 @@ try {
     $sourceArchive = Export-MyPasteSourceArchive -SnapshotRoot $projectSourceRoot -ManifestPath $sourceManifestPath -ZipPath $sourceArchivePath
     $report.sourceArchivePath = $sourceArchive.path
     $report.sourceArchiveSha256 = $sourceArchive.sha256
+    if ([string]::IsNullOrWhiteSpace($QtSourceRoot)) {
+        $QtSourceRoot = Join-Path $actualBuildRoot 'qt-source-collection'
+        & (Join-Path $projectSourceRoot 'tools/windows/collect-qt-sources.ps1') -ToolchainRoot $ToolchainRoot -OutputRoot $QtSourceRoot | Out-Null
+    } else {
+        $QtSourceRoot = [IO.Path]::GetFullPath($QtSourceRoot, $repoRoot)
+    }
+    $report.qtSourceCollectionDirectory = $QtSourceRoot
+    $qtDelivery = Export-MyPasteQtSourceDelivery -CollectionRoot $QtSourceRoot -QtRoot $qtRoot -PackageRoot $packageRoot -OutputRoot $buildRoot -QtVersion $manifest.qtVersion
+    $report.qtSourceArchivePath = $qtDelivery.archive.path
+    $report.qtSourceArchiveSha256 = $qtDelivery.archive.sha256
+    $report.qtSourceManifestPath = $qtDelivery.manifest.path
+    $report.qtSourceManifestSha256 = $qtDelivery.manifest.sha256
     $report.sourceBindingPath = Join-Path $buildRoot ($archives[0].Name -replace '-win64\.zip$', '-source-binding.json')
     $cachePath = Join-Path $buildRoot 'CMakeCache.txt'
     $cacheEntries = @(Get-Content -LiteralPath $cachePath | Where-Object {
@@ -547,6 +568,13 @@ try {
         sourceManifestSha256 = $report.sourceManifestSha256
         sourceArchive = [ordered]@{ name = [IO.Path]::GetFileName($report.sourceArchivePath); sha256 = $report.sourceArchiveSha256; fileCount = $sourceArchive.fileCount }
         portableArchive = [ordered]@{ name = $archives[0].Name; sha256 = $report.zipSha256 }
+        qtSourceArchive = [ordered]@{
+            name = [IO.Path]::GetFileName($report.qtSourceArchivePath)
+            sha256 = $report.qtSourceArchiveSha256
+            fileCount = $qtDelivery.archive.fileCount
+            manifestSha256 = $report.qtSourceManifestSha256
+        }
+        qtSupplierAssociation = $qtDelivery.association
         binaries = [ordered]@{ 'MPaste.exe' = $report.binarySha256; 'MPasteMcpBridge.exe' = $report.bridgeSha256 }
         build = [ordered]@{
             configuration = 'Release'
@@ -562,8 +590,40 @@ try {
         }
         licensingMaterialsStatus = $report.licensingMaterialsStatus
     }
-    $binding | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $report.sourceBindingPath -Encoding utf8
+    $binding | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $report.sourceBindingPath -Encoding utf8
     $report.sourceBindingSha256 = (Get-FileHash -LiteralPath $report.sourceBindingPath -Algorithm SHA256).Hash
+    $deliveredFiles = foreach ($artifact in @(
+        @{ role = 'portableArchive'; path = $report.zipPath; sha256 = $report.zipSha256 },
+        @{ role = 'projectSourceArchive'; path = $report.sourceArchivePath; sha256 = $report.sourceArchiveSha256 },
+        @{ role = 'qtSourceArchive'; path = $report.qtSourceArchivePath; sha256 = $report.qtSourceArchiveSha256 },
+        @{ role = 'projectSourceBinding'; path = $report.sourceBindingPath; sha256 = $report.sourceBindingSha256 },
+        @{ role = 'projectSourceManifest'; path = $report.sourceManifestPath; sha256 = $report.sourceManifestSha256 },
+        @{ role = 'qtSourceManifest'; path = $report.qtSourceManifestPath; sha256 = $report.qtSourceManifestSha256 }
+    )) {
+        Assert-MyPasteSnapshotUnlinkedPath $artifact.path
+        if ((Get-FileHash -LiteralPath $artifact.path -Algorithm SHA256).Hash -ine $artifact.sha256) {
+            throw "Delivery artifact changed before indexing: $($artifact.role)"
+        }
+        [ordered]@{ role = $artifact.role; relativePath = [IO.Path]::GetFileName($artifact.path);
+            bytes = (Get-Item -LiteralPath $artifact.path).Length; sha256 = $artifact.sha256.ToLowerInvariant() }
+    }
+    $deliveryIndex = [ordered]@{
+        schemaVersion = 1
+        status = 'completed'
+        passed = $true
+        createdAt = [DateTimeOffset]::UtcNow.ToString('o')
+        relativePathBase = 'directory containing release-delivery.json'
+        sourceHead = $report.sourceHead
+        sourceDirty = $report.sourceDirty
+        files = @($deliveredFiles)
+        zipRoles = @('portableArchive', 'projectSourceArchive', 'qtSourceArchive')
+        qtSupplierAssociation = $qtDelivery.association
+        licensingMaterialsStatus = $report.licensingMaterialsStatus
+        desktopAcceptance = 'not_run'
+    }
+    $report.deliveryIndexPath = Join-Path $buildRoot 'release-delivery.json'
+    $deliveryIndex | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $report.deliveryIndexPath -Encoding utf8
+    $report.deliveryIndexSha256 = (Get-FileHash -LiteralPath $report.deliveryIndexPath -Algorithm SHA256).Hash
     $report.status = 'completed'
     $report.passed = $true
 } catch {
@@ -578,5 +638,7 @@ try {
 }
 Write-Host "Portable ZIP: $($report.zipPath)"
 Write-Host "Project source ZIP: $($report.sourceArchivePath)"
+Write-Host "Qt source ZIP: $($report.qtSourceArchivePath)"
 Write-Host "Source binding: $($report.sourceBindingPath)"
+Write-Host "Delivery index: $($report.deliveryIndexPath)"
 Write-Host "Package result: $reportFile"

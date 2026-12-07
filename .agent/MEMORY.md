@@ -3,6 +3,10 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P15t｜普通Windows打包与Actions接入Qt伴随源码交付。
+  - 普通入口默认收集或显式复用已完成Qt材料，三固定模块、七配置/三SBOM与同kit及包内副本关联，Actions核对并上传七工件。唯一正常Release exit0、248391ms，helper7/0共48断言，三ZIP逐文件与原样工作流尾段通过。
+  - 1035冻结保持至核对结束，484观察身份及五登记宿主退出，三份独立审查均规格/质量PASS、确认新增/夸大/未关闭0项。当前交付根build/p15t-release-20261207-r1，首冻结/首verifier修正、dirty/版本/诊断、默认联网及许可partial等边界见docs/verification/p15t-ordinary-qt-source-delivery.md。
+
 - [x] P15s｜包含最近四项界面与颜色修正的统一Windows Release。
   - 唯一正常隐藏打包exit0、209234ms，305便携文件、680项目源加清单、137材料/164载荷、Qt四副本及七配置/三SBOM逐项一致，三ZIP由交付索引关联。1056冻结项保持至文件核对结束，479观察身份及三个登记宿主退出，本片应用/安装/测试0次。
   - 两组独立Verifier与干净Skeptic均规格/质量PASS，确认新增、夸大及未关闭问题0项。当前交付根build/p15s-release-20261207-r1，来源dirty、0.8.9/空PE版本、诊断、许可partial和P04v首轮完整契约副本缺失见docs/verification/p15s-current-ui-release.md。有限剩余表见build/p15s/remaining-scope.md，未确认新的独立源码缺口。
@@ -212,6 +216,7 @@
   - [x] P11g｜中文及中英混合固定图片 OCR。2026-12-07 完成三行已知源文、每行单次公共requestOcr，按Windows用户识别语言打破非空白长度同分。首红3/2/0与诊断保留，最终5/0/0、倾斜prepare3/0/0，三独立审查最终PASS，复杂图片、其他语言与原生边界见正式报告。
 - [ ] P13｜设置与隐私。P13a–c 与 P13d1 已完成暂停/恢复、GNOME 快照代次、Windows 捕获排除及历史保留设置，GNOME Shell 51 与屏幕共享程序桌面联验待完成。
 - [ ] P15｜Windows 安装升级与交付。P15a–e 已完成便携包、当前用户安装/回退、Windows CI 入口及许可材料核验。日常安装切换、实际 Actions、完整许可/资源/对应源码义务及原生桌面验收待完成，材料整体仍为 partial。
+  - [x] P15t｜普通入口与Actions的Qt伴随源码交付。2026-12-07完成默认收集/显式复用、同kit十材料绑定、三ZIP及七工件索引；唯一正常Release与文件核对通过，三独立审查PASS，1035冻结保持、484观察身份及五宿主退出，实际Actions及许可partial边界继续开放。
   - [x] P15s｜最近四项界面与颜色修正统一交付。2026-12-07完成唯一正常Release、305便携/680项目源加清单及Qt三包关联，三独立审查PASS，1056冻结保持至核对结束、479观察身份和三宿主退出。dirty、版本、诊断、partial及原生边界见正式报告。
   - [x] P15r｜含P04u/P04v的最新Windows交付。2026-12-07完成一次正常Release、305便携文件、674项目源加清单、137材料/164载荷及Qt伴随源码三包关联，三独立审查PASS，1048冻结保持至核对结束、489观察身份退出。dirty、版本身份、警告、partial及原生边界见正式报告。
   - [x] P15q｜固定实际Release之间合成别名持久化。2026-12-07完成A1→B→A2两次写入、五次1868字节全文读回、49冻结及八PID退出，三独立审查PASS。两个构建均0.8.9，正常退出、正文编辑及不同语义版本迁移等边界见正式报告。
@@ -247,6 +252,8 @@
 - [x] P16a 完成本地 MCP 授权管理及 stdio bridge。P17a/b 完成默认关闭的本地润色与相关条目。P18 已按 2026-12-06 指令取消，历史共享和身份实现随本轮删除。
 
 ## 历史决策与踩坑索引
+
+- 2026-12-07 P15t 普通入口Qt源码交付 -> commit `38fdb3a`（收尾amend前），docs/verification/p15t-ordinary-qt-source-delivery.md。复用收集器及快照校验接通七工件与Actions，唯一正常Release/全三ZIP核对及三份独立审查通过。默认联网、首冻结/首verifier修正、dirty、诊断、partial及原生/远程边界保留。
 
 - 2026-12-07 P15s 统一界面交付 -> commit `8b1e2c7`（收尾amend前），docs/verification/p15s-current-ui-release.md。固定P07k来源包含正文Tab、来源字面标题、颜色焦点及单选修正，唯一正常Release与三包关联通过、三份独立审查PASS。dirty、空PE版本、诊断、partial、P04v首轮源码留存及原生边界保留。
 

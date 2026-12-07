@@ -73,11 +73,17 @@ jobs:
               throw "Unexpected package-result.json field '$field': $($result.$field)"
             }
           }
-          foreach ($pair in @(
-            @{ path = 'zipPath'; hash = 'zipSha256' }
-            @{ path = 'sourceArchivePath'; hash = 'sourceArchiveSha256' }
-            @{ path = 'sourceBindingPath'; hash = 'sourceBindingSha256' }
-          )) {
+          if ($result.schemaVersion -ne 1) { throw 'Unexpected package result schema version.' }
+          $artifactPairs = @(
+            @{ role = 'portableArchive'; path = 'zipPath'; hash = 'zipSha256'; binding = 'portableArchive' }
+            @{ role = 'projectSourceArchive'; path = 'sourceArchivePath'; hash = 'sourceArchiveSha256'; binding = 'sourceArchive' }
+            @{ role = 'projectSourceBinding'; path = 'sourceBindingPath'; hash = 'sourceBindingSha256' }
+            @{ role = 'projectSourceManifest'; path = 'sourceManifestPath'; hash = 'sourceManifestSha256' }
+            @{ role = 'qtSourceArchive'; path = 'qtSourceArchivePath'; hash = 'qtSourceArchiveSha256'; binding = 'qtSourceArchive' }
+            @{ role = 'qtSourceManifest'; path = 'qtSourceManifestPath'; hash = 'qtSourceManifestSha256' }
+            @{ role = 'deliveryIndex'; path = 'deliveryIndexPath'; hash = 'deliveryIndexSha256' }
+          )
+          foreach ($pair in $artifactPairs) {
             $artifactPath = $result.($pair.path)
             $artifactHash = $result.($pair.hash)
             if ([string]::IsNullOrWhiteSpace($artifactPath) -or -not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
@@ -86,6 +92,51 @@ jobs:
             if ($artifactHash -notmatch '^[a-fA-F0-9]{64}$' -or
                 (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash -ne $artifactHash) {
               throw "Package artifact hash mismatch '$($pair.path)'."
+            }
+          }
+
+          $delivery = Get-Content -LiteralPath $result.deliveryIndexPath -Raw | ConvertFrom-Json
+          if ($delivery.schemaVersion -ne 1 -or $delivery.status -cne 'completed' -or
+              -not [object]::Equals($delivery.passed, $true) -or
+              $delivery.relativePathBase -cne 'directory containing release-delivery.json') {
+            throw 'Unexpected release delivery index metadata.'
+          }
+          $deliveryRoot = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($result.deliveryIndexPath))
+          $expectedDeliveryFiles = @($artifactPairs | Where-Object { $_.role -cne 'deliveryIndex' })
+          if (@($delivery.files).Count -ne $expectedDeliveryFiles.Count) {
+            throw 'Release delivery index must contain the six associated files.'
+          }
+          foreach ($pair in $expectedDeliveryFiles) {
+            $entries = @($delivery.files | Where-Object { $_.role -ceq $pair.role })
+            if ($entries.Count -ne 1) { throw "Expected one release delivery role '$($pair.role)'." }
+            $entry = $entries[0]
+            $artifactPath = [IO.Path]::GetFullPath($result.($pair.path))
+            if ($entry.relativePath -cne [IO.Path]::GetFileName($artifactPath) -or
+                -not [string]::Equals([IO.Path]::GetDirectoryName($artifactPath), $deliveryRoot, [StringComparison]::OrdinalIgnoreCase) -or
+                $entry.bytes -ne (Get-Item -LiteralPath $artifactPath).Length -or
+                $entry.sha256 -ne $result.($pair.hash)) {
+              throw "Release delivery file mismatch '$($pair.role)'."
+            }
+          }
+          $zipRoles = @('portableArchive', 'projectSourceArchive', 'qtSourceArchive')
+          if (@($delivery.zipRoles).Count -ne $zipRoles.Count) { throw 'Expected three release ZIP roles.' }
+          foreach ($role in $zipRoles) {
+            if (@($delivery.zipRoles | Where-Object { $_ -ceq $role }).Count -ne 1) {
+              throw "Expected one release ZIP role '$role'."
+            }
+          }
+          $binding = Get-Content -LiteralPath $result.sourceBindingPath -Raw | ConvertFrom-Json
+          if ($binding.schemaVersion -ne 1 -or $binding.sourceManifestSha256 -ne $result.sourceManifestSha256 -or
+              $binding.qtSourceArchive.manifestSha256 -ne $result.qtSourceManifestSha256) {
+            throw 'Source binding manifest association mismatch.'
+          }
+          foreach ($pair in $artifactPairs) {
+            if ($pair.binding) {
+              $archive = $binding.($pair.binding)
+              if ($archive.name -cne [IO.Path]::GetFileName($result.($pair.path)) -or
+                  $archive.sha256 -ne $result.($pair.hash)) {
+                throw "Source binding archive association mismatch '$($pair.role)'."
+              }
             }
           }
 
@@ -108,6 +159,10 @@ jobs:
             build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-win64.zip
             build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source.zip
             build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source-binding.json
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-qt-6.11.2-source.zip
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/source-files.json
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/qt-source-files.json
+            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/release-delivery.json
           if-no-files-found: error
 
   ubuntu:
