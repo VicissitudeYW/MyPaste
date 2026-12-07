@@ -12,7 +12,7 @@ QtObject {
     property bool motionEnabled: false
     readonly property int shadowInset: 8
     readonly property int panelRadius: 32
-    readonly property int panelPadding: 26
+    readonly property int panelPadding: 18
     readonly property int floatingRadius: 28
     readonly property int floatingInnerRadius: 18
     readonly property int floatingPadding: 10
@@ -20,7 +20,7 @@ QtObject {
     readonly property int menuRadius: 16
     readonly property int menuPadding: 6
     readonly property int menuRowHeight: 34
-    readonly property int groupGap: 28
+    readonly property int groupGap: 16
     readonly property int cardWidth: 320
     readonly property int cardMinimumWidth: 184
     readonly property int cardRadius: 18
@@ -37,7 +37,7 @@ QtObject {
     readonly property int titleSize: 16
     readonly property int brandSize: 18
     // Local visual comparison values, not measurements of proprietary UI.
-    readonly property int toolbarHeight: 40
+    readonly property int toolbarHeight: 36
     readonly property int toolbarPillHeight: 36
     readonly property int toolbarIconSize: 20
     readonly property int toolbarGap: 10

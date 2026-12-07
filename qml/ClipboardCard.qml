@@ -1,5 +1,5 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Source-colored regular cards, compact media cards and stable-ID selection intents.
+// output: Source-colored cards with full-height app icons, fitted media, readable captions and display-only text counts.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -25,6 +25,9 @@ Rectangle {
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
     readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4 || kind === 5
+    readonly property bool textContent: kind === 1 || kind === 4
+    readonly property int characterCount: typeof entry.characterCount === "number" && isFinite(entry.characterCount)
+        ? Math.max(0, Math.floor(entry.characterCount)) : -1
     readonly property bool photo: kind === 3
     readonly property bool link: kind === 2
     readonly property bool file: kind === 5 || kind === 7
@@ -51,7 +54,12 @@ Rectangle {
     readonly property bool coloredHeader: !compact
     readonly property bool linkMediaReady: link && imageAvailable
     readonly property int contentInset: shortCard ? 6 : 14
-    readonly property int photoInset: 6
+    readonly property int photoInset: 0
+    // Keep full-width fitted photos inside the round card's safe vertical band.
+    readonly property int photoTopInset: compact ? radius : 0
+    readonly property int photoBottomInset: radius
+    readonly property real fileMediaHeight: Math.max(0, viewport.height - fileDetails.implicitHeight
+        - content.spacing - (contentCaption.visible ? contentCaption.implicitHeight + content.spacing : 0))
     readonly property real headerHeight: coloredHeader
         ? Math.min(tokens.cardHeaderHeight, Math.max(34, height / 3)) : Math.max(22, tokens.cardTypeSize + 4)
     readonly property string sourceDescription: sourceBoardTitle.length > 0
@@ -208,14 +216,14 @@ Rectangle {
         id: cardLayout
         anchors.fill: parent
         anchors.leftMargin: card.photoReady ? card.photoInset
-            : card.linkMediaReady ? card.compact ? card.photoInset : 0 : card.contentInset
+            : card.linkMediaReady ? card.compact ? 6 : 0 : card.contentInset
         anchors.rightMargin: anchors.leftMargin
         anchors.topMargin: card.coloredHeader
-            ? card.headerHeight + (card.photoReady ? card.photoInset : card.linkMediaReady ? 0 : card.contentInset)
-            : card.photoReady || card.linkMediaReady
-                ? tokens.highContrast ? cardHeader.y + card.headerHeight + card.photoInset : card.photoInset
+            ? card.headerHeight + (card.photoReady ? card.photoTopInset : card.linkMediaReady ? 0 : card.contentInset)
+            : card.photoReady ? (tokens.highContrast ? cardHeader.y + card.headerHeight : 0) + card.photoTopInset
+                : card.linkMediaReady ? tokens.highContrast ? cardHeader.y + card.headerHeight + 6 : 6
                 : card.headerHeight + card.contentInset + (card.shortCard ? 0 : 6)
-        anchors.bottomMargin: card.photoReady ? card.photoInset : card.linkMediaReady ? 0 : card.contentInset
+        anchors.bottomMargin: card.photoReady ? card.photoBottomInset : card.linkMediaReady ? 0 : card.contentInset
         spacing: card.shortCard ? 2 : tokens.cardSectionGap
 
         Flickable {
@@ -251,8 +259,9 @@ Rectangle {
                     sourceSize: Qt.size(480, 400)
                     clip: true
                     Layout.fillWidth: true
-                    Layout.preferredHeight: card.linkMediaReady
-                        ? Math.max(64, viewport.height - linkDetails.implicitHeight) : naturalHeight
+                    Layout.preferredHeight: card.file ? card.fileMediaHeight : card.linkMediaReady
+                        ? Math.max(64, viewport.height - linkDetails.implicitHeight)
+                        : card.photo ? Math.max(viewport.height, naturalHeight) : naturalHeight
                     Layout.minimumHeight: visible ? Layout.preferredHeight : 0
                     Layout.maximumHeight: visible ? Layout.preferredHeight : Number.POSITIVE_INFINITY
                     Accessible.name: card.caption || card.typeName
@@ -313,16 +322,18 @@ Rectangle {
                     visible: card.file && !card.imageAvailable
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: card.shortCard ? 56 : 88
+                    Layout.minimumHeight: 0
+                    Layout.preferredHeight: card.fileMediaHeight
+                    Layout.maximumHeight: card.fileMediaHeight
                     PanelIcon {
                         id: fileIcon
                         anchors.centerIn: parent
                         name: "file"
-                        size: Math.min(card.shortCard ? 56 : 88, parent.width)
+                        size: Math.max(0, Math.min(card.shortCard ? 56 : 88, parent.width, parent.height))
                         color: tokens.muted
                     }
                     Rectangle {
-                        visible: card.fileExtension.length > 0
+                        visible: card.fileExtension.length > 0 && fileIcon.size >= 36
                         anchors.right: fileIcon.right
                         anchors.bottom: fileIcon.bottom
                         anchors.rightMargin: -2
@@ -342,36 +353,6 @@ Rectangle {
                         }
                     }
                 }
-                RowLayout {
-                    visible: card.link && !card.imageAvailable
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 30
-                    spacing: 8
-                    Image {
-                        id: linkFavicon
-                        source: entry.faviconUrl || ""
-                        sourceSize: Qt.size(24, 24)
-                        fillMode: Image.PreserveAspectFit
-                        visible: status === Image.Ready
-                        Layout.preferredWidth: 24
-                        Layout.preferredHeight: 24
-                    }
-                    PanelIcon {
-                        visible: linkFavicon.status !== Image.Ready
-                        name: "link"
-                        size: 22
-                        color: card.secondary
-                    }
-                    Label {
-                        text: entry.displayDetail || ""
-                        textFormat: Text.PlainText
-                        color: card.secondary
-                        font.pixelSize: tokens.cardFileLabelSize
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                    }
-                }
                 ColumnLayout {
                     id: linkDetails
                     visible: card.link
@@ -387,7 +368,7 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: card.foreground
                         font.pixelSize: tokens.cardTitleSize
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Bold
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -395,16 +376,36 @@ Rectangle {
                         Layout.leftMargin: card.linkMediaReady ? card.contentInset : 0
                         Layout.rightMargin: Layout.leftMargin
                     }
-                    Label {
-                        visible: card.linkMediaReady
-                        text: entry.displayDetail || ""
-                        textFormat: Text.PlainText
-                        color: card.secondary
-                        font.pixelSize: tokens.cardTimeSize
-                        elide: Text.ElideRight
+                    RowLayout {
                         Layout.fillWidth: true
-                        Layout.leftMargin: card.contentInset
-                        Layout.rightMargin: card.contentInset
+                        Layout.minimumWidth: 0
+                        Layout.leftMargin: card.linkMediaReady ? card.contentInset : 0
+                        Layout.rightMargin: Layout.leftMargin
+                        spacing: 6
+                        Image {
+                            id: linkFavicon
+                            source: entry.faviconUrl || ""
+                            sourceSize: Qt.size(24, 24)
+                            fillMode: Image.PreserveAspectFit
+                            visible: !card.linkMediaReady && status === Image.Ready
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                        }
+                        PanelIcon {
+                            visible: !card.linkMediaReady && linkFavicon.status !== Image.Ready
+                            name: "link"
+                            size: 22
+                            color: card.secondary
+                        }
+                        Label {
+                            text: entry.displayDetail || ""
+                            textFormat: Text.PlainText
+                            color: card.secondary
+                            font.pixelSize: tokens.cardTimeSize
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                        }
                     }
                     Item {
                         visible: card.linkMediaReady
@@ -412,40 +413,53 @@ Rectangle {
                     }
                 }
                 Label {
+                    id: contentCaption
                     visible: card.caption.length > 0 && !card.swatch && !card.photoReady && !card.link
                         && (!card.file || String(entry["alias"] || "").length > 0)
                     text: card.caption
                     textFormat: Text.PlainText
                     color: card.foreground
                     font.pixelSize: card.file ? tokens.cardBodySize : tokens.cardTitleSize
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Bold
                     horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
-                Label {
+                GridLayout {
+                    id: fileDetails
+                    objectName: "cardFileDetails"
                     visible: card.file
-                    text: entry.displayDetail || entry.previewText || qsTr("文件")
-                    textFormat: Text.PlainText
-                    color: card.secondary
-                    font.pixelSize: tokens.cardFileLabelSize
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WrapAnywhere
-                    maximumLineCount: 2
-                    elide: Text.ElideMiddle
                     Layout.fillWidth: true
-                }
-                Label {
-                    visible: card.file && entry.fileCount > 1
-                    text: qsTr("%1 个文件").arg(entry.fileCount)
-                    textFormat: Text.PlainText
-                    color: card.secondary
-                    font.pixelSize: tokens.cardTimeSize
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
+                    columns: card.shortCard ? 2 : 1
+                    rowSpacing: 6
+                    columnSpacing: 6
+                    Label {
+                        objectName: "cardFileName"
+                        text: entry.displayDetail || entry.previewText || qsTr("文件")
+                        textFormat: Text.PlainText
+                        color: card.foreground
+                        font.pixelSize: tokens.cardFileLabelSize
+                        horizontalAlignment: card.shortCard ? Text.AlignLeft : Text.AlignHCenter
+                        wrapMode: Text.WrapAnywhere
+                        maximumLineCount: card.shortCard ? 1 : 2
+                        elide: Text.ElideMiddle
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                    }
+                    Label {
+                        objectName: "cardFileCount"
+                        visible: card.file && entry.fileCount > 1
+                        text: qsTr("%1 个文件").arg(entry.fileCount)
+                        textFormat: Text.PlainText
+                        color: card.secondary
+                        font.pixelSize: tokens.cardTimeSize
+                        horizontalAlignment: card.shortCard ? Text.AlignRight : Text.AlignHCenter
+                        elide: Text.ElideRight
+                        Layout.fillWidth: !card.shortCard
+                        Layout.minimumWidth: implicitWidth
+                    }
                 }
                 Label {
                     objectName: "cardText"
@@ -491,6 +505,17 @@ Rectangle {
             }
         }
 
+        Label {
+            objectName: "cardCharacterCount"
+            visible: card.textContent && card.characterCount >= 0
+            text: qsTr("%1 个字符").arg(card.characterCount)
+            textFormat: Text.PlainText
+            color: card.secondary
+            font.pixelSize: tokens.cardTimeSize
+            horizontalAlignment: Text.AlignHCenter
+            Layout.fillWidth: true
+            Layout.minimumHeight: implicitHeight
+        }
         Rectangle {
             objectName: "cardMetadataDivider"
             visible: false
@@ -520,12 +545,12 @@ Rectangle {
     Rectangle {
         objectName: "photoHeaderBacking"
         visible: card.compact && (card.photoReady || card.linkMediaReady)
-        x: card.photoInset
-        y: card.photoInset
-        width: Math.max(0, card.width - card.photoInset * 2)
+        x: card.photoReady ? card.photoInset : 6
+        y: x
+        width: Math.max(0, card.width - x * 2)
         height: tokens.highContrast ? Math.max(0, cardHeader.y + cardHeader.height - y)
             : Math.min(72, Math.max(card.headerHeight + 18, viewport.height * 0.42))
-        radius: Math.max(0, card.radius - card.photoInset)
+        radius: Math.max(0, card.radius - x)
         gradient: Gradient {
             GradientStop {
                 position: 0
@@ -552,7 +577,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.leftMargin: card.contentInset
-        anchors.rightMargin: card.coloredHeader ? 6 : card.contentInset
+        anchors.rightMargin: card.coloredHeader ? 0 : card.contentInset
         anchors.topMargin: card.coloredHeader ? 0 : card.shortCard ? 6 : 10
         height: card.headerHeight
         z: 2
@@ -622,28 +647,38 @@ Rectangle {
             Layout.minimumWidth: 14
             Layout.alignment: Qt.AlignVCenter
         }
-        Image {
-            id: sourceAppIcon
-            readonly property int iconExtent: card.coloredHeader ? Math.max(24, card.headerHeight - 8) : 22
-            objectName: "cardSourceAppIcon"
-            source: entry.iconUrl
-            visible: status === Image.Ready
-            sourceSize: Qt.size(iconExtent, iconExtent)
+        Item {
+            id: sourceIconSlot
+            readonly property int iconExtent: card.coloredHeader ? Math.round(card.headerHeight) : 22
             Layout.preferredWidth: iconExtent
             Layout.minimumWidth: iconExtent
+            Layout.maximumWidth: iconExtent
             Layout.preferredHeight: iconExtent
-            Layout.alignment: Qt.AlignVCenter
-            fillMode: Image.PreserveAspectFit
-            Accessible.name: entry.sourceApp
-        }
-        PanelIcon {
-            objectName: "cardSourceFallbackIcon"
-            visible: sourceAppIcon.status !== Image.Ready
-            name: "clipboard"
-            size: card.coloredHeader ? Math.max(20, card.headerHeight - 16) : 18
-            color: card.headerForeground
-            Layout.minimumWidth: size
-            Layout.alignment: Qt.AlignVCenter
+            Layout.minimumHeight: iconExtent
+            Layout.maximumHeight: iconExtent
+            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+            Image {
+                id: sourceAppIcon
+                readonly property int iconExtent: Math.round(width)
+                objectName: "cardSourceAppIcon"
+                anchors.fill: parent
+                // A 6 DIP top/right inset keeps opaque icons inside the 18 DIP corner.
+                anchors.topMargin: card.coloredHeader ? 6 : 0
+                anchors.rightMargin: card.coloredHeader ? 6 : 0
+                source: entry.iconUrl
+                visible: status === Image.Ready
+                sourceSize: Qt.size(iconExtent, iconExtent)
+                fillMode: Image.PreserveAspectFit
+                Accessible.name: entry.sourceApp
+            }
+            PanelIcon {
+                objectName: "cardSourceFallbackIcon"
+                visible: sourceAppIcon.status !== Image.Ready
+                anchors.centerIn: parent
+                name: "clipboard"
+                size: card.coloredHeader ? Math.round(sourceIconSlot.iconExtent * 0.84) : 18
+                color: card.headerForeground
+            }
         }
     }
     Rectangle {

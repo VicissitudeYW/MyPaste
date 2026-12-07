@@ -9,19 +9,9 @@
 - [x] P04z｜预览、编辑、菜单与设置的整屏视觉对照。
   - 独立编辑气泡与大预览按工作区定位，选区格式、方向键/Tab与焦点恢复、菜单表面和设置侧栏字阶已收敛。最终源Editor10/0/0、66ms，P03k r3正常构建exit0且P04z三方法通过，设置与九相邻沿既有r4通过记录。
   - 两组独立Verifier及干净Skeptic均规格/质量PASS，确认新增和未关闭0项。r3总11/1的卡片夹具、保存重试几何观察、历史失败与原生/DPI边界见docs/verification/p04z-floating-surfaces-and-settings.md。L1 `889ecfc`。
-- [ ] P03k｜承接用户反馈，集中重做卡片整体视觉。
-  1. 用户持续授权样式优先、少测试及子智能体并行，按官方普通/Compact参考处理卡片占比与构图，P14n顺延。
-  2. 两分区先在build/p03k/draft准备互斥源码，P04z提交后合并，避免本轮构建输入变动。
-  3. A独占ClipboardCard.qml草稿，来源图标占满普通卡头，Compact保留小图标与独立失败回退。
-  4. A整理正文层级、标题后域名、文件图形与名称/数量保底，保持原字面标题、稳定身份和拖动入口。
-  5. 图片去额外边距并按max(媒体区,自然高度)居中完整Fit，长缓存继续滚动，保留普通四边/长图上下边。
-  6. 文字卡在正文下方显示已有缓存全文计数，纯展示角色由root通过normalizedTextLength暴露，不触发MIME加载。
-  7. B独占Main.qml/PanelTokens.qml草稿，内边距18、组间距16、工具栏36，去掉卡高额外10，常规约256方形、Compact约196方形。
-  8. root独占模型与既有契约，合成来源图标及带缩略图的富文本样本进入正常Quick路径。
-  9. 合并后只构建一次并定向核对类型卡、缩略图边缘、短卡/筛选及轻量角色，输出浅深和Compact对照图。
-  10. 用独立profile/offscreen/software，关闭所属进程，按实际结果区分合成视觉与原生材质/DPI。
-  11. diff检查后两组独立Verifier按视觉/显示数据规则复核，再用干净Skeptic收敛，精确提交回填。
-  12. update_plan不可用，实施时根CSV保持恰好一项IN_PROGRESS，全部完成后删除。
+- [x] P03k｜承接用户反馈，集中重做卡片整体视觉。
+  - 普通约256方形、Compact约196方形，面板留白、来源图标、链接标题/域名、文件自适应、完整Fit图片与富文本缩略图及缓存全文计数已进入正常Quick。四轮正常构建均exit0，最终类型3/0/0、783ms，四张浅深/Compact图已查看；元数据及九相邻通过沿r3记录。
+  - 两组独立Verifier与干净Skeptic均规格/质量PASS，角色编号冲突P2已修、未关闭0。r2/r3失败、1720夹具调整、UTF16与合成素材、日常Release/原生DPI边界见docs/verification/p03k-card-layout-and-scale.md。L1 `29cf1f0`。
 - [ ] P14n｜整体显隐、选择、滚动动效的视觉收敛，承接P03j/P04z/P03k后继续。
 
 - [x] P15t｜普通Windows打包与Actions接入Qt伴随源码交付。

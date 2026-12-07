@@ -41,7 +41,7 @@ QHash<int,QByteArray> ClipboardQuickModel::roleNames() const {
         {TitleRole,"title"},{AliasRole,"alias"},{SourceAppRole,"sourceApp"},{TimeRole,"copiedAt"},
         {PinnedRole,"pinned"},{FavoriteRole,"favorite"},{PreviewStateRole,"previewState"},
         {ImageUrlRole,"imageUrl"},{IconUrlRole,"iconUrl"},{FaviconUrlRole,"faviconUrl"},{ColorRole,"itemColor"},
-        {DisplayDetailRole,"displayDetail"},{FileCountRole,"fileCount"}};
+        {DisplayDetailRole,"displayDetail"},{FileCountRole,"fileCount"},{CharacterCountRole,"characterCount"}};
 }
 QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     if(!board_ || !index.isValid() || index.row()<0 || index.row()>=rowCount()) return {};
@@ -67,6 +67,7 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
         return color.isValid() || item->getContentType()!=Color ? color : QColor(item->getNormalizedTextPreview(128).trimmed());
     }
     case FileCountRole: return item->getContentType()==File ? item->getNormalizedUrls().size() : 0;
+    case CharacterCountRole: return item->normalizedTextLength();
     case DisplayDetailRole: {
         const auto type=item->getContentType();
         const auto urls=item->getNormalizedUrls(); // Cached light metadata; never ensureMimeDataLoaded.

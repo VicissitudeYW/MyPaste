@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P03k 复用类型、轻元数据、图片边缘、短卡、高对比和筛选方法。类型方法增加真实 HTML 及合成缩略图样本，六种类型经过正常 Quick 模型和图片 provider，浅深整屏分别保存 1720×360 与 Compact 1440×300 的 p03k-types 图。来源图标和景物均为合成测试素材。轻元数据方法核对 2048 个中文字符及一个 emoji 的全文 UTF-16 长度、512 单元摘要和 MIME 未加载状态。
+
 P04z 的浮层契约 quickFloatingSurfacesFitWorkAreaAndCloseWithPanel 使用真实 Main 和独立合成历史检查正文与预览的 Popup.Window、工作区夹限、双向 Tab、实际富文本四种格式、IME 禁用和隐藏清理。短工作区取真实屏内 720×220 子矩形再换算为父项局部负原点，避免独立窗口被 Qt 重新夹限到真实屏幕。既有 tst_itemEditorFocus.qml 补普通 Up/Down 的正文焦点、光标移动及草稿保持断言。通用指针助手与相关按键改派发至 item.window，覆盖分窗后的正常输入入口。设置既有焦点、短屏和快捷键方法继续复用，截图均写入隔离 profile/artifacts。
 
 P03j 适配现有视觉契约。普通卡使用双行彩色类型/时间头和右侧大来源图标，compact 卡保留同行基线。普通来源页脚与分隔线隐藏，来源信息继续保留在展示角色中，跨看板来源按现有入口呈现。图片保持 PreserveAspectFit、按实际宽度与缓存图比例得到自然高度，严格 RGB 四边采样和短卡正文滚动可达检查继续执行。高对比检查普通卡头的 highlight/highlightedText 配对、正文系统色以及关闭后的恢复，微信普通来源彩色头与 compact 底色分别断言。

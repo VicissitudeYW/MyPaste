@@ -4984,7 +4984,8 @@ private slots:
         ClipboardQuickModel model(&board);
         const auto names=model.roleNames();
         const int detail=names.key("displayDetail",-1),count=names.key("fileCount",-1);
-        QVERIFY2(detail>=0 && count>=0,"Cards require display-only detail and file count roles");
+        const int characters=names.key("characterCount",-1);
+        QVERIFY2(detail>=0 && count>=0 && characters>=0,"Cards require display-only metadata roles");
         QCOMPARE(model.data(model.index(0),detail).toString(),QString("<brief>.pdf"));
         QCOMPARE(model.data(model.index(0),count).toInt(),2);
         QCOMPARE(model.data(model.index(1),detail).toString(),QString("example.com"));
@@ -4994,7 +4995,26 @@ private slots:
         auto light=board.service()->loadItemLight(path); QVERIFY(!light.isMimeDataLoaded());
         QVERIFY(lazy.appendLoaded(light)); ClipboardQuickModel lazyModel(&lazy);
         QCOMPARE(lazyModel.data(lazyModel.index(0),detail).toString(),QString("example.com"));
+        QCOMPARE(lazyModel.data(lazyModel.index(0),characters).toLongLong(),qint64(link.normalizedTextLength()));
         QVERIFY(!lazy.model()->itemPtrAt(0)->isMimeDataLoaded());
+        const QString longBody = QString(2048, QChar(0x4e2d)) + QStringLiteral("🙂");
+        auto longText = sample("long-card-metadata", longBody);
+        board.service()->saveItemQuiet(longText);
+        auto lightLongText = board.service()->loadItemLight(board.service()->filePathForName(longText.getName()));
+        QVERIFY(!lightLongText.isMimeDataLoaded());
+        QVERIFY(lazy.appendLoaded(lightLongText));
+        QCOMPARE(lazyModel.data(lazyModel.index(1),characters).toLongLong(),qint64(longBody.size()));
+        QCOMPARE(lazyModel.data(lazyModel.index(1),ClipboardQuickModel::PreviewTextRole).toString().size(),512);
+        QVERIFY(!lazy.model()->itemPtrAt(1)->isMimeDataLoaded());
+        ClipboardApplication application({{"Clipboard",&lazy}},&lazy,nullptr);
+        QuickPanelHost host(&application);
+        const auto displayNames=host.displayModel()->roleNames();
+        QCOMPARE(displayNames.value(characters),QByteArray("characterCount"));
+        const int boardRole=displayNames.key("resultBoardId",-1);
+        QVERIFY(boardRole>=0 && boardRole!=characters);
+        QCOMPARE(host.displayModel()->data(host.displayModel()->index(1,0),characters).toLongLong(),qint64(longBody.size()));
+        QCOMPARE(host.displayModel()->data(host.displayModel()->index(1,0),boardRole).toString(),QString("Clipboard"));
+        QVERIFY(!lazy.model()->itemPtrAt(1)->isMimeDataLoaded());
     }
     void cardsUseTypeSpecificLayoutsAndLiteralTitles() {
         auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();
@@ -5005,24 +5025,55 @@ private slots:
         auto text=sample("text",QStringLiteral("正文以清晰的层级呈现\n保留完整原始格式"));
         text.setAlias(QStringLiteral("<b>旅行计划</b>")); text.setSourceApp("Notes");
         auto link=sample("link","https://example.com/reading"); link.setTitle(QStringLiteral("阅读清单")); link.setUrl("https://example.com/reading");
-        QImage pixels(280,160,QImage::Format_ARGB32); pixels.fill(QColor("#60a49c"));
+        QImage pixels(280,160,QImage::Format_ARGB32); pixels.fill(QColor("#b7dce5"));
+        {
+            QPainter painter(&pixels);
+            painter.fillRect(0,78,280,82,QColor("#71afa7"));
+            painter.setBrush(QColor("#3f7772")); painter.setPen(Qt::NoPen);
+            painter.drawPolygon(QPolygonF{QPointF(0,116),QPointF(72,54),QPointF(164,160),QPointF(0,160)});
+            painter.setBrush(QColor("#e8d8ad"));
+            painter.drawPolygon(QPolygonF{QPointF(122,160),QPointF(280,102),QPointF(280,160)});
+        }
         QMimeData photo; photo.setImageData(pixels); ClipboardItem image(QPixmap(),&photo); image.setName("image"); image.setThumbnail(QPixmap::fromImage(pixels));
         QMimeData urls; urls.setUrls({QUrl::fromLocalFile("C:/synthetic/设计规范.pdf"),QUrl::fromLocalFile("C:/synthetic/a.txt")});
         ClipboardItem file(QPixmap(),&urls); file.setName("file");
         QMimeData swatch; swatch.setColorData(QColor("#d7edbf")); ClipboardItem color(QPixmap(),&swatch); color.setName("color");
-        for(auto item:{text,link,image,file,color}) { item.setTime(copiedAt); QVERIFY(board.appendLoaded(item)); }
+        QMimeData richMime;
+        richMime.setText(QStringLiteral("周末出行\n车票、耳机和一本书。\n周六 · 沿着海边走走"));
+        richMime.setHtml(QStringLiteral("<h3 style='margin-top:0'>周末出行</h3><p>车票、耳机和一本书。</p><p><b>周六</b> · 沿着海边走走</p>"));
+        ClipboardItem formatted(QPixmap(),&richMime); formatted.setName("rich");
+        QTextDocument document; document.setDefaultFont(QApplication::font());
+        document.setDocumentMargin(14); document.setHtml(richMime.html()); document.setTextWidth(kCardPreviewWidth);
+        QImage richPixels(kCardPreviewWidth,qCeil(document.size().height()),QImage::Format_ARGB32);
+        richPixels.fill(Qt::white);
+        { QPainter painter(&richPixels); document.drawContents(&painter); }
+        formatted.setThumbnail(QPixmap::fromImage(richPixels));
+        const QStringList sources{"Notes","Safari","Photos","Explorer","MyPaste","Notes"};
+        const QList<QColor> iconColors{QColor("#e3af29"),QColor("#2787d5"),QColor("#d95e70"),QColor("#687e9b"),QColor("#819a70"),QColor("#e3af29")};
+        int sourceIndex=0;
+        for(auto item:{text,link,image,file,color,formatted}) {
+            QPixmap icon(48,48); icon.fill(Qt::transparent);
+            QPainter painter(&icon); painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen); painter.setBrush(iconColors.at(sourceIndex));
+            painter.drawRoundedRect(QRectF(4,4,40,40),9,9);
+            QFont iconFont=QApplication::font(); iconFont.setPixelSize(22); iconFont.setBold(true);
+            painter.setFont(iconFont); painter.setPen(Qt::white);
+            painter.drawText(QRect(4,4,40,40),Qt::AlignCenter,sources.at(sourceIndex).left(1)); painter.end();
+            item.setIcon(icon); item.setSourceApp(sources.at(sourceIndex++));
+            item.setTime(copiedAt); QVERIFY(board.appendLoaded(item));
+        }
         ClipboardApplication app({{"Clipboard",&board}},&board,nullptr); QuickPanelHost host(&app);
         QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
-        QCoreApplication::processEvents(); host.window()->resize(1440,360);
+        QCoreApplication::processEvents(); host.window()->resize(1720,360);
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(30).toMSecsSinceEpoch())));
         const int copiedAtRole=host.displayModel()->roleNames().key("copiedAt",-1); QVERIFY(copiedAtRole>=0);
-        const QStringList types={QStringLiteral("文本"),QStringLiteral("链接"),QStringLiteral("图片"),QStringLiteral("文件"),QStringLiteral("颜色")};
+        const QStringList types={QStringLiteral("文本"),QStringLiteral("链接"),QStringLiteral("图片"),QStringLiteral("文件"),QStringLiteral("颜色"),QStringLiteral("富文本")};
         for(int i=0;i<types.size();++i) {
             list->setProperty("currentIndex",i);
             QQuickItem *card=nullptr;
             QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
-            QTRY_COMPARE(card->property("stableId").toString(),QStringList({"text","link","image","file","color"}).at(i));
+            QTRY_COMPARE(card->property("stableId").toString(),QStringList({"text","link","image","file","color","rich"}).at(i));
             auto *type=visualItem(card,"cardType"); QVERIFY2(type,"The card type header must be visible");
             QCOMPARE(type->property("text").toString(),types.at(i));
             QVERIFY(visibleSceneRect(type).height()>0);
@@ -5073,6 +5124,19 @@ private slots:
             if(i==2) { auto *preview=visualItem(card,"cardImage"); QVERIFY(preview); QTRY_COMPARE(preview->property("status").toInt(),1); }
             if(i==3) { QVERIFY(visualText(card,QStringLiteral("设计规范.pdf"))); QVERIFY(visualText(card,QStringLiteral("2 个文件"))); }
             if(i==4) { QVERIFY(visualText(card,"#D7EDBF")); QCOMPARE(card->property("color").value<QColor>(),QColor("#d7edbf")); }
+            if(i==0 || i==5) {
+                auto *counter=visualItem(card,"cardCharacterCount"); QVERIFY(counter);
+                const auto length=i==0 ? text.normalizedTextLength() : formatted.normalizedTextLength();
+                QTRY_VERIFY(counter->isVisible());
+                QCOMPARE(counter->property("text").toString(),QStringLiteral("%1 个字符").arg(length));
+                QVERIFY(visibleSceneRect(counter).height()>=counter->height()-0.5);
+            }
+            if(i==5) {
+                auto *preview=visualItem(card,"cardImage"); QVERIFY(preview);
+                QTRY_COMPARE(preview->property("status").toInt(),1);
+                QVERIFY(!visualItem(card,"cardText")->isVisible());
+                QCOMPARE(board.resolve("rich").getMimeData()->html(),richMime.html());
+            }
             if(i==1 || i==3) {
                 std::function<QQuickItem*(QQuickItem*)> findIcon=[&](QQuickItem *parent)->QQuickItem* {
                     if(parent->property("name").toString()==(i==1 ? "link" : "file")) return parent;
@@ -5125,12 +5189,12 @@ private slots:
         }
         QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(3600).toMSecsSinceEpoch())));
         QCOMPARE(board.resolve("text").getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
-        const QStringList ids={"text","link","image","file","color"};
+        const QStringList ids={"text","link","image","file","color","rich"};
         for(const auto mode:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
             settings->setThemeMode(mode);
             const bool dark=mode==MPasteSettings::ThemeDark;
             QTRY_COMPARE(host.dark(),dark);
-            for(const auto size:{QSize(1440,360),QSize(1440,300)}) {
+            for(const auto size:{QSize(1720,360),QSize(1440,300)}) {
                 const bool compact=size.height()<320;
                 host.window()->resize(size);
                 QTRY_COMPARE(host.window()->size(),size);
@@ -5193,13 +5257,14 @@ private slots:
                         QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).x()-inset)<=0.5);
                         QTRY_VERIFY(qAbs(preview->width()-(card->width()-2*inset))<=0.5);
                         QTRY_VERIFY(preview->implicitWidth()>0 && preview->implicitHeight()>0);
-                        QTRY_VERIFY(qAbs(preview->height()-preview->width()*preview->implicitHeight()/preview->implicitWidth())<=0.5);
+                        const qreal naturalHeight=preview->width()*preview->implicitHeight()/preview->implicitWidth();
+                        QTRY_VERIFY(qAbs(preview->height()-qMax(viewport->height(),naturalHeight))<=0.5);
                         const auto imageRect=preview->mapRectToScene(preview->boundingRect());
+                        const qreal topInset=card->property("photoTopInset").toReal();
                         if(compact) {
-                            QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).y()-inset)<=0.5);
-                            QVERIFY(imageRect.contains(headerRect));
+                            QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).y()-topInset)<=0.5);
                         } else {
-                            QVERIFY(qAbs(imageRect.top()-headerRect.bottom()-inset)<=0.5);
+                            QVERIFY(qAbs(imageRect.top()-headerRect.bottom()-topInset)<=0.5);
                         }
                         QCOMPARE(card->findChildren<QQuickItem*>("cardDragHandle").size(),1);
                     } else {
@@ -5211,8 +5276,8 @@ private slots:
                     QVERIFY(!time->property("truncated").toBool());
                 }
                 QTRY_VERIFY(!host.window()->grabWindow().isNull());
-                const auto screenshot=QString(compact ? "artifacts/p03j-types-compact-%1.png"
-                    : "artifacts/p02c-types-%1.png").arg(dark ? "dark" : "light");
+                const auto screenshot=QString(compact ? "artifacts/p03k-types-compact-%1.png"
+                    : "artifacts/p03k-types-%1.png").arg(dark ? "dark" : "light");
                 QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath(screenshot)));
             }
         }
@@ -5682,12 +5747,14 @@ private slots:
                     viewport->setProperty("contentY",0.0);
                     QTRY_VERIFY(viewport->height()>10 && preview->width()>10 && preview->height()>=72);
                     const qreal inset=card->property("photoInset").toReal();
+                    const qreal topInset=card->property("photoTopInset").toReal();
                     QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).x()-inset)<=0.5);
                     QTRY_VERIFY(qAbs(preview->mapToItem(card,QPointF()).y()
-                        -header->mapToItem(card,QPointF()).y()-header->height()-inset)<=0.5);
+                        -header->mapToItem(card,QPointF()).y()-header->height()-topInset)<=0.5);
                     QTRY_VERIFY(qAbs(preview->width()-(card->width()-2*inset))<=0.5);
                     QTRY_VERIFY(preview->implicitWidth()>0 && preview->implicitHeight()>0);
-                    QTRY_VERIFY(qAbs(preview->height()-preview->width()*preview->implicitHeight()/preview->implicitWidth())<=0.5);
+                    const qreal naturalHeight=preview->width()*preview->implicitHeight()/preview->implicitWidth();
+                    QTRY_VERIFY(qAbs(preview->height()-qMax(viewport->height(),naturalHeight))<=0.5);
                     const auto fixedHeaderPosition=header->mapToScene(QPointF());
                     QTRY_VERIFY(preview->property("paintedWidth").toReal()>0);
                     QTRY_VERIFY(preview->property("paintedWidth").toReal()<=preview->width()+0.5);

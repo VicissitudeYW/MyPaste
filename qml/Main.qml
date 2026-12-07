@@ -1972,8 +1972,8 @@ ApplicationWindow {
                 current: ListView.isCurrentItem
                 keyboardFocused: cards.activeFocus
                 width: Math.min(tokens.cardWidth, cards.width,
-                    Math.max(tokens.cardMinimumWidth, cards.height - (cards.height > 80 ? 10 : 0)))
-                height: Math.max(1, cards.height - (cards.height > 80 ? 10 : 0))
+                    Math.max(tokens.cardMinimumWidth, cards.height))
+                height: Math.max(1, cards.height)
                 function requestCardPreview() {
                     if (root.showingGlobalResults) panel.prepareBoardPreview(sourceBoardId, stableId)
                     else panel.preparePreview(stableId)
