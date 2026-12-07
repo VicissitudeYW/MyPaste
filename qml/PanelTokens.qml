@@ -10,9 +10,13 @@ QtObject {
     readonly property bool highContrast: !!contrastPalette.active
     property string uiFontFamily: ""
     property bool motionEnabled: false
+    property bool regularLayout: false
+    readonly property bool lightReferenceLayout: regularLayout && !dark && !highContrast
     readonly property int shadowInset: 8
     readonly property int panelRadius: 32
     readonly property int panelPadding: 18
+    readonly property int panelTopPadding: lightReferenceLayout ? 17 : panelPadding
+    readonly property int panelBottomPadding: lightReferenceLayout ? 26 : panelPadding
     readonly property int floatingRadius: 28
     readonly property int floatingInnerRadius: 18
     readonly property int floatingPadding: 10
@@ -21,29 +25,33 @@ QtObject {
     readonly property int menuPadding: 6
     readonly property int menuRowHeight: 34
     readonly property int groupGap: 16
+    readonly property int panelSectionGap: lightReferenceLayout ? 24 : groupGap
+    readonly property int cardGap: lightReferenceLayout ? 25 : groupGap
     readonly property int cardWidth: 320
     readonly property int cardMinimumWidth: 184
-    readonly property int cardRadius: 18
+    readonly property int cardRadius: lightReferenceLayout ? 20 : 18
     readonly property int cardSectionGap: 8
     readonly property int cardContentGap: 10
-    readonly property int cardHeaderHeight: 48
+    readonly property int cardHeaderHeight: lightReferenceLayout ? 56 : 48
     readonly property int cardTypeSize: 16
     readonly property int cardTimeSize: 13
     readonly property int cardBodySize: 17
     readonly property int cardTitleSize: 19
+    readonly property int cardTextSize: lightReferenceLayout ? 15 : cardBodySize
+    readonly property int cardLinkTitleSize: lightReferenceLayout ? 15 : cardTitleSize
     readonly property int cardFileLabelSize: 15
     readonly property int smallSize: 12
     readonly property int bodySize: 14
     readonly property int titleSize: 16
     readonly property int brandSize: 18
-    // Local visual comparison values, not measurements of proprietary UI.
-    readonly property int toolbarHeight: 36
-    readonly property int toolbarPillHeight: 36
+    // P03l light dimensions share one reference-card-width normalization, not official DIP.
+    readonly property int toolbarHeight: lightReferenceLayout ? 30 : 36
+    readonly property int toolbarPillHeight: lightReferenceLayout ? 30 : 36
     readonly property int toolbarIconSize: 20
     readonly property int toolbarGap: 10
-    readonly property int toolbarTextSize: 16
+    readonly property int toolbarTextSize: lightReferenceLayout ? 14 : 16
     readonly property int searchMaximumWidth: 280
-    readonly property real bodyLineHeight: 1.3
+    readonly property real bodyLineHeight: lightReferenceLayout ? 1.0 : 1.3
     readonly property real disabledOpacity: 0.4
     readonly property color surface: highContrast ? contrastPalette.window : dark ? "#d02b2b30" : "#c8f2f2f5"
     readonly property color surfaceBorder: highContrast ? contrastPalette.windowText : dark ? "#24ffffff" : "#70ffffff"

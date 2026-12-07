@@ -1,5 +1,9 @@
 # P02应用与Quick契约
 
+P03l 新增 `cardsMatchLightReferenceGeometryAndContent`，在普通浅色、1720×368 DIP 的真实 Quick 宿主中使用固定 UTC 时间及已安装的宿主 `uiFontFamily`。五张合成卡按 Maps、Safari、Notes、Photos、Books 的参考顺序排列；Notes 使用参考图中可确认的英文正文，其余缩略图与来源图标均由 QPainter 原创绘制，不嵌入参考截图。链接实际经过模型和图片 provider 进入有媒体布局，图片保留 PreserveAspectFit。原有六类型、字面标记、无媒体链接和四边回归样本及断言不变。
+
+同方法输出 `profile/artifacts/p03l-reference-light.png` 和 JSON，记录固定文本、时间、平台、请求和实际场景图后端、字体请求/解析名称及字号、DPR、截图实际尺寸与缩放、面板/工具栏/已选看板胶囊/列表/五卡/卡头/来源图标/正文/媒体的场景坐标。链接标题只匹配实际可见文本，并要求位于媒体下方，避免记录隐藏的图片说明；正文、媒体和标题另外记录实际可见区域。运行时设置 `MPASTE_P03L_CAPTURE_BASELINE=1` 仅跳过新增的目标值断言，同时把 `baseline=true` 写入 JSON；结构、实际媒体 Ready、完整可见、PlainText、原始 MIME 与稳定身份检查仍运行。默认 after 要求工程目标为 255 DIP 卡宽、25 DIP 列表间距、56 DIP 普通卡头、15 DIP 正文和链接标题、链接标题 DemiBold，以及五种同来源浅色头色；面板顶部留白 17 DIP、工具栏和胶囊高 30 DIP、工具栏到卡片 24 DIP、底部留白 26 DIP。368 DIP 只是固定视觉夹具的窗口高，不改变生产宿主高度；参考统一归一化锚点仍为卡宽 256，截图对照应按实际卡宽统一等比缩放，不将这些数值称为官方 DIP。原始 v1 before 的隐藏标题观测错误须保留并限定，v2 使用可见标题及工具栏观测重新捕获 before/after；构建、实际执行及图像对照结果由主流程报告登记。
+
 P03k 复用类型、轻元数据、图片边缘、短卡、高对比和筛选方法。类型方法增加真实 HTML 及合成缩略图样本，六种类型经过正常 Quick 模型和图片 provider，浅深整屏分别保存 1720×360 与 Compact 1440×300 的 p03k-types 图。来源图标和景物均为合成测试素材。轻元数据方法核对 2048 个中文字符及一个 emoji 的全文 UTF-16 长度、512 单元摘要和 MIME 未加载状态。
 
 P04z 的浮层契约 quickFloatingSurfacesFitWorkAreaAndCloseWithPanel 使用真实 Main 和独立合成历史检查正文与预览的 Popup.Window、工作区夹限、双向 Tab、实际富文本四种格式、IME 禁用和隐藏清理。短工作区取真实屏内 720×220 子矩形再换算为父项局部负原点，避免独立窗口被 Qt 重新夹限到真实屏幕。既有 tst_itemEditorFocus.qml 补普通 Up/Down 的正文焦点、光标移动及草稿保持断言。通用指针助手与相关按键改派发至 item.window，覆盖分窗后的正常输入入口。设置既有焦点、短屏和快捷键方法继续复用，截图均写入隔离 profile/artifacts。

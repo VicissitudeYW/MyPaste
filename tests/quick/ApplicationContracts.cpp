@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference geometry and font evidence with original synthetic media, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -5015,6 +5015,233 @@ private slots:
         QCOMPARE(host.displayModel()->data(host.displayModel()->index(1,0),characters).toLongLong(),qint64(longBody.size()));
         QCOMPARE(host.displayModel()->data(host.displayModel()->index(1,0),boardRole).toString(),QString("Clipboard"));
         QVERIFY(!lazy.model()->itemPtrAt(1)->isMimeDataLoaded());
+    }
+    void cardsMatchLightReferenceGeometryAndContent() {
+        auto *settings=MPasteSettings::getInst();
+        const auto previousTheme=settings->getThemeMode();
+        const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(previousTheme); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
+        const bool baseline=qEnvironmentVariableIntValue("MPASTE_P03L_CAPTURE_BASELINE")==1;
+        const QDateTime copiedAt=QDateTime::fromString("2026-12-07T08:00:00Z",Qt::ISODate);
+        const QString body=QStringLiteral("Paste extends system clipboard capacity and stores everything you copy on your Mac, iPhone, and iPad so you can use it whenever you need it again.\n\nAll data is securely stored locally on your devices and in your private iCloud for a real-time sync.");
+        ClipboardBoardSession board("P03l-reference-light");
+        auto map=sample("p03l-map","https://maps.apple.com/address?synthetic=1");
+        map.setUrl("https://maps.apple.com/address?synthetic=1"); map.setTitle("Hillstone Restaurant");
+        auto link=sample("p03l-link","https://kvellhome.com/lookbook");
+        link.setUrl("https://kvellhome.com/lookbook"); link.setTitle(QStringLiteral("OMA’s office furniture line"));
+        auto text=sample("p03l-text",body);
+        // Original vector artwork exercises real thumbnail/provider layout; no reference pixels are embedded.
+        const auto media=[](int kind) {
+            QImage image(320,180,QImage::Format_ARGB32); image.fill(QColor("#e6e4df"));
+            QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            if(kind==0) {
+                painter.fillRect(0,0,320,180,QColor("#c8e5ec"));
+                painter.setPen(QPen(QColor("#fffdf7"),25));
+                painter.drawLine(15,180,155,0); painter.drawLine(0,70,320,150);
+                painter.setPen(QPen(QColor("#dfd9c7"),2)); painter.drawLine(15,180,155,0);
+                painter.setPen(Qt::NoPen); painter.setBrush(QColor("#f9b64a")); painter.drawEllipse(QPointF(153,96),8,8);
+            } else if(kind==1) {
+                painter.fillRect(0,100,320,80,QColor("#c3b1a3"));
+                painter.setBrush(QColor("#b99584")); painter.drawRoundedRect(QRectF(134,36,100,90),30,30);
+                painter.setBrush(QColor("#d2ae9a")); painter.drawRoundedRect(QRectF(113,95,132,38),16,16);
+                painter.setPen(QPen(QColor("#75655e"),4));
+                painter.drawLine(137,129,126,172); painter.drawLine(221,129,235,172);
+                painter.setPen(Qt::NoPen); painter.setBrush(QColor("#eeebe4")); painter.drawRect(QRectF(0,49,76,88));
+            } else if(kind==2) {
+                painter.fillRect(0,0,320,180,QColor("#bad8e0"));
+                painter.fillRect(0,96,320,84,QColor("#6d9d7c"));
+                painter.setBrush(QColor("#3e705b"));
+                painter.drawPolygon(QPolygonF{QPointF(0,135),QPointF(105,39),QPointF(212,180),QPointF(0,180)});
+                painter.setBrush(QColor("#c7b28c"));
+                painter.drawPolygon(QPolygonF{QPointF(162,180),QPointF(320,106),QPointF(320,180)});
+            } else {
+                painter.setBrush(QColor("#42a9d0")); painter.drawRect(QRectF(123,20,77,139));
+                painter.setBrush(QColor("#faf8ef")); painter.drawEllipse(QRectF(144,70,37,48));
+                painter.setPen(QPen(QColor("#e0f0f6"),3)); painter.drawLine(136,39,187,39);
+            }
+            painter.end(); return QPixmap::fromImage(image);
+        };
+        map.setThumbnail(media(0)); link.setThumbnail(media(1));
+        QMimeData photoMime; photoMime.setImageData(media(2).toImage());
+        ClipboardItem photo(QPixmap(),&photoMime); photo.setName("p03l-photo"); photo.setThumbnail(media(2));
+        auto book=sample("p03l-book","https://book.apple.com/book/alice-synthetic");
+        book.setUrl("https://book.apple.com/book/alice-synthetic");
+        book.setTitle(QStringLiteral("Alice’s Adventure in Wonderland")); book.setThumbnail(media(3));
+        const QStringList ids{"p03l-map","p03l-link","p03l-text","p03l-photo","p03l-book"};
+        const QStringList sources{"Maps","Safari","Notes","Photos","Books"};
+        const QStringList targetColors{"#34c759","#0088ff","#f2b600","#ff383c","#ff8d28"};
+        QMap<QString,QMap<QString,QByteArray>> originalMime;
+        int sourceIndex=0;
+        for(auto item:{map,link,text,photo,book}) {
+            // Stable original glyphs deliberately differ from proprietary macOS source icons.
+            QPixmap icon(64,64); icon.fill(Qt::transparent);
+            QPainter painter(&icon); painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen); painter.setBrush(QColor("#fffdf7"));
+            painter.drawRoundedRect(QRectF(4,4,56,56),10,10);
+            painter.setPen(QPen(QColor(targetColors.at(sourceIndex)),5));
+            if(sourceIndex%2) painter.drawEllipse(QRectF(16,16,32,32));
+            else { painter.drawLine(17,21,47,21); painter.drawLine(17,32,47,32); painter.drawLine(17,43,40,43); }
+            painter.end(); item.setIcon(icon); item.setSourceApp(sources.at(sourceIndex++));
+            item.setTime(copiedAt); originalMime.insert(item.getName(),exactMimePayloads(item));
+            QVERIFY(board.appendLoaded(item));
+        }
+        ClipboardApplication application({{"Clipboard",&board}},&board,nullptr);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        const auto hide=qScopeGuard([&] { host.hidePanel(); });
+        auto *window=host.window(); QVERIFY(window);
+        auto *list=window->findChild<QQuickItem*>("clipList"); QVERIFY(list);
+        auto *surface=window->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+        QCoreApplication::processEvents(); window->resize(1720,368);
+        QTRY_COMPARE(window->size(),QSize(1720,368));
+        QTRY_COMPARE(list->property("count").toInt(),ids.size());
+        for(int i=0;i<ids.size();++i) {
+            QVERIFY(list->setProperty("currentIndex",i));
+            QQuickItem *card=nullptr;
+            QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+            QTRY_COMPARE(card->property("stableId").toString(),ids.at(i));
+            if(i!=2) {
+                auto *image=visualItem(card,"cardImage"); QVERIFY(image);
+                QTRY_COMPARE(image->property("status").toInt(),1);
+                QCOMPARE(image->property("fillMode").toInt(),1); // Image.PreserveAspectFit
+                if(i!=3) QTRY_VERIFY(card->property("linkMediaReady").toBool());
+            }
+        }
+        // Initial host show schedules a geometry correction; settle it before the final fixed-size capture.
+        window->resize(1720,368);
+        QTRY_COMPARE(window->size(),QSize(1720,368));
+        QVERIFY(list->setProperty("currentIndex",0)); QVERIFY(list->setProperty("contentX",0));
+        auto *clock=window->findChild<QObject*>("cardTimeClock"); QVERIFY(clock);
+        QVERIFY(clock->setProperty("running",false));
+        const qreal displayTime=copiedAt.addSecs(180).toMSecsSinceEpoch();
+        QVERIFY(window->setProperty("displayTimeMs",displayTime));
+        QTest::mouseMove(window,QPoint(1,window->height()/2));
+        QCoreApplication::processEvents();
+        const auto rectJson=[](const QRectF &rect) {
+            return QJsonObject{{"x",rect.x()},{"y",rect.y()},{"width",rect.width()},{"height",rect.height()}};
+        };
+        const auto itemRect=[](QQuickItem *item) { return item->mapRectToScene(QRectF(0,0,item->width(),item->height())); };
+        const auto findVisibleText=[](auto &&self,QQuickItem *parent,const QString &value)->QQuickItem* {
+            if(parent->isVisible() && parent->property("textFormat").isValid()
+                && parent->property("text").toString()==value) return parent;
+            for(auto *child:parent->childItems()) if(auto *found=self(self,child,value)) return found;
+            return nullptr;
+        };
+        auto *toolbar=window->findChild<QQuickItem*>("panelToolbar"); QVERIFY(toolbar);
+        auto *pill=visualItem(toolbar,"boardButtonBackground:"+host.selectedBoard()); QVERIFY(pill);
+        QTRY_VERIFY(!visibleSceneRect(toolbar).isEmpty() && !visibleSceneRect(pill).isEmpty());
+        const qreal toolbarTopInset=itemRect(toolbar).top()-itemRect(surface).top();
+        const qreal toolbarCardGap=itemRect(list).top()-itemRect(toolbar).bottom();
+        const qreal cardBottomInset=itemRect(surface).bottom()-itemRect(list).bottom();
+        QJsonArray cards;
+        QList<QQuickItem*> renderedCards;
+        for(int i=0;i<ids.size();++i) {
+            auto *card=visualItem(list,"clipboardCard:"+ids.at(i)); QVERIFY(card);
+            QTRY_VERIFY(visibleSceneRect(card).width()>=card->width()-0.5);
+            QTRY_VERIFY(visibleSceneRect(card).height()>=card->height()-0.5);
+            QVERIFY(!card->property("compact").toBool()); QVERIFY(!card->property("shortCard").toBool());
+            auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
+            auto *type=visualItem(card,"cardType"); QVERIFY(type);
+            auto *time=visualItem(card,"cardTime"); QVERIFY(time);
+            auto *viewport=visualItem(card,"cardContentViewport"); QVERIFY(viewport);
+            auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
+            QTRY_COMPARE(sourceIcon->property("status").toInt(),1);
+            QVERIFY(sourceIcon->isVisible() && !visibleSceneRect(sourceIcon).isEmpty());
+            QVERIFY(type->isVisible() && !visibleSceneRect(type).isEmpty());
+            QVERIFY(time->isVisible() && !visibleSceneRect(time).isEmpty());
+            QVERIFY(viewport->isVisible() && !visibleSceneRect(viewport).isEmpty());
+            QCOMPARE(card->property("displayTimeMs").toReal(),displayTime);
+            QCOMPARE(time->property("text").toString(),QStringLiteral("3 分钟"));
+            QCOMPARE(exactMimePayloads(board.resolve(ids.at(i))),originalMime.value(ids.at(i)));
+            const QFont typeFont=type->property("font").value<QFont>();
+            const QFont timeFont=time->property("font").value<QFont>();
+            QJsonObject entry{{"id",ids.at(i)},{"source",sources.at(i)},{"card",rectJson(itemRect(card))},
+                {"header",rectJson(itemRect(header))},{"viewport",rectJson(itemRect(viewport))},
+                {"sourceIcon",rectJson(itemRect(sourceIcon))},{"headerColor",card->property("headerColor").value<QColor>().name()},
+                {"typeFontFamily",typeFont.family()},{"typeFontResolvedFamily",QFontInfo(typeFont).family()},
+                {"typeFontPixelSize",typeFont.pixelSize()},{"timeFontPixelSize",timeFont.pixelSize()},
+                {"typeBaselineY",type->mapToScene(QPointF(0,type->baselineOffset())).y()},
+                {"timeBaselineY",time->mapToScene(QPointF(0,time->baselineOffset())).y()}};
+            if(i==2) {
+                auto *bodyText=visualItem(card,"cardText"); QVERIFY(bodyText);
+                QVERIFY(bodyText->isVisible() && !visibleSceneRect(bodyText).isEmpty());
+                QCOMPARE(bodyText->property("text").toString(),body);
+                QCOMPARE(bodyText->property("textFormat").toInt(),int(Qt::PlainText));
+                const QFont font=bodyText->property("font").value<QFont>();
+                QCOMPARE(font.family(),host.uiFontFamily());
+                entry.insert("body",rectJson(itemRect(bodyText)));
+                entry.insert("bodyVisible",rectJson(visibleSceneRect(bodyText)));
+                entry.insert("bodyText",body); entry.insert("bodyFontFamily",font.family());
+                entry.insert("bodyFontResolvedFamily",QFontInfo(font).family());
+                entry.insert("bodyFontPixelSize",font.pixelSize()); entry.insert("bodyFontWeight",int(font.weight()));
+                entry.insert("bodyFontExactMatch",QFontInfo(font).exactMatch());
+            } else {
+                auto *image=visualItem(card,"cardImage"); QVERIFY(image);
+                QVERIFY(image->isVisible() && !visibleSceneRect(image).isEmpty());
+                entry.insert("media",rectJson(itemRect(image)));
+                entry.insert("mediaVisible",rectJson(visibleSceneRect(image)));
+                entry.insert("mediaPaintedWidth",image->property("paintedWidth").toReal());
+                entry.insert("mediaPaintedHeight",image->property("paintedHeight").toReal());
+                if(i!=3) {
+                    auto *title=findVisibleText(findVisibleText,card,board.resolve(ids.at(i)).getTitle()); QVERIFY(title);
+                    QVERIFY(title->isVisible() && !visibleSceneRect(title).isEmpty());
+                    QVERIFY(itemRect(title).top()>=itemRect(image).bottom()-0.5);
+                    const QFont font=title->property("font").value<QFont>();
+                    entry.insert("linkTitle",rectJson(itemRect(title)));
+                    entry.insert("linkTitleVisible",rectJson(visibleSceneRect(title)));
+                    entry.insert("linkTitleFontPixelSize",font.pixelSize());
+                    entry.insert("linkTitleFontWeight",int(font.weight()));
+                }
+            }
+            cards.append(entry); renderedCards.append(card);
+        }
+        QImage frame; QTRY_VERIFY(!(frame=window->grabWindow()).isNull());
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        QVERIFY(frame.save(artifacts.filePath("p03l-reference-light.png"),"PNG"));
+        const QFont windowFont=window->property("font").value<QFont>();
+        const QJsonObject evidence{{"schemaVersion",2},{"baseline",baseline},{"fixtureVersion","p03l-visible-title-v2"},
+            {"qtVersion",qVersion()},{"platform",QGuiApplication::platformName()},
+            {"backendRequested",qEnvironmentVariable("QT_QUICK_BACKEND")},
+            {"sceneGraphBackend",QQuickWindow::sceneGraphBackend()},
+            {"window",rectJson(QRectF(QPointF(),window->size()))},{"surface",rectJson(itemRect(surface))},
+            {"toolbar",rectJson(itemRect(toolbar))},{"selectedBoardPill",rectJson(itemRect(pill))},
+            {"toolbarTopInset",toolbarTopInset},{"toolbarCardGap",toolbarCardGap},{"cardBottomInset",cardBottomInset},
+            {"list",rectJson(itemRect(list))},{"listSpacing",list->property("spacing").toReal()},
+            {"windowDevicePixelRatio",window->devicePixelRatio()},
+            {"captureWidth",frame.width()},{"captureHeight",frame.height()},{"captureMetadataDpr",frame.devicePixelRatio()},
+            {"captureScaleX",qreal(frame.width())/window->width()},{"captureScaleY",qreal(frame.height())/window->height()},
+            {"uiFontFamilyRequested",host.uiFontFamily()},{"windowFontResolvedFamily",QFontInfo(windowFont).family()},
+            {"copiedAtUtc",copiedAt.toString(Qt::ISODate)},{"displayTimeMs",displayTime},
+            {"referenceBodyTranscription","Visible English prose only; reference image counter is not used as a payload-length oracle."},
+            {"mediaAndIcons","Original QPainter synthetic artwork; no official screenshot pixels or proprietary source icons."},
+            {"cards",cards}};
+        QSaveFile output(artifacts.filePath("p03l-reference-light.json"));
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        const auto bytes=QJsonDocument(evidence).toJson(QJsonDocument::Indented);
+        QCOMPARE(output.write(bytes),qint64(bytes.size())); QVERIFY(output.commit());
+        if(!baseline) {
+            // Engineering targets use one reference-card-width normalization, not official DIP claims.
+            QCOMPARE(list->property("spacing").toReal(),qreal(25));
+            QVERIFY(qAbs(toolbarTopInset-17)<=0.5);
+            QVERIFY(qAbs(toolbar->height()-30)<=0.5);
+            QVERIFY(qAbs(pill->height()-30)<=0.5);
+            QVERIFY(qAbs(toolbarCardGap-24)<=0.5);
+            QVERIFY(qAbs(cardBottomInset-26)<=0.5);
+            QCOMPARE(cards.at(2).toObject().value("bodyFontPixelSize").toInt(),15);
+            for(int i=0;i<renderedCards.size();++i) {
+                const auto *card=renderedCards.at(i);
+                QVERIFY(qAbs(card->width()-255)<=0.5);
+                QVERIFY(qAbs(card->property("headerHeight").toReal()-56)<=0.5);
+                QCOMPARE(card->property("headerColor").value<QColor>(),QColor(targetColors.at(i)));
+                if(i!=2 && i!=3) {
+                    const auto entry=cards.at(i).toObject();
+                    QCOMPARE(entry.value("linkTitleFontPixelSize").toInt(),15);
+                    QCOMPARE(entry.value("linkTitleFontWeight").toInt(),int(QFont::DemiBold));
+                }
+            }
+        }
     }
     void cardsUseTypeSpecificLayoutsAndLiteralTitles() {
         auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();

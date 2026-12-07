@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P03l 只调整普通浅色展示 tokens、卡头比例、正文与链接字阶及同来源参考色。Main 以根高度至少 320 DIP 且未压缩内容为 regularLayout，PanelTokens 再排除深色和高对比。上/下留白、纵向分组距和水平卡距独立；Compact、深色、高对比沿用原尺寸。原始 MIME、稳定 ID、懒加载、图片完整 Fit 及宿主 360 DIP 首选高度不变。固定 1720×368 合成夹具记录字体、DPR、实际几何及各输入的单一等比尺度，见 [P03l报告](../docs/verification/p03l-light-reference-alignment.md)。
+
 P03k 在原角色末尾追加只读 characterCount，复用 ClipboardItem.normalizedTextLength()，沿既有 UTF-16 长度语义提供全文计数。轻量及压缩条目读取该长度不会加载原始 MIME。卡片沿现有缓存展示富文本缩略图，主面板减少留白并以列表可用高度确定卡片尺寸。
 
 P04z 的 QuickPanelHost 通过只读 availableWorkArea 提供当前屏幕全局工作区，换屏或可用几何变化时发送 workAreaChanged。Main 减去根窗口位置得到父项局部工作区，并按稳定来源和条目身份定位卡片锚点。独立正文和预览沿用原编辑、版本和原图加载入口，面板隐藏同时关闭它们。

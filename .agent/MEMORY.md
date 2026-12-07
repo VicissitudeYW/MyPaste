@@ -3,6 +3,14 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P03l｜按一比一复刻标准固定官方参考基线，收敛普通浅色面板与类型卡片的布局、字阶及素材呈现。
+  - 已按批准13行方案收敛普通浅色独立间距、56卡头、15正文/链接字阶及同来源参考色；固定同内容合成夹具与统一尺度对照，原交互及完整Fit保留。正常Quick Debug exit0，八方法含初始化清理10/0/0、3678ms内/5895ms外、QWARN0但stderr另有字体目录WARN，所属进程自行退出。
+  - 两组独立Verifier及干净Skeptic均规格/质量PASS，确认新增、夸大及未关闭0项。before-v2完整源未冻结、非目标截图局部差异及普通浅色残差如实保留，见 `docs/verification/p03l-light-reference-alignment.md`；完整一比一仍待P03o/P03m/P03n，update_plan不可用，根CSV按全DONE移除。L1 `dbb2d58`（回填amend前实现提交）。
+- [ ] P03o｜普通浅色剩余逐像素精修：横向留白/选中描边内外、字体字宽/段落和Books换行、Notes底部渐隐；P03l只完成已批准的tokens与字阶收敛。
+  - 统一256卡宽归一后，正文常规行距差−0.10但同句首行宽仍多20.70、段间多10.17；Safari横向仍差−6.58，Books页脚仍多18.32。细值、来源与字体/素材边界见P03l报告，下一片须先给方案，不把当前剩余项归给原生材质或以改内容掩盖。
+- [ ] P03m｜沿同一参考基线收敛 Compact 与深色主题的布局、字阶和状态视觉。
+- [ ] P03n｜核对并收敛 Windows 原生材质及实际 DPI 下的视觉差异，原生桌面测试继续遵守既有暂停约束。
+- [ ] P04aa｜依据可用官方参考继续收敛预览、编辑、菜单与设置的整屏样式。
 - [x] P03j｜按官方参考收敛主面板与类型卡片整体样式。
   - 普通双行彩色卡头、Compact同行、居中导航、面板比例、链接/文件/图片布局已收敛。三轮正常Quick Debug均exit0，最终六方法8/0/0、QtTest内3734ms/runner外5883ms、QWARN0，四张最终浅深/Compact图已查看，所属进程退出。
   - 两组独立Verifier及干净Skeptic均规格/质量PASS，四项P2已合批修复、未关闭0，长图边缘措辞已收窄。宣传图相对拟合、来源素材和原生/DPI边界见docs/verification/p03j-paste-panel-and-cards.md。L1 `6ee074f`。

@@ -17,6 +17,7 @@ Rectangle {
     property bool multiSelected: false
     property bool selectionEnabled: true
     property bool compact: false
+    readonly property bool lightReferenceLayout: !compact && tokens.lightReferenceLayout
     property bool reorderEnabled: false
     property bool nativeDragEnabled: false
     property string sourceBoardTitle: ""
@@ -87,11 +88,12 @@ Rectangle {
         if (wechatSource || /weixin|wechat|微信/.test(normalizedSourceApp)) return "#2ac557"
         if (/onenote/.test(normalizedSourceApp)) return "#9561bf"
         if (/notes|notepad|便笺|备忘录|记事本/.test(normalizedSourceApp)) return "#f2b600"
-        if (/photos|照片|相片/.test(normalizedSourceApp)) return "#ff3c49"
-        if (/books|kindle|图书/.test(normalizedSourceApp)) return "#ff9124"
-        if (/maps|地图/.test(normalizedSourceApp)) return "#2bc45b"
+        if (/photos|照片|相片/.test(normalizedSourceApp)) return lightReferenceLayout ? "#ff383c" : "#ff3c49"
+        if (/books|kindle|图书/.test(normalizedSourceApp)) return lightReferenceLayout ? "#ff8d28" : "#ff9124"
+        if (/maps|地图/.test(normalizedSourceApp)) return lightReferenceLayout ? "#34c759" : "#2bc45b"
         if (/excel/.test(normalizedSourceApp)) return "#299864"
         if (/powerpoint|powerpnt/.test(normalizedSourceApp)) return "#ed7848"
+        if (lightReferenceLayout && /safari/.test(normalizedSourceApp)) return "#0088ff"
         if (/safari|chrome|edge|firefox|word|code|explorer|finder/.test(normalizedSourceApp)) return "#078bfa"
         if (photo) return "#ff3c49"
         if (link) return "#078bfa"
@@ -276,7 +278,7 @@ Rectangle {
                         color: tokens.highContrast ? tokens.ink : "#ffffff"
                         style: tokens.highContrast ? Text.Normal : Text.Outline
                         styleColor: "#70000000"
-                        font.pixelSize: tokens.cardBodySize
+                        font.pixelSize: tokens.cardTextSize
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
@@ -357,18 +359,18 @@ Rectangle {
                     id: linkDetails
                     visible: card.link
                     Layout.fillWidth: true
-                    spacing: 4
+                    spacing: card.lightReferenceLayout ? 0 : 4
                     Item {
                         visible: card.linkMediaReady
-                        Layout.preferredHeight: card.shortCard ? 6 : 12
+                        Layout.preferredHeight: card.shortCard ? 6 : card.lightReferenceLayout ? 10 : 12
                     }
                     Label {
                         visible: card.caption.length > 0
                         text: card.caption
                         textFormat: Text.PlainText
                         color: card.foreground
-                        font.pixelSize: tokens.cardTitleSize
-                        font.weight: Font.Bold
+                        font.pixelSize: tokens.cardLinkTitleSize
+                        font.weight: card.lightReferenceLayout ? Font.DemiBold : Font.Bold
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -409,7 +411,7 @@ Rectangle {
                     }
                     Item {
                         visible: card.linkMediaReady
-                        Layout.preferredHeight: card.shortCard ? 6 : 12
+                        Layout.preferredHeight: card.shortCard ? 6 : card.lightReferenceLayout ? 10 : 12
                     }
                 }
                 Label {
@@ -419,7 +421,7 @@ Rectangle {
                     text: card.caption
                     textFormat: Text.PlainText
                     color: card.foreground
-                    font.pixelSize: card.file ? tokens.cardBodySize : tokens.cardTitleSize
+                    font.pixelSize: card.file ? tokens.cardTextSize : tokens.cardTitleSize
                     font.weight: Font.Bold
                     horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
                     wrapMode: Text.Wrap
@@ -467,10 +469,10 @@ Rectangle {
                     text: entry.previewText
                     textFormat: Text.PlainText
                     color: card.foreground
-                    font.pixelSize: tokens.cardBodySize
+                    font.pixelSize: tokens.cardTextSize
                     lineHeight: tokens.bodyLineHeight
                     wrapMode: Text.Wrap
-                    maximumLineCount: card.shortCard ? 3 : 6
+                    maximumLineCount: card.shortCard ? 3 : card.lightReferenceLayout ? 9 : 6
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                     Layout.minimumHeight: implicitHeight
@@ -662,7 +664,7 @@ Rectangle {
                 readonly property int iconExtent: Math.round(width)
                 objectName: "cardSourceAppIcon"
                 anchors.fill: parent
-                // A 6 DIP top/right inset keeps opaque icons inside the 18 DIP corner.
+                // A 6 DIP top/right inset keeps opaque icons inside the rounded corner.
                 anchors.topMargin: card.coloredHeader ? 6 : 0
                 anchors.rightMargin: card.coloredHeader ? 6 : 0
                 source: entry.iconUrl

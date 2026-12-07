@@ -332,6 +332,7 @@ ApplicationWindow {
         contrastPalette: typeof panel.contrastPalette === "undefined" ? ({}) : panel.contrastPalette
         uiFontFamily: panel.uiFontFamily
         motionEnabled: root.motionEnabled
+        regularLayout: root.height >= 320 && !root.compactContentLayout
     }
     readonly property var presentationTokens: tokens
     readonly property color ink: tokens.ink
@@ -1788,7 +1789,9 @@ ApplicationWindow {
         id: panelContent
         anchors.fill: panelSurface
         anchors.margins: Math.min(root.compactContentLayout ? 10 : tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
-        spacing: root.compactContentLayout ? 8 : tokens.groupGap
+        anchors.topMargin: Math.min(root.compactContentLayout ? 10 : tokens.panelTopPadding, panelSurface.width / 8, panelSurface.height / 8)
+        anchors.bottomMargin: Math.min(root.compactContentLayout ? 10 : tokens.panelBottomPadding, panelSurface.width / 8, panelSurface.height / 8)
+        spacing: root.compactContentLayout ? 8 : tokens.panelSectionGap
         PanelToolbar {
             id: toolbar
             Layout.fillWidth: true
@@ -1892,7 +1895,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             orientation: ListView.Horizontal
             Layout.minimumHeight: 1
-            spacing: tokens.groupGap
+            spacing: tokens.cardGap
             clip: true
             model: panel.itemModel
             currentIndex: count > 0 ? 0 : -1
