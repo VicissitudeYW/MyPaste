@@ -14,7 +14,7 @@ QtObject {
     readonly property bool lightReferenceLayout: regularLayout && !dark && !highContrast
     readonly property int shadowInset: 8
     readonly property int panelRadius: 32
-    readonly property int panelPadding: 18
+    readonly property int panelPadding: lightReferenceLayout ? 25 : 18
     readonly property int panelTopPadding: lightReferenceLayout ? 17 : panelPadding
     readonly property int panelBottomPadding: lightReferenceLayout ? 26 : panelPadding
     readonly property int floatingRadius: 28
@@ -39,6 +39,10 @@ QtObject {
     readonly property int cardTitleSize: 19
     readonly property int cardTextSize: lightReferenceLayout ? 15 : cardBodySize
     readonly property int cardLinkTitleSize: lightReferenceLayout ? 15 : cardTitleSize
+    // Only content opts into this face; toolbar/header and fallback keep the host family.
+    readonly property string cardContentFontFamily: Qt.fontFamilies().indexOf("Segoe UI") >= 0
+        ? "Segoe UI" : uiFontFamily
+    readonly property int cardTextLineHeight: 19
     readonly property int cardFileLabelSize: 15
     readonly property int smallSize: 12
     readonly property int bodySize: 14

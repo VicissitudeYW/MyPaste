@@ -5022,6 +5022,30 @@ private slots:
         const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(previousTheme); });
         settings->setThemeMode(MPasteSettings::ThemeLight);
         const bool baseline=qEnvironmentVariableIntValue("MPASTE_P03L_CAPTURE_BASELINE")==1;
+        // The offscreen font database is deliberately sparse. Register only this fixture's
+        // installed Windows faces, then release them after the host/engine are destroyed.
+        QList<int> localFonts;
+        QJsonArray localFontInputs;
+        const auto releaseFonts=qScopeGuard([&] {
+            for(const int id:localFonts) QFontDatabase::removeApplicationFont(id);
+        });
+#ifdef Q_OS_WIN
+        if(QGuiApplication::platformName().startsWith("offscreen")) {
+            const QDir fonts(QDir(qEnvironmentVariable("WINDIR","C:/Windows")).filePath("Fonts"));
+            for(const auto &name:{"segoeui.ttf","seguisb.ttf"}) {
+                QFile input(fonts.filePath(QString::fromLatin1(name)));
+                QVERIFY2(input.open(QIODevice::ReadOnly),qPrintable(input.fileName()));
+                const auto bytes=input.readAll();
+                const int id=QFontDatabase::addApplicationFont(input.fileName());
+                QVERIFY(id>=0); localFonts.append(id);
+                localFontInputs.append(QJsonObject{{"path",input.fileName()},{"id",id},
+                    {"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())},
+                    {"families",QJsonArray::fromStringList(QFontDatabase::applicationFontFamilies(id))}});
+            }
+        }
+#endif
+        const QString expectedContentFont=!baseline && QFontDatabase::families().contains("Segoe UI")
+            ? QStringLiteral("Segoe UI") : QString();
         const QDateTime copiedAt=QDateTime::fromString("2026-12-07T08:00:00Z",Qt::ISODate);
         const QString body=QStringLiteral("Paste extends system clipboard capacity and stores everything you copy on your Mac, iPhone, and iPad so you can use it whenever you need it again.\n\nAll data is securely stored locally on your devices and in your private iCloud for a real-time sync.");
         ClipboardBoardSession board("P03l-reference-light");
@@ -5169,13 +5193,18 @@ private slots:
                 QCOMPARE(bodyText->property("text").toString(),body);
                 QCOMPARE(bodyText->property("textFormat").toInt(),int(Qt::PlainText));
                 const QFont font=bodyText->property("font").value<QFont>();
-                QCOMPARE(font.family(),host.uiFontFamily());
+                QCOMPARE(font.family(),expectedContentFont.isEmpty() ? host.uiFontFamily() : expectedContentFont);
                 entry.insert("body",rectJson(itemRect(bodyText)));
                 entry.insert("bodyVisible",rectJson(visibleSceneRect(bodyText)));
                 entry.insert("bodyText",body); entry.insert("bodyFontFamily",font.family());
                 entry.insert("bodyFontResolvedFamily",QFontInfo(font).family());
                 entry.insert("bodyFontPixelSize",font.pixelSize()); entry.insert("bodyFontWeight",int(font.weight()));
                 entry.insert("bodyFontExactMatch",QFontInfo(font).exactMatch());
+                entry.insert("bodyLineHeight",bodyText->property("lineHeight").toReal());
+                entry.insert("bodyLineHeightMode",bodyText->property("lineHeightMode").toInt());
+                entry.insert("bodyLineCount",bodyText->property("lineCount").toInt());
+                entry.insert("bodyImplicitHeight",bodyText->implicitHeight());
+                entry.insert("viewportContentHeight",viewport->property("contentHeight").toReal());
             } else {
                 auto *image=visualItem(card,"cardImage"); QVERIFY(image);
                 QVERIFY(image->isVisible() && !visibleSceneRect(image).isEmpty());
@@ -5192,6 +5221,9 @@ private slots:
                     entry.insert("linkTitleVisible",rectJson(visibleSceneRect(title)));
                     entry.insert("linkTitleFontPixelSize",font.pixelSize());
                     entry.insert("linkTitleFontWeight",int(font.weight()));
+                    entry.insert("linkTitleFontFamily",font.family());
+                    entry.insert("linkTitleResolvedFamily",QFontInfo(font).family());
+                    entry.insert("linkTitleLineCount",title->property("lineCount").toInt());
                 }
             }
             cards.append(entry); renderedCards.append(card);
@@ -5200,8 +5232,52 @@ private slots:
         const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
         QVERIFY(QDir().mkpath(artifacts.path()));
         QVERIFY(frame.save(artifacts.filePath("p03l-reference-light.png"),"PNG"));
+        QJsonObject fadeEvidence;
+        if(!baseline) {
+            auto *note=renderedCards.at(2);
+            auto *viewport=visualItem(note,"cardContentViewport"); QVERIFY(viewport);
+            auto *fade=visualItem(note,"cardTextOverflowFade"); QVERIFY(fade);
+            QTRY_VERIFY(fade->isVisible()); QCOMPARE(fade->parentItem(),viewport);
+            QVERIFY(!fade->isEnabled()); QCOMPARE(fade->opacity(),qreal(1));
+            const QRect fadePixels=itemRect(fade).toAlignedRect().intersected(frame.rect());
+            QVERIFY(fade->setProperty("opacity",0)); QCoreApplication::processEvents();
+            QImage noFade; QTRY_VERIFY(!(noFade=window->grabWindow()).isNull());
+            QVERIFY(noFade.save(artifacts.filePath("p03o-notes-no-fade.png"),"PNG"));
+            QVERIFY(fade->setProperty("opacity",1)); QCoreApplication::processEvents();
+            QImage withFade; QTRY_VERIFY(!(withFade=window->grabWindow()).isNull());
+            QVERIFY(withFade.save(artifacts.filePath("p03o-notes-with-fade.png"),"PNG"));
+            int changed=0,brightenedInk=0,outside=0;
+            QRect changedBounds;
+            for(int y=0;y<frame.height();++y) for(int x=0;x<frame.width();++x) {
+                const QColor before=noFade.pixelColor(x,y),after=withFade.pixelColor(x,y);
+                if(before==after) continue;
+                ++changed; changedBounds=changedBounds.united(QRect(x,y,1,1));
+                if(!fadePixels.contains(x,y)) ++outside;
+                if(x<fadePixels.right()-10 && y>fadePixels.center().y()
+                    && before.lightness()<150 && after.lightness()>before.lightness()+20) ++brightenedInk;
+            }
+            QVERIFY(changed>20); QVERIFY(brightenedInk>20); QCOMPARE(outside,0);
+            // Deliver a synthetic wheel directly into the fade's lower region.
+            const auto point=fade->mapToScene(QPointF(fade->width()/2,fade->height()-4));
+            QWheelEvent wheel(point,window->mapToGlobal(point),QPoint(),QPoint(0,-120),
+                Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+            wheel.setTimestamp(QTest::lastMouseTimestamp+=20);
+            QCoreApplication::sendEvent(window,&wheel);
+            QTRY_VERIFY(viewport->property("contentY").toReal()>0);
+            const qreal wheelContentY=viewport->property("contentY").toReal();
+            QVERIFY(viewport->setProperty("contentY",viewport->property("contentHeight").toReal()-viewport->height()));
+            QTRY_VERIFY(viewport->property("atYEnd").toBool()); QTRY_VERIFY(!fade->isVisible());
+            QVERIFY(viewport->setProperty("contentY",0)); QTRY_VERIFY(fade->isVisible());
+            fadeEvidence={{"rect",rectJson(itemRect(fade))},{"changedPixels",changed},
+                {"brightenedBottomInkPixels",brightenedInk},{"changedOutsideFade",outside},
+                {"changedBounds",rectJson(changedBounds)},{"wheelContentY",wheelContentY},
+                {"hiddenAtBottom",true},{"restoredAtTop",true}};
+            QCOMPARE(exactMimePayloads(board.resolve(ids.at(2))),originalMime.value(ids.at(2)));
+        }
         const QFont windowFont=window->property("font").value<QFont>();
-        const QJsonObject evidence{{"schemaVersion",2},{"baseline",baseline},{"fixtureVersion","p03l-visible-title-v2"},
+        const QJsonObject evidence{{"schemaVersion",3},{"baseline",baseline},{"fixtureVersion","p03o-controlled-font-v3"},
+            {"fixtureLocalFontInputs",localFontInputs},{"fontRegistrationLifetime","This method only; removed after QuickPanelHost destruction."},
+            {"textOverflowFade",fadeEvidence},
             {"qtVersion",qVersion()},{"platform",QGuiApplication::platformName()},
             {"backendRequested",qEnvironmentVariable("QT_QUICK_BACKEND")},
             {"sceneGraphBackend",QQuickWindow::sceneGraphBackend()},
@@ -5224,6 +5300,7 @@ private slots:
         if(!baseline) {
             // Engineering targets use one reference-card-width normalization, not official DIP claims.
             QCOMPARE(list->property("spacing").toReal(),qreal(25));
+            QVERIFY(qAbs(itemRect(list).left()-itemRect(surface).left()-25)<=0.5);
             QVERIFY(qAbs(toolbarTopInset-17)<=0.5);
             QVERIFY(qAbs(toolbar->height()-30)<=0.5);
             QVERIFY(qAbs(pill->height()-30)<=0.5);
@@ -5239,6 +5316,8 @@ private slots:
                     const auto entry=cards.at(i).toObject();
                     QCOMPARE(entry.value("linkTitleFontPixelSize").toInt(),15);
                     QCOMPARE(entry.value("linkTitleFontWeight").toInt(),int(QFont::DemiBold));
+                    QCOMPARE(entry.value("linkTitleFontFamily").toString(),expectedContentFont.isEmpty() ? host.uiFontFamily() : expectedContentFont);
+                    if(!expectedContentFont.isEmpty()) QCOMPARE(entry.value("linkTitleLineCount").toInt(),1);
                 }
             }
         }

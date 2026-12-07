@@ -23,6 +23,8 @@ Rectangle {
     property string sourceBoardTitle: ""
     property real displayTimeMs: Date.now()
     readonly property bool shortCard: height < 176
+    readonly property bool referenceTextLayout: lightReferenceLayout && !shortCard
+    readonly property string contentFontFamily: referenceTextLayout ? tokens.cardContentFontFamily : tokens.uiFontFamily
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
     readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4 || kind === 5
@@ -55,6 +57,8 @@ Rectangle {
     readonly property bool coloredHeader: !compact
     readonly property bool linkMediaReady: link && imageAvailable
     readonly property int contentInset: shortCard ? 6 : 14
+    readonly property int textTopInset: referenceTextLayout && textContent && !imageAvailable
+        && caption.length === 0 ? contentInset - 3 : contentInset
     readonly property int photoInset: 0
     // Keep full-width fitted photos inside the round card's safe vertical band.
     readonly property int photoTopInset: compact ? radius : 0
@@ -221,7 +225,7 @@ Rectangle {
             : card.linkMediaReady ? card.compact ? 6 : 0 : card.contentInset
         anchors.rightMargin: anchors.leftMargin
         anchors.topMargin: card.coloredHeader
-            ? card.headerHeight + (card.photoReady ? card.photoTopInset : card.linkMediaReady ? 0 : card.contentInset)
+            ? card.headerHeight + (card.photoReady ? card.photoTopInset : card.linkMediaReady ? 0 : card.textTopInset)
             : card.photoReady ? (tokens.highContrast ? cardHeader.y + card.headerHeight : 0) + card.photoTopInset
                 : card.linkMediaReady ? tokens.highContrast ? cardHeader.y + card.headerHeight + 6 : 6
                 : card.headerHeight + card.contentInset + (card.shortCard ? 0 : 6)
@@ -240,6 +244,7 @@ Rectangle {
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: PanelScrollBar {
+                z: 2
                 policy: ScrollBar.AsNeeded
                 motionEnabled: card.tokens.motionEnabled
             }
@@ -370,6 +375,7 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: card.foreground
                         font.pixelSize: tokens.cardLinkTitleSize
+                        font.family: card.contentFontFamily
                         font.weight: card.lightReferenceLayout ? Font.DemiBold : Font.Bold
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
@@ -404,6 +410,7 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: card.secondary
                             font.pixelSize: tokens.cardTimeSize
+                            font.family: card.contentFontFamily
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -464,13 +471,21 @@ Rectangle {
                     }
                 }
                 Label {
+                    id: bodyText
                     objectName: "cardText"
                     visible: !card.file && !card.link && !card.photo && !card.swatch && !card.imageAvailable
                     text: entry.previewText
                     textFormat: Text.PlainText
                     color: card.foreground
                     font.pixelSize: tokens.cardTextSize
-                    lineHeight: tokens.bodyLineHeight
+                    font.family: card.contentFontFamily
+                    lineHeightMode: card.referenceTextLayout ? Text.FixedHeight : Text.ProportionalHeight
+                    lineHeight: card.referenceTextLayout ? tokens.cardTextLineHeight : tokens.bodyLineHeight
+                    onLineLaidOut: function(line) {
+                        // Adjust only the empty line box, never the display text or payload.
+                        if (card.referenceTextLayout && line.implicitWidth < 0.1)
+                            line.height *= 0.5
+                    }
                     wrapMode: Text.Wrap
                     maximumLineCount: card.shortCard ? 3 : card.lightReferenceLayout ? 9 : 6
                     elide: Text.ElideRight
@@ -542,6 +557,24 @@ Rectangle {
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
+        }
+    }
+    Rectangle {
+        objectName: "cardTextOverflowFade"
+        // Explicit visual parent bypasses Flickable's scrolling contentItem default.
+        parent: viewport
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Math.min(32, viewport.height)
+        z: 1
+        enabled: false
+        visible: card.referenceTextLayout && card.textContent && bodyText.visible
+            && bodyText.text.length > 0 && !card.imageAvailable && viewport.height > 0
+            && viewport.contentHeight > viewport.height + 0.5 && !viewport.atYEnd
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.rgba(card.color.r, card.color.g, card.color.b, 0) }
+            GradientStop { position: 1; color: card.color }
         }
     }
     Rectangle {

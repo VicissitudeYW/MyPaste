@@ -158,3 +158,5 @@ P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGenera
 
 
 P14l 为 QuickPanelHost 增加只读 selectionChangeNeedsPrune(roles) 判定。只有明确非空且全部属于 ImageUrlRole、IconUrlRole、FaviconUrlRole、PreviewStateRole 的通知可跳过选择快照。ClipboardQuickModel 仅将底层精确单个 PreviewStateRole 映射为这四个公开展示角色，因为刷新预览状态时仍会刷新已请求的图像缓存。空角色、未知或混合角色，以及带通用 ItemRole 的 updateItem 均继续公开全角色更新，保留身份、类型、别名和正文元信息的修剪。结构通知沿用原行为。正式证据与边界见 [P14l 报告](../docs/verification/p14l-presentation-selection-prune.md)。
+
+P03o普通浅色正文和链接的局部可用字体选择位于QML tokens/card内，宿主uiFontFamily及全局字体优先序不变。参考合成契约的方法作用域临时注册本机Segoe UI Regular/Semibold，host/engine销毁后移除；记录文件SHA、实际字体与行数、固定渐隐像素A/B和合成滚轮，不改变全局offscreen字体准备器。详见 [P03o报告](../docs/verification/p03o-light-card-polish.md)。

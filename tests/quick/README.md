@@ -306,3 +306,7 @@ P14m 的 `widgetsPreviewCloseInvalidatesPending` 覆盖首显前 reject/close/QW
 P04w 新增独立 Qt Quick Test 文件 `tst_itemEditorFocus.qml`，相对导入真实 `PanelItemEditor`。两个方法分别以新建、纯文本、富文本数据核对正反 Tab 完整链和草稿保持，以及普通 Return 换行与 Ctrl+Return 单次派发。真实 open 入口使正文先获得焦点，按键均交给当前焦点控件。宿主记录器核对身份、正文或 HTML 和版本，磁盘持久化由既有编辑契约覆盖。
 
 Qt 与匹配 MinGW 的 bin 加入 PATH 后，可运行 `qmltestrunner.exe -input tests/quick/tst_itemEditorFocus.qml`。本片通过 Hidden/CreateNoWindow、offscreen/software、显式平台插件路径及独立临时目录执行，完整首轮源码、计数与边界见 [P04w 报告](../../docs/verification/p04w-item-editor-tab.md)。
+
+P03o新增 `tst_cardLightPolish.qml`，直接导入真实tokens/card，覆盖浅色padding门禁、原文/PlainText/计数、固定行高与半高空行、固定渐隐及滚轮穿透、滚到底消失和回顶恢复、动态内容/高度，以及短卡、Compact、深色、高对比和媒体类型排除。另以九组数据核对无标题/无媒体正文顶部11 DIP及其他路径原留白。该Windows夹具局部FontLoader读取本机字体，使用原生Qt Quick Test合成事件，不操作物理输入。运行入口为 `qmltestrunner.exe -input tests/quick/tst_cardLightPolish.qml`，保持Hidden/offscreen/software及独立TEMP。
+
+`cardsMatchLightReferenceGeometryAndContent` 升为P03o v3观察器：同方法局部加载并最终释放Segoe UI Regular/Semibold，修前/修后字体可用条件一致，保存真实字体文件SHA与逐卡几何/实际行数。普通正文渐隐以同状态opacity0/1真实帧检查墨迹变浅和差异边界，再验证渐隐下部合成滚轮、到底消失与回顶恢复；原MIME、稳定ID、原文及完整Fit断言保留。完整修前源归档、失败轮次、定向filter和最终结果见 [P03o报告](../../docs/verification/p03o-light-card-polish.md)。

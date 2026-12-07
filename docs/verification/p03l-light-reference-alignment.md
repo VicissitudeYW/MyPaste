@@ -53,7 +53,7 @@ v2 before正常构建253003ms、exit0，二进制SHA256 `fc73992661a99b1701ba48c
 - 宣传合成图含壁纸、原生半透明材质和设备外壳；不将背景差异混入卡片几何或纯色的结论。
 - Compact/深色精确收敛P03m、Windows原生材质/真实DPI P03n、其他窗口P04aa和动效P14n保持后续。离屏DPR1不是实际Windows缩放验收。
 - Context7的Qt 6.11无独立索引，返回current文档；另只读访问Qt 6.11官方Layout/Image页均HTTP200，页标题为6.11.3，而实际工具链为6.11.2。相关margins和PreserveAspectFit语义交叉核对，不升级依赖。记录见 `build/p03l/qt-official-crosscheck.json`。
-- 收尾另用搜索引擎交叉检索Qt官方Text/Image页；结果涉及current与6.11页面，不以搜索摘要标题推断本机版本或精确6.11索引覆盖。Context7行高记录为 `build/p03l/qt-text-context7.json`，搜索记录为 `build/p03l/qt-web-search-crosscheck.json`。
+- 证据更正（P03o承接时）：`build/p03l/qt-web-search-crosscheck.json` 是手写摘要，不能证明其中声称的 `web.run` 搜索实际执行，撤回原“收尾已搜索”表述。Context7行高记录仍为 `build/p03l/qt-text-context7.json`。P03o已补做真实Bing搜索及Qt 6.11 Text/QFontMetricsF/Rectangle官方页只读交叉检查，实际HTTP状态、原始HTML和摘要见 `build/p03o/docs/approved/official-web-crosscheck.json`；未覆盖或改写旧记录。该更正不改变本片构建、契约及像素原始结果。
 
 正常构建入口：`pwsh -NoProfile -File tools/windows/build.ps1 -Configuration Debug -WithTests -WithQuick -Parallel 4`。
 
