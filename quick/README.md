@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P03j 的普通卡片采用来源应用彩色双行头部，Compact 采用单行头部。Main 的普通工具栏、留白、半透明表面和随卡高增长的卡宽由 `PanelTokens` 提供。卡宽上限为 320 DIP，根高度低于 320 DIP 使用 Compact，极矮布局以 240 DIP 为阈值，筛选展开且高度低于 360 DIP 时同样压缩留白以保留正文。卡片媒体继续消费现有只读展示角色、缓存 URL 和稳定条目身份，完整图片使用自然比例 Fit 与纵向内容滚动。正常入口的整屏浅深及短窗结果见 [P03j 对照报告](../docs/verification/p03j-paste-panel-and-cards.md)。
+
 P07k 在共享看板表单的颜色 Button 上设置 `autoExclusive: true`，同一 `Row` 下的按钮互斥，重复键盘或鼠标激活当前色维持其 `checked`。颜色显示绑定 `selectedColor`，`onClicked` 更新该值，创建与编辑保存消费此色值。
 
 P04y 的看板新建与编辑表单在 QML 背景内使用 `boardColorKeyboardFocusRing:<index>` 呈现已选颜色的键盘焦点，条件为 `checked && visualFocus`。轮廓采用 4 DIP 内缩、1 DIP 描边和选中点已有的 `#15151b`，颜色数据与选择通过 `boardPalette`、`selectedColor` 和既有 `onClicked` 绑定。内圈尺寸由 24×24 DIP 背景内锚点计算。
@@ -28,7 +30,7 @@ P04h 的相对时间由 Main 的共享 `displayTimeMs` 驱动，各卡片使用�
 
 P04g 的主面板状态同时保存文本与 `StatusTone`。成功完成加入看板、撤销、Paste Stack 入队或复制、图片处理和文件保存时使用 `Success`，图片处理中与重复加入看板使用 `Info`，其余非空调用默认 `Error`。空文本统一复位为 `Info`，文本或语义变化均发送 `statusChanged`。C++ 可读取 `statusTone()`，QML 通过只读 `statusIsError` 选择已有错误色或中性色。
 
-P04s 由 `ClipboardCard.photoReady` 将图片就绪布局接到现有缓存 provider。图片按 `Image.implicitWidth/implicitHeight` 比例取得自然高度，内容视口以纵向滚动揭示完整缩略图和别名。卡片内边距为 8 DIP，类型、时间、置顶和来源图标使用固定叠层，`photoHeaderBacking` 在普通主题配约 75% 不透明黑底与白字，高对比配 `tokens.card`、`headerForeground` 和 `headerSecondary` 的系统色。来源文字固定在卡片底部，分隔线随图片就绪隐藏，标题继续承担原拖动手柄和悬停提示入口。实际构建、定向结果与原生边界见 [P04s报告](../docs/verification/p04s-photo-card-composition.md)。
+P04s 建立的自然比例图片与滚动预览路径由 P03j 沿用。普通模式将来源配色卡头放在图片上方，Compact 使用固定单行头部，来源图标跟随真实缓存状态切换。高对比配色使用系统卡底与文字色。此前 8 DIP 留边、叠层背板与固定来源页脚的历史布局见 [P04s报告](../docs/verification/p04s-photo-card-composition.md)。
 
 P04c 让卡片来源图标按 provider 实际加载状态切换。非 `Ready` 状态使用既有通用图标，真实缓存与失效 token 的浅深主题回归见 [P04c](../docs/verification/p04c-source-icon-fallback.md)。
 
@@ -43,7 +45,7 @@ P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `C
 - QuickPanelHost：窗口/选择/托盘与稳定ID命令，显示前固定目标；Windows 上由当前前台 Quick 面板主动关闭时，确认保存的 HWND/PID/TID 未变化后恢复唤起前窗口；失焦隐藏不抢焦点，发布成功继续由共同粘贴控制器处理恢复与发送。发布确认才隐藏/调用共同粘贴控制器/重排，失败保留面板，隐藏/切板块/搜索/销毁取消等待。日常桌面集成下，失焦延时隐藏只适用于当前显示周期已实际激活的面板；尚未获得前台激活的启动显示继续留在屏幕上，旧周期的延时回调不能关闭新唤起面板。该判定集中在QuickPanelVisibilityPolicy并有纯策略契约。P02b接口navigationBoards只含boardId/title/kind/color：Clipboard、Stared使用既有常量、颜色及中文显示名，未知ID原样显示为普通板块，命令始终保留原ID。
 - QuickPanelPresentation：仅几何/字体纯策略。以Qt DIP计算16边距、360首选高度并约束小工作区，支持负坐标且不再限制1280宽；字体优先实际可用的PingFang SC/苹方-简等，缺失时采用已安装回退。QuickPanelHost只向自身QML暴露uiFontFamily，不全局改Widgets字体。
 
-Quick 面板支持拖动上缘调整高度，底边锚定当前显示器工作区。宿主在本次运行内保留首选高度，并在较矮的工作区裁剪显示高度。低于 240 DIP 时使用紧凑布局。P03c 的 QML 握柄在顶部留白内悬停揭示，绘制位置与完整上缘命中区分别计算，正常及紧凑模式都受表面边界约束。
+Quick 面板支持拖动上缘调整高度，底边锚定当前显示器工作区。宿主在本次运行内保留首选高度，并在较矮的工作区裁剪显示高度。低于 240 DIP 时使用紧凑布局，筛选展开且低于 360 DIP 时继续压缩内容留白。P03c 的 QML 握柄在顶部留白内悬停揭示，绘制位置与完整上缘命中区分别计算，正常及紧凑模式都受表面边界约束。
 
 P05f 的 `QuickPanelHost.selectionEntries()` 按当前展示代理行序一次返回含 `boardId`、`itemId`、`contentType` 与 `alias` 的轻量列表，使用已有 ResultBoardIdRole、ItemIdRole、TypeRole 和 AliasRole。alias 由模型轻元信息截断到 512 字符，供 P05g 重命名初值读取。该列表供范围选择、列表全选和模型变化后的身份修剪使用，选择域覆盖当前模型内视口外的行。QML 以来源看板和稳定条目 ID 保存锚点与 lead，Text、Link、RichText、File 可进入显式多选，消费继续沿用 pasteItems 与 pasteSearchResults。新增选择输入检查面板显示、列表焦点、弹层、搜索预编辑与查询同步状态。两组定向契约及执行边界由 tests/quick/README.md 和主流程切片报告登记。
 

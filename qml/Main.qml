@@ -24,6 +24,7 @@ ApplicationWindow {
     property bool motionEnabled: !tokens.highContrast && panel.animationsEnabled
         && GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool shortPanel: height < 240
+    readonly property bool compactContentLayout: shortPanel || (filterToggle.checked && height < 360)
     readonly property bool presentationVisible: panel.presentationVisible
     property real displayTimeMs: Date.now()
     readonly property bool entering: motionEnabled && presentationVisible
@@ -1605,12 +1606,12 @@ ApplicationWindow {
     ColumnLayout {
         id: panelContent
         anchors.fill: panelSurface
-        anchors.margins: Math.min(root.shortPanel ? 10 : tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
-        spacing: root.shortPanel ? 8 : tokens.groupGap
+        anchors.margins: Math.min(root.compactContentLayout ? 10 : tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
+        spacing: root.compactContentLayout ? 8 : tokens.groupGap
         PanelToolbar {
             id: toolbar
             Layout.fillWidth: true
-            Layout.preferredHeight: tokens.toolbarHeight
+            Layout.preferredHeight: root.compactContentLayout ? 36 : tokens.toolbarHeight
             Layout.minimumHeight: 0
             tokens: root.presentationTokens
             navigationBoards: panel.navigationBoards
@@ -1660,7 +1661,7 @@ ApplicationWindow {
                 id: filterToggle
                 objectName: "searchFiltersToggle"
                 visible: root.searchFiltersAvailable
-                Layout.preferredHeight: root.shortPanel ? 24 : 28
+                Layout.preferredHeight: root.compactContentLayout ? 24 : 28
                 checkable: true
                 text: panel.searchFiltersActive ? qsTr("已筛选") : qsTr("筛选")
                 Accessible.name: qsTr("搜索筛选")
@@ -1669,7 +1670,7 @@ ApplicationWindow {
             Button {
                 objectName: "globalSearchToggle"
                 visible: root.hasSearchCriteria || filterToggle.checked
-                Layout.preferredHeight: root.shortPanel ? 24 : 28
+                Layout.preferredHeight: root.compactContentLayout ? 24 : 28
                 checkable: true
                 checked: !!panel.globalSearchEnabled
                 text: qsTr("搜索所有看板")
@@ -1685,7 +1686,7 @@ ApplicationWindow {
             Layout.maximumWidth: 620
             Layout.alignment: Qt.AlignRight
             visible: filterToggle.checked
-            controlHeight: root.shortPanel ? 24 : 28
+            controlHeight: root.compactContentLayout ? 24 : 28
             typeOptions: panel.searchTypeOptions || []
             sourceOptions: []
             periodOptions: panel.searchPeriodOptions || []
@@ -1780,14 +1781,14 @@ ApplicationWindow {
                 }
                 multiSelected: root.selectionIndex(sourceBoardId, stableId) >= 0
                 selectionEnabled: root.canChangeSelection(false)
-                compact: root.shortPanel
+                compact: root.height < 320
                 reorderEnabled: !root.showingGlobalResults && root.boardKind === "board"
                 nativeDragEnabled: !!panel.nativeItemDragEnabled
                 tokens: root.presentationTokens
                 current: ListView.isCurrentItem
                 keyboardFocused: cards.activeFocus
                 width: Math.min(tokens.cardWidth, cards.width,
-                    Math.max(tokens.cardMinimumWidth, cards.height * 0.94))
+                    Math.max(tokens.cardMinimumWidth, cards.height - (cards.height > 80 ? 10 : 0)))
                 height: Math.max(1, cards.height - (cards.height > 80 ? 10 : 0))
                 function requestCardPreview() {
                     if (root.showingGlobalResults) panel.prepareBoardPreview(sourceBoardId, stableId)

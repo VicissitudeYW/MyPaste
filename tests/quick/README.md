@@ -1,5 +1,11 @@
 # P02应用与Quick契约
 
+P03j 适配现有视觉契约。普通卡使用双行彩色类型/时间头和右侧大来源图标，compact 卡保留同行基线。普通来源页脚与分隔线隐藏，来源信息继续保留在展示角色中，跨看板来源按现有入口呈现。图片保持 PreserveAspectFit、按实际宽度与缓存图比例得到自然高度，严格 RGB 四边采样和短卡正文滚动可达检查继续执行。高对比检查普通卡头的 highlight/highlightedText 配对、正文系统色以及关闭后的恢复，微信普通来源彩色头与 compact 底色分别断言。
+
+`cardsUseTypeSpecificLayoutsAndLiteralTitles` 同方法保留 1440×360 的 `p02c-types-light.png`、`p02c-types-dark.png`，增加 1440×300 的 `p03j-types-compact-light.png`、`p03j-types-compact-dark.png`。P03j after 精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=cardsUseTypeSpecificLayoutsAndLiteralTitles,shortCardsKeepHeaderTimeAndBodyVisible,photoCardsKeepThumbnailEdgesAtDifferentHeights,quickHighContrastPaletteMapsAndRestores,toolbarSelectedBoardTitlesStayReadableInCompactSearchLayout,quickNarrowSearchFiltersRemainReadableAndKeyboardReachable`。本轮构建与 Hidden/offscreen/software 隔离运行结果由主流程登记，以下 P04s 等段落保留对应历史时点的几何与执行记录。
+
+P03j 审查回归在既有方法内补充展开过滤区的 800×240、800×260 与 800×280 几何，要求卡片区至少 64 DIP，卡头和正文可见后恢复原尺寸。四边图片方法额外运行一组 compact 高对比色板，按实际头部下沿检查图像起点，保留 RGB 各通道差值小于 20 的采样；同方法以一个缺缩略图实例检查 `<b>photo</b>` 别名及字面来源 tooltip 的 PlainText 和正文可达。构建与运行结果由主流程登记。
+
 P04v 新增单方法 `settingsShortcutTextRemainsFullyVisible`，为浅深主题分别创建独立的真实完整设置窗口，检查默认 `Ctrl+Shift+V` 与使用 `Qt::META` 生成的长组合 `Ctrl+Meta+Shift+F12`。内部 `QLineEdit::displayText()` 必须逐字等于当前组合的 `NativeText`，polished 字体的完整文字及光标必须容纳于实际样式内容区与文本边距内，字段通过正反 Tab 可达并完整揭示，横向滚动范围为零。每种组合分别把光标置于首尾并保存实际输入框 PNG，按 DPR 映射排除两个光标矩形后比较其余像素，要求文字不随光标横滚。
 
 同方法经正常 `editingFinished` 保存入口拒绝裸键并恢复已保存的长组合，核对外层 `keySequenceChanged` 被阻塞时内部文字和宽度仍完整更新。内部字体通过局部样式放大，先以 `QTRY` 断言实际字号达到原字号 1.5 倍的取整值且确实增大，再检查重新测量，并在 Tab 离开后的失焦留白下再次核对文字区域。每个主题保留默认、长组合、恢复值与放大字体的首尾帧及一张完整设置帧，文件名均以 `p04v-light-` 或 `p04v-dark-` 开头，日志保留实际 NativeText、字体、外层及内部尺寸、文字区域、首尾光标和变化像素数。

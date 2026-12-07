@@ -11,28 +11,35 @@ QtObject {
     property string uiFontFamily: ""
     property bool motionEnabled: false
     readonly property int shadowInset: 8
-    readonly property int panelRadius: 28
-    readonly property int panelPadding: 18
-    readonly property int groupGap: 14
-    readonly property int cardWidth: 238
+    readonly property int panelRadius: 32
+    readonly property int panelPadding: 26
+    readonly property int groupGap: 28
+    readonly property int cardWidth: 320
     readonly property int cardMinimumWidth: 184
     readonly property int cardRadius: 18
     readonly property int cardSectionGap: 8
     readonly property int cardContentGap: 10
+    readonly property int cardHeaderHeight: 48
+    readonly property int cardTypeSize: 16
+    readonly property int cardTimeSize: 13
+    readonly property int cardBodySize: 17
+    readonly property int cardTitleSize: 19
+    readonly property int cardFileLabelSize: 15
     readonly property int smallSize: 12
     readonly property int bodySize: 14
     readonly property int titleSize: 16
     readonly property int brandSize: 18
     // Local visual comparison values, not measurements of proprietary UI.
-    readonly property int toolbarHeight: 36
-    readonly property int toolbarPillHeight: 32
-    readonly property int toolbarIconSize: 18
-    readonly property int toolbarGap: 8
+    readonly property int toolbarHeight: 40
+    readonly property int toolbarPillHeight: 36
+    readonly property int toolbarIconSize: 20
+    readonly property int toolbarGap: 10
+    readonly property int toolbarTextSize: 16
     readonly property int searchMaximumWidth: 280
     readonly property real bodyLineHeight: 1.3
     readonly property real disabledOpacity: 0.4
-    readonly property color surface: highContrast ? contrastPalette.window : dark ? "#f02b2b30" : "#edf2f2f5"
-    readonly property color surfaceBorder: highContrast ? contrastPalette.windowText : dark ? "#38ffffff" : "#cfffffff"
+    readonly property color surface: highContrast ? contrastPalette.window : dark ? "#d02b2b30" : "#c8f2f2f5"
+    readonly property color surfaceBorder: highContrast ? contrastPalette.windowText : dark ? "#24ffffff" : "#70ffffff"
     readonly property color card: highContrast ? contrastPalette.window : dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: highContrast ? contrastPalette.windowText : dark ? "#5c5c65" : "#d7d7dd"
     readonly property color note: highContrast ? contrastPalette.window : dark ? "#3c392f" : "#fff4d0"

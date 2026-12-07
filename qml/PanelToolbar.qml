@@ -30,23 +30,27 @@ Item {
     }
     readonly property bool compactToolbar: width <= 240
     readonly property real toolbarGap: compactToolbar ? 4 : tokens.toolbarGap
-    readonly property real navigationButtonPadding: compactToolbar ? 8 : 12
-    readonly property real navigationButtonSpacing: compactToolbar ? 4 : 7
+    readonly property real navigationButtonPadding: compactToolbar ? 8 : 14
+    readonly property real navigationButtonSpacing: compactToolbar ? 4 : 8
+    readonly property int pillHeight: compactToolbar ? 32 : tokens.toolbarPillHeight
+    readonly property int iconSize: compactToolbar ? 18 : tokens.toolbarIconSize
+    readonly property int textSize: compactToolbar ? tokens.bodySize : tokens.toolbarTextSize
+    readonly property int boardDotSize: compactToolbar ? 9 : 11
     readonly property int trailingButtonCount: createTextButton.visible ? 3 : 2
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
-        + (selectedBoardKind === "history" ? tokens.toolbarIconSize : 9) + 2
+        + (selectedBoardKind === "history" ? toolbar.iconSize : boardDotSize) + 2
     readonly property real searchMinimumWidth: search.text.length > 0
         || search.preeditText.length > 0 || search.inputMethodComposing
-        ? search.leftPadding + search.rightPadding + tokens.toolbarIconSize
-        : tokens.toolbarPillHeight
+        ? search.leftPadding + search.rightPadding + toolbar.iconSize
+        : toolbar.pillHeight
     readonly property real searchWidth: searchExpanded
         ? Math.max(searchMinimumWidth, Math.min(tokens.searchMaximumWidth, width * 0.43,
-            Math.max(tokens.toolbarPillHeight, width - Math.min(selectedBoardButtonWidth, width * 0.5)
-                - trailingButtonCount * tokens.toolbarPillHeight - (trailingButtonCount + 1) * toolbarGap)))
-        : tokens.toolbarPillHeight
+            Math.max(toolbar.pillHeight, width - Math.min(selectedBoardButtonWidth, width * 0.5)
+                - trailingButtonCount * toolbar.pillHeight - (trailingButtonCount + 1) * toolbarGap)))
+        : toolbar.pillHeight
     readonly property real availableNavigationWidth: Math.max(0,
-        width - searchWidth - trailingButtonCount * tokens.toolbarPillHeight
+        width - searchWidth - trailingButtonCount * toolbar.pillHeight
             - (trailingButtonCount + 1) * toolbarGap)
     signal boardSelected(string boardId)
     signal searchCommitted(string text)
@@ -85,7 +89,7 @@ Item {
         id: selectedBoardTitleMetrics
         text: toolbar.selectedBoardTitle
         font.family: toolbar.tokens.uiFontFamily
-        font.pixelSize: toolbar.tokens.bodySize
+        font.pixelSize: toolbar.textSize
         font.weight: Font.Medium
     }
 
@@ -99,15 +103,15 @@ Item {
             objectName: "searchField"
             anchors.verticalCenter: parent.verticalCenter
             width: toolbar.searchWidth
-            height: toolbar.tokens.toolbarPillHeight
+            height: toolbar.pillHeight
             font.family: toolbar.tokens.uiFontFamily
-            font.pixelSize: toolbar.tokens.bodySize
+            font.pixelSize: toolbar.textSize
             color: toolbar.tokens.ink
             placeholderText: toolbar.searchExpanded ? qsTr("搜索已载入条目") : ""
             placeholderTextColor: toolbar.tokens.muted
             selectByMouse: true
             focus: true
-            leftPadding: toolbar.tokens.toolbarPillHeight
+            leftPadding: toolbar.pillHeight
             rightPadding: clearSearch.visible ? clearSearch.width + 4 : 8
             topPadding: 0
             bottomPadding: 0
@@ -126,9 +130,9 @@ Item {
             }
             PanelIcon {
                 anchors.left: parent.left
-                anchors.leftMargin: (toolbar.tokens.toolbarPillHeight - width) / 2
+                anchors.leftMargin: (toolbar.pillHeight - width) / 2
                 anchors.verticalCenter: parent.verticalCenter
-                size: toolbar.tokens.toolbarIconSize
+                size: toolbar.iconSize
                 color: toolbar.tokens.ink
                 name: "search"
             }
@@ -171,7 +175,7 @@ Item {
                 contentItem: PanelIcon {
                     name: "clear"
                     color: toolbar.tokens.muted
-                    size: toolbar.tokens.toolbarIconSize
+                    size: toolbar.iconSize
                     opacity: clearSearch.enabled ? 1 : toolbar.tokens.disabledOpacity
                 }
                 padding: 5
@@ -197,9 +201,9 @@ Item {
             property real measuredContentWidth: toolbar.availableNavigationWidth
             function measureContent() { measuredContentWidth = contentWidth }
             width: Math.min(toolbar.availableNavigationWidth, measuredContentWidth)
-            height: toolbar.tokens.toolbarPillHeight
+            height: toolbar.pillHeight
             orientation: ListView.Horizontal
-            spacing: toolbar.tokens.toolbarGap
+            spacing: toolbar.toolbarGap
             // Buffer against the last deferred content measurement so clipped
             // boards can participate in the Tab chain without feeding the
             // ListView's contentWidth back into its own layout synchronously.
@@ -215,7 +219,7 @@ Item {
                 required property var modelData
                 objectName: "boardButton:" + modelData.boardId
                 width: Math.min(implicitWidth, toolbar.availableNavigationWidth)
-                height: toolbar.tokens.toolbarPillHeight
+                height: toolbar.pillHeight
                 leftPadding: toolbar.navigationButtonPadding
                 rightPadding: toolbar.navigationButtonPadding
                 topPadding: 0
@@ -250,25 +254,25 @@ Item {
                     PanelIcon {
                         visible: boardButton.modelData.kind === "history"
                         anchors.verticalCenter: parent.verticalCenter
-                        size: toolbar.tokens.toolbarIconSize
+                        size: toolbar.iconSize
                         color: toolbar.tokens.ink
                         name: "history"
                     }
                     Rectangle {
                         visible: boardButton.modelData.kind !== "history"
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 9; height: 9; radius: 4.5
+                        width: toolbar.boardDotSize; height: toolbar.boardDotSize; radius: width / 2
                         color: boardButton.modelData.color
                     }
                     Text {
                         id: boardTitle
                         width: Math.max(0, boardButton.availableWidth - (boardButton.modelData.kind === "history"
-                            ? toolbar.tokens.toolbarIconSize : 9) - boardButton.spacing)
+                            ? toolbar.iconSize : toolbar.boardDotSize) - boardButton.spacing)
                         anchors.verticalCenter: parent.verticalCenter
                         text: boardButton.text
                         textFormat: Text.PlainText
                         font.family: toolbar.tokens.uiFontFamily
-                        font.pixelSize: toolbar.tokens.bodySize
+                        font.pixelSize: toolbar.textSize
                         font.weight: boardButton.checked ? Font.Medium : Font.Normal
                         color: toolbar.tokens.ink
                         elide: Text.ElideRight
@@ -278,7 +282,7 @@ Item {
                 // measured width lands on a fractional pixel is not marked
                 // truncated at the compact navigation boundary.
                 implicitWidth: boardTitle.implicitWidth + leftPadding + rightPadding + spacing
-                    + (modelData.kind === "history" ? toolbar.tokens.toolbarIconSize : 9) + 2
+                    + (modelData.kind === "history" ? toolbar.iconSize : toolbar.boardDotSize) + 2
                 background: Rectangle {
                     objectName: "boardButtonBackground:" + boardButton.modelData.boardId
                     radius: height / 2
@@ -343,12 +347,12 @@ Item {
             objectName: "createTextItemButton"
             anchors.verticalCenter: parent.verticalCenter
             visible: toolbar.width >= 480
-            width: toolbar.tokens.toolbarPillHeight
-            height: toolbar.tokens.toolbarPillHeight
+            width: toolbar.pillHeight
+            height: toolbar.pillHeight
             enabled: !search.inputMethodComposing
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
-            padding: (width - toolbar.tokens.toolbarIconSize) / 2
+            padding: (width - toolbar.iconSize) / 2
             Accessible.name: qsTranslate("PanelItemEditor", "新建文本")
             ToolTip {
                 visible: createTextButton.hovered
@@ -359,7 +363,7 @@ Item {
             contentItem: PanelIcon {
                 name: "file"
                 color: toolbar.tokens.muted
-                size: toolbar.tokens.toolbarIconSize
+                size: toolbar.iconSize
                 opacity: createTextButton.enabled ? 1 : toolbar.tokens.disabledOpacity
             }
             background: Rectangle {
@@ -378,11 +382,11 @@ Item {
             id: createButton
             objectName: "createBoardButton"
             anchors.verticalCenter: parent.verticalCenter
-            width: toolbar.tokens.toolbarPillHeight
-            height: toolbar.tokens.toolbarPillHeight
+            width: toolbar.pillHeight
+            height: toolbar.pillHeight
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
-            padding: (width - toolbar.tokens.toolbarIconSize) / 2
+            padding: (width - toolbar.iconSize) / 2
             Accessible.name: qsTr("新建看板")
             ToolTip {
                 visible: createButton.hovered
@@ -414,8 +418,8 @@ Item {
             id: pasteStackButton
             objectName: "pasteStackButton"
             anchors.verticalCenter: parent.verticalCenter
-            width: toolbar.tokens.toolbarPillHeight
-            height: toolbar.tokens.toolbarPillHeight
+            width: toolbar.pillHeight
+            height: toolbar.pillHeight
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
             padding: 4
@@ -429,7 +433,7 @@ Item {
             contentItem: Item {
                 PanelIcon {
                     anchors.centerIn: parent
-                    size: toolbar.tokens.toolbarIconSize
+                    size: toolbar.iconSize
                     color: toolbar.tokens.ink
                     name: "clipboard"
                 }

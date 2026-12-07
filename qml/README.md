@@ -1,5 +1,9 @@
 # Quick底部面板
 
+P03j 按 Paste 官网普通模式与 Compact Mode 的参考图调整整体排版。普通卡片显示按来源应用配色的双行卡头、右侧大图标和内容区，紧凑模式使用单行类型与时间。常规来源信息由头部图标、提示及可访问名称提供，跨看板结果另显示来源看板。链接采用上方媒体、底部标题和域名的组合。图片保持缓存完整比例并可纵向滚动查看。
+
+面板表面使用浅色 alpha 200、深色 208，内边距 26 DIP、组间距 28 DIP、圆角 32 DIP。普通工具栏高 40 DIP，胶囊高 36 DIP，工具栏字号 16 DIP，宽度不超过 240 DIP 时缩小控件与留白。卡宽按可用卡高计算并限制在 184–320 DIP，根高度低于 320 DIP 使用 Compact 卡头，低于 240 DIP 进一步压缩面板留白。尺寸来自官方宣传图的相对比例拟合，Windows 原生材质与物理 DPI 的呈现须按实际环境核对。当前截图及差异记录见 [P03j 对照报告](../docs/verification/p03j-paste-panel-and-cards.md)。
+
 P07k 的看板颜色按钮设置 `autoExclusive: true`，由同一 `Row` 下的颜色按钮维持单选。重复按 Space 或点击当前颜色时维持 `checked`，选中点与聚焦时的 P04y 内圈据此显示。颜色切换通过 `onClicked` 更新 `selectedColor`，创建与编辑保存读取该色值。
 
 P04y 的新建与编辑看板共用表单在已选颜色按钮持有键盘焦点时显示透明内圈。内圈位于 24×24 DIP 按钮背景内，向内 4 DIP、描边 1 DIP，复用选中点的 `#15151b`。`boardColorKeyboardFocusRing:<index>` 定位各色块内圈，显隐条件为 `checked && visualFocus`。4 DIP 内缩和 1 DIP 描边为沿用 P03h 的工程选择。
@@ -30,7 +34,7 @@ P04g 的 `panelStatus` 通过宿主 `statusIsError` 选择提示色。错误使�
 
 P04c 按来源 Image 的实际 `Ready` 状态显示应用图标。空地址、加载中或加载失败时显示既有通用剪贴板图标，成功后恢复应用图标。沿用右上角布局与 22/18 DIP 尺寸，验证见 [P04c](../docs/verification/p04c-source-icon-fallback.md)。
 
-P04s 的图片卡在预览 `Ready` 后使用 8 DIP 内边距，按缓存缩略图的隐式宽高比例分配自然高度，图片继续以 `PreserveAspectFit` 完整显示并沿内容视口纵向滚动。类型、相对时间、置顶与来源图标由唯一的 `cardDragHandle` 固定叠在图片上方，`photoHeaderBacking` 使用约 75% 不透明黑底与白字，高对比时配对系统卡底与文字色。别名沿用卡片正文配色并随图片滚动，来源文字固定在底部，图片就绪时隐藏分隔线。8 DIP 留边、标题位置与背板尺寸为本地布局选择。实际画面与定向结果见 [P04s报告](../docs/verification/p04s-photo-card-composition.md)。
+图片预览的自然比例与完整 Fit 路径始于 P04s，P03j 将普通卡头改为独立彩色双行区域，并将图片移到卡头下方。Compact 使用单行头部。缩略图继续沿内容视口滚动，`cardDragHandle` 承担原拖动入口，来源应用说明通过提示和可访问名称提供。此前叠层背板与页脚的历史画面见 [P04s报告](../docs/verification/p04s-photo-card-composition.md)。
 
 P04b 让 `ClipboardCard` 完整 fit 已塑形的图片缩略图，常规图与带透明留边长图均按原比例显示。较矮的内容视口继续通过既有纵向滚动查看，合成边缘像素检查见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
 
@@ -38,7 +42,7 @@ P04b 让 `ClipboardCard` 完整 fit 已塑形的图片缩略图，常规图与�
 
 Main.qml是独立ApplicationWindow，资源qrc:/p02/qml/Main.qml；无边框透明Tool顶层、圆角半透明底层和GPU软阴影，Basic Controls、横向卡片、板块选择、搜索及失败/空状态。没有用桌面截图伪造模糊，真实原生材质仍留P02d验收；software渲染不加载阴影。
 
-PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面板/卡片半径、留白、字阶、行距及深浅色；同目录资源一起打包。根ApplicationWindow.font使用宿主从Qt字体库选择的uiFontFamily，显式属性传播给所有Controls；字号12/14/16/18逻辑像素，400/500/600字重。未安装苹方时明确回退，不打包本机字体文件，也不改Widgets全局字体。8 DIP透明阴影留边在宿主矩形内，16 DIP宿主边距不是Paste官方测量值。
+PanelTokens.qml是普通QtObject（颜色类型从QtQuick导入），集中面板/卡片半径、留白、字阶、行距及深浅色；同目录资源一起打包。根ApplicationWindow.font使用宿主从Qt字体库选择的uiFontFamily，显式属性传播给所有Controls；基础字号12/14/16/18逻辑像素，卡片与工具栏使用各自的字阶，400/500/600字重。未安装苹方时明确回退，不打包本机字体文件，也不改Widgets全局字体。8 DIP透明阴影留边在宿主矩形内，16 DIP宿主边距不是Paste官方测量值。
 
 P03f 由 Main 将宿主的 `panel.contrastPalette` 传入 PanelTokens，旧宿主缺少该属性时使用空 map。空 map 沿用当前浅深主题。`active` 为真时，普通表面、卡片和控件使用不透明的系统 `window`，文字、弱字、品牌文字、错误和普通边框使用 `windowText`，强调色使用 `highlight`。颜色卡样本继续按实际内容色和既有黑白前景计算呈现。
 

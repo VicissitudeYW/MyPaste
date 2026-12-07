@@ -3,6 +3,12 @@
 > 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
+- [x] P03j｜按官方参考收敛主面板与类型卡片整体样式。
+  - 普通双行彩色卡头、Compact同行、居中导航、面板比例、链接/文件/图片布局已收敛。三轮正常Quick Debug均exit0，最终六方法8/0/0、QtTest内3734ms/runner外5883ms、QWARN0，四张最终浅深/Compact图已查看，所属进程退出。
+  - 两组独立Verifier及干净Skeptic均规格/质量PASS，四项P2已合批修复、未关闭0，长图边缘措辞已收窄。宣传图相对拟合、来源素材和原生/DPI边界见docs/verification/p03j-paste-panel-and-cards.md。L1 `6ee074f`。
+- [ ] P04z｜预览、编辑、菜单与设置的整屏视觉对照，承接P03j后继续。
+- [ ] P14n｜整体显隐、选择、滚动动效的视觉收敛，承接P03j/P04z后继续。
+
 - [x] P15t｜普通Windows打包与Actions接入Qt伴随源码交付。
   - 普通入口默认收集或显式复用已完成Qt材料，三固定模块、七配置/三SBOM与同kit及包内副本关联，Actions核对并上传七工件。唯一正常Release exit0、248391ms，helper7/0共48断言，三ZIP逐文件与原样工作流尾段通过。
   - 1035冻结保持至核对结束，484观察身份及五登记宿主退出，三份独立审查均规格/质量PASS、确认新增/夸大/未关闭0项。当前交付根build/p15t-release-20261207-r1，首冻结/首verifier修正、dirty/版本/诊断、默认联网及许可partial等边界见docs/verification/p15t-ordinary-qt-source-delivery.md。

@@ -1,5 +1,5 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Type-specific cards with fixed photo headers, complete cached previews and selection intents.
+// output: Source-colored regular cards, compact media cards and stable-ID selection intents.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -21,7 +21,7 @@ Rectangle {
     property bool nativeDragEnabled: false
     property string sourceBoardTitle: ""
     property real displayTimeMs: Date.now()
-    readonly property bool shortCard: compact || height < 176
+    readonly property bool shortCard: height < 176
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
     readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4 || kind === 5
@@ -45,11 +45,51 @@ Rectangle {
         swatchColor.b * swatchColor.a + tokens.card.b * (1 - swatchColor.a), 1)
     readonly property real swatchLuminance: 0.2126 * linear(displaySwatch.r) + 0.7152 * linear(displaySwatch.g) + 0.0722 * linear(displaySwatch.b)
     readonly property color foreground: swatch ? (swatchLuminance > 0.179 ? "#000000" : "#ffffff")
-        : wechatSource ? tokens.wechatInk : tokens.ink
+        : compact && wechatSource ? tokens.wechatInk : tokens.ink
     readonly property color secondary: swatch ? foreground
-        : wechatSource ? tokens.wechatMuted : tokens.muted
-    readonly property color headerForeground: photoReady ? (tokens.highContrast ? tokens.ink : "#ffffff") : foreground
-    readonly property color headerSecondary: photoReady ? (tokens.highContrast ? tokens.muted : "#ffffff") : secondary
+        : compact && wechatSource ? tokens.wechatMuted : tokens.muted
+    readonly property bool coloredHeader: !compact
+    readonly property bool linkMediaReady: link && imageAvailable
+    readonly property int contentInset: shortCard ? 6 : 14
+    readonly property int photoInset: 6
+    readonly property real headerHeight: coloredHeader
+        ? Math.min(tokens.cardHeaderHeight, Math.max(34, height / 3)) : Math.max(22, tokens.cardTypeSize + 4)
+    readonly property string sourceDescription: sourceBoardTitle.length > 0
+        ? sourceBoardTitle + (entry.sourceApp ? " · " + entry.sourceApp : "")
+        : String(entry.sourceApp || "")
+    readonly property color headerColor: sourceHeaderColor()
+    readonly property color headerForeground: coloredHeader
+        ? tokens.highContrast ? tokens.highlightedText : swatch ? foreground : "#ffffff"
+        : photoReady ? tokens.highContrast ? tokens.ink : "#ffffff" : foreground
+    readonly property color headerSecondary: coloredHeader || (compact && photoReady)
+        ? tokens.highContrast ? headerForeground
+            : headerForeground.r > 0.5 ? "#c7ffffff" : "#c7000000"
+        : secondary
+    readonly property string fileExtension: {
+        const suffix = String(entry.displayDetail || "").match(/\.([a-z0-9]{1,8})$/i)
+        return suffix ? suffix[1].toUpperCase() : ""
+    }
+    readonly property color fileBadgeColor: fileExtension === "PDF" ? "#d9524c"
+        : /^(DOCX?|RTF|ODT)$/.test(fileExtension) ? "#397ccc"
+        : /^(XLSX?|CSV|ODS)$/.test(fileExtension) ? "#2c9564"
+        : /^(PPTX?|ODP)$/.test(fileExtension) ? "#d6753b" : "#6d7480"
+    function sourceHeaderColor() {
+        if (tokens.highContrast) return tokens.accent
+        if (swatch) return displaySwatch
+        if (wechatSource || /weixin|wechat|微信/.test(normalizedSourceApp)) return "#2ac557"
+        if (/onenote/.test(normalizedSourceApp)) return "#9561bf"
+        if (/notes|notepad|便笺|备忘录|记事本/.test(normalizedSourceApp)) return "#f2b600"
+        if (/photos|照片|相片/.test(normalizedSourceApp)) return "#ff3c49"
+        if (/books|kindle|图书/.test(normalizedSourceApp)) return "#ff9124"
+        if (/maps|地图/.test(normalizedSourceApp)) return "#2bc45b"
+        if (/excel/.test(normalizedSourceApp)) return "#299864"
+        if (/powerpoint|powerpnt/.test(normalizedSourceApp)) return "#ed7848"
+        if (/safari|chrome|edge|firefox|word|code|explorer|finder/.test(normalizedSourceApp)) return "#078bfa"
+        if (photo) return "#ff3c49"
+        if (link) return "#078bfa"
+        if (file) return "#728ba0"
+        return kind === 4 ? "#9561bf" : "#f2b600"
+    }
     signal chosen()
     signal selectionToggleRequested(string itemId)
     signal selectionRangeRequested(string itemId)
@@ -59,8 +99,9 @@ Rectangle {
     signal contextMenuRequested(string itemId, point position, var sourceItem)
     radius: tokens.cardRadius
     clip: true
-    color: swatch ? displaySwatch : wechatSource ? tokens.wechatCard
-        : kind === 1 ? tokens.note : kind === 4 ? tokens.richNote : tokens.card
+    color: swatch ? displaySwatch : photoReady ? tokens.previewWell
+        : compact && wechatSource ? tokens.wechatCard
+        : compact && kind === 1 ? tokens.note : compact && kind === 4 ? tokens.richNote : tokens.card
     readonly property bool motionEnabled: tokens.motionEnabled
     readonly property real selectionBorderWidth: current ? 3 : multiSelected ? 2 : 1
     readonly property color selectionBorderColor: current || multiSelected ? tokens.accent : tokens.cardBorder
@@ -145,18 +186,37 @@ Rectangle {
         : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
         : kind === 4 ? qsTr("富文本") : qsTr("文本")
 
+    Rectangle {
+        objectName: "cardHeaderFill"
+        visible: card.coloredHeader
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: card.headerHeight
+        radius: card.radius
+        color: card.headerColor
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: Math.min(parent.radius, parent.height / 2)
+            color: parent.color
+        }
+    }
+
     ColumnLayout {
         id: cardLayout
         anchors.fill: parent
-        anchors.margins: card.photoReady ? 8 : Math.min(card.shortCard ? 5 : 14, card.width / 8, card.height / 8)
+        anchors.leftMargin: card.photoReady ? card.photoInset
+            : card.linkMediaReady ? card.compact ? card.photoInset : 0 : card.contentInset
+        anchors.rightMargin: anchors.leftMargin
+        anchors.topMargin: card.coloredHeader
+            ? card.headerHeight + (card.photoReady ? card.photoInset : card.linkMediaReady ? 0 : card.contentInset)
+            : card.photoReady || card.linkMediaReady
+                ? tokens.highContrast ? cardHeader.y + card.headerHeight + card.photoInset : card.photoInset
+                : card.headerHeight + card.contentInset + (card.shortCard ? 0 : 6)
+        anchors.bottomMargin: card.photoReady ? card.photoInset : card.linkMediaReady ? 0 : card.contentInset
         spacing: card.shortCard ? 2 : tokens.cardSectionGap
-
-        Item {
-            visible: !card.photoReady
-            Layout.fillWidth: true
-            Layout.minimumHeight: cardHeader.implicitHeight
-            Layout.preferredHeight: cardHeader.height
-        }
 
         Flickable {
             id: viewport
@@ -176,8 +236,9 @@ Rectangle {
             ColumnLayout {
                 id: content
                 width: viewport.width
-                height: card.photoReady ? implicitHeight : Math.max(implicitHeight, viewport.height)
-                spacing: card.shortCard ? 6 : tokens.cardContentGap
+                height: card.file || card.swatch || (card.photo && !card.imageAvailable)
+                    ? Math.max(implicitHeight, viewport.height) : implicitHeight
+                spacing: card.linkMediaReady ? 0 : card.shortCard ? 6 : tokens.cardContentGap
                 Image {
                     id: previewImage
                     readonly property real naturalHeight: implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
@@ -187,39 +248,59 @@ Rectangle {
                     asynchronous: true
                     cache: false
                     fillMode: Image.PreserveAspectFit
-                    sourceSize: Qt.size(480,400)
+                    sourceSize: Qt.size(480, 400)
                     clip: true
                     Layout.fillWidth: true
-                    Layout.preferredHeight: card.photoReady ? naturalHeight
-                        : card.photo ? Math.max(72, viewport.height - (card.caption.length > 0 ? 90 : 32)) : 96
-                    Layout.minimumHeight: card.photoReady ? naturalHeight : visible ? 72 : 0
-                    Layout.maximumHeight: card.photoReady ? naturalHeight : Number.POSITIVE_INFINITY
+                    Layout.preferredHeight: card.linkMediaReady
+                        ? Math.max(64, viewport.height - linkDetails.implicitHeight) : naturalHeight
+                    Layout.minimumHeight: visible ? Layout.preferredHeight : 0
+                    Layout.maximumHeight: visible ? Layout.preferredHeight : Number.POSITIVE_INFINITY
                     Accessible.name: card.caption || card.typeName
+                    Label {
+                        visible: card.photoReady && card.caption.length > 0
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 10
+                        text: card.caption
+                        textFormat: Text.PlainText
+                        color: tokens.highContrast ? tokens.ink : "#ffffff"
+                        style: tokens.highContrast ? Text.Normal : Text.Outline
+                        styleColor: "#70000000"
+                        font.pixelSize: tokens.cardBodySize
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        background: Rectangle {
+                            visible: tokens.highContrast
+                            color: tokens.card
+                        }
+                    }
                 }
                 Item {
-                    visible: (card.photo && !card.imageAvailable) || card.file || (card.link && !card.imageAvailable)
+                    visible: card.photo && !card.imageAvailable
                     Layout.fillWidth: true
-                    Layout.fillHeight: card.file || card.photo
-                    Layout.minimumHeight: card.file ? 56 : card.photo ? 88 : 48
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 88
                     Rectangle {
                         objectName: "previewWell"
                         anchors.fill: parent
                         radius: 10
                         color: tokens.previewWell
-                        visible: card.photo || (card.link && !card.imageAvailable)
                     }
                     PanelIcon {
                         anchors.centerIn: parent
-                        name: card.file ? "file" : card.photo ? "image" : "link"
-                        size: card.file ? 68 : 36
+                        name: "image"
+                        size: 36
                         color: tokens.muted
                     }
                     Label {
                         objectName: "previewMessage"
-                        visible: card.photo && !card.imageAvailable
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        width: parent.width
+                        anchors.bottomMargin: 8
+                        width: Math.max(0, parent.width - 16)
                         text: card.imageLoading ? qsTr("正在载入预览") : qsTr("预览暂不可用")
                         textFormat: Text.PlainText
                         color: tokens.muted
@@ -228,13 +309,117 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                 }
+                Item {
+                    visible: card.file && !card.imageAvailable
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: card.shortCard ? 56 : 88
+                    PanelIcon {
+                        id: fileIcon
+                        anchors.centerIn: parent
+                        name: "file"
+                        size: Math.min(card.shortCard ? 56 : 88, parent.width)
+                        color: tokens.muted
+                    }
+                    Rectangle {
+                        visible: card.fileExtension.length > 0
+                        anchors.right: fileIcon.right
+                        anchors.bottom: fileIcon.bottom
+                        anchors.rightMargin: -2
+                        anchors.bottomMargin: 6
+                        width: Math.max(30, extensionLabel.implicitWidth + 10)
+                        height: extensionLabel.implicitHeight + 6
+                        radius: 3
+                        color: tokens.highContrast ? tokens.accent : card.fileBadgeColor
+                        Label {
+                            id: extensionLabel
+                            anchors.centerIn: parent
+                            text: card.fileExtension
+                            textFormat: Text.PlainText
+                            color: tokens.highContrast ? tokens.highlightedText : "#ffffff"
+                            font.pixelSize: card.shortCard ? 10 : 12
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: card.link && !card.imageAvailable
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    spacing: 8
+                    Image {
+                        id: linkFavicon
+                        source: entry.faviconUrl || ""
+                        sourceSize: Qt.size(24, 24)
+                        fillMode: Image.PreserveAspectFit
+                        visible: status === Image.Ready
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                    }
+                    PanelIcon {
+                        visible: linkFavicon.status !== Image.Ready
+                        name: "link"
+                        size: 22
+                        color: card.secondary
+                    }
+                    Label {
+                        text: entry.displayDetail || ""
+                        textFormat: Text.PlainText
+                        color: card.secondary
+                        font.pixelSize: tokens.cardFileLabelSize
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                    }
+                }
+                ColumnLayout {
+                    id: linkDetails
+                    visible: card.link
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Item {
+                        visible: card.linkMediaReady
+                        Layout.preferredHeight: card.shortCard ? 6 : 12
+                    }
+                    Label {
+                        visible: card.caption.length > 0
+                        text: card.caption
+                        textFormat: Text.PlainText
+                        color: card.foreground
+                        font.pixelSize: tokens.cardTitleSize
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.leftMargin: card.linkMediaReady ? card.contentInset : 0
+                        Layout.rightMargin: Layout.leftMargin
+                    }
+                    Label {
+                        visible: card.linkMediaReady
+                        text: entry.displayDetail || ""
+                        textFormat: Text.PlainText
+                        color: card.secondary
+                        font.pixelSize: tokens.cardTimeSize
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.leftMargin: card.contentInset
+                        Layout.rightMargin: card.contentInset
+                    }
+                    Item {
+                        visible: card.linkMediaReady
+                        Layout.preferredHeight: card.shortCard ? 6 : 12
+                    }
+                }
                 Label {
-                    visible: card.caption.length > 0 && !card.swatch
+                    visible: card.caption.length > 0 && !card.swatch && !card.photoReady && !card.link
+                        && (!card.file || String(entry["alias"] || "").length > 0)
                     text: card.caption
                     textFormat: Text.PlainText
                     color: card.foreground
-                    font.pixelSize: tokens.titleSize
+                    font.pixelSize: card.file ? tokens.cardBodySize : tokens.cardTitleSize
                     font.weight: Font.DemiBold
+                    horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -244,8 +429,8 @@ Rectangle {
                     visible: card.file
                     text: entry.displayDetail || entry.previewText || qsTr("文件")
                     textFormat: Text.PlainText
-                    color: card.foreground
-                    font.pixelSize: tokens.bodySize
+                    color: card.secondary
+                    font.pixelSize: tokens.cardFileLabelSize
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WrapAnywhere
                     maximumLineCount: 2
@@ -253,12 +438,12 @@ Rectangle {
                     Layout.fillWidth: true
                 }
                 Label {
-                    visible: card.link || (card.file && entry.fileCount > 1)
-                    text: card.link ? entry.displayDetail : qsTr("%1 个文件").arg(entry.fileCount)
+                    visible: card.file && entry.fileCount > 1
+                    text: qsTr("%1 个文件").arg(entry.fileCount)
                     textFormat: Text.PlainText
                     color: card.secondary
-                    font.pixelSize: tokens.smallSize
-                    horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
+                    font.pixelSize: tokens.cardTimeSize
+                    horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
@@ -268,16 +453,19 @@ Rectangle {
                     text: entry.previewText
                     textFormat: Text.PlainText
                     color: card.foreground
-                    font.pixelSize: tokens.bodySize
+                    font.pixelSize: tokens.cardBodySize
                     lineHeight: tokens.bodyLineHeight
                     wrapMode: Text.Wrap
                     maximumLineCount: card.shortCard ? 3 : 6
                     elide: Text.ElideRight
                     Layout.fillWidth: true
-                    Layout.fillHeight: visible
                     Layout.minimumHeight: implicitHeight
                 }
-                Item { visible: card.swatch; Layout.fillHeight: true; Layout.minimumHeight: 52 }
+                Item {
+                    visible: card.swatch
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 52
+                }
                 Label {
                     visible: card.swatch
                     text: card.swatchColor.toString().toUpperCase()
@@ -305,21 +493,22 @@ Rectangle {
 
         Rectangle {
             objectName: "cardMetadataDivider"
-            visible: !card.photoReady
+            visible: false
             Layout.fillWidth: true
             Layout.preferredHeight: 1
             color: card.secondary
-            opacity: 0.28
         }
         RowLayout {
             objectName: "cardMetadata"
+            visible: card.sourceBoardTitle.length > 0
             Layout.fillWidth: true
+            Layout.leftMargin: card.linkMediaReady ? card.contentInset : 0
+            Layout.rightMargin: Layout.leftMargin
+            Layout.bottomMargin: card.linkMediaReady ? card.contentInset : 0
             spacing: 6
             Label {
                 objectName: "cardSourceApp"
-                text: card.sourceBoardTitle.length > 0
-                    ? card.sourceBoardTitle + (entry.sourceApp ? " · " + entry.sourceApp : "")
-                    : (entry.sourceApp || qsTr("剪贴板"))
+                text: card.sourceDescription
                 textFormat: Text.PlainText
                 color: card.secondary
                 font.pixelSize: tokens.smallSize
@@ -330,52 +519,87 @@ Rectangle {
     }
     Rectangle {
         objectName: "photoHeaderBacking"
-        visible: card.photoReady
-        x: cardHeader.x - 4
-        y: cardHeader.y - 4
-        width: cardHeader.width + 8
-        height: cardHeader.height + 8
-        radius: 6
-        color: tokens.highContrast ? tokens.card : "#bf000000"
+        visible: card.compact && (card.photoReady || card.linkMediaReady)
+        x: card.photoInset
+        y: card.photoInset
+        width: Math.max(0, card.width - card.photoInset * 2)
+        height: tokens.highContrast ? Math.max(0, cardHeader.y + cardHeader.height - y)
+            : Math.min(72, Math.max(card.headerHeight + 18, viewport.height * 0.42))
+        radius: Math.max(0, card.radius - card.photoInset)
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: tokens.highContrast ? tokens.card : card.photoReady ? "#a6000000"
+                    : Qt.rgba(tokens.card.r, tokens.card.g, tokens.card.b, 0.94)
+            }
+            GradientStop {
+                position: 0.55
+                color: tokens.highContrast ? tokens.card : card.photoReady ? "#99000000"
+                    : Qt.rgba(tokens.card.r, tokens.card.g, tokens.card.b, 0.8)
+            }
+            GradientStop {
+                position: 1
+                color: tokens.highContrast ? tokens.card : card.photoReady ? "#00000000"
+                    : Qt.rgba(tokens.card.r, tokens.card.g, tokens.card.b, 0)
+            }
+        }
         z: 1
     }
     RowLayout {
         id: cardHeader
         objectName: "cardDragHandle"
-        anchors.left: cardLayout.left
-        anchors.right: cardLayout.right
-        anchors.top: cardLayout.top
-        anchors.leftMargin: card.photoReady ? 6 : 0
-        anchors.rightMargin: card.photoReady ? 6 : 0
-        anchors.topMargin: card.photoReady ? 12 : 0
-        height: Math.max(22, implicitHeight)
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: card.contentInset
+        anchors.rightMargin: card.coloredHeader ? 6 : card.contentInset
+        anchors.topMargin: card.coloredHeader ? 0 : card.shortCard ? 6 : 10
+        height: card.headerHeight
         z: 2
         spacing: 8
 
-        ToolTip.visible: card.nativeDragEnabled && headerHover.hovered && !cardDragHandler.active
-        ToolTip.delay: 600
-        ToolTip.text: qsTr("拖动卡片标题到其他应用")
+        ToolTip {
+            id: sourceTooltip
+            objectName: "cardSourceTooltip"
+            visible: headerHover.hovered && !cardDragHandler.active
+                && (card.sourceDescription.length > 0 || card.nativeDragEnabled)
+            delay: 600
+            text: card.sourceDescription + (card.nativeDragEnabled
+                ? (card.sourceDescription.length > 0 ? "\n" : "") + qsTr("拖动卡片标题到其他应用") : "")
+            font.family: card.tokens.uiFontFamily
+            contentItem: Text {
+                objectName: "cardSourceTooltipText"
+                text: sourceTooltip.text
+                textFormat: Text.PlainText
+                font: sourceTooltip.font
+                color: sourceTooltip.palette.toolTipText
+                wrapMode: Text.Wrap
+            }
+        }
         HoverHandler {
             id: headerHover
             cursorShape: Qt.OpenHandCursor
         }
 
-        RowLayout {
+        GridLayout {
             objectName: "cardTypeTime"
+            columns: card.compact ? 2 : 1
+            rowSpacing: 0
+            columnSpacing: 8
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: 8
+            Layout.alignment: Qt.AlignVCenter
             Label {
                 objectName: "cardType"
                 text: card.typeName
                 textFormat: Text.PlainText
                 color: card.headerForeground
-                font.pixelSize: tokens.bodySize
-                font.weight: Font.Medium
+                font.pixelSize: tokens.cardTypeSize
+                font.weight: Font.DemiBold
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.maximumWidth: implicitWidth
-                Layout.alignment: Qt.AlignBaseline
+                Layout.maximumWidth: card.compact ? implicitWidth : Number.POSITIVE_INFINITY
+                Layout.alignment: card.compact ? Qt.AlignBaseline : Qt.AlignLeft
                 elide: Text.ElideRight
             }
             Label {
@@ -383,11 +607,11 @@ Rectangle {
                 text: card.relativeTime(entry.copiedAt)
                 textFormat: Text.PlainText
                 color: card.headerSecondary
-                font.pixelSize: tokens.smallSize
+                font.pixelSize: tokens.cardTimeSize
                 elide: Text.ElideRight
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.alignment: Qt.AlignBaseline
+                Layout.alignment: card.compact ? Qt.AlignBaseline : Qt.AlignLeft
             }
         }
         PanelIcon {
@@ -396,16 +620,19 @@ Rectangle {
             color: card.headerForeground
             size: 14
             Layout.minimumWidth: 14
+            Layout.alignment: Qt.AlignVCenter
         }
         Image {
             id: sourceAppIcon
+            readonly property int iconExtent: card.coloredHeader ? Math.max(24, card.headerHeight - 8) : 22
             objectName: "cardSourceAppIcon"
             source: entry.iconUrl
             visible: status === Image.Ready
-            sourceSize: Qt.size(22,22)
-            Layout.preferredWidth: 22
-            Layout.minimumWidth: 22
-            Layout.preferredHeight: 22
+            sourceSize: Qt.size(iconExtent, iconExtent)
+            Layout.preferredWidth: iconExtent
+            Layout.minimumWidth: iconExtent
+            Layout.preferredHeight: iconExtent
+            Layout.alignment: Qt.AlignVCenter
             fillMode: Image.PreserveAspectFit
             Accessible.name: entry.sourceApp
         }
@@ -413,12 +640,21 @@ Rectangle {
             objectName: "cardSourceFallbackIcon"
             visible: sourceAppIcon.status !== Image.Ready
             name: "clipboard"
-            size: 18
-            color: card.headerSecondary
-            Layout.minimumWidth: 18
+            size: card.coloredHeader ? Math.max(20, card.headerHeight - 16) : 18
+            color: card.headerForeground
+            Layout.minimumWidth: size
+            Layout.alignment: Qt.AlignVCenter
         }
     }
-
+    Rectangle {
+        objectName: "cardSelectionBorder"
+        anchors.fill: parent
+        radius: card.radius
+        color: "transparent"
+        border.width: card.border.width
+        border.color: card.border.color
+        z: 3
+    }
     Rectangle {
         id: hoverOverlay
         objectName: "cardKeyboardFocusRing"
@@ -521,6 +757,7 @@ Rectangle {
         }
     }
     Accessible.name: typeName + " " + (caption || entry.previewText)
+    Accessible.description: sourceDescription
     Accessible.role: Accessible.ListItem
     Accessible.selected: current || multiSelected
 }
