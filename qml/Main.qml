@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with identity-stable result navigation, shared relative time, batch board copies, role-aware current selection, scoped edit keys, exclusive board color selection with keyboard focus and local result previews.
+// output: Bottom-panel cards with identity-stable navigation, card-anchored editing and work-area previews, themed menus, batch board copies and role-aware selection.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -26,6 +26,12 @@ ApplicationWindow {
     readonly property bool shortPanel: height < 240
     readonly property bool compactContentLayout: shortPanel || (filterToggle.checked && height < 360)
     readonly property bool presentationVisible: panel.presentationVisible
+    readonly property rect localAvailableWorkArea: {
+        const area = !panel || typeof panel.availableWorkArea === "undefined"
+            ? Qt.rect(root.x, root.y, root.width, root.height) : panel.availableWorkArea
+        return Qt.rect(area.x - root.x, area.y - root.y,
+            Math.max(1, area.width), Math.max(1, area.height))
+    }
     property real displayTimeMs: Date.now()
     readonly property bool entering: motionEnabled && presentationVisible
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
@@ -134,6 +140,30 @@ ApplicationWindow {
         const row = selectionRow(entries, identity)
         return row >= 0 ? entries[row] : null
     }
+    function anchorForItem(identity, overlayItem) {
+        const target = identity || (cards.currentIndex >= 0 ? resultAt(cards.currentIndex) : null)
+        const row = selectionRow(panel.selectionEntries(), target)
+        cards.forceLayout()
+        const cardItem = row >= 0 ? cards.itemAtIndex(row) : null
+        return cardItem ? cardItem.mapToItem(overlayItem, cardItem.width / 2, 0)
+            : cards.mapToItem(overlayItem, cards.width / 2, 0)
+    }
+    function restoreFloatingSurfaceFocus(previousFocus) {
+        if (!panel || !root.visible || !root.presentationVisible || root.popupOpen) return
+        const focusAtClose = root.activeFocusItem
+        root.requestActivate()
+        Qt.callLater(function() {
+            if (!panel || !root.visible || !root.presentationVisible || root.popupOpen) return
+            // Closing a popup can restore focus before this callback runs.
+            // Preserve any focus the user has chosen since then.
+            const currentFocus = root.activeFocusItem
+            if (currentFocus && currentFocus !== focusAtClose && currentFocus !== previousFocus) return
+            if (previousFocus && previousFocus.visible && previousFocus.enabled)
+                previousFocus.forceActiveFocus()
+            else
+                toolbar.forceSearchFocus()
+        })
+    }
     function keyboardEditTarget() {
         if (!canChangeSelection(true) || selectedItemIds.length > 1) return null
         const entries = panel.selectionEntries()
@@ -159,15 +189,16 @@ ApplicationWindow {
             } else if (!root.visible || !root.presentationVisible || root.otherPopupOpen) return
             const target = displayedEditTarget(identity)
             if (!target) return
+            // A window menu can leave the panel inactive before an in-scene editor opens.
+            root.requestActivate()
+            itemEditorDialog.anchorPoint = root.anchorForItem(target, itemEditorDialog.parent)
             if (action === "rename") {
                 itemEditorDialog.openRename(target.boardId, target.itemId, target.alias, previousFocus)
             } else if (action === "text" && textEditAvailable(target)) {
                 itemEditorDialog.openText(target.boardId, target.itemId, previousFocus)
             } else if (action === "undo" && itemEditUndoAvailable(target)) {
                 panel.undoBoardItemEdit(target.boardId, target.itemId)
-                if (root.visible && root.presentationVisible && previousFocus
-                    && previousFocus.visible && previousFocus.enabled)
-                    previousFocus.forceActiveFocus()
+                root.restoreFloatingSurfaceFocus(previousFocus)
             }
         })
     }
@@ -345,6 +376,7 @@ ApplicationWindow {
         if (!visible) clearSelectedItems()
         if (!visible) pendingLocalInferenceDialog = null
         if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
+        if (!visible && itemEditorDialog.visible) itemEditorDialog.close()
         if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
         if (!visible && writingResultDialog.visible) writingResultDialog.close()
         if (!visible && relatedItemsDialog.visible) relatedItemsDialog.close()
@@ -367,7 +399,10 @@ ApplicationWindow {
         sequence: "Ctrl+N"
         enabled: root.visible && root.presentationVisible && !root.popupOpen
             && !toolbar.inputMethodComposing
-        onActivated: itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
+        onActivated: {
+            itemEditorDialog.anchorPoint = root.anchorForItem(null, itemEditorDialog.parent)
+            itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
+        }
     }
     PanelItemEditor {
         id: itemEditorDialog
@@ -376,14 +411,10 @@ ApplicationWindow {
         tokens: root.presentationTokens
         panelWidth: root.width
         panelHeight: root.height
+        separateTextWindow: true
+        availableWorkArea: root.localAvailableWorkArea
         onRestoreFocusRequested: function(previousFocus) {
-            Qt.callLater(function() {
-                if (!root.visible || !root.presentationVisible || root.popupOpen) return
-                if (previousFocus && previousFocus.visible && previousFocus.enabled)
-                    previousFocus.forceActiveFocus()
-                else
-                    toolbar.forceSearchFocus()
-            })
+            root.restoreFloatingSurfaceFocus(previousFocus)
         }
     }
     PanelColorEditor {
@@ -613,7 +644,92 @@ ApplicationWindow {
             }
         }
     }
-    Menu {
+    component StyledMenuItem: MenuItem {
+        id: menuItem
+        readonly property bool selectedSurface: enabled && (highlighted || hovered || checked)
+        readonly property color foreground: selectedSurface ? tokens.highlightedText : tokens.ink
+        implicitWidth: Math.max(236, implicitContentWidth + leftPadding + rightPadding)
+        implicitHeight: tokens.menuRowHeight
+        leftPadding: 12
+        rightPadding: 12
+        topPadding: 5
+        bottomPadding: 5
+        spacing: 8
+        font.family: tokens.uiFontFamily
+        font.pixelSize: tokens.bodySize
+        indicator: Item {
+            x: menuItem.leftPadding
+            y: (menuItem.height - height) / 2
+            implicitWidth: menuItem.checkable ? 16 : 0
+            implicitHeight: 16
+            Text {
+                anchors.centerIn: parent
+                visible: menuItem.checked
+                text: "✓"
+                textFormat: Text.PlainText
+                color: menuItem.foreground
+                font.pixelSize: 14
+            }
+        }
+        arrow: Text {
+            x: menuItem.width - width - menuItem.rightPadding
+            y: (menuItem.height - height) / 2
+            width: menuItem.subMenu ? 14 : 0
+            height: 20
+            visible: !!menuItem.subMenu
+            text: "›"
+            textFormat: Text.PlainText
+            color: menuItem.foreground
+            font.pixelSize: 22
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            opacity: menuItem.enabled ? 1 : tokens.disabledOpacity
+        }
+        contentItem: Text {
+            text: menuItem.text
+            textFormat: Text.PlainText
+            font: menuItem.font
+            color: menuItem.foreground
+            leftPadding: menuItem.checkable ? menuItem.indicator.width + menuItem.spacing : 0
+            rightPadding: menuItem.subMenu ? menuItem.arrow.width + menuItem.spacing : 0
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            opacity: menuItem.enabled ? 1 : tokens.disabledOpacity
+        }
+        background: Rectangle {
+            radius: tokens.menuRadius - tokens.menuPadding
+            color: menuItem.selectedSurface ? tokens.accent : "transparent"
+            border.width: tokens.highContrast && menuItem.visualFocus ? 1 : 0
+            border.color: tokens.ink
+        }
+    }
+    component StyledMenuSeparator: MenuSeparator {
+        topPadding: 5
+        bottomPadding: 5
+        leftPadding: 12
+        rightPadding: 12
+        height: visible ? implicitHeight : 0
+        contentItem: Rectangle {
+            implicitWidth: 212
+            implicitHeight: 1
+            color: tokens.cardBorder
+        }
+    }
+    component StyledMenu: Menu {
+        popupType: Popup.Window
+        padding: tokens.menuPadding
+        overlap: -2
+        delegate: StyledMenuItem {}
+        background: Rectangle {
+            implicitWidth: 248
+            radius: tokens.menuRadius
+            color: tokens.floatingSurface
+            border.width: 1
+            border.color: tokens.floatingBorder
+        }
+    }
+    StyledMenu {
         id: boardContextMenu
         objectName: "boardContextMenu"
         parent: Overlay.overlay
@@ -622,24 +738,35 @@ ApplicationWindow {
         readonly property bool customBoard: panel.navigationBoards.some(function(board) {
             return board.boardId === boardContextMenu.boardId && board.kind === "board"
         })
-        MenuItem {
+        StyledMenuItem {
             objectName: "createTextItemInBoardMenuItem"
             text: qsTranslate("PanelItemEditor", "新建文本")
             onTriggered: {
                 const boardId = boardContextMenu.boardId
                 const previousFocus = boardContextMenu.returnFocusItem
-                Qt.callLater(function() { itemEditorDialog.openNew(boardId, previousFocus) })
+                Qt.callLater(function() {
+                    if (!root.visible || !root.presentationVisible) return
+                    itemEditorDialog.anchorPoint = root.anchorForItem(null, itemEditorDialog.parent)
+                    itemEditorDialog.openNew(boardId, previousFocus)
+                })
             }
         }
-        MenuSeparator { visible: boardContextMenu.customBoard }
-        MenuItem {
+        StyledMenuSeparator { visible: boardContextMenu.customBoard }
+        StyledMenuItem {
             objectName: "editBoardMenuItem"
             text: qsTr("重命名和配色")
             visible: boardContextMenu.customBoard
             height: visible ? implicitHeight : 0
-            onTriggered: createBoardDialog.openForBoard(boardContextMenu.boardId)
+            onTriggered: {
+                const boardId = boardContextMenu.boardId
+                Qt.callLater(function() {
+                    if (!root.visible || !root.presentationVisible || root.popupOpen) return
+                    root.requestActivate()
+                    createBoardDialog.openForBoard(boardId)
+                })
+            }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "moveBoardUpMenuItem"
             text: qsTr("上移")
             visible: boardContextMenu.customBoard
@@ -647,7 +774,7 @@ ApplicationWindow {
             enabled: panel.canMoveBoard(boardContextMenu.boardId, -1)
             onTriggered: panel.moveBoard(boardContextMenu.boardId, -1)
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "moveBoardDownMenuItem"
             text: qsTr("下移")
             visible: boardContextMenu.customBoard
@@ -655,7 +782,7 @@ ApplicationWindow {
             enabled: panel.canMoveBoard(boardContextMenu.boardId, 1)
             onTriggered: panel.moveBoard(boardContextMenu.boardId, 1)
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "archiveBoardMenuItem"
             text: qsTr("归档看板")
             visible: boardContextMenu.customBoard
@@ -663,7 +790,7 @@ ApplicationWindow {
             onTriggered: panel.archiveBoard(boardContextMenu.boardId)
         }
     }
-    Menu {
+    StyledMenu {
         id: itemContextMenu
         objectName: "itemContextMenu"
         parent: Overlay.overlay
@@ -729,7 +856,7 @@ ApplicationWindow {
                 if (itemContextMenu.visible) itemContextMenu.refreshLinkActions()
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "renameItemMenuItem"
             text: qsTranslate("PanelItemEditor", "重命名")
             enabled: itemContextMenu.itemId.length > 0
@@ -737,7 +864,7 @@ ApplicationWindow {
                 boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
             }, itemContextMenu.returnFocusItem, false)
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "editItemTextMenuItem"
             text: qsTranslate("PanelItemEditor", "编辑正文")
             visible: root.textEditAvailable({contentType: itemContextMenu.contentType})
@@ -747,7 +874,7 @@ ApplicationWindow {
                 boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
             }, itemContextMenu.returnFocusItem, false)
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "polishItemTextMenuItem"
             text: qsTr("本地润色")
             visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
@@ -762,7 +889,7 @@ ApplicationWindow {
                 })
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "findRelatedItemsMenuItem"
             text: qsTr("查找相关条目")
             visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
@@ -777,7 +904,7 @@ ApplicationWindow {
                 })
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "editItemColorMenuItem"
             text: qsTranslate("PanelColorEditor", "编辑颜色")
             visible: itemContextMenu.contentType === 6
@@ -790,7 +917,7 @@ ApplicationWindow {
                 Qt.callLater(function() { colorEditorDialog.openColor(boardId, itemId, previousFocus) })
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "copyCleanLinkMenuItem"
             text: qsTr("复制干净链接")
             visible: itemContextMenu.contentType === 2
@@ -798,7 +925,7 @@ ApplicationWindow {
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyClean
             onTriggered: itemContextMenu.performLinkAction("copyClean")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "copyLinkMarkdownMenuItem"
             text: qsTr("复制为 Markdown")
             visible: itemContextMenu.contentType === 2
@@ -806,7 +933,7 @@ ApplicationWindow {
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyMarkdown
             onTriggered: itemContextMenu.performLinkAction("copyMarkdown")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "copyLinkTitleMenuItem"
             text: qsTr("复制标题")
             visible: itemContextMenu.contentType === 2
@@ -814,7 +941,7 @@ ApplicationWindow {
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyTitle
             onTriggered: itemContextMenu.performLinkAction("copyTitle")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "pasteLinkMarkdownMenuItem"
             text: qsTr("粘贴为 Markdown")
             visible: itemContextMenu.contentType === 2
@@ -822,7 +949,7 @@ ApplicationWindow {
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canPasteMarkdown
             onTriggered: itemContextMenu.performLinkAction("pasteMarkdown")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "rotateImageClockwiseMenuItem"
             text: qsTr("顺时针旋转 90°")
             visible: itemContextMenu.contentType === 3
@@ -830,7 +957,7 @@ ApplicationWindow {
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("rotateClockwise")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "rotateImageCounterclockwiseMenuItem"
             text: qsTr("逆时针旋转 90°")
             visible: itemContextMenu.contentType === 3
@@ -838,7 +965,7 @@ ApplicationWindow {
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("rotateCounterclockwise")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "flipImageHorizontalMenuItem"
             text: qsTr("水平翻转")
             visible: itemContextMenu.contentType === 3
@@ -846,7 +973,7 @@ ApplicationWindow {
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("flipHorizontal")
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "flipImageVerticalMenuItem"
             text: qsTr("垂直翻转")
             visible: itemContextMenu.contentType === 3
@@ -854,7 +981,7 @@ ApplicationWindow {
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("flipVertical")
         }
-        MenuItem {
+        StyledMenuItem {
             id: undoItemEditMenuItem
             objectName: "undoItemEditMenuItem"
             text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑")
@@ -868,7 +995,7 @@ ApplicationWindow {
                 boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
             }, itemContextMenu.returnFocusItem, false)
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "saveItemToFileMenuItem"
             text: qsTr("保存到文件")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 3
@@ -885,7 +1012,7 @@ ApplicationWindow {
                 })
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "recognizeImageTextMenuItem"
             text: qsTr("识别图片文字")
             visible: itemContextMenu.contentType === 3
@@ -898,7 +1025,7 @@ ApplicationWindow {
                 Qt.callLater(function() { ocrResultDialog.openForItem(boardId, itemId, previousFocus) })
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "expandedPreviewMenuItem"
             text: qsTr("预览")
             enabled: itemContextMenu.itemId.length > 0
@@ -911,7 +1038,7 @@ ApplicationWindow {
                 })
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "addItemsToPasteStackMenuItem"
             text: itemContextMenu.itemIds.length > 1
                 ? qsTr("加入 Paste Stack（%1 项）").arg(itemContextMenu.itemIds.length)
@@ -922,7 +1049,7 @@ ApplicationWindow {
                 else panel.addItemsToPasteStack(itemContextMenu.itemIds.map(function(entry) { return entry.itemId }))
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "showSearchResultInBoard"
             text: qsTr("前往来源看板")
             visible: itemContextMenu.globalResult
@@ -932,7 +1059,7 @@ ApplicationWindow {
                     itemContextMenu.sourceBoardId, itemContextMenu.itemId))
             }
         }
-        MenuItem {
+        StyledMenuItem {
             objectName: "showSearchResultInHistory"
             text: qsTr("前往历史记录")
             visible: root.hasSearchCriteria && panel.navigationBoards.some(function(board) {
@@ -945,13 +1072,13 @@ ApplicationWindow {
                     itemContextMenu.sourceBoardId, itemContextMenu.itemId))
             }
         }
-        MenuSeparator {}
+        StyledMenuSeparator {}
         readonly property var targetBoards: panel.navigationBoards.filter(function(board) {
             return board.kind === "board" && itemContextMenu.itemIds.some(function(entry) {
                 return entry.boardId !== board.boardId
             })
         })
-        Menu {
+        StyledMenu {
             id: addItemToBoardMenu
             objectName: "addItemToBoardMenu"
             title: itemContextMenu.itemIds.length > 1
@@ -960,7 +1087,7 @@ ApplicationWindow {
             enabled: itemContextMenu.targetBoards.length > 0
             Instantiator {
                 model: itemContextMenu.targetBoards
-                delegate: MenuItem {
+                delegate: StyledMenuItem {
                     required property var modelData
                     objectName: "addItemToBoardMenuItem:" + modelData.boardId
                     text: modelData.title
@@ -981,11 +1108,24 @@ ApplicationWindow {
         id: expandedPreviewDialog
         objectName: "expandedPreviewDialog"
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.max(1, Math.min(640, root.width - 24))
-        height: Math.max(1, Math.min(420, root.height - 24))
-        padding: root.shortPanel || width < 290 ? 8 : 14
+        popupType: Popup.Window
+        margins: -1
+        readonly property rect workArea: root.localAvailableWorkArea
+        readonly property real edgeMargin: Math.min(tokens.floatingMargin,
+            Math.max(0, (workArea.width - 1) / 2), Math.max(0, (workArea.height - 1) / 2))
+        readonly property bool compact: height < 340 || width < 360
+        property point anchorPoint: Qt.point(0, 0)
+        implicitWidth: 820
+        implicitHeight: 560
+        width: Math.max(1, Math.min(implicitWidth, workArea.width - edgeMargin * 2))
+        height: Math.max(1, Math.min(implicitHeight, workArea.height - edgeMargin * 2))
+        x: Math.max(workArea.x + edgeMargin, Math.min(workArea.x + workArea.width - edgeMargin - width,
+            anchorPoint.x - width / 2))
+        y: Math.max(workArea.y + edgeMargin, Math.min(workArea.y + workArea.height - edgeMargin - height,
+            anchorPoint.y - height - tokens.floatingMargin))
+        padding: tokens.floatingPadding
         modal: true
+        dim: false
         focus: true
         closePolicy: Popup.CloseOnEscape
         property Item returnFocusItem: null
@@ -1005,6 +1145,7 @@ ApplicationWindow {
             const opened = root.showingGlobalResults ? panel.openBoardExpandedPreview(boardId, itemId)
                 : boardId === panel.selectedBoard && panel.openExpandedPreview(itemId)
             if (!opened) return
+            anchorPoint = root.anchorForItem({boardId: boardId, itemId: itemId}, parent)
             returnFocusItem = previousFocus
             open()
         }
@@ -1012,21 +1153,26 @@ ApplicationWindow {
             if (visible) return
             const previousFocus = returnFocusItem
             returnFocusItem = null
-            if (!root.visible || !root.presentationVisible || root.popupOpen) return
-            if (previousFocus && previousFocus.visible && previousFocus.enabled)
-                previousFocus.forceActiveFocus()
-            else
-                toolbar.forceSearchFocus()
+            root.restoreFloatingSurfaceFocus(previousFocus)
+        }
+        onOpened: {
+            if (hasImage) closeExpandedPreviewButton.forceActiveFocus()
+            else expandedPreviewBody.forceActiveFocus()
         }
         onClosed: {
             expandedPreviewImageViewer.resetView()
             panel.clearExpandedPreview()
-            Qt.callLater(restoreFocus)
+            restoreFocus()
         }
-        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        background: Rectangle {
+            radius: tokens.floatingRadius
+            color: tokens.floatingSurface
+            border.width: 1
+            border.color: tokens.floatingBorder
+        }
 
         contentItem: ColumnLayout {
-            spacing: root.shortPanel ? 4 : 8
+            spacing: expandedPreviewDialog.compact ? 6 : 10
             RowLayout {
                 Layout.fillWidth: true
                 Rectangle {
@@ -1045,20 +1191,38 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: tokens.ink
-                    font.pixelSize: tokens.titleSize
+                    font.pixelSize: expandedPreviewDialog.compact ? tokens.titleSize : tokens.brandSize
                     font.weight: Font.Medium
+                    leftPadding: 8
                 }
                 Button {
+                    id: closeExpandedPreviewButton
                     objectName: "closeExpandedPreviewButton"
                     text: qsTr("关闭")
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: expandedPreviewDialog.compact ? 28 : 34
+                    horizontalPadding: 16
+                    contentItem: Text {
+                        text: closeExpandedPreviewButton.text
+                        textFormat: Text.PlainText
+                        font: closeExpandedPreviewButton.font
+                        color: tokens.ink
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: height / 2
+                        color: closeExpandedPreviewButton.down ? tokens.toolbarPressed
+                            : closeExpandedPreviewButton.hovered ? tokens.toolbarHover : tokens.control
+                        border.width: closeExpandedPreviewButton.visualFocus || tokens.highContrast ? 1 : 0
+                        border.color: tokens.ink
+                    }
                     onClicked: expandedPreviewDialog.close()
                 }
             }
             Label {
                 objectName: "expandedPreviewMetadata"
                 Layout.fillWidth: true
-                visible: !expandedPreviewDialog.hasImage || !root.shortPanel
+                visible: !expandedPreviewDialog.hasImage || !expandedPreviewDialog.compact
                 text: {
                     const details = expandedPreviewDialog.details
                     const time = details.copiedAt ? Qt.formatDateTime(details.copiedAt, "yyyy-MM-dd HH:mm") : ""
@@ -1080,7 +1244,6 @@ ApplicationWindow {
                 visible: expandedPreviewDialog.hasImage
                 tokens: root.presentationTokens
                 previewActive: expandedPreviewDialog.visible && visible
-                compact: root.shortPanel
                 itemKey: (expandedPreviewDialog.details.boardId || "") + "/"
                     + (expandedPreviewDialog.details.itemId || "")
                 thumbnailUrl: expandedPreviewDialog.details.imageUrl || ""
@@ -1090,31 +1253,43 @@ ApplicationWindow {
                 imageWidth: expandedPreviewDialog.details.imageWidth || 0
                 imageHeight: expandedPreviewDialog.details.imageHeight || 0
             }
-            PanelScrollView {
-                objectName: "expandedPreviewScrollView"
-                motionEnabled: tokens.motionEnabled
+            Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredHeight: expandedPreviewDialog.availableHeight
                     * (expandedPreviewDialog.hasImage ? 0.28 : 1)
                 Layout.minimumHeight: 0
                 visible: !expandedPreviewDialog.hasImage || expandedPreviewDialog.hasBody
-                clip: true
-                contentWidth: availableWidth
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                TextArea {
-                    id: expandedPreviewBody
-                    objectName: "expandedPreviewBody"
-                    text: expandedPreviewDialog.details.body || ""
-                    placeholderText: qsTr("没有可预览的正文")
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.Wrap
-                    readOnly: true
-                    selectByMouse: true
-                    color: tokens.ink
-                    placeholderTextColor: tokens.muted
-                    background: null
-                    Accessible.name: qsTr("预览正文")
+                radius: tokens.floatingInnerRadius
+                color: tokens.card
+                border.width: tokens.highContrast ? 1 : 0
+                border.color: tokens.cardBorder
+                PanelScrollView {
+                    objectName: "expandedPreviewScrollView"
+                    anchors.fill: parent
+                    anchors.margins: Math.min(expandedPreviewDialog.compact ? 10 : 16,
+                        parent.width / 4, parent.height / 4)
+                    motionEnabled: tokens.motionEnabled
+                    clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    TextArea {
+                        id: expandedPreviewBody
+                        objectName: "expandedPreviewBody"
+                        text: expandedPreviewDialog.details.body || ""
+                        placeholderText: qsTr("没有可预览的正文")
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.Wrap
+                        readOnly: true
+                        selectByMouse: true
+                        padding: 0
+                        color: tokens.ink
+                        placeholderTextColor: tokens.muted
+                        font.family: tokens.uiFontFamily
+                        font.pixelSize: expandedPreviewDialog.compact ? tokens.bodySize : tokens.cardBodySize
+                        background: null
+                        Accessible.name: qsTr("预览正文")
+                    }
                 }
             }
         }
@@ -1466,7 +1641,13 @@ ApplicationWindow {
         if (panelLayer) panelLayer.updateMotion(motionEnabled)
         if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
     }
-    onPresentationVisibleChanged: if (panelLayer) panelLayer.updateMotion(motionEnabled)
+    onPresentationVisibleChanged: {
+        if (panelLayer) panelLayer.updateMotion(motionEnabled)
+        if (!presentationVisible) {
+            if (itemEditorDialog && itemEditorDialog.visible) itemEditorDialog.close()
+            if (expandedPreviewDialog && expandedPreviewDialog.visible) expandedPreviewDialog.close()
+        }
+    }
     Connections {
         target: panel.itemModel
         function onRowsInserted() { root.scheduleSelectionPrune() }
@@ -1643,7 +1824,10 @@ ApplicationWindow {
             onPasteStackRequested: pasteStackDialog.open()
             onMoveToCards: cards.forceActiveFocus()
             onCreateBoardRequested: createBoardDialog.open()
-            onCreateTextItemRequested: itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
+            onCreateTextItemRequested: {
+                itemEditorDialog.anchorPoint = root.anchorForItem(null, itemEditorDialog.parent)
+                itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
+            }
             onEditBoardRequested: function(boardId,position) {
                 boardContextMenu.boardId=boardId
                 boardContextMenu.returnFocusItem = root.activeFocusItem

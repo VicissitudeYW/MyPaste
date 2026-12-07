@@ -1,11 +1,12 @@
 // input: Window-independent application commands.
-// output: Resizable Quick surface with conservative role-aware selection pruning, guarded copies and local text drafts.
+// output: Resizable Quick surface with screen-bounded floating text previews, conservative selection pruning and guarded drafts.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
 #include <QObject>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRect>
 #include <QSortFilterProxyModel>
 #include <QAbstractItemModel>
 #include <memory>
@@ -54,6 +55,7 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(bool nativeItemDragEnabled READ nativeItemDragEnabled CONSTANT)
     Q_PROPERTY(int motionDuration READ motionDuration CONSTANT)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
+    Q_PROPERTY(QRect availableWorkArea READ availableWorkArea NOTIFY workAreaChanged)
 public:
     enum SearchPeriod { AnyTime, Today, LastSevenDays };
     enum class StatusTone { Error, Success, Info };
@@ -99,6 +101,7 @@ public:
     std::unique_ptr<QMimeData> nativeItemDragMimeData(const QString &boardId, const QString &itemId) const;
     int motionDuration() const { return kMotionDurationMs; }
     QString uiFontFamily() const { return uiFontFamily_; }
+    QRect availableWorkArea() const;
     Q_INVOKABLE void selectBoard(const QString &);
     Q_INVOKABLE void setSearch(const QString &);
     Q_INVOKABLE void setGlobalSearchEnabled(bool enabled);
@@ -190,6 +193,7 @@ signals:
     void loadingChanged();
     void appearanceChanged();
     void motionPreferencesChanged();
+    void workAreaChanged();
     void presentationVisibilityChanged();
     void pasteStackChanged();
     void pasteStackCollectingChanged();

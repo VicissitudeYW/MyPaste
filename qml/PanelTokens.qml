@@ -1,6 +1,6 @@
 // input: Host theme, optional system contrast palette and an installed Quick-only font family.
-// output: Shared dimensions, typography and base surface colors.
-// pos: Quick presentation foundation, toolbar and type-card palette.
+// output: Shared dimensions, typography, floating surfaces and base surface colors.
+// pos: Quick presentation foundation, toolbar, type-card and transient-surface palette.
 // update: Keep qml/README.md in sync.
 import QtQuick
 
@@ -13,6 +13,13 @@ QtObject {
     readonly property int shadowInset: 8
     readonly property int panelRadius: 32
     readonly property int panelPadding: 26
+    readonly property int floatingRadius: 28
+    readonly property int floatingInnerRadius: 18
+    readonly property int floatingPadding: 10
+    readonly property int floatingMargin: 12
+    readonly property int menuRadius: 16
+    readonly property int menuPadding: 6
+    readonly property int menuRowHeight: 34
     readonly property int groupGap: 28
     readonly property int cardWidth: 320
     readonly property int cardMinimumWidth: 184
@@ -40,6 +47,8 @@ QtObject {
     readonly property real disabledOpacity: 0.4
     readonly property color surface: highContrast ? contrastPalette.window : dark ? "#d02b2b30" : "#c8f2f2f5"
     readonly property color surfaceBorder: highContrast ? contrastPalette.windowText : dark ? "#24ffffff" : "#70ffffff"
+    readonly property color floatingSurface: highContrast ? contrastPalette.window : dark ? "#ee303036" : "#eef7f7fa"
+    readonly property color floatingBorder: highContrast ? contrastPalette.windowText : dark ? "#40ffffff" : "#ccffffff"
     readonly property color card: highContrast ? contrastPalette.window : dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: highContrast ? contrastPalette.windowText : dark ? "#5c5c65" : "#d7d7dd"
     readonly property color note: highContrast ? contrastPalette.window : dark ? "#3c392f" : "#fff4d0"

@@ -1,5 +1,5 @@
 // input: Shared application/session commands and window events.
-// output: Independent QML window with role-aware selection pruning, versioned drafts and source-bound commands.
+// output: Independent QML window with current-screen work-area geometry, role-aware selection pruning and versioned drafts.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -1387,12 +1387,19 @@ QVariantList QuickPanelHost::selectionEntries() const {
     }
     return entries;
 }
+QRect QuickPanelHost::availableWorkArea() const {
+    return geometryScreen_ ? geometryScreen_->availableGeometry() : QRect();
+}
 void QuickPanelHost::bindScreen(QScreen *screen) {
     if(geometryScreen_!=screen) {
         disconnect(availableGeometryConnection_);
         geometryScreen_=screen;
         if(screen) availableGeometryConnection_=connect(screen,&QScreen::availableGeometryChanged,
-            this,[this](const QRect &) { applyPanelGeometry(); });
+            this,[this](const QRect &) {
+                applyPanelGeometry();
+                emit workAreaChanged();
+            });
+        emit workAreaChanged();
     }
     applyPanelGeometry();
 }

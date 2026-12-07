@@ -123,6 +123,14 @@ Control {
             verify(editor.canSubmit)
             return body
         }
+        function visualItem(item, name) {
+            if (item.objectName === name) return item
+            for (const child of item.children) {
+                const found = visualItem(child, name)
+                if (found !== null) return found
+            }
+            return null
+        }
         function draftState(body) {
             return {text: body.text,
                 plainText: body.getText(0, body.length).replace(/\u2029/g, "\n"),
@@ -153,6 +161,33 @@ Control {
             for (const target of backward) {
                 keyClick(Qt.Key_Backtab, Qt.ShiftModifier)
                 tryCompare(target, "activeFocus", true)
+                compareDraft(body, original)
+            }
+        }
+        function test_richTextArrowKeysKeepEditingFocus() {
+            const body = openDraft("richText")
+            const original = draftState(body)
+            body.cursorPosition = body.length
+            const lastPosition = body.cursorPosition
+            keyClick(Qt.Key_Up)
+            tryCompare(body, "activeFocus", true)
+            verify(body.cursorPosition < lastPosition)
+            keyClick(Qt.Key_Down)
+            tryCompare(body, "activeFocus", true)
+            compare(body.cursorPosition, lastPosition)
+            compareDraft(body, original)
+        }
+        function test_formatEndpointsDownReturnsToDraft() {
+            const body = openDraft("richText")
+            const original = draftState(body)
+            verify(editor.formattingAllowed)
+            for (const name of ["itemEditorBoldButton", "itemEditorStrikeoutButton"]) {
+                const button = visualItem(editor.contentItem, name)
+                verify(button !== null)
+                button.forceActiveFocus(Qt.TabFocusReason)
+                tryCompare(button, "activeFocus", true)
+                keyClick(Qt.Key_Down)
+                tryCompare(body, "activeFocus", true)
                 compareDraft(body, original)
             }
         }

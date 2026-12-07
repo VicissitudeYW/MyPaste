@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -337,9 +337,11 @@ void clickQuickItem(QQuickWindow *window,QQuickItem *item,Qt::MouseButton button
     const auto before=visibleSceneRect(item);
     for(auto *parent:ancestors) parent->ensurePolished();
     if(before!=visibleSceneRect(item)) qInfo()<<"Polished pending click geometry"<<item->objectName()<<before<<visibleSceneRect(item);
-    QTest::mouseClick(window,button,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
+    auto *targetWindow = item->window() ? item->window() : window;
+    QTest::mouseClick(targetWindow,button,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
 }
 void wheelQuickItem(QQuickWindow *window,QQuickItem *item,const QPoint &angleDelta) {
+    if (item->window()) window = item->window();
     const auto position=visibleSceneRect(item).center();
     QWheelEvent event(position,window->mapToGlobal(position),QPoint(),angleDelta,
         Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
@@ -2364,6 +2366,9 @@ private slots:
                 QTest::keyClick(navigation.at(i - 1), Qt::Key_Down);
                 QCOMPARE(QApplication::focusWidget(), navigation.at(i));
                 QCOMPARE(stack->currentIndex(), i);
+                if (i == 3 || i == 4)
+                    QVERIFY(widgets.grab().save(QDir(RuntimeProfile::rootDir()).filePath(
+                        "artifacts/p04z-" + themeName + "-settings-page-" + QString::number(i) + ".png")));
             }
             for (int i = navigation.size() - 2; i >= 0; --i) {
                 QTest::keyClick(navigation.at(i + 1), Qt::Key_Up);
@@ -7033,8 +7038,36 @@ private slots:
         QVERIFY(QDir().rmdir(path));
         QVERIFY(QFile::rename(preservedMetadataPath,path));
 
+        QSignalSpy retryClicked(save,SIGNAL(clicked()));
+        QVERIFY(retryClicked.isValid());
+        const auto retryDetails=[&]() {
+            QString details;
+            QDebug(&details).noquote()
+                << "status" << host.status()
+                << "active" << host.window()->isActive()
+                << "saveEnabled" << save->isEnabled()
+                << "visibleRect" << visibleSceneRect(save)
+                << "sceneRect" << save->mapRectToScene(QRectF(0,0,save->width(),save->height()))
+                << "clickCount" << retryClicked.count()
+                << "dialogY" << dialog->property("y")
+                << "dialogHeight" << dialog->property("height")
+                << "dialogImplicitHeight" << dialog->property("implicitHeight");
+            return details;
+        };
+        const auto retryButtonReady=[&]() {
+            if(!save->isVisible() || !save->isEnabled() || !save->window()) return false;
+            const auto before=visibleSceneRect(save);
+            const QImage frame=host.window()->grabWindow();
+            const auto after=visibleSceneRect(save);
+            const auto sceneRect=save->mapRectToScene(QRectF(0,0,save->width(),save->height()));
+            return !frame.isNull() && before==after
+                && sceneRect.width()>2 && sceneRect.height()>2
+                && after.contains(sceneRect.adjusted(1,1,-1,-1));
+        };
+        QTRY_VERIFY2(retryButtonReady(),qPrintable(retryDetails()));
         clickQuickItem(host.window(),save);
-        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY2(retryClicked.count()==1,qPrintable(retryDetails()));
+        QTRY_VERIFY2(!dialog->property("visible").toBool(),qPrintable(retryDetails()));
         QCOMPARE(host.status(),QString());
         QCOMPARE(navigationChanged.count(),2);
 
@@ -9442,18 +9475,18 @@ private slots:
         auto *editor = window->findChild<QObject *>("itemEditorDialog");
         QVERIFY(editor);
         QTRY_VERIFY(editor->property("visible").toBool());
-        auto *body = visualItem(window->contentItem(), "itemEditorBodyField");
+        auto *body = editor->findChild<QQuickItem *>("itemEditorBodyField");
         QVERIFY(body);
         QVERIFY(body->setProperty("text", "editable synthetic text"));
         body->forceActiveFocus();
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(body->window(), Qt::Key_A, Qt::ControlModifier);
         QCOMPARE(body->property("selectedText").toString(), QString("editable synthetic text"));
-        QTest::keyClick(window, Qt::Key_Left, Qt::ShiftModifier);
+        QTest::keyClick(body->window(), Qt::Key_Left, Qt::ShiftModifier);
         QCOMPARE(selected(), beforeTextFocus);
         QVERIFY(QMetaObject::invokeMethod(window, "selectAllItems"));
         QVERIFY(QMetaObject::invokeMethod(window, "moveSelection", Q_ARG(QVariant, 1), Q_ARG(QVariant, true)));
         QCOMPARE(selected(), beforeTextFocus);
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(body->window(), Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
         QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
         selectionPrunes.clear();
@@ -9648,6 +9681,7 @@ private slots:
             clickQuickItem(window, favoriteCard, Qt::RightButton);
             QTRY_VERIFY(menu->property("opened").toBool());
             QCOMPARE(menu->property("sourceBoardId").toString(), QString("favorites"));
+            QCOMPARE(menu->property("returnFocusItem").value<QQuickItem *>(), search);
             auto *action = window->findChild<QQuickItem *>(actionName);
             QVERIFY(action && action->isEnabled() && action->isVisible());
             clickQuickItem(window, action);
@@ -9665,9 +9699,15 @@ private slots:
                 QCOMPARE(title->property("text").toString(), rich.getAlias());
             else
                 QCOMPARE(editor->property("operation").toString(), QString("richText"));
+            QCOMPARE(editor->property("returnFocusItem").value<QQuickItem *>(), search);
             clickQuickItem(window, cancel);
             QTRY_VERIFY(!editor->property("visible").toBool());
-            QTRY_VERIFY(search->hasActiveFocus());
+            QTRY_VERIFY2(search->hasActiveFocus(), qPrintable(QString(
+                "action=%1 windowActive=%2 popupOpen=%3 focus=%4")
+                .arg(QString::fromLatin1(actionName))
+                .arg(window->isActive())
+                .arg(window->property("popupOpen").toBool())
+                .arg(window->activeFocusItem() ? window->activeFocusItem()->objectName() : "<none>")));
         }
         auto restoredRich = saver.loadFromFileLight(favoritePath);
         QVERIFY(LocalSaver::loadMimeSection(favoritePath, restoredRich.mimeDataFileOffset(), restoredRich, false, true));
@@ -9750,10 +9790,13 @@ private slots:
         QTRY_COMPARE(cards->property("count").toInt(), 3);
         QSignalSpy opened(editor, SIGNAL(opened()));
         QVERIFY(opened.isValid());
-        const auto editKeys = [window] {
-            QTest::keyClick(window, Qt::Key_F2);
-            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
-            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        const auto editKeys = [window, editor] {
+            auto *content = editor->property("contentItem").value<QQuickItem *>();
+            auto *targetWindow = editor->property("visible").toBool() && content && content->window()
+                ? content->window() : window;
+            QTest::keyClick(targetWindow, Qt::Key_F2);
+            QTest::keyClick(targetWindow, Qt::Key_E, Qt::ControlModifier);
+            QTest::keyClick(targetWindow, Qt::Key_Z, Qt::ControlModifier);
             QCoreApplication::processEvents();
         };
         const auto commandCounts = [&probe, &opened] {
@@ -9772,17 +9815,17 @@ private slots:
         QCOMPARE(probe->property("editorReadCount").toInt(), 1);
         QTRY_VERIFY(body->hasActiveFocus());
         const QString initialText = body->property("text").toString();
-        QTest::keyClick(window, Qt::Key_End, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_X);
+        QTest::keyClick(body->window(), Qt::Key_End, Qt::ControlModifier);
+        QTest::keyClick(body->window(), Qt::Key_X);
         QTRY_COMPARE(body->property("text").toString(), initialText + 'x');
-        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(body->window(), Qt::Key_Z, Qt::ControlModifier);
         QTRY_COMPARE(body->property("text").toString(), initialText);
         QCOMPARE(probe->property("itemUndoCount").toInt(), 0);
         const auto editorCounts = commandCounts();
         editKeys();
         QCOMPARE(commandCounts(), editorCounts);
         QVERIFY(editor->property("visible").toBool());
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(body->window(), Qt::Key_Escape);
         QTRY_VERIFY(cards->hasActiveFocus());
 
         const auto noCommands = commandCounts();
@@ -9823,7 +9866,7 @@ private slots:
         editKeys();
         QCOMPARE(commandCounts(), popupCounts);
         QCOMPARE(editor->property("operation").toString(), QString("create"));
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(body->window(), Qt::Key_Escape);
         QTRY_VERIFY(cards->hasActiveFocus());
 
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
@@ -9839,7 +9882,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
         QTRY_VERIFY(editor->property("opened").toBool());
         QCOMPARE(editor->property("itemId").toString(), QString("command-item"));
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(body->window(), Qt::Key_Escape);
         QTRY_VERIFY(cards->hasActiveFocus());
         QVERIFY(QMetaObject::invokeMethod(window, "clearSelectedItems"));
         QVERIFY(cards->setProperty("currentIndex", 2));
@@ -9865,6 +9908,153 @@ private slots:
         QVERIFY(!editor->property("visible").toBool());
         window->hide();
     }
+    void quickFloatingSurfacesFitWorkAreaAndCloseWithPanel() {
+        QTest::failOnWarning(QRegularExpression(".*Binding loop detected.*"));
+        auto *settings = MPasteSettings::getInst();
+        const auto originalTheme = settings->getThemeMode();
+        const auto restoreTheme = qScopeGuard([&] {
+            settings->setThemeMode(originalTheme);
+            settings->saveSettings();
+        });
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        for (bool dark : {false, true}) {
+            settings->setThemeMode(dark ? MPasteSettings::ThemeDark : MPasteSettings::ThemeLight);
+            const QString theme = dark ? "dark" : "light";
+            ClipboardBoardSession history("P04z-floating-" + QUuid::createUuid().toString(QUuid::Id128));
+            QMimeData mime;
+            mime.setText("Format sample\nA second line of editable text.");
+            mime.setHtml("<p>Format sample</p><p>A second line of editable text.</p>");
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName("floating-rich-item");
+            item.setAlias(QStringLiteral("气泡编辑样本"));
+            history.service()->saveItemQuiet(item);
+            history.loadFromSaveDirDeferred();
+            QTRY_VERIFY(history.service()->isIndexReady());
+            QTRY_COMPARE(history.model()->rowCount(), 1);
+            QFile originalFile(history.service()->filePathForName(item.getName()));
+            QVERIFY(originalFile.open(QIODevice::ReadOnly));
+            const QByteArray originalBytes = originalFile.readAll();
+            originalFile.close();
+            ClipboardApplication application({{"history", &history}}, &history, nullptr);
+            QuickPanelHost host(&application);
+            QString error;
+            QVERIFY2(host.initialize(&error), qPrintable(error));
+            host.showPanel();
+            auto *window = host.window();
+            const auto closePanel = qScopeGuard([&] { host.hidePanel(); });
+            QTRY_VERIFY(!host.availableWorkArea().isEmpty());
+            QCOMPARE(host.availableWorkArea(), window->screen()->availableGeometry());
+            auto *cards = visualItem(window->contentItem(), "clipList");
+            auto *editor = window->findChild<QObject *>("itemEditorDialog");
+            auto *body = window->findChild<QQuickItem *>("itemEditorBodyField");
+            auto *cancel = window->findChild<QQuickItem *>("cancelItemEditorButton");
+            auto *save = window->findChild<QQuickItem *>("saveItemEditorButton");
+            auto *preview = window->findChild<QObject *>("expandedPreviewDialog");
+            QVERIFY(cards && editor && body && cancel && save && preview);
+            QTRY_COMPARE(cards->property("count").toInt(), 1);
+            cards->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QTRY_VERIFY(body->window() && body->window() != window);
+            auto *editorWindow = body->window();
+            auto *editorContent = editor->property("contentItem").value<QQuickItem *>();
+            QVERIFY(editorContent);
+            QPointer<QQuickWindow> ownedEditorWindow(editorWindow);
+            QTRY_VERIFY(host.availableWorkArea().adjusted(7, 7, -7, -7).contains(editorWindow->geometry()));
+            QVERIFY(editorWindow->height() > window->height());
+            QVERIFY(editorWindow->y() < window->y());
+            QCOMPARE(editor->property("sourceBoardId").toString(), QString("history"));
+            QCOMPARE(editor->property("itemId").toString(), item.getName());
+            const QString revision = editor->property("editRevision").toString();
+            QVERIFY(!revision.isEmpty());
+            QTRY_VERIFY(body->hasActiveFocus());
+            QTest::keyClick(editorWindow, Qt::Key_Tab);
+            QTRY_VERIFY(cancel->hasActiveFocus());
+            QTest::keyClick(editorWindow, Qt::Key_Tab);
+            QTRY_VERIFY(save->hasActiveFocus());
+            QTest::keyClick(editorWindow, Qt::Key_Tab);
+            QTRY_VERIFY(body->hasActiveFocus());
+            QTest::keyClick(editorWindow, Qt::Key_Backtab, Qt::ShiftModifier);
+            QTRY_VERIFY(save->hasActiveFocus());
+            body->forceActiveFocus();
+            QVERIFY(QMetaObject::invokeMethod(body, "selectAll", Qt::DirectConnection));
+            const QStringList formatButtons{
+                "itemEditorBoldButton", "itemEditorItalicButton",
+                "itemEditorUnderlineButton", "itemEditorStrikeoutButton"};
+            for (const auto &name : formatButtons) {
+                auto *button = visualItem(editorContent, name);
+                QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+                clickQuickItem(window, button);
+                QTRY_VERIFY(button->property("checked").toBool());
+            }
+            QTextDocument formatted;
+            formatted.setHtml(body->property("text").toString());
+            const QTextCursor selected = formatted.find("Format sample");
+            QVERIFY(!selected.isNull());
+            QCOMPARE(selected.charFormat().fontWeight(), int(QFont::Bold));
+            QVERIFY(selected.charFormat().fontItalic());
+            QVERIFY(selected.charFormat().fontUnderline());
+            QVERIFY(selected.charFormat().fontStrikeOut());
+            QCOMPARE(editor->property("editRevision").toString(), revision);
+            QVERIFY(editorWindow->grabWindow().save(artifacts.filePath("p04z-editor-" + theme + ".png")));
+            const QRect combined = window->geometry().united(editorWindow->geometry());
+            QImage composition(combined.size() * window->devicePixelRatio(), QImage::Format_ARGB32_Premultiplied);
+            composition.setDevicePixelRatio(window->devicePixelRatio());
+            composition.fill(Qt::transparent);
+            {
+                QPainter painter(&composition);
+                painter.drawImage(window->position() - combined.topLeft(), window->grabWindow());
+                painter.drawImage(editorWindow->position() - combined.topLeft(), editorWindow->grabWindow());
+            }
+            QVERIFY(composition.save(artifacts.filePath("p04z-editor-panel-" + theme + ".png")));
+
+            body->forceActiveFocus();
+            QInputMethodEvent composing(QStringLiteral("编"), {});
+            QCoreApplication::sendEvent(body, &composing);
+            QTRY_VERIFY(editor->property("inputMethodComposing").toBool());
+            for (const auto &name : formatButtons)
+                QVERIFY(!visualItem(editorContent, name)->isEnabled());
+            QInputMethodEvent finish;
+            QCoreApplication::sendEvent(body, &finish);
+            QTRY_VERIFY(!editor->property("inputMethodComposing").toBool());
+            // A parent-local negative origin also exercises a short work area without moving the desktop.
+            const QRectF shortGlobal(QPointF(host.availableWorkArea().topLeft()), QSizeF(720, 220));
+            const QRectF shortArea = shortGlobal.translated(-window->position());
+            QVERIFY(shortArea.x() < 0 || shortArea.y() < 0);
+            QVERIFY(editor->setProperty("availableWorkArea", shortArea));
+            QTRY_VERIFY(shortGlobal.adjusted(7, 7, -7, -7).contains(QRectF(editorWindow->geometry())));
+            QTRY_VERIFY(visibleSceneRect(body).height() >= 12);
+            QTRY_VERIFY(visibleSceneRect(cancel).height() >= 20);
+            QTRY_VERIFY(visibleSceneRect(save).height() >= 20);
+            QVERIFY(editorWindow->grabWindow().save(artifacts.filePath("p04z-editor-short-" + theme + ".png")));
+            host.hidePanel();
+            QTRY_VERIFY(!editor->property("visible").toBool());
+            QTRY_VERIFY(!ownedEditorWindow || !ownedEditorWindow->isVisible());
+            QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
+            QVERIFY(originalFile.open(QIODevice::ReadOnly));
+            QCOMPARE(originalFile.readAll(), originalBytes);
+            originalFile.close();
+
+            host.showPanel();
+            QTRY_VERIFY(window->isVisible() && window->isActive() && host.presentationVisible());
+            cards->forceActiveFocus();
+            QTRY_VERIFY(cards->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Space);
+            QTRY_VERIFY2(preview->property("opened").toBool(), qPrintable(QString("active=%1 focus=%2 popup=%3 current=%4")
+                .arg(window->isActive()).arg(window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString())
+                .arg(window->property("popupOpen").toBool()).arg(cards->property("currentIndex").toInt())));
+            auto *previewBody = preview->findChild<QQuickItem *>("expandedPreviewBody");
+            QVERIFY(previewBody && previewBody->window() && previewBody->window() != window);
+            QPointer<QQuickWindow> ownedPreviewWindow(previewBody->window());
+            QTRY_VERIFY(host.availableWorkArea().adjusted(7, 7, -7, -7).contains(ownedPreviewWindow->geometry()));
+            QVERIFY(ownedPreviewWindow->grabWindow().save(artifacts.filePath("p04z-preview-" + theme + ".png")));
+            host.hidePanel();
+            QTRY_VERIFY(!preview->property("visible").toBool());
+            QTRY_VERIFY(!ownedPreviewWindow || !ownedPreviewWindow->isVisible());
+            QVERIFY(host.expandedPreview().isEmpty());
+        }
+    }
     void quickSpaceOpensReadOnlyPreviewAndRestoresCardFocus() {
         ClipboardBoardSession history("P05c-preview-history");
         auto item = sample("preview", QString(600, 'x') + QStringLiteral("预览正文 <b>纯文本</b>"));
@@ -9885,11 +10075,11 @@ private slots:
         auto *popup = window->findChild<QObject *>("expandedPreviewDialog");
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("visible").toBool());
-        auto *body = visualItem(window->contentItem(), "expandedPreviewBody");
+        auto *body = popup->findChild<QQuickItem *>("expandedPreviewBody");
         QVERIFY(body);
         QCOMPARE(body->property("text").toString(), item.getNormalizedText());
         QVERIFY(body->property("readOnly").toBool());
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(body->window(), Qt::Key_Escape);
         QTRY_VERIFY(!popup->property("visible").toBool());
         QTRY_VERIFY(cards->hasActiveFocus());
         QVERIFY(host.expandedPreview().isEmpty());
@@ -9986,11 +10176,11 @@ private slots:
         auto *popup = window->findChild<QObject *>("expandedPreviewDialog");
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("visible").toBool());
-        auto *viewer = visualItem(window->contentItem(), "expandedPreviewImageViewer");
-        auto *image = visualItem(window->contentItem(), "expandedPreviewImage");
-        auto *pointer = visualItem(window->contentItem(), "expandedPreviewImagePointer");
-        auto *original = visualItem(window->contentItem(), "expandedPreviewOriginalSizeButton");
-        auto *fit = visualItem(window->contentItem(), "expandedPreviewFitButton");
+        auto *viewer = popup->findChild<QQuickItem *>("expandedPreviewImageViewer");
+        auto *image = popup->findChild<QQuickItem *>("expandedPreviewImage");
+        auto *pointer = popup->findChild<QQuickItem *>("expandedPreviewImagePointer");
+        auto *original = popup->findChild<QQuickItem *>("expandedPreviewOriginalSizeButton");
+        auto *fit = popup->findChild<QQuickItem *>("expandedPreviewFitButton");
         QVERIFY(viewer && image && pointer && original && fit);
         QTRY_VERIFY(!host.expandedPreview().value("originalImageUrl").toString().isEmpty());
         QTRY_COMPARE(image->property("status").toInt(), 1); // Image.Ready
@@ -10000,9 +10190,9 @@ private slots:
         QCOMPARE(image->width(), qreal(pixels.width()));
         QCOMPARE(image->height(), qreal(pixels.height()));
         const QPoint start = visibleSceneRect(pointer).center().toPoint();
-        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
-        QTest::mouseMove(window, start + QPoint(25, 15), 20);
-        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start + QPoint(25, 15));
+        QTest::mousePress(pointer->window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(pointer->window(), start + QPoint(25, 15), 20);
+        QTest::mouseRelease(pointer->window(), Qt::LeftButton, Qt::NoModifier, start + QPoint(25, 15));
         QTRY_VERIFY(viewer->property("panX").toReal() > 0);
         QTRY_VERIFY(viewer->property("panY").toReal() > 0);
         wheelQuickItem(window, pointer, QPoint(0, 120));
@@ -10014,7 +10204,7 @@ private slots:
         window->resize(300, 200);
         QTRY_VERIFY(visibleSceneRect(pointer).height() > 10);
         QTRY_VERIFY(visibleSceneRect(original).height() > 10);
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(pointer->window(), Qt::Key_Escape);
         QTRY_VERIFY(!popup->property("visible").toBool());
         QVERIFY(host.expandedPreview().isEmpty());
         QCOMPARE(image->property("source").toUrl(), QUrl());
@@ -13447,14 +13637,14 @@ private slots:
             QInputMethodEvent composing(QStringLiteral("编"), {});
             QCoreApplication::sendEvent(body, &composing);
             QVERIFY(body->property("inputMethodComposing").toBool());
-            QTest::keyClick(host.window(), Qt::Key_Return, Qt::ControlModifier);
+            QTest::keyClick(body->window(), Qt::Key_Return, Qt::ControlModifier);
             QVERIFY(editor->property("visible").toBool());
             QCOMPARE(readFile(path), originalFileBytes);
             QInputMethodEvent commit;
             commit.setCommitString(QStringLiteral("已修改 "));
             QCoreApplication::sendEvent(body, &commit);
             QTRY_VERIFY(!body->property("inputMethodComposing").toBool());
-            QTest::keyClick(host.window(), Qt::Key_Return, Qt::ControlModifier);
+            QTest::keyClick(body->window(), Qt::Key_Return, Qt::ControlModifier);
             QTRY_VERIFY(!editor->property("visible").toBool());
             QTRY_VERIFY(editor->property("sourceBoardId").toString().isEmpty());
             QVERIFY2(history.canUndoItemEdit(id), qPrintable(host.status()));

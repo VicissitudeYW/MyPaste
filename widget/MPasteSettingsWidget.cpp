@@ -1,8 +1,8 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 设置键盘导航、随实际显示文字与字体调整的快捷键宽度、自然尺寸与工作区滚动适配、主题焦点及本地存储、MCP/润色入口。
+// output: 独立设置侧栏、蓝白选中导航、分级标题与完整可见的隐私标题/说明，保留键盘焦点、完整快捷键宽度、工作区滚动适配与既有设置入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
-// note: Dark theme now uses light spin icons and the settings layout is grouped into clearer sections with preview cache maintenance actions.
+// note: Settings surfaces follow the official sidebar and grouped-row reference within the existing six-page window.
 #include "MPasteSettingsWidget.h"
 #include "HistoryRetentionSettingsWidget.h"
 #include "utils/RuntimeProfile.h"
@@ -542,43 +542,52 @@ static QString settingsStyleSheet(bool dark) {
     )");
 }
 
-// The Aurora look for the settings pages, on top of AuroraChrome's shared rules.
+// Settings-specific surfaces and controls override AuroraChrome's shared rules.
 static QString settingsAuroraStyle(bool dark) {
-    const QString ink = dark ? QStringLiteral("#ECEDF2") : QStringLiteral("#1C1E25");
-    const QString soft = dark ? QStringLiteral("rgba(255,255,255,165)") : QStringLiteral("rgba(28,30,37,165)");
-    const QString faint = dark ? QStringLiteral("rgba(255,255,255,115)") : QStringLiteral("rgba(28,30,37,125)");
-    const QString fill = dark ? QStringLiteral("rgba(255,255,255,18)") : QStringLiteral("rgba(0,0,0,13)");
-    const QString fillHover = dark ? QStringLiteral("rgba(255,255,255,28)") : QStringLiteral("rgba(0,0,0,20)");
-    const QString chosen = dark ? QStringLiteral("rgba(255,255,255,26)") : QStringLiteral("rgba(255,255,255,235)");
-    const QString panel = dark ? QStringLiteral("rgba(255,255,255,9)") : QStringLiteral("rgba(255,255,255,170)");
-    const QString edge = dark ? QStringLiteral("rgba(255,255,255,16)") : QStringLiteral("rgba(0,0,0,16)");
+    const QString ink = dark ? QStringLiteral("#ECECF0") : QStringLiteral("#252528");
+    const QString soft = dark ? QStringLiteral("#B6B6BE") : QStringLiteral("#686870");
+    const QString faint = dark ? QStringLiteral("#A9A9B2") : QStringLiteral("#6C6C74");
+    const QString fill = dark ? QStringLiteral("#35353B") : QStringLiteral("#FFFFFF");
+    const QString fillHover = dark ? QStringLiteral("#3D3D43") : QStringLiteral("#E9E9EE");
+    const QString chosen = dark ? QStringLiteral("#414148") : QStringLiteral("#FFFFFF");
+    const QString panel = dark ? QStringLiteral("#29292F") : QStringLiteral("#F0F0F2");
+    const QString edge = dark ? QStringLiteral("#45454D") : QStringLiteral("#DADADF");
+    const QString sidebar = dark ? QStringLiteral("#202026") : QStringLiteral("#F5F5F7");
     return QStringLiteral(
         "QScrollArea#settingsContentScroll, QScrollArea#settingsContentScroll > QWidget,"
         "QWidget#generalCard, QFrame#generalCard, QStackedWidget#settingsStack, QStackedWidget#settingsStack > QWidget"
         "  { background: transparent; border: none; }"
-        "QLabel { color: %1; font-size: 13.5px; background: transparent; }"
-        "QLabel#section { color: %3; font-size: 12px; font-weight: 500; padding-left: 4px; background: transparent; }"
-        "QFrame#card { background: %7; border: 1px solid %8; border-radius: 16px; }"
-        // Every box property is set: a native style would otherwise size the tabs itself.
-        "QToolButton#navBtn { min-height: 36px; max-height: 36px; margin: 0px; border: 2px solid transparent; border-radius: 19px;"
-        "  padding: 0 12px; text-align: left; background: transparent; color: %2; font-size: 14px; }"
-        "QToolButton#navBtn:hover:!checked { background: %4; color: %1; }"
-        "QToolButton#navBtn:checked { background: %6; color: %1; font-weight: 600; }"
+        "QFrame#generalCard QLabel { color: %1; font-size: 14px; background: transparent; }"
+        "QFrame#generalCard QLabel#settingsPageTitle { font-size: 20px; font-weight: 600; padding: 0 2px 4px; }"
+        "QFrame#generalCard QLabel#section { color: %1; font-size: 14px; font-weight: 600; padding: 0 2px; }"
+        "QFrame#generalCard QLabel#auroraTitle { font-size: 14px; font-weight: 600; }"
+        "QFrame#generalCard QLabel#auroraHint, QFrame#generalCard QLabel#historyRetentionNotice"
+        "  { color: %2; font-size: 12px; padding: 0; }"
+        "QFrame#card { background: %7; border: none; border-radius: 12px; padding: 0; }"
+        "QFrame#settingsDivider { background: %8; border: none; min-height: 1px; max-height: 1px; }"
+        // Keep the established button geometry and focus border while changing its surface.
+        "QToolButton#navBtn { min-height: 36px; max-height: 36px; margin: 0px; border: 2px solid transparent; border-radius: 9px;"
+        "  padding: 0 12px; text-align: left; background: transparent; color: %1; font-size: 14px; }"
+        "QToolButton#navBtn:hover:!checked { background: %5; color: %1; }"
+        "QToolButton#navBtn:checked { background: #0072E5; color: #FFFFFF; font-weight: 500; }"
         "QToolButton#navBtn:focus { border-color: #5B8DEF; }"
+        "QWidget#auroraSegment { border-radius: 8px; }"
         "QWidget#auroraSegment QPushButton { min-height: 24px; max-height: 24px; padding: 0 11px;"
-        "  border: 2px solid transparent; }"
+        "  border: 2px solid transparent; border-radius: 6px; }"
         "QWidget#auroraSegment QPushButton:focus { border-color: #5B8DEF; }"
         "QComboBox, QLineEdit, QSpinBox, QKeySequenceEdit { min-height: 32px; max-height: 32px; padding: 0 12px;"
-        "  border: 1px solid %8; border-radius: 15px; background: %4; color: %1; }"
+        "  border: 1px solid %8; border-radius: 7px; background: %4; color: %1; }"
         "QComboBox:hover, QLineEdit:hover, QSpinBox:hover { background: %5; }"
         "QComboBox::drop-down { border: none; width: 22px; }"
-        "QPushButton { min-height: 30px; padding: 0 14px; border: none; border-radius: 15px; background: %4; color: %1; }"
+        "QPushButton { min-height: 30px; padding: 0 14px; border: none; border-radius: 7px; background: %4; color: %1; }"
         "QPushButton:hover { background: %5; }"
-        "QToolButton#cardStyleChoice { border: 1px solid %8; border-radius: 14px; background: %7; color: %1;"
-        "  padding: 10px; font-size: 12.5px; }"
+        "QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled, QPushButton:disabled { color: %3; }"
+        "QToolButton#cardStyleChoice { border: 1px solid %8; border-radius: 9px; background: %4; color: %1;"
+        "  padding: 8px; font-size: 12.5px; }"
         "QToolButton#cardStyleChoice:checked { border: 1.5px solid #5B8DEF; background: %6; }"
         "QToolButton#cardStyleChoice:hover:!checked { background: %5; }")
-        .arg(ink, soft, faint, fill, fillHover, chosen, panel, edge);
+        .arg(ink, soft, faint, fill, fillHover, chosen, panel, edge)
+        + QStringLiteral("QWidget#settingsSidebar { background: %1; border: none; border-radius: 12px; }").arg(sidebar);
 }
 
 QWidget *MPasteSettingsWidget::makeSegmentFor(QComboBox *combo, QWidget *parent) {
@@ -989,19 +998,40 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         ui->shortcutEdit->setMaximumHeight(36);
         syncButtonsLayout->setSpacing(8);
 
-        // ── Sidebar + StackedWidget (Clipaste-style) ──
+        // ── Sidebar and grouped settings pages ──
 
         auto createPageLayout = [](QWidget *parent) {
             auto *layout = new QVBoxLayout(parent);
-            layout->setContentsMargins(16, 10, 16, 10);
-            layout->setSpacing(12);
+            layout->setContentsMargins(22, 8, 22, 20);
+            layout->setSpacing(16);
             return layout;
+        };
+
+        auto makePageTitle = [](const QString &text, QWidget *parent) {
+            auto *label = new QLabel(text, parent);
+            label->setObjectName(QStringLiteral("settingsPageTitle"));
+            return label;
         };
 
         auto makeSectionLabel = [](const QString &text, QWidget *parent) {
             auto *label = new QLabel(text, parent);
             label->setObjectName(QStringLiteral("section"));
             return label;
+        };
+
+        auto makeHint = [](const QString &text, QWidget *parent) {
+            auto *label = new QLabel(text, parent);
+            label->setObjectName(QStringLiteral("auroraHint"));
+            label->setTextFormat(Qt::PlainText);
+            label->setWordWrap(true);
+            return label;
+        };
+
+        auto makeDivider = []() {
+            auto *divider = new QFrame();
+            divider->setObjectName(QStringLiteral("settingsDivider"));
+            divider->setFixedHeight(1);
+            return divider;
         };
 
         auto makeCard = [](QLayout *layout) {
@@ -1011,12 +1041,14 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             return card;
         };
 
-        // ── Sidebar with QToolButtons (MTodo pattern) ──
+        // ── Independent sidebar surface ──
         auto *sideWidget = new QWidget(ui->generalCard);
+        sideWidget->setObjectName(QStringLiteral("settingsSidebar"));
+        sideWidget->setAttribute(Qt::WA_StyledBackground);
         sideWidget->setFixedWidth(208);
         auto *sideLayout = new QVBoxLayout(sideWidget);
-        sideLayout->setContentsMargins(14, 2, 14, 14);
-        sideLayout->setSpacing(6);
+        sideLayout->setContentsMargins(14, 12, 14, 16);
+        sideLayout->setSpacing(4);
         {
             auto *brand = new QHBoxLayout;
             // The mark lines up with the tab icons (the tabs' 14 px padding).
@@ -1046,6 +1078,9 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             btn->setFixedSize(180, 40);
             btn->setCursor(Qt::PointingHandCursor);
             btn->setFocusPolicy(Qt::TabFocus);
+            connect(btn, &QToolButton::toggled, this, [this, btn, iconName](bool checked) {
+                btn->setIcon(IconResolver::themedIcon(iconName, darkTheme_ || checked));
+            });
             navGroup->addButton(btn, id);
             sideLayout->addWidget(btn, 0, Qt::AlignHCenter);
         };
@@ -1068,14 +1103,15 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
 
         auto makeSettingsGrid = []() {
             auto *g = new QGridLayout();
-            g->setContentsMargins(14, 10, 14, 10);
-            g->setHorizontalSpacing(12);
-            g->setVerticalSpacing(12);
+            g->setContentsMargins(16, 12, 16, 12);
+            g->setHorizontalSpacing(16);
+            g->setVerticalSpacing(8);
             g->setColumnStretch(0, 1);
             g->setColumnStretch(1, 0);
             return g;
         };
 
+        gLayout->addWidget(makePageTitle(uiText("General", QStringLiteral("通用")), generalPage));
         gLayout->addWidget(makeSectionLabel(uiText("Appearance", QStringLiteral("外观")), generalPage));
         {
             auto *g = makeSettingsGrid();
@@ -1084,22 +1120,27 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             g->addWidget(themeLabel_, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
             g->addWidget(makeSegmentFor(themeCombo_, generalPage), 0, 1, Qt::AlignRight | Qt::AlignVCenter);
             themeCombo_->hide();
-            g->addWidget(cardStyleLabel_, 1, 0, 1, 2, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(makeCardStyleChoices(generalPage), 2, 0, 1, 2);
+            g->addWidget(makeDivider(), 1, 0, 1, 2);
+            g->addWidget(cardStyleLabel_, 2, 0, 1, 2, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(makeCardStyleChoices(generalPage), 3, 0, 1, 2);
             cardStyleCombo_->hide();
-            g->addWidget(ui->label_autostart, 3, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(autoStartSwitch_, 3, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeDivider(), 4, 0, 1, 2);
+            g->addWidget(ui->label_autostart, 5, 0, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(autoStartSwitch_, 5, 1, Qt::AlignRight | Qt::AlignVCenter);
             gLayout->addWidget(makeCard(g));
         }
 
+        gLayout->addSpacing(4);
         gLayout->addWidget(makeSectionLabel(uiText("Behavior", QStringLiteral("行为")), generalPage));
         {
             auto *g = makeSettingsGrid();
             g->addWidget(ui->label_3, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
             g->addWidget(toggleSwitch_, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
-            g->addWidget(retentionSettings_, 1, 0, 1, 2);
-            g->addWidget(ui->label_5, 2, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(ui->scaleWidget, 2, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeDivider(), 1, 0, 1, 2);
+            g->addWidget(retentionSettings_, 2, 0, 1, 2);
+            g->addWidget(makeDivider(), 3, 0, 1, 2);
+            g->addWidget(ui->label_5, 4, 0, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(ui->scaleWidget, 4, 1, Qt::AlignRight | Qt::AlignVCenter);
             gLayout->addWidget(makeCard(g));
         }
 
@@ -1110,15 +1151,17 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         auto *shortcutsPage = new QWidget(stack);
         auto *sLayout = createPageLayout(shortcutsPage);
 
-        sLayout->addWidget(makeSectionLabel(uiText("Shortcuts", QStringLiteral("快捷键")), shortcutsPage));
+        sLayout->addWidget(makePageTitle(uiText("Shortcuts", QStringLiteral("快捷键")), shortcutsPage));
         {
             auto *g = makeSettingsGrid();
             g->addWidget(ui->label_4, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
             g->addWidget(ui->shortcutEdit, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
-            g->addWidget(activationLayoutLabel_, 1, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(activationLayoutCombo_, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
-            g->addWidget(pasteShortcutLabel_, 2, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(pasteShortcutCombo_, 2, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeDivider(), 1, 0, 1, 2);
+            g->addWidget(activationLayoutLabel_, 2, 0, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(activationLayoutCombo_, 2, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeDivider(), 3, 0, 1, 2);
+            g->addWidget(pasteShortcutLabel_, 4, 0, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(pasteShortcutCombo_, 4, 1, Qt::AlignRight | Qt::AlignVCenter);
             sLayout->addWidget(makeCard(g));
         }
 
@@ -1139,80 +1182,80 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         // ── Storage page ──
         auto *syncPage = new QWidget(stack);
         auto *syncPageLayout = createPageLayout(syncPage);
-        syncPageLayout->addWidget(makeSectionLabel(uiText("Storage", QStringLiteral("存储")), syncPage));
+        syncPageLayout->addWidget(makePageTitle(uiText("Storage", QStringLiteral("存储")), syncPage));
         {
             auto *g = makeSettingsGrid();
-            g->addWidget(syncLabel_, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(syncPathEdit_, 0, 1);
-            g->addWidget(syncButtonsRow, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(syncLabel_, 0, 0, 1, 2, Qt::AlignLeft | Qt::AlignVCenter);
+            g->addWidget(makeHint(uiText("Choose where clipboard history is stored on this computer.",
+                                       QStringLiteral("选择本机剪贴板历史的保存位置。")), syncPage), 1, 0, 1, 2);
+            g->addWidget(syncPathEdit_, 2, 0, 1, 2);
+            g->addWidget(syncButtonsRow, 3, 0, 1, 2, Qt::AlignRight | Qt::AlignVCenter);
             syncPageLayout->addWidget(makeCard(g));
         }
-        auto *syncHelp = new QLabel(uiText("Choose where clipboard history is stored on this computer.",
-                                           QStringLiteral("选择本机剪贴板历史的保存位置。")), syncPage);
-        syncHelp->setObjectName(QStringLiteral("auroraHint"));
-        syncHelp->setWordWrap(true);
-        syncPageLayout->addWidget(syncHelp);
         syncPageLayout->addStretch();
         stack->addWidget(syncPage);
 
+        // Wrapped row labels fill the cell so their actual width matches the grid's
+        // height-for-width calculation.
         // ── Privacy page ──
         auto *privacyPage = new QWidget(stack);
         auto *pLayout = createPageLayout(privacyPage);
-        pLayout->addWidget(makeSectionLabel(uiText("Privacy", QStringLiteral("隐私")), privacyPage));
+        pLayout->addWidget(makePageTitle(uiText("Privacy", QStringLiteral("隐私")), privacyPage));
         {
             auto *g = makeSettingsGrid();
-            auto *sensitiveLabel = new QLabel(uiText("Skip what password managers mark as secret",
-                                                     QStringLiteral("不记录密码管理器标记为敏感的内容")), privacyPage);
-            sensitiveLabel->setMinimumHeight(44);
-            sensitiveSwitch_ = new ToggleSwitch(privacyPage);
-            g->addWidget(sensitiveLabel, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(sensitiveSwitch_, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
-
-            auto *appsLabel = new QLabel(uiText("Never record from", QStringLiteral("不记录这些应用")), privacyPage);
-            appsLabel->setMinimumHeight(24);
-            ignoredAppsEdit_ = new QLineEdit(privacyPage);
-            ignoredAppsEdit_->setMinimumHeight(36);
-            ignoredAppsEdit_->setPlaceholderText(uiText("App names, separated by commas", QStringLiteral("应用名，用逗号分隔")));
-            ignoredAppsEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-            g->addWidget(appsLabel, 1, 0, 1, 2, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(ignoredAppsEdit_, 2, 0, 1, 2);
-
-            auto *linkPreviewLabel = new QLabel(uiText("Fetch title and picture for links",
-                                                       QStringLiteral("为链接抓取网页标题和图片")), privacyPage);
-            linkPreviewLabel->setMinimumHeight(44);
-            linkPreviewSwitch_ = new ToggleSwitch(privacyPage);
-            g->addWidget(linkPreviewLabel, 3, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(linkPreviewSwitch_, 3, 1, Qt::AlignRight | Qt::AlignVCenter);
-
 #ifdef Q_OS_WIN
             auto *captureExclusionLabel = new QLabel(
                 uiText("Exclude MPaste windows from screen capture", QStringLiteral("屏幕共享时隐藏 MPaste 窗口")),
                 privacyPage);
-            captureExclusionLabel->setMinimumHeight(44);
+            captureExclusionLabel->setWordWrap(true);
             captureExclusionSwitch_ = new ToggleSwitch(privacyPage);
-            g->addWidget(captureExclusionLabel, 4, 0, Qt::AlignLeft | Qt::AlignVCenter);
-            g->addWidget(captureExclusionSwitch_, 4, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(captureExclusionLabel, 0, 0);
+            g->addWidget(captureExclusionSwitch_, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeHint(uiText(
+                "Windows capture exclusion uses the system display-affinity API and works only with supported capture paths while desktop composition is active. It does not prevent camera capture. Before Windows 10 version 2004, capture may show a blank area instead of removing the window.",
+                QStringLiteral("Windows 屏幕捕获排除使用系统窗口显示亲和性 API，仅对受支持的捕获路径和启用桌面合成的场景生效，也无法防止相机拍摄。Windows 10 2004 之前的版本在录制中可能显示空白区域，而不是完全移除窗口。")), privacyPage), 1, 0, 1, 2);
+            g->addWidget(makeDivider(), 2, 0, 1, 2);
 #endif
+            auto *linkPreviewLabel = new QLabel(uiText("Fetch title and picture for links",
+                                                       QStringLiteral("为链接抓取网页标题和图片")), privacyPage);
+            linkPreviewLabel->setWordWrap(true);
+            linkPreviewSwitch_ = new ToggleSwitch(privacyPage);
+            g->addWidget(linkPreviewLabel, 3, 0);
+            g->addWidget(linkPreviewSwitch_, 3, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeHint(uiText(
+                "Fetching for links opens each copied address once, so its site learns of it.",
+                QStringLiteral("开启链接抓取后，每个复制的网址都会被访问一次，对应网站会知道这次访问。")), privacyPage), 4, 0, 1, 2);
             pLayout->addWidget(makeCard(g));
         }
-        QString privacyHelpText = uiText(
-            "Password managers such as KeePassXC mark the passwords they copy; those copies are left out of history. "
+        {
+            auto *g = makeSettingsGrid();
+            auto *sensitiveLabel = new QLabel(uiText("Skip what password managers mark as secret",
+                                                     QStringLiteral("不记录密码管理器标记为敏感的内容")), privacyPage);
+            sensitiveLabel->setWordWrap(true);
+            sensitiveSwitch_ = new ToggleSwitch(privacyPage);
+            g->addWidget(sensitiveLabel, 0, 0);
+            g->addWidget(sensitiveSwitch_, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
+            g->addWidget(makeHint(uiText(
+                "Password managers such as KeePassXC mark the passwords they copy; those copies are left out of history.",
+                QStringLiteral("KeePassXC 等密码管理器复制密码时会附带“敏感”标记，带标记的内容不会被记录。")), privacyPage), 1, 0, 1, 2);
+            pLayout->addWidget(makeCard(g));
+        }
+        pLayout->addSpacing(4);
+        pLayout->addWidget(makeSectionLabel(uiText("Never record from", QStringLiteral("不记录这些应用")), privacyPage));
+        pLayout->addWidget(makeHint(uiText(
             "Copies from the apps listed are left out entirely; use the name a card shows as its source. "
-            "Items already in history stay until you delete them. "
-            "Fetching for links opens each copied address once, so its site learns of it.",
-            QStringLiteral("KeePassXC 等密码管理器复制密码时会附带“敏感”标记，带标记的内容不会被记录。"
-                           "列表里的应用复制的任何内容都不会被记录，名称与卡片上显示的来源应用一致。"
-                           "已经记录下来的条目不受影响，需要手动删除。"
-                           "开启链接抓取后，每个复制的网址都会被访问一次，对应网站会知道这次访问。"));
-#ifdef Q_OS_WIN
-        privacyHelpText += QStringLiteral("\n\n") + uiText(
-            "Windows capture exclusion uses the system display-affinity API and works only with supported capture paths while desktop composition is active. It does not prevent camera capture. Before Windows 10 version 2004, capture may show a blank area instead of removing the window.",
-            QStringLiteral("Windows 屏幕捕获排除使用系统窗口显示亲和性 API，仅对受支持的捕获路径和启用桌面合成的场景生效，也无法防止相机拍摄。Windows 10 2004 之前的版本在录制中可能显示空白区域，而不是完全移除窗口。"));
-#endif
-        auto *privacyHelp = new QLabel(privacyHelpText, privacyPage);
-        privacyHelp->setObjectName(QStringLiteral("auroraHint"));
-        privacyHelp->setWordWrap(true);
-        pLayout->addWidget(privacyHelp);
+            "Items already in history stay until you delete them.",
+            QStringLiteral("列表里的应用复制的任何内容都不会被记录，名称与卡片上显示的来源应用一致。"
+                           "已经记录下来的条目不受影响，需要手动删除。")), privacyPage));
+        {
+            auto *g = makeSettingsGrid();
+            ignoredAppsEdit_ = new QLineEdit(privacyPage);
+            ignoredAppsEdit_->setMinimumHeight(36);
+            ignoredAppsEdit_->setPlaceholderText(uiText("App names, separated by commas", QStringLiteral("应用名，用逗号分隔")));
+            ignoredAppsEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            g->addWidget(ignoredAppsEdit_, 0, 0, 1, 2);
+            pLayout->addWidget(makeCard(g));
+        }
         auto *mcpButton = new QPushButton(tr("Manage local MCP access"), privacyPage);
         mcpButton->setObjectName(QStringLiteral("openLocalMcpSettings"));
         connect(mcpButton, &QPushButton::clicked, this, &MPasteSettingsWidget::localMcpRequested);
@@ -1279,7 +1322,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         autoOcrLabel_ = new QLabel(uiText("Auto OCR for images", QStringLiteral("图片自动 OCR")), maintenancePage);
         autoOcrSwitch_ = new ToggleSwitch(maintenancePage);
 
-        mLayout->addWidget(makeSectionLabel(uiText("Text recognition", QStringLiteral("文字识别")), maintenancePage));
+        mLayout->addWidget(makePageTitle(uiText("Text recognition", QStringLiteral("文字识别")), maintenancePage));
         {
             auto *g = makeSettingsGrid();
             g->addWidget(ocrLabel_, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
@@ -1368,10 +1411,9 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
 
         // ── About page ──
         auto *aboutPage = new QWidget(stack);
-        auto *aboutLayout = new QVBoxLayout(aboutPage);
-        aboutLayout->setContentsMargins(20, 20, 20, 20);
+        auto *aboutLayout = createPageLayout(aboutPage);
         aboutLayout->setSpacing(0);
-
+        aboutLayout->addWidget(makePageTitle(uiText("About", QStringLiteral("关于")), aboutPage));
         aboutLayout->addStretch(1);
 
         auto *logoLabel = new QLabel(aboutPage);
@@ -1850,7 +1892,7 @@ void MPasteSettingsWidget::applyTheme(bool dark) {
     };
     const auto navBtns = findChildren<QToolButton *>(QStringLiteral("navBtn"));
     for (int i = 0; i < navBtns.size() && i < navIcons.size(); ++i) {
-        navBtns[i]->setIcon(IconResolver::themedIcon(navIcons[i], dark));
+        navBtns[i]->setIcon(IconResolver::themedIcon(navIcons[i], dark || navBtns[i]->isChecked()));
     }
 
     update();

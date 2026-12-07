@@ -1,5 +1,5 @@
 // input: Preview-scoped image URLs, dimensions, optional OCR words and UTF-16 search matches.
-// output: Pointer-centered zoom, bounded panning and viewport-sized word highlights.
+// output: Height-aware image controls, pointer-centered zoom, bounded panning and viewport-sized word highlights.
 // pos: Shared Quick image surface, independent of clipboard payload access.
 // update: Keep qml/README.md in sync.
 import QtQuick
@@ -11,7 +11,7 @@ Item {
     objectName: "expandedPreviewImageViewer"
     required property var tokens
     property bool previewActive: false
-    property bool compact: false
+    property bool compact: height < 240
     property string itemKey: ""
     property string thumbnailUrl: ""
     property string originalImageUrl: ""
@@ -96,6 +96,32 @@ Item {
     onImageReadyChanged: repaintWords()
     onOverlayAccentChanged: repaintWords()
 
+    component ImageActionButton: Button {
+        id: actionButton
+        property bool selected: false
+        font.family: preview.tokens.uiFontFamily
+        font.pixelSize: preview.tokens.smallSize
+        contentItem: Text {
+            text: actionButton.text
+            textFormat: Text.PlainText
+            font: actionButton.font
+            color: actionButton.selected ? preview.tokens.highlightedText : preview.tokens.ink
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            opacity: actionButton.enabled ? 1 : preview.tokens.disabledOpacity
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: actionButton.selected ? preview.tokens.accent
+                : actionButton.down ? preview.tokens.toolbarPressed
+                : actionButton.hovered ? preview.tokens.toolbarHover : preview.tokens.control
+            opacity: actionButton.enabled ? 1 : preview.tokens.disabledOpacity
+            border.width: actionButton.visualFocus || preview.tokens.highContrast ? 1 : 0
+            border.color: preview.tokens.ink
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: preview.compact ? 3 : 6
@@ -106,7 +132,7 @@ Item {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             color: preview.tokens.previewWell
-            radius: 8
+            radius: preview.tokens.floatingInnerRadius
             clip: true
             onWidthChanged: preview.clampPan()
             onHeightChanged: preview.clampPan()
@@ -222,19 +248,25 @@ Item {
                 maximumLineCount: 2
                 elide: Text.ElideRight
                 padding: 6
-                background: Rectangle { color: preview.tokens.card; radius: 5; opacity: 0.94 }
+                background: Rectangle {
+                    color: preview.tokens.floatingSurface
+                    radius: 10
+                    border.width: 1
+                    border.color: preview.tokens.floatingBorder
+                }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 26
+            Layout.preferredHeight: preview.compact ? 26 : 30
             spacing: preview.compact ? 4 : 6
-            Button {
+            ImageActionButton {
                 objectName: "expandedPreviewFitButton"
+                selected: preview.fitToWindow
                 Layout.fillWidth: true
                 Layout.minimumWidth: 36
                 Layout.maximumWidth: 112
-                Layout.preferredHeight: 26
+                Layout.preferredHeight: preview.compact ? 26 : 30
                 text: preview.width < 210 ? qsTr("适应") : qsTr("适应窗口")
                 enabled: preview.interactionEnabled
                 leftPadding: 6
@@ -242,12 +274,13 @@ Item {
                 Accessible.name: qsTr("图片适应窗口")
                 onClicked: preview.resetView()
             }
-            Button {
+            ImageActionButton {
                 objectName: "expandedPreviewOriginalSizeButton"
+                selected: !preview.fitToWindow && Math.abs(preview.zoomFactor - 1) < 0.0001
                 Layout.fillWidth: true
                 Layout.minimumWidth: 36
                 Layout.maximumWidth: 80
-                Layout.preferredHeight: 26
+                Layout.preferredHeight: preview.compact ? 26 : 30
                 text: "100%"
                 enabled: preview.interactionEnabled
                 leftPadding: 6

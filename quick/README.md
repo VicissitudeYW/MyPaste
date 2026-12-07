@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P04z 的 QuickPanelHost 通过只读 availableWorkArea 提供当前屏幕全局工作区，换屏或可用几何变化时发送 workAreaChanged。Main 减去根窗口位置得到父项局部工作区，并按稳定来源和条目身份定位卡片锚点。独立正文和预览沿用原编辑、版本和原图加载入口，面板隐藏同时关闭它们。
+
 P03j 的普通卡片采用来源应用彩色双行头部，Compact 采用单行头部。Main 的普通工具栏、留白、半透明表面和随卡高增长的卡宽由 `PanelTokens` 提供。卡宽上限为 320 DIP，根高度低于 320 DIP 使用 Compact，极矮布局以 240 DIP 为阈值，筛选展开且高度低于 360 DIP 时同样压缩留白以保留正文。卡片媒体继续消费现有只读展示角色、缓存 URL 和稳定条目身份，完整图片使用自然比例 Fit 与纵向内容滚动。正常入口的整屏浅深及短窗结果见 [P03j 对照报告](../docs/verification/p03j-paste-panel-and-cards.md)。
 
 P07k 在共享看板表单的颜色 Button 上设置 `autoExclusive: true`，同一 `Row` 下的按钮互斥，重复键盘或鼠标激活当前色维持其 `checked`。颜色显示绑定 `selectedColor`，`onClicked` 更新该值，创建与编辑保存消费此色值。
