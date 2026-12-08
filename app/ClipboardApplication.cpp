@@ -17,12 +17,12 @@
 #include <algorithm>
 #include <utility>
 
-#include "widget/CopySoundPlayer.h"
+#include "utils/CopySoundPlayer.h"
 #include "ClipboardBoardSession.h"
-#include "widget/SyncWatcher.h"
+#include "utils/SyncWatcher.h"
 #include "utils/ClipboardBoardService.h"
 #include "utils/ClipboardExportService.h"
-#include "widget/ClipboardPasteController.h"
+#include "app/ClipboardPasteController.h"
 #include "data/LocalSaver.h"
 #include "utils/ClipboardMonitor.h"
 #include "utils/MPasteSettings.h"

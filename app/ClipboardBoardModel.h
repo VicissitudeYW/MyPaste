@@ -1,7 +1,7 @@
 // input: Depends on Qt item-model APIs and ClipboardItem value semantics.
 // output: Exposes a lightweight board model with aliases and explicit raw-text updates for delegate painting.
-// pos: Widget-layer model backing clipboard and favorites boards.
-// update: If I change, update this header block and my folder README.md (metadata updates for preview kind + row index for thumbnail refreshes).
+// pos: Shared application model backing both Widgets and Quick board sessions.
+// update: Keep this header block and app/README.md in sync.
 #ifndef MPASTE_CLIPBOARDBOARDMODEL_H
 #define MPASTE_CLIPBOARDBOARDMODEL_H
 

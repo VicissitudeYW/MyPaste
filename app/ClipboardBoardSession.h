@@ -8,7 +8,7 @@
 #include <QVariantMap>
 #include <functional>
 #include <optional>
-#include "widget/ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "utils/ClipboardBoardService.h"
 #include "utils/ClipboardImageTransform.h"
 class ClipboardBoardSession : public QObject {

@@ -7,7 +7,7 @@
 
 #include <utils/MPasteSettings.h>
 
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "ClipboardBoardProxyModel.h"
 #include "ClipboardCardDelegate.h"
 #include "ScrollItemsWidget.h"

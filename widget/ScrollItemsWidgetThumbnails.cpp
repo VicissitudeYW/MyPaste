@@ -9,7 +9,7 @@
 
 #include "BoardInternalHelpers.h"
 #include "BoardViewWidgets.h"
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "ClipboardBoardProxyModel.h"
 #include "CardMetrics.h"
 #include "ClipboardCardDelegate.h"

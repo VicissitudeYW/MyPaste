@@ -14,8 +14,8 @@
 #include <utils/MPasteSettings.h>
 
 #include "BoardInternalHelpers.h"
-#include "ClipboardBoardActionService.h"
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardActionService.h"
+#include "app/ClipboardBoardModel.h"
 #include "ClipboardBoardProxyModel.h"
 #include "ClipboardItemPreviewDialog.h"
 #include "ScrollItemsWidget.h"

@@ -7,7 +7,7 @@
 #include <QSignalSpy>
 #include <QtTest/QTest>
 #include "utils/ClipboardMonitor.h"
-#include "widget/ClipboardPasteController.h"
+#include "app/ClipboardPasteController.h"
 #include "PublicationRecoveryEvidence.h"
 
 inline bool runPublicationContract(QJsonArray &checks) {

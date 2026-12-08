@@ -1,7 +1,7 @@
 // input: Depends on ClipboardPasteController.h, ClipboardExportService, ClipboardMonitor, PlatformRelated, MPasteSettings.
 // output: Confirms source-bound publication and dispatch with per-request completion and cancellation.
-// pos: Widget-layer helper implementation.
-// update: If I change, update this header block.
+// pos: Shared application publication and paste implementation.
+// update: Keep this header block and app/README.md in sync.
 #include "ClipboardPasteController.h"
 #include "utils/ClipboardMonitor.h"
 #include "utils/ClipboardExportService.h"
@@ -18,8 +18,7 @@
 #include <QRegularExpression>
 #include <QDebug>
 #include <QPointer>
-#include <QApplication>
-#include <QWidget>
+#include <QCoreApplication>
 #include <QKeyEvent>
 #include <utility>
 #ifdef Q_OS_WIN
@@ -100,7 +99,7 @@ ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor, QO
     publicationTimer_.setInterval(15);
     publicationTimer_.setTimerType(Qt::PreciseTimer);
     connect(&publicationTimer_, &QTimer::timeout, this, &ClipboardPasteController::advancePublication);
-    qApp->installEventFilter(this);
+    QCoreApplication::instance()->installEventFilter(this);
     windowsPaste_ = PlatformRelated::createWindowsPasteSession(this);
     connect(windowsPaste_, &WindowsPasteSession::completed, this, [this](WindowsPasteSession::Result result) {
         const QString reason = QString::fromLatin1(QMetaEnum::fromType<WindowsPasteSession::Result>().valueToKey(int(result)));
@@ -113,7 +112,7 @@ ClipboardPasteController::ClipboardPasteController(ClipboardMonitor *monitor, QO
 
 ClipboardPasteController::~ClipboardPasteController() {
 #ifdef Q_OS_WIN
-    qApp->removeEventFilter(this);
+    QCoreApplication::instance()->removeEventFilter(this);
     publicationTimer_.stop();
     if (monitor_ && (pendingPublication_ || !lastPastedFingerprint_.isEmpty())) {
         monitor_->setSelfPasteGuardFromMimeData(nullptr);

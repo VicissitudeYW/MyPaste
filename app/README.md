@@ -1,11 +1,15 @@
 <!--
 input: 各宿主共享的看板、应用服务和本地持久化状态。
-output: 共享编排、checked 复制与删除、历史过期清理、本地相关查找及带版本的纯文本编辑说明。
+output: 共享模型、发布状态机、checked 操作及应用编排的职责与依赖边界。
 pos: application 目录职责与接口维护入口。
 update: 修改共享应用接口时同步本目录 README。
 -->
 
 # 共享应用层
+
+共享看板模型 `ClipboardBoardModel`、checked 看板操作 `ClipboardBoardActionService` 和发布/粘贴状态机 `ClipboardPasteController` 在本目录各保留一份实现，供 Widgets 与 Quick 共同调用。`ClipboardBoardSession` 拥有模型，`ClipboardApplication` 拥有发布控制器以及 `utils/` 的声音、目录监听服务。宿主只消费这些接口；原 `widget/` 文件已迁移删除，无兼容转发头。
+
+直接依赖由 [构建守卫](../cmake/CheckApplicationBoundary.cmake) 在配置及每次构建时检查。原始 MIME、稳定身份、checked 提交、QObject 生命周期与主线程模型更新语义保持不变。
 
 P10h 的纯文本详情从精确磁盘来源读取原始正文和完整 MIME 版本，核对模型指纹及原始载荷后返回 `editRevision`。带版本的 `updateItemText` 重载在无变化判断前比较打开版本、当前磁盘版本及可见模型，冲突保留文件和此前有效撤销。实际保存采用最新磁盘元信息，继续使用 checked save 与完整 MIME 单步撤销。旧签名在调用时读取当前版本并立即进入同一校验路径。读取与提交之间的外部并发沿用现有保存边界。
 
@@ -54,7 +58,7 @@ PasteStackSession在应用生命周期内持有临时队列。入队会物化独
 
 拖出队列条目时，应用按独立队列 ID 保留该次操作并导出 MIME。系统接受复制投放后移除条目，并可通过队列撤销恢复原位置。拖出与队列粘贴互斥。
 
-Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。复用widget/中的纯编排辅助类不会创建窗口，本片不移动其文件。验证见[P02](../docs/verification/p02-qml-adapter.md)。
+Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。P02 最初复用的非视觉辅助类现已迁入 app/ 与 utils/；widget/ 只保留宿主和展示逻辑。验证见[P02](../docs/verification/p02-qml-adapter.md)。
 
 application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。索引就绪前到达的实时复制按到达顺序暂存并逐条处理，避免启动期间只留下最后一条；暂停采集会清空整批暂存内容。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。
 

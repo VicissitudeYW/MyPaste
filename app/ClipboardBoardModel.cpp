@@ -1,7 +1,7 @@
 // input: Depends on ClipboardBoardModel.h and ClipboardItem metatype support.
 // output: Implements rows, bounded card summaries, exact text lengths and role updates, including raw-text changes with identical normalized content.
-// pos: Widget-layer model implementation used by ScrollItemsWidget.
-// update: If I change, update this header block and my folder README.md (metadata updates for link previews + preview kind + row index for thumbnail refreshes).
+// pos: Shared application model implementation, owned by ClipboardBoardSession.
+// update: Keep this header block and app/README.md in sync.
 #include "ClipboardBoardModel.h"
 
 namespace {

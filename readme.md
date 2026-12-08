@@ -3,6 +3,8 @@
      update: Keep feature descriptions aligned with their owning directory documentation. -->
 # MPaste
 
+共享业务在 [app/](app/README.md)，系统能力在 [utils/](utils/README.md)，Widgets 与 Quick 宿主分别在 `widget/`、`quick/`。共享层的直接依赖由 [构建检查](cmake/README.md) 自动守卫；本轮重构与验证记录见 [de-entropy](docs/verification/de-entropy.md)。
+
 当前 Paste 功能对应、已完成边界及“先样式、再功能”的顺序见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。
 
 Windows 包的 Qt 材料收集包含三模块的七份供应商构建配置。独立源码归档入口 `tools/windows/collect-qt-sources.ps1 -OutputRoot 'build/qt-source-6.11.2'` 保存经过固定 SHA-256 校验的 QtBase、QtDeclarative、QtSvg 6.11.2 完整源码归档、供应商配置与原始 SBOM，并生成伴随源码 ZIP 和逐项清单。命令、目录结构及当前交付范围见[Windows 开发工具](tools/windows/README.md)。

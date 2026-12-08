@@ -1,7 +1,7 @@
 // input: Depends on ClipboardItem, QMimeData, and platform paste helpers.
 // output: Provides export, confirmed clipboard publication and cancellable paste requests.
-// pos: Widget-layer helper owned by ClipboardApplication.
-// update: If I change, update this header block.
+// pos: Shared application publication and paste controller, owned by ClipboardApplication.
+// update: Keep this header block and app/README.md in sync.
 #ifndef CLIPBOARDPASTECONTROLLER_H
 #define CLIPBOARDPASTECONTROLLER_H
 

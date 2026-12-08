@@ -36,7 +36,7 @@
 #include <QTimer>
 #include <QUrl>
 
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "CardMetrics.h"
 #include "CardTheme.h"
 #include "cardrenderer/CardBodyRenderer.h"

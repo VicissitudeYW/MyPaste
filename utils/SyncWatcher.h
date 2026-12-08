@@ -1,7 +1,7 @@
 // input: Depends on QFileSystemWatcher, QTimer, and ClipboardBoardService for write-generation checks.
 // output: Provides file-system sync watching that detects external changes to board directories.
-// pos: Widget-layer helper owned by MPasteWidget.
-// update: If I change, update this header block.
+// pos: Local directory monitoring service owned by ClipboardApplication.
+// update: Keep this header block and utils/README.md in sync.
 #ifndef SYNCWATCHER_H
 #define SYNCWATCHER_H
 

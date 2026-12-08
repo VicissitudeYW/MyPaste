@@ -5,12 +5,17 @@
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
-- 用户要求尽快收尾并决定后续重构；P03m 已完成，旧切片推进结束，重构范围尚未定义。下列未完成项只作交接，不自动续做。
+- 用户要求尽快收尾并已授权 de-entropy 全局重构；P03m 已完成，旧前端切片保持暂停。重构在独立 worktree/分支推进，下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
 - 最新正常 Quick Debug 为 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`，报告见下方索引。
 - 最近已记录的 Windows Release 交付为 P15t：`build/p15t-release-20261207-r1/`；它早于 P03j–m 等后续样式提交，不能当作最终前端 Debug 的交付或桌面验收。P03m 只在本地提交，未推送、未发布。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
+## 架构降熵任务池（2026-12-09）
+
+- [x] DE01｜共享层单向依赖：模型、checked 看板操作和发布控制器归 app，声音/目录监听归 utils；迁完 Widgets/Quick/测试调用方并删除旧路径，构建时守卫 app 不依赖宿主目录。
+- [ ] DE02｜Quick 检索状态所有权：审视宿主中内嵌的异步检索、取消与缓存状态，完成可保持现有宿主接口的独立闭环。
+- [ ] DE03｜构建与测试职责：审视巨型 ApplicationContracts 单 TU 与现有目标边界，优先不改变测试语义的安全收敛；破坏性目标重组单列决策。
 ## 暂停、阻塞与未验收
 
 - [ ] P03n｜Windows 原生材质、真实多显示器/DPI、唤起与焦点恢复：继续暂停原生桌面复测。
@@ -26,6 +31,8 @@
 - P13：GNOME Shell 51、Windows 捕获排除与屏幕共享程序联验待验。P16：官方 SDK 与正式包普通入口已有受控通过，其他第三方产品、跨用户端点及 Unix 权限待验。P17：固定中英文相关推荐通过，广泛质量、资源与屏幕上下文仍未全面验收。
 
 ## 经验与交接边界
+
+- DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
 
 - 测试使用合成数据、独立 profile/TEMP、Hidden/offscreen/software 路径，结束只关闭本轮登记进程。禁止占屏、物理输入、触碰真实剪贴板、清空真实历史/配置，以及启动、退出或覆盖日常应用/根目录已有 `MPaste.exe`。
 - 原有 `qml.qrc` 改动、P15p/P17c 根 CSV、P07a 未跟踪方案及缓存不属于本次范围；不批量暂存、清理或重置。未完成切片的源码、夹具、日志与冻结副本保留在各交接树，清理授权以 C01 及原报告为准。
@@ -54,6 +61,8 @@
 - [2026-12-07] P04w 正文 Tab 保留草稿与焦点导航 → commit `2b5251f` | `docs/verification/p04w-item-editor-tab.md`。
 - [2026-12-07] P15r 设置修正 Release → commit `0fb31a0` | `docs/verification/p15r-current-settings-release.md`。
 - [2026-12-07] P04v 快捷键实际 NativeText/字体测宽 → commit `e7f3bd2` | `docs/verification/p04v-settings-shortcut-text.md`；首轮完整契约副本缺失仍保留。
+
+- [2026-12-09] DE01 共享层所有权与构建依赖守卫 → commit `66eb003`（L1回填前提交） | `docs/verification/de-entropy.md`。
 
 ### 更早的实现与验收入口
 

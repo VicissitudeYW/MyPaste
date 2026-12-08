@@ -10,7 +10,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 
-#include "widget/ClipboardBoardActionService.h"
+#include "app/ClipboardBoardActionService.h"
 
 bool QuickPanelHost::exportBoardItemToFile(const QString &boardId, const QString &itemId,
                                          const QString &filePath) {

@@ -1,7 +1,7 @@
 // input: Depends on ClipboardBoardActionService.h, ClipboardBoardModel, ClipboardBoardService, and LocalSaver persistence helpers.
 // output: Resolves deletion targets once and commits actual successful IDs, plus shared item/export actions.
-// pos: Widget-layer action helper implementation for persistence-aware board mutations.
-// update: If I change, update widget/README.md.
+// pos: Shared application implementation of checked mutations and exports.
+// update: Keep this header block and app/README.md in sync.
 #include "ClipboardBoardActionService.h"
 
 #include <algorithm>

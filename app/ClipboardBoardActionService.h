@@ -1,7 +1,7 @@
 // input: Depends on ClipboardBoardModel, ClipboardBoardService, and ClipboardItem identity semantics.
 // output: Board-level item actions with actual-success deletion names/counts and export policy.
-// pos: Widget-layer action helper bridging board model persistence and mutation.
-// update: If I change, update widget/README.md.
+// pos: Shared application actions for checked board persistence and mutation.
+// update: Keep this header block and app/README.md in sync.
 #ifndef MPASTE_CLIPBOARDACTIONSERVICE_H
 #define MPASTE_CLIPBOARDACTIONSERVICE_H
 

@@ -8,7 +8,7 @@
 #include "ColorCardBody.h"
 #include "LinkCardBody.h"
 #include "utils/MxGraphRenderer.h"
-#include "widget/ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "widget/ClipboardCardDelegate.h"
 
 #include <QFileInfo>

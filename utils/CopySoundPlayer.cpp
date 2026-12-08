@@ -1,7 +1,7 @@
 // input: Depends on CopySoundPlayer.h, MPasteSettings, and PlaySound / pw-play / paplay.
 // output: Implements copy-sound playback with burst suppression.
-// pos: Widget-layer helper implementation.
-// update: If I change, update this header block.
+// pos: System sound playback implementation.
+// update: Keep this header block and utils/README.md in sync.
 #include "CopySoundPlayer.h"
 #include "utils/MPasteSettings.h"
 #include <QDateTime>

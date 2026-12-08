@@ -1,7 +1,7 @@
 // input: Depends on MPasteSettings and the system's own sound playback.
 // output: Provides a copy-sound player with burst suppression.
-// pos: Widget-layer helper owned by ClipboardAppController.
-// update: If I change, update this header block.
+// pos: System sound service owned by ClipboardApplication.
+// update: Keep this header block and utils/README.md in sync.
 #ifndef COPYSOUNDPLAYER_H
 #define COPYSOUNDPLAYER_H
 

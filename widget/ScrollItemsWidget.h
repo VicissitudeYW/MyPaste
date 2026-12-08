@@ -19,7 +19,7 @@
 #include "utils/ClipboardBoardService.h"
 
 #include "data/ClipboardItem.h"
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "app/ClipboardBoardSession.h"
 
 class QPropertyAnimation;

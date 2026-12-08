@@ -21,7 +21,7 @@
 #include "PublicationRecoveryEvidence.h"
 #include "ReceiverForegroundRestore.h"
 #include "utils/RuntimeProfile.h"
-#include "widget/ClipboardPasteController.h"
+#include "app/ClipboardPasteController.h"
 #include "widget/MPasteWidget.h"
 
 namespace {

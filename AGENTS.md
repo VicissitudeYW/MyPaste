@@ -7,7 +7,7 @@
 
 ## 目录职责
 - `MPaste.cpp`：应用入口、单实例、日志、热键；`CMakeLists.txt`：构建、平台依赖与打包。
-- `widget/`：面板、列表模型、卡片绘制与应用/粘贴控制器；`data/`：条目模型、类型识别与 LocalSaver 持久化。
+- `app/`：共享会话、模型、checked 操作及发布/粘贴编排；`widget/`、`quick/`：各宿主与展示；`data/`：条目、类型识别与 LocalSaver 持久化。
 - `utils/`：剪贴板采集/导出、后台服务、设置、主题、OCR 与平台适配；`ocr/`：Linux OCR 辅助程序。
 - `resources/`、`resources.qrc`、`images/`、`translations/`：样式、资源和翻译；`extensions/`：GNOME Wayland 桥接。
 - `tools/`：条目诊断、安装和截图工具；`tests/gnome-wayland/`：隔离桌面回归；`docs/`：架构参考；`.agent/MEMORY.md`：切片与交接。
@@ -18,7 +18,8 @@
 - 构建：`cmake --build build --parallel`；Windows 发布打包使用 `.github/workflows/release.yml` 的 Release 配置与 `package` 目标。
 - Linux 配置/构建：`cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug`，随后 `cmake --build build --parallel`（先满足 CMake 声明的系统依赖）。
 - 测试（仅 Linux/GNOME Shell 51，依赖见测试 README）：`python3 tests/gnome-wayland/run.py --binary build/MPaste`。
-- 当前没有 Windows 自动化测试入口或 CTest 注册；业务修改须构建并回归受影响功能（采集、检索、预览、粘贴、重启后历史按需覆盖）。
+- Windows 隔离构建：`pwsh -NoProfile -File tools/windows/build.ps1 -WithTests -WithQuick -BuildDirectory build/dev`；CTest 已注册 profile、receiver、paste-focus 与 application 契约。宿主契约用 `MPASTE_APPLICATION_CONTRACTS_FILTER` 选择精确方法，配合独立 `--test-profile`、offscreen/software；详见 `tests/quick/README.md`。
+- 共享层直接依赖由 `cmake/CheckApplicationBoundary.cmake` 随配置/构建检查，独立检查可用 `cmake -P cmake/CheckApplicationBoundary.cmake`。
 - 检查：`git diff --check` 与提交前 `git diff --cached --check`；仅规范/文档变更检查差异和引用路径，无须完整构建。
 - 特定历史条目问题先按 `CLAUDE.md` 执行 `python tools/inspect_mpaste.py '<条目路径.mpaste>'`，再定位源码。
 - 环境不满足时记录缺失依赖和未执行项；静态检查、构建成功与真实桌面验收分别汇报。

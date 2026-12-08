@@ -16,18 +16,16 @@
 #include <qwindowdefs.h>
 
 #include "data/ClipboardItem.h"
-#include "widget/ClipboardPasteController.h"
+#include "app/ClipboardPasteController.h"
 #include "ClipboardBoardSession.h"
 #include "PasteStackSession.h"
 #include "utils/OcrService.h"
 
-class QDialog;
 class ClipboardMonitor;
 class ClipboardPasteController;
 class CopySoundPlayer;
 class SyncWatcher;
 class ClipboardBoardSession;
-class ClipboardCardDelegate;
 class LocalMcpService;
 class LocalWritingService;
 

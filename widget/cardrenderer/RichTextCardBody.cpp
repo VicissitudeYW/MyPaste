@@ -1,6 +1,6 @@
 #include "RichTextCardBody.h"
 
-#include "widget/ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 
 #include <QPainterPath>
 

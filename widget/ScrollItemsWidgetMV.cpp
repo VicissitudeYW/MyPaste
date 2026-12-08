@@ -34,9 +34,9 @@
 
 #include "BoardInternalHelpers.h"
 #include "BoardViewWidgets.h"
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "ClipboardBoardProxyModel.h"
-#include "ClipboardBoardActionService.h"
+#include "app/ClipboardBoardActionService.h"
 #include "ClipboardCardDelegate.h"
 #include "CardMetrics.h"
 #include "ScrollItemsWidget.h"

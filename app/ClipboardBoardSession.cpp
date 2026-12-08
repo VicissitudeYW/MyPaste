@@ -3,7 +3,7 @@
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
-#include "widget/ClipboardBoardActionService.h"
+#include "app/ClipboardBoardActionService.h"
 #include "utils/MPasteSettings.h"
 #include "data/LocalSaver.h"
 #include "utils/ThumbnailBuilder.h"

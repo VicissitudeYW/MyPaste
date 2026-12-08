@@ -25,7 +25,7 @@
 
 #include "data/ClipboardItem.h"
 #include "CardTheme.h"
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 
 class CardBodyRenderer;
 class QModelIndex;

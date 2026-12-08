@@ -6,7 +6,7 @@
 
 #include <QAbstractProxyModel>
 
-#include "ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 
 ClipboardBoardProxyModel::ClipboardBoardProxyModel(QObject *parent)
     : QSortFilterProxyModel(parent) {}

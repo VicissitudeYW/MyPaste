@@ -38,10 +38,10 @@
 #include "utils/ClipboardExportService.h"
 #include "utils/MPasteSettings.h"
 #include "utils/RuntimeProfile.h"
-#include "widget/ClipboardBoardModel.h"
+#include "app/ClipboardBoardModel.h"
 #include "widget/ClipboardItemPreviewDialog.h"
 #include "widget/ClipboardAppController.h"
-#include "widget/ClipboardPasteController.h"
+#include "app/ClipboardPasteController.h"
 #include "widget/MPasteWidget.h"
 #include "widget/ScrollItemsWidget.h"
 

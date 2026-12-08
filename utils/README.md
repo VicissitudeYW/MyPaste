@@ -7,6 +7,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 # utils
 
+`CopySoundPlayer.*` 与 `SyncWatcher.*` 是由共享 `ClipboardApplication` 拥有的系统服务：分别负责受设置约束的声音播放、带去抖与内部写入代次检测的本地目录监听。它们已从 widget/ 迁入本目录，行为与所有权保持不变。
+
 P11g 的 Windows 本地 OCR 继续遍历所有已安装识别语言，按非空白 UTF-16 代码单元数量选择正文。候选分数相同时，优先采用 `TryCreateFromUserProfileLanguages()` 返回引擎的识别语言。用户首选引擎为空或其余语言同分时沿用原枚举顺序。正文、词框与角度始终来自同一份完整结果。更长候选继续胜出，设置与其他后端沿用已有入口。
 
 P07h 的 `processPendingItemCheckedAsync` 与普通 `processPendingItemAsync(item, expectedName)` 复用缩略图、原始 MIME 保存及大载荷减载流程。checked 在主线程和 worker 保存前检查目标为保存目录直属且尚未存在，依据实际保存结果及轻读名称/指纹确认成功。先释放 in-flight 状态，再在 owner 线程回调；失败保持索引、计数及成功写入代次，成功先更新索引和交付准备好的条目，调用方提交模型后再同步计数与持久化通知。checked 只调用 completion，普通采集仍沿用 `pendingItemReady`。服务销毁时由既有 worker 等待及 queued 回送的 `QPointer` 门禁处理晚到结果。

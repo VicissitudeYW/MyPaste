@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: Qt 6 应用、本地 MCP bridge、可选 Quick 宿主、支持 MinGW 大目标文件的隔离回归与 Windows 便携包。
+# output: 带共享层依赖守卫的 Qt 6 应用、本地 MCP bridge、可选 Quick 宿主、隔离回归与 Windows 便携包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -34,6 +34,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -DQT_DEBUG")
 
 set(BIN_NAME MPaste)
+
+include(cmake/CheckApplicationBoundary.cmake)
+add_custom_target(check_application_boundary
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckApplicationBoundary.cmake"
+    COMMENT "Checking shared application dependency boundary"
+    VERBATIM)
 
 file(GLOB SRCS CONFIGURE_DEPENDS
         "*.h" "*.cpp"
@@ -128,6 +134,8 @@ else()
     )
 endif()
 
+add_dependencies(${BIN_NAME} check_application_boundary)
+
 target_include_directories(${BIN_NAME} PUBLIC
         ${Qt6Gui_PRIVATE_INCLUDE_DIRS}
         ${PROJECT_BINARY_DIR}
@@ -207,6 +215,10 @@ endif()
 
 if(MPASTE_BUILD_TESTS)
     enable_testing()
+    add_test(NAME application_boundary COMMAND "${CMAKE_COMMAND}"
+        "-DMPASTE_SOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DFIXTURE_ROOT=${CMAKE_CURRENT_BINARY_DIR}/boundary-fixture"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/architecture/application_boundary.cmake")
     find_package(Qt6 REQUIRED COMPONENTS Test)
     target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h
         tests/mcp/LocalMcpContracts.cpp tests/mcp/LocalMcpContracts.h

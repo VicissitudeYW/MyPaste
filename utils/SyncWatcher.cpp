@@ -1,7 +1,7 @@
 // input: Depends on SyncWatcher.h, ClipboardBoardService, QDir, and MPasteSettings.
 // output: Implements file-system sync watching with debounce and internal-write suppression.
-// pos: Widget-layer helper implementation.
-// update: If I change, update this header block.
+// pos: Local directory monitoring and internal-write suppression implementation.
+// update: Keep this header block and utils/README.md in sync.
 #include "SyncWatcher.h"
 #include "utils/ClipboardBoardService.h"
 #include <QDir>
