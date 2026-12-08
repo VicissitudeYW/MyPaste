@@ -1,4 +1,4 @@
-// input: Window-independent application commands.
+// input: Window-independent application commands and the owned search model.
 // output: Resizable Quick surface with screen-bounded floating text previews, conservative selection pruning and guarded drafts.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
@@ -13,12 +13,12 @@
 #include "app/ClipboardApplication.h"
 #include "ClipboardQuickModel.h"
 #include "QuickBoardMetadataStore.h"
+#include "QuickBoardSearchFilter.h"
 class QQmlApplicationEngine;
 class QMimeData;
 class QScreen;
 class QThread;
 class QDialog;
-class QuickBoardSearchFilter;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
@@ -57,7 +57,11 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
     Q_PROPERTY(QRect availableWorkArea READ availableWorkArea NOTIFY workAreaChanged)
 public:
-    enum SearchPeriod { AnyTime, Today, LastSevenDays };
+    // Preserve the host API while search owns the single period definition.
+    using SearchPeriod = QuickBoardSearchFilter::SearchPeriod;
+    static constexpr SearchPeriod AnyTime = SearchPeriod::AnyTime;
+    static constexpr SearchPeriod Today = SearchPeriod::Today;
+    static constexpr SearchPeriod LastSevenDays = SearchPeriod::LastSevenDays;
     enum class StatusTone { Error, Success, Info };
 
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});

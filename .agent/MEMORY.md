@@ -1,11 +1,11 @@
 # Active Tasks
 
-> 更新于 2026-12-09（Dream）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史契约及验证细节回正式报告、提交和原始日志核对。
+> 更新于 2026-12-09（DE01/DE02 重构）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史契约及验证细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
-- 用户要求尽快收尾并已授权 de-entropy 全局重构；P03m 已完成，旧前端切片保持暂停。重构在独立 worktree/分支推进，下列旧项只作交接，不自动续做。
+- 用户要求尽快收尾并已授权 de-entropy 全局重构；本轮完成 DE01/DE02，旧前端切片保持暂停。重构分支 `codex/de-entropy`，验证根 `C:/Users/ADMIN/.codex/worktrees/mypaste-de-entropy/MyPaste`；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
 - 最新正常 Quick Debug 为 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`，报告见下方索引。
 - 最近已记录的 Windows Release 交付为 P15t：`build/p15t-release-20261207-r1/`；它早于 P03j–m 等后续样式提交，不能当作最终前端 Debug 的交付或桌面验收。P03m 只在本地提交，未推送、未发布。
@@ -14,8 +14,8 @@
 ## 架构降熵任务池（2026-12-09）
 
 - [x] DE01｜共享层单向依赖：模型、checked 看板操作和发布控制器归 app，声音/目录监听归 utils；迁完 Widgets/Quick/测试调用方并删除旧路径，构建时守卫 app 不依赖宿主目录。
-- [ ] DE02｜Quick 检索状态所有权：审视宿主中内嵌的异步检索、取消与缓存状态，完成可保持现有宿主接口的独立闭环。
-- [ ] DE03｜构建与测试职责：审视巨型 ApplicationContracts 单 TU 与现有目标边界，优先不改变测试语义的安全收敛；破坏性目标重组单列决策。
+- [x] DE02｜Quick 检索状态所有权：内嵌搜索类提为独立模块，缓存/计时器/取消代次归同一对象；26个方法保持原逻辑，删除旧实现，宿主保留接口别名。
+- [ ] DE03｜构建与测试职责：14755行 ApplicationContracts 单 TU 仍需 MinGW big-obj；先按检索/发布/持久化/UI盘点共享夹具及入口，再拆分并核对注册/结果集合。目标重组及共享状态隔离先评估；本轮时间预算内不启动此片。
 ## 暂停、阻塞与未验收
 
 - [ ] P03n｜Windows 原生材质、真实多显示器/DPI、唤起与焦点恢复：继续暂停原生桌面复测。
@@ -33,6 +33,7 @@
 ## 经验与交接边界
 
 - DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
+- DE02（2026-12-09）：QuickBoardSearchFilter 独占检索条件、缓存、单在途取消状态和 SearchPeriod；宿主类型/常量别名不增加第二套状态。Debug0、35方法59/0、36方法与原基线逐条同75/2、CTest3/3及两组Verifier+干净Skeptic通过；Focused排除完整定位方法，原菜单焦点和DE03未解决，详见同一报告。
 
 - 测试使用合成数据、独立 profile/TEMP、Hidden/offscreen/software 路径，结束只关闭本轮登记进程。禁止占屏、物理输入、触碰真实剪贴板、清空真实历史/配置，以及启动、退出或覆盖日常应用/根目录已有 `MPaste.exe`。
 - 原有 `qml.qrc` 改动、P15p/P17c 根 CSV、P07a 未跟踪方案及缓存不属于本次范围；不批量暂存、清理或重置。未完成切片的源码、夹具、日志与冻结副本保留在各交接树，清理授权以 C01 及原报告为准。
@@ -62,7 +63,8 @@
 - [2026-12-07] P15r 设置修正 Release → commit `0fb31a0` | `docs/verification/p15r-current-settings-release.md`。
 - [2026-12-07] P04v 快捷键实际 NativeText/字体测宽 → commit `e7f3bd2` | `docs/verification/p04v-settings-shortcut-text.md`；首轮完整契约副本缺失仍保留。
 
-- [2026-12-09] DE01 共享层所有权与构建依赖守卫 → commit `66eb003`（L1回填前提交） | `docs/verification/de-entropy.md`。
+- [2026-12-09] DE01 共享层所有权与构建依赖守卫 → commit `6479c68` | `docs/verification/de-entropy.md`。
+- [2026-12-09] DE02 检索状态独立所有权、宿主接口保持与同基线结果 → commit `e86fc17`（本次L1回填 amend 前） | `docs/verification/de-entropy.md`。
 
 ### 更早的实现与验收入口
 
