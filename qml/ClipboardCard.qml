@@ -24,7 +24,13 @@ Rectangle {
     property real displayTimeMs: Date.now()
     readonly property bool shortCard: height < 176
     readonly property bool referenceTextLayout: lightReferenceLayout && !shortCard
-    readonly property string contentFontFamily: referenceTextLayout ? tokens.cardContentFontFamily : tokens.uiFontFamily
+    readonly property bool regularTextLayout: !compact && tokens.regularPresentationLayout && !shortCard
+    readonly property bool compactTextLayout: compact && tokens.compactPresentationLayout && !shortCard
+    readonly property bool polishedTextLayout: regularTextLayout || compactTextLayout
+    readonly property bool polishedLinkLayout: lightReferenceLayout || polishedTextLayout
+    readonly property int textPixelSize: shortCard && !lightReferenceLayout ? tokens.cardBodySize : tokens.cardTextSize
+    readonly property int linkTitlePixelSize: shortCard && !lightReferenceLayout ? tokens.cardTitleSize : tokens.cardLinkTitleSize
+    readonly property string contentFontFamily: regularTextLayout ? tokens.cardContentFontFamily : tokens.uiFontFamily
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
     readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4 || kind === 5
@@ -57,7 +63,7 @@ Rectangle {
     readonly property bool coloredHeader: !compact
     readonly property bool linkMediaReady: link && imageAvailable
     readonly property int contentInset: shortCard ? 6 : 14
-    readonly property int textTopInset: referenceTextLayout && textContent && !imageAvailable
+    readonly property int textTopInset: regularTextLayout && textContent && !imageAvailable
         && caption.length === 0 ? contentInset - 3 : contentInset
     readonly property int photoInset: 0
     // Keep full-width fitted photos inside the round card's safe vertical band.
@@ -295,7 +301,7 @@ Rectangle {
                         color: tokens.highContrast ? tokens.ink : "#ffffff"
                         style: tokens.highContrast ? Text.Normal : Text.Outline
                         styleColor: "#70000000"
-                        font.pixelSize: tokens.cardTextSize
+                        font.pixelSize: card.textPixelSize
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
@@ -376,19 +382,19 @@ Rectangle {
                     id: linkDetails
                     visible: card.link
                     Layout.fillWidth: true
-                    spacing: card.lightReferenceLayout ? 0 : 4
+                    spacing: card.polishedLinkLayout ? 0 : 4
                     Item {
                         visible: card.linkMediaReady
-                        Layout.preferredHeight: card.shortCard ? 6 : card.lightReferenceLayout ? 10 : 12
+                        Layout.preferredHeight: card.shortCard ? 6 : card.polishedLinkLayout ? 10 : 12
                     }
                     Label {
                         visible: card.caption.length > 0
                         text: card.caption
                         textFormat: Text.PlainText
                         color: card.foreground
-                        font.pixelSize: tokens.cardLinkTitleSize
+                        font.pixelSize: card.linkTitlePixelSize
                         font.family: card.contentFontFamily
-                        font.weight: card.lightReferenceLayout ? Font.DemiBold : Font.Bold
+                        font.weight: card.polishedLinkLayout ? Font.DemiBold : Font.Bold
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -430,7 +436,7 @@ Rectangle {
                     }
                     Item {
                         visible: card.linkMediaReady
-                        Layout.preferredHeight: card.shortCard ? 6 : card.lightReferenceLayout ? 10 : 12
+                        Layout.preferredHeight: card.shortCard ? 6 : card.polishedLinkLayout ? 10 : 12
                     }
                 }
                 Label {
@@ -440,7 +446,7 @@ Rectangle {
                     text: card.caption
                     textFormat: Text.PlainText
                     color: card.foreground
-                    font.pixelSize: card.file ? tokens.cardTextSize : tokens.cardTitleSize
+                    font.pixelSize: card.file ? card.textPixelSize : tokens.cardTitleSize
                     font.weight: Font.Bold
                     horizontalAlignment: card.file ? Text.AlignHCenter : Text.AlignLeft
                     wrapMode: Text.Wrap
@@ -489,17 +495,19 @@ Rectangle {
                     text: entry.previewText
                     textFormat: Text.PlainText
                     color: card.foreground
-                    font.pixelSize: tokens.cardTextSize
+                    font.pixelSize: card.textPixelSize
                     font.family: card.contentFontFamily
-                    lineHeightMode: card.referenceTextLayout ? Text.FixedHeight : Text.ProportionalHeight
-                    lineHeight: card.referenceTextLayout ? tokens.cardTextLineHeight : tokens.bodyLineHeight
+                    lineHeightMode: card.polishedTextLayout ? Text.FixedHeight : Text.ProportionalHeight
+                    lineHeight: card.polishedTextLayout
+                        ? card.compactTextLayout ? tokens.compactTextLineHeight : tokens.cardTextLineHeight
+                        : tokens.bodyLineHeight
                     onLineLaidOut: function(line) {
                         // Adjust only the empty line box, never the display text or payload.
-                        if (card.referenceTextLayout && line.implicitWidth < 0.1)
+                        if (card.polishedTextLayout && line.implicitWidth < 0.1)
                             line.height *= 0.5
                     }
                     wrapMode: Text.Wrap
-                    maximumLineCount: card.shortCard ? 3 : card.lightReferenceLayout ? 9 : 6
+                    maximumLineCount: card.shortCard ? 3 : card.polishedTextLayout ? 9 : 6
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                     Layout.minimumHeight: implicitHeight
@@ -581,7 +589,7 @@ Rectangle {
         height: Math.min(32, viewport.height)
         z: 1
         enabled: false
-        visible: card.referenceTextLayout && card.textContent && bodyText.visible
+        visible: card.polishedTextLayout && card.textContent && bodyText.visible
             && bodyText.text.length > 0 && !card.imageAvailable && viewport.height > 0
             && viewport.contentHeight > viewport.height + 0.5 && !viewport.atYEnd
         gradient: Gradient {

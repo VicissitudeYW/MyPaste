@@ -1,5 +1,5 @@
-// input: Synthetic display roles, ordinary light tokens and dynamic viewport sizes.
-// output: Source contracts for paragraph rhythm, original text and fixed overflow fade gates.
+// input: Synthetic display roles, explicit presentation modes and dynamic viewport sizes.
+// output: Source contracts for mode restoration, paragraph rhythm, ready-photo short captions, original text and fixed overflow fade gates.
 // pos: Hidden offscreen/software Qt Quick Test; no clipboard or production profile access.
 import QtQuick
 import QtTest
@@ -39,9 +39,11 @@ Item {
         }
         function init() {
             presentationTokens.regularLayout = true
+            if ("compactLayout" in presentationTokens) presentationTokens.compactLayout = false
             presentationTokens.dark = false
             presentationTokens.contrastPalette = ({})
             card.compact = false
+            card.width = 255
             card.height = 255
             card.entry = fixture.roles(fixture.prose)
             card.current = false
@@ -52,7 +54,7 @@ Item {
         function test_horizontalPadding_data() {
             return [{tag:"ordinary-light", regular:true, dark:false, contrast:false, padding:25},
                 {tag:"compact-panel", regular:false, dark:false, contrast:false, padding:18},
-                {tag:"dark", regular:true, dark:true, contrast:false, padding:18},
+                {tag:"dark", regular:true, dark:true, contrast:false, padding:25},
                 {tag:"high-contrast", regular:true, dark:false, contrast:true, padding:18}]
         }
         function test_horizontalPadding(data) {
@@ -81,13 +83,17 @@ Item {
             return [{tag:"plain-body", inset:11}, {tag:"rich-summary", kind:4, inset:11},
                 {tag:"with-alias", alias:"Synthetic caption", inset:14},
                 {tag:"rich-with-media", kind:4, image:true, inset:14},
-                {tag:"link", kind:2, inset:14}, {tag:"dark", dark:true, inset:14},
+                {tag:"link", kind:2, inset:14}, {tag:"dark", dark:true, inset:11},
                 {tag:"high-contrast", contrast:true, inset:14},
                 {tag:"compact", compact:true, inset:20}, {tag:"short", height:160, inset:6}]
         }
         function test_textTopInset(data) {
             if (data.height) card.height = data.height
-            if (data.compact) card.compact = true
+            if (data.compact) {
+                card.compact = true
+                presentationTokens.regularLayout = false
+                if ("compactLayout" in presentationTokens) presentationTokens.compactLayout = true
+            }
             if (data.dark) presentationTokens.dark = true
             if (data.contrast) presentationTokens.contrastPalette = ({active:true, window:"#000000", windowText:"#ffffff", highlight:"#ffff00", highlightedText:"#000000"})
             const image = data.image ? "data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQr/AAA=" : ""
@@ -132,15 +138,20 @@ Item {
             tryCompare(f, "visible", true)
         }
         function test_exclusions_data() {
-            return [{tag:"short", height:160}, {tag:"compact", compact:true},
-                {tag:"dark", dark:true}, {tag:"high-contrast", contrast:true},
+            return [{tag:"short", height:160}, {tag:"compact", compact:true, width:196, height:196, show:true, polished:true},
+                {tag:"dark", dark:true, show:true, polished:true}, {tag:"high-contrast", contrast:true},
                 {tag:"empty", text:""}, {tag:"link", kind:2}, {tag:"photo", kind:3},
                 {tag:"file", kind:5}, {tag:"swatch", kind:6},
                 {tag:"rich-with-media", kind:4, image:true}, {tag:"rich-summary", kind:4, show:true}]
         }
         function test_exclusions(data) {
+            if (data.width) card.width = data.width
             if (data.height) card.height = data.height
-            if (data.compact) card.compact = true
+            if (data.compact) {
+                card.compact = true
+                presentationTokens.regularLayout = false
+                if ("compactLayout" in presentationTokens) presentationTokens.compactLayout = true
+            }
             if (data.dark) presentationTokens.dark = true
             if (data.contrast) presentationTokens.contrastPalette = ({active:true, window:"#000000", windowText:"#ffffff", highlight:"#ffff00", highlightedText:"#000000"})
             const image = data.image ? "data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQr/AAA=" : ""
@@ -148,10 +159,94 @@ Item {
             if (data.image) tryCompare(card, "imageAvailable", true)
             tryCompare(fade(), "visible", !!data.show)
             compare(findChild(card,"cardText").text, card.entry.previewText)
-            if (data.height || data.compact || data.dark || data.contrast) {
+            if (data.polished) {
+                compare(findChild(card,"cardText").lineHeightMode, Text.FixedHeight)
+                compare(findChild(card,"cardText").lineHeight, data.compact ? 20 : 19)
+                compare(findChild(card,"cardText").font.pixelSize, data.compact ? 16 : 15)
+            } else if (data.height || data.contrast) {
                 compare(findChild(card,"cardText").lineHeightMode, Text.ProportionalHeight)
                 compare(findChild(card,"cardText").font.family, presentationTokens.uiFontFamily)
             }
+        }
+        function test_modeTransitionsPreserveFallbacks_data() {
+            return [{tag:"regular-light", regular:true, dark:false, compact:false, size:15, line:19},
+                {tag:"regular-dark", regular:true, dark:true, compact:false, size:15, line:19},
+                {tag:"compact-light", regular:false, dark:false, compact:true, size:16, line:20},
+                {tag:"compact-dark", regular:false, dark:true, compact:true, size:16, line:20}]
+        }
+        function test_modeTransitionsPreserveFallbacks(data) {
+            verify("compactLayout" in presentationTokens, "Compact input must differ from compressed regular layout")
+            presentationTokens.regularLayout = data.regular
+            presentationTokens.compactLayout = data.compact
+            presentationTokens.dark = data.dark
+            card.compact = data.compact
+            card.width = data.compact ? 196 : 255
+            card.height = data.compact ? 196 : 255
+            const text = findChild(card, "cardText")
+            tryCompare(text, "lineHeightMode", Text.FixedHeight)
+            compare(text.lineHeight, data.line)
+            compare(text.font.pixelSize, data.size)
+            compare(text.text, fixture.prose)
+            compare(text.maximumLineCount, 9)
+            compare(card.outerSelectionEnabled, false)
+            const normalFamily = text.font.family
+            presentationTokens.contrastPalette = ({active:true, window:"#000000", windowText:"#ffffff", highlight:"#ffff00", highlightedText:"#000000"})
+            tryCompare(text, "lineHeightMode", Text.ProportionalHeight)
+            compare(text.font.pixelSize, 17)
+            compare(text.font.family, presentationTokens.uiFontFamily)
+            compare(fade().visible, false)
+            compare(card.outerSelectionEnabled, false)
+            presentationTokens.contrastPalette = ({})
+            tryCompare(text, "lineHeightMode", Text.FixedHeight)
+            compare(text.font.pixelSize, data.size)
+            compare(text.font.family, normalFamily)
+            card.height = 160
+            tryCompare(text, "lineHeightMode", Text.ProportionalHeight)
+            compare(text.font.pixelSize, data.regular && !data.dark ? 15 : 17)
+            compare(text.font.family, presentationTokens.uiFontFamily)
+            compare(fade().visible, false)
+            // Filter-expanded 320..359 windows have neither regular nor Compact layout.
+            card.compact = false
+            card.height = 255
+            presentationTokens.compactLayout = false
+            presentationTokens.regularLayout = false
+            tryCompare(text, "lineHeightMode", Text.ProportionalHeight)
+            compare(text.font.pixelSize, 17)
+            compare(text.font.family, presentationTokens.uiFontFamily)
+            compare(presentationTokens.panelPadding, 18)
+        }
+        function test_photoCaptionPreservesShortFallbacks_data() {
+            return test_modeTransitionsPreserveFallbacks_data()
+        }
+        function test_photoCaptionPreservesShortFallbacks(data) {
+            presentationTokens.regularLayout = data.regular
+            presentationTokens.compactLayout = data.compact
+            presentationTokens.dark = data.dark
+            card.compact = data.compact
+            card.width = data.compact ? 196 : 255
+            card.height = 160
+            const alias = "Synthetic photo caption"
+            const entry = fixture.roles("", 3, "data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQr/AAA=")
+            entry.alias = alias
+            card.entry = entry
+            tryCompare(card, "photoReady", true)
+            const image = findChild(card, "cardImage")
+            let caption = null
+            for (const child of image.children) {
+                if ("text" in child && child.text === alias) caption = child
+            }
+            verify(caption !== null)
+            tryCompare(caption, "visible", true)
+            compare(caption.textFormat, Text.PlainText)
+            const shortSize = data.regular && !data.dark ? 15 : 17
+            compare(caption.font.pixelSize, shortSize)
+            presentationTokens.contrastPalette = ({active:true, window:"#000000", windowText:"#ffffff", highlight:"#ffff00", highlightedText:"#000000"})
+            tryCompare(caption.font, "pixelSize", 17)
+            presentationTokens.contrastPalette = ({})
+            tryCompare(caption.font, "pixelSize", shortSize)
+            card.height = data.compact ? 196 : 255
+            tryCompare(caption.font, "pixelSize", data.size)
+            compare(caption.text, alias)
         }
     }
 }

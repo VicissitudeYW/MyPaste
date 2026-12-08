@@ -1,5 +1,9 @@
 # Qt Quick适配与宿主
 
+P03m 由 Main 显式提供 `compactLayout`，与 `regularLayout` 分别传入 PanelTokens；高 320–359 DIP 且筛选展开的压缩普通布局不会被误判成 Compact。普通浅深共享普通几何，正文/链接使用 15 px、正文固定 19 px 行高；Compact 保持原几何并使用 16 px、正文固定 20 px 行高。普通内容使用可用的 Segoe UI 回退，Compact 保留宿主字体；短卡、高对比和普通浅色 P03p 外描边门控继续独立。
+
+宿主类型契约使用固定时钟、局部字体注册、真实布局刷新和稳定首卡选择，分别保存四模式 PNG 与几何/字体 JSON。默认运行检查新目标，只有专用 baseline 环境变量允许捕获旧值。原始 MIME、字符计数、六类型媒体和完整 Fit 断言继续执行，观察器首轮隐藏标题误取限制及实际命令见 [P03m报告](../docs/verification/p03m-compact-dark-style.md)。
+
 P03l 只调整普通浅色展示 tokens、卡头比例、正文与链接字阶及同来源参考色。Main 以根高度至少 320 DIP 且未压缩内容为 regularLayout，PanelTokens 再排除深色和高对比。上/下留白、纵向分组距和水平卡距独立；Compact、深色、高对比沿用原尺寸。原始 MIME、稳定 ID、懒加载、图片完整 Fit 及宿主 360 DIP 首选高度不变。固定 1720×368 合成夹具记录字体、DPR、实际几何及各输入的单一等比尺度，见 [P03l报告](../docs/verification/p03l-light-reference-alignment.md)。
 
 P03p 将普通浅色选中卡片的内容裁切留在 `cardSurface`，外描边由列表外层的 `clipListViewport` 提供 2 DIP 安全带并最终裁切。ListView 保留原尺寸、直接卡片 delegate、attached scrollbar 和稳定身份键盘选择入口。精确宿主契约按 `atXBeginning` / `atXEnd` 与实际 `originX` 检查滚动端点，同时比较完整外描边和经过全部裁切祖先后的可见矩形；末尾导航通过正常选择入口同步 lead。正常 Quick Debug 构建及精确宿主 3/0/0、两组相邻 8/0/0 与 9/0/0 已通过；布局稳定、告警分类、原始失败与原生边界见 [P03p报告](../docs/verification/p03p-light-selection-outline.md)。

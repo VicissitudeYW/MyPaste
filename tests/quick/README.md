@@ -6,6 +6,18 @@ P03l 新增 `cardsMatchLightReferenceGeometryAndContent`，在普通浅色、172
 
 P03k 复用类型、轻元数据、图片边缘、短卡、高对比和筛选方法。类型方法增加真实 HTML 及合成缩略图样本，六种类型经过正常 Quick 模型和图片 provider，浅深整屏分别保存 1720×360 与 Compact 1440×300 的 p03k-types 图。来源图标和景物均为合成测试素材。轻元数据方法核对 2048 个中文字符及一个 emoji 的全文 UTF-16 长度、512 单元摘要和 MIME 未加载状态。
 
+P03m 扩展同一 `cardsUseTypeSpecificLayoutsAndLiteralTitles`，保留六类型、字面标题、原字符计数、原始 MIME、媒体 Ready、完整 Fit、类型/时间/来源图标完整可见及 P04h 共享时钟动态断言。Windows offscreen 中仅在本方法注册本机 `segoeui.ttf` 与 `seguisb.ttf`，记录路径、SHA256 和字体族，QuickPanelHost 销毁后释放注册。共享 Timer 的真实触发检查结束后停止 `cardTimeClock`，把复制时间固定为 `2026-12-07T08:00:00Z`、展示时间固定为 `2026-12-07T09:00:00Z`；四模式六卡均要求显示“1 小时”。
+
+每模式先按 root→list 顺序 `ensurePolished()`，调用真实 `forceLayout()`；捕获前再通过 `chooseSelectionItem` 同步第一卡的 current 与稳定 lead，重新 polish、`forceLayout()` 和 `positionViewAtBeginning()`，检查 `atXBeginning` 及 `contentX≈originX`，且六卡实际可见宽高均至少为完整卡片尺寸减 0.5 DIP。保持首端真实视口完整位于窗口内，普通浅色第一卡保留 P03p 外描边，其余模式外描边关闭。原可见性阈值未放宽。
+
+每模式在隔离 `profile/artifacts` 保存 `p03m-types-light.{png,json}`、`p03m-types-dark.{png,json}`、`p03m-types-compact-light.{png,json}`、`p03m-types-compact-dark.{png,json}`，同时保存相同帧的旧 `p03k-types[-compact]-{light,dark}.png` 兼容名称。JSON 记录实际 root、面板、工具栏、列表和视口、逐卡/卡头/正文视口/current/外描边与可见范围，以及每个可见文字项的文本、几何、基线、请求和解析字体、字号、权重、行高模式/数值及行数；另记录 token 几何、共享时间、稳定 lead、DPR、实际抓帧缩放与请求/场景图后端。链接标题仅匹配实际可见、PlainText 原文一致且完整位于 `cardContentViewport` 内的文字项，避免误取隐藏 caption。初版观察器新增的 `linkTitle` 查找曾命中隐藏 caption；旧 before JSON 保留此误观测限制，比对须改取同卡 `texts` 数组内实际可见的“阅读清单”，修正查找由最终 after 构建验证。短正文继续使用原两行合成内容，不改字面标题与字符计数。
+
+`MPASTE_P03M_CAPTURE_BASELINE=1` 仅用于 before 捕获，跳过本片新增的几何/字阶目标断言并写入 `baseline=true`，原结构、媒体、时间、首端与完整可见保护仍执行。默认 after 要求普通浅深共享 25/17/26 DIP 横向/顶部/底部留白、24 DIP 工具栏纵距、25 DIP 卡距、56 DIP 卡头、20 DIP 圆角与 30 DIP 工具栏；Compact 要求 18 DIP 留白、16 DIP 纵距/卡距、36 DIP 工具栏、196×196 DIP 方卡与 22 DIP 同行头。普通正文/链接为 15 px、正文 FixedHeight 19 px，Compact 为 16 px、正文 FixedHeight 20 px，两者链接均 600 权重；普通正文/链接使用可用的 Segoe UI 回退，Compact 保持宿主字体。深色与 Compact 数值是工程一致性选择，不是官方深色逐像素结论。精确筛选仍为 `MPASTE_APPLICATION_CONTRACTS_FILTER=cardsUseTypeSpecificLayoutsAndLiteralTitles`，由主流程使用 Hidden/offscreen/software、新 GUID profile 和独立 TEMP 构建与运行，短卡与高对比保护由相邻组件/宿主契约覆盖，真实原生材质及物理 DPI 验收继续开放。
+
+P03m 相邻运行与旧 before 二进制对照复现了两个存量夹具前提错误。`normalPhotoCaptionAndSwatchesRemainReadable` 的左内圈采样位置保持 1.5×8 DIP，颜色容差各通道 ±2、聚焦至少 4 个前景像素、失焦前景为零且至少 4 个底色像素均不变；全宽图片 Ready 且实际 painted 矩形及可见区域完整包含探针时，失焦底色取合成原图的 `#60a49c`，不再误取图片下方的卡片 `previewWell`。浅深主题分别保存 `p03m-photo-ring-{light,dark}-{focused,unfocused}.png`，并以 `p03m-inner-ring-probes.json` 记录场景探针、实际图片 painted 区域、抓帧像素范围/缩放、预期底色、逐色计数及前景/底色命中数，失败信息也带最后的原始探针 JSON。`sourceApplicationCardsUseStableAccessibleBrandTint` 保留原双卡截图，再将六张合成卡持续挂载在同一可见窗口的完整网格内，逐卡验证父项、有效可见性和完整可见范围，核对 `cardSurface` 可见后读取真正的 `headerFill.isVisible()`；所有模式检查结束才 detach/hide，日志记录每个品牌卡的父子及卡头有效可见值。没有以只读布局布尔值替代有效可见性，也未修改 P03p 选中外描边或业务显示逻辑。修后动态结果见下方最终复验记录。
+
+P03m 两处夹具修正最终在同一r5二进制的视觉组11/0/0通过，输入保护9/0/0通过。32项内圈探针、12条品牌有效可见日志及完整原始失败均保留于[P03m报告](../../docs/verification/p03m-compact-dark-style.md)。`tst_cardLightPolish.qml` 新增就绪图片别名标题四模式短卡→高对比→恢复→完整卡断言，保持PlainText和alias原文；先34/3/0准确复现遗漏短卡回退，修复后37/0/0。外描边6/0/0、动效22/0/0通过。以上为合成离屏验证，原生材质和物理DPI保持待验。
+
 P04z 的浮层契约 quickFloatingSurfacesFitWorkAreaAndCloseWithPanel 使用真实 Main 和独立合成历史检查正文与预览的 Popup.Window、工作区夹限、双向 Tab、实际富文本四种格式、IME 禁用和隐藏清理。短工作区取真实屏内 720×220 子矩形再换算为父项局部负原点，避免独立窗口被 Qt 重新夹限到真实屏幕。既有 tst_itemEditorFocus.qml 补普通 Up/Down 的正文焦点、光标移动及草稿保持断言。通用指针助手与相关按键改派发至 item.window，覆盖分窗后的正常输入入口。设置既有焦点、短屏和快捷键方法继续复用，截图均写入隔离 profile/artifacts。
 
 P03j 适配现有视觉契约。普通卡使用双行彩色类型/时间头和右侧大来源图标，compact 卡保留同行基线。普通来源页脚与分隔线隐藏，来源信息继续保留在展示角色中，跨看板来源按现有入口呈现。图片保持 PreserveAspectFit、按实际宽度与缓存图比例得到自然高度，严格 RGB 四边采样和短卡正文滚动可达检查继续执行。高对比检查普通卡头的 highlight/highlightedText 配对、正文系统色以及关闭后的恢复，微信普通来源彩色头与 compact 底色分别断言。

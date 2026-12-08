@@ -333,6 +333,7 @@ ApplicationWindow {
         uiFontFamily: panel.uiFontFamily
         motionEnabled: root.motionEnabled
         regularLayout: root.height >= 320 && !root.compactContentLayout
+        compactLayout: root.height < 320
     }
     readonly property var presentationTokens: tokens
     readonly property color ink: tokens.ink

@@ -1,5 +1,9 @@
 # Quick底部面板
 
+P03m 将普通展示几何与普通浅色参考门控分开。普通浅深共享 25/17/26 DIP 横向/顶部/底部留白、24 DIP 纵距、25 DIP 卡距、56 DIP 卡头、20 DIP 圆角和 30 DIP 工具栏；Main 单独提供 `compactLayout: root.height < 320`，使筛选展开时的压缩普通布局继续使用原回退。Compact 保持 18 DIP 留白、16 DIP 间距、36 DIP 工具栏、196 方卡和 22 DIP 同行头。
+
+普通深色正文及链接采用 15 px，正文固定 19 px 行高并沿普通模式使用可用的 Segoe UI；Compact 正文及链接采用 16 px、正文固定 20 px 行高，保留宿主字体。链接使用 600 字重，正文溢出时的底部渐隐扩展到这两个文字分支。短卡和高对比保留原字体、行距及渐隐回退；P03p 外描边仍只适用于普通浅色，媒体完整 Fit 与选择/焦点入口保持既有行为。这些深色与 Compact 数值是工程一致性选择，官方素材不足以证明全深色逐像素一致，见 [P03m报告](../docs/verification/p03m-compact-dark-style.md)。
+
 P03l 按固定官方 ROI 与单一等比尺度校准普通浅色布局：上/下留白 17/26 DIP、工具栏/胶囊高 30 DIP、工具栏到卡片 24 DIP、卡间距 25 DIP、卡头上限 56 DIP、圆角 20 DIP。正文 15 px、比例行高 1.0，链接标题 15 px DemiBold，媒体链接上下各 10 DIP 留白。同来源 Maps/Safari/Photos/Books 使用测得参考色，Notes 保持原色。仅根高度至少 320 DIP、未进入压缩内容布局且无高对比时启用；Compact、深色及高对比保留原路径。368 DIP 合成窗口内实际卡宽高为 255 DIP，生产首选高度仍为 360 DIP。测量、字体/素材与原生边界见 [P03l报告](../docs/verification/p03l-light-reference-alignment.md)。
 
 P03o继续覆盖普通浅色横向留白为25 DIP；非短卡正文与链接文字优先使用本机可用Segoe UI，缺失回退原宿主字体，不分发字体。正文仍15 px，以固定19 px行高和半高空行排版，原文、PlainText与UTF-16计数保持。无标题且无就绪媒体的普通浅色正文顶部留白为11 DIP，其余仍14（短卡6）。32 DIP底部渐隐固定于正文视口，仅无就绪媒体且有溢出、未到底的纯/富文本摘要可见，滚动条在其上方且不拦输入；Compact、深色、高对比及短卡不启用。Books保留两行回退；外扩选中描边另列P03p。证据与边界见 [P03o报告](../docs/verification/p03o-light-card-polish.md)。

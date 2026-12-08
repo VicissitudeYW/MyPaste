@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference geometry and font evidence with original synthetic media, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference and four-mode type geometry and font evidence with original synthetic media, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -5333,8 +5333,29 @@ private slots:
         auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();
         const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(theme); });
         settings->setThemeMode(MPasteSettings::ThemeLight);
+        const bool baseline=qEnvironmentVariableIntValue("MPASTE_P03M_CAPTURE_BASELINE")==1;
+        QList<int> localFonts;
+        QJsonArray localFontInputs;
+        const auto releaseFonts=qScopeGuard([&] {
+            for(const int id:localFonts) QFontDatabase::removeApplicationFont(id);
+        });
+#ifdef Q_OS_WIN
+        if(QGuiApplication::platformName().startsWith("offscreen")) {
+            const QDir fonts(QDir(qEnvironmentVariable("WINDIR","C:/Windows")).filePath("Fonts"));
+            for(const auto &name:{"segoeui.ttf","seguisb.ttf"}) {
+                QFile input(fonts.filePath(QString::fromLatin1(name)));
+                QVERIFY2(input.open(QIODevice::ReadOnly),qPrintable(input.fileName()));
+                const auto bytes=input.readAll();
+                const int id=QFontDatabase::addApplicationFont(input.fileName());
+                QVERIFY(id>=0); localFonts.append(id);
+                localFontInputs.append(QJsonObject{{"path",input.fileName()},{"id",id},
+                    {"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())},
+                    {"families",QJsonArray::fromStringList(QFontDatabase::applicationFontFamilies(id))}});
+            }
+        }
+#endif
         ClipboardBoardSession board("P02c-card-layout");
-        const auto copiedAt=QDateTime::fromString("2026-11-30T08:00:00Z",Qt::ISODate);
+        const auto copiedAt=QDateTime::fromString("2026-12-07T08:00:00Z",Qt::ISODate);
         auto text=sample("text",QStringLiteral("正文以清晰的层级呈现\n保留完整原始格式"));
         text.setAlias(QStringLiteral("<b>旅行计划</b>")); text.setSourceApp("Notes");
         auto link=sample("link","https://example.com/reading"); link.setTitle(QStringLiteral("阅读清单")); link.setUrl("https://example.com/reading");
@@ -5377,6 +5398,7 @@ private slots:
         }
         ClipboardApplication app({{"Clipboard",&board}},&board,nullptr); QuickPanelHost host(&app);
         QString error; QVERIFY2(host.initialize(&error),qPrintable(error)); host.showPanel();
+        const auto hide=qScopeGuard([&] { host.hidePanel(); });
         QCoreApplication::processEvents(); host.window()->resize(1720,360);
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(30).toMSecsSinceEpoch())));
@@ -5500,9 +5522,38 @@ private slots:
             QCOMPARE(retainedCard->property("displayTimeMs").toReal(),host.window()->property("displayTimeMs").toReal());
             QCOMPARE(board.resolve(retainedCard->property("stableId").toString()).getTime(),copiedAt);
         }
-        QVERIFY(host.window()->setProperty("displayTimeMs",qreal(copiedAt.addSecs(3600).toMSecsSinceEpoch())));
+        QVERIFY(clock->setProperty("running",false));
+        const auto fixedNow=QDateTime::fromString("2026-12-07T09:00:00Z",Qt::ISODate);
+        const qreal displayTime=fixedNow.toMSecsSinceEpoch();
+        QVERIFY(host.window()->setProperty("displayTimeMs",displayTime));
         QCOMPARE(board.resolve("text").getMimeData()->data("application/x-p02"),QByteArray("original-mime"));
         const QStringList ids={"text","link","image","file","color","rich"};
+        auto *window=host.window();
+        auto *surface=window->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+        auto *toolbar=window->findChild<QQuickItem*>("panelToolbar"); QVERIFY(toolbar);
+        auto *listViewport=window->findChild<QQuickItem*>("clipListViewport"); QVERIFY(listViewport);
+        auto *tokens=window->property("presentationTokens").value<QObject*>(); QVERIFY(tokens);
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        const auto rectJson=[](const QRectF &rect) {
+            return QJsonObject{{"x",rect.x()},{"y",rect.y()},{"width",rect.width()},{"height",rect.height()}};
+        };
+        const auto itemRect=[](QQuickItem *item) {
+            return item->mapRectToScene(QRectF(0,0,item->width(),item->height()));
+        };
+        const auto textJson=[&](QQuickItem *item) {
+            const QFont font=item->property("font").value<QFont>();
+            return QJsonObject{{"objectName",item->objectName()},{"text",item->property("text").toString()},
+                {"rect",rectJson(itemRect(item))},{"visibleRect",rectJson(visibleSceneRect(item))},
+                {"fontFamily",font.family()},{"fontResolvedFamily",QFontInfo(font).family()},
+                {"fontExactMatch",QFontInfo(font).exactMatch()},{"fontPixelSize",font.pixelSize()},
+                {"fontWeight",int(font.weight())},{"lineHeight",item->property("lineHeight").toReal()},
+                {"lineHeightMode",item->property("lineHeightMode").toInt()},
+                {"lineCount",item->property("lineCount").toInt()},{"implicitHeight",item->implicitHeight()},
+                {"baselineY",item->mapToScene(QPointF(0,item->baselineOffset())).y()}};
+        };
+        QList<QQuickItem*> layoutAncestors;
+        for(auto *item=list;item;item=item->parentItem()) layoutAncestors.prepend(item);
         for(const auto mode:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
             settings->setThemeMode(mode);
             const bool dark=mode==MPasteSettings::ThemeDark;
@@ -5511,6 +5562,9 @@ private slots:
                 const bool compact=size.height()<320;
                 host.window()->resize(size);
                 QTRY_COMPARE(host.window()->size(),size);
+                for(auto *item:layoutAncestors) item->ensurePolished();
+                QVERIFY(QMetaObject::invokeMethod(list,"forceLayout"));
+                QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
                 QTest::mouseMove(host.window(),QPoint(1,size.height()/2));
                 for(int i=0;i<ids.size();++i) {
                     list->setProperty("currentIndex",i);
@@ -5588,10 +5642,129 @@ private slots:
                     QCOMPARE(time->property("text").toString(),QStringLiteral("1 小时"));
                     QVERIFY(!time->property("truncated").toBool());
                 }
-                QTRY_VERIFY(!host.window()->grabWindow().isNull());
-                const auto screenshot=QString(compact ? "artifacts/p03k-types-compact-%1.png"
-                    : "artifacts/p03k-types-%1.png").arg(dark ? "dark" : "light");
-                QVERIFY(host.window()->grabWindow().save(QDir(RuntimeProfile::rootDir()).filePath(screenshot)));
+                // Keep both the current row and stable lead at the first card before capture.
+                QVERIFY(QMetaObject::invokeMethod(window,"chooseSelectionItem",
+                    Q_ARG(QVariant,host.selectedBoard()),Q_ARG(QVariant,ids.constFirst())));
+                QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+                QTRY_COMPARE(list->property("currentIndex").toInt(),0);
+                const QVariantMap firstLead{{"boardId",host.selectedBoard()},{"itemId",ids.constFirst()}};
+                QTRY_COMPARE(window->property("selectionLead").value<QJSValue>().toVariant().toMap(),firstLead);
+                for(auto *item:layoutAncestors) item->ensurePolished();
+                QVERIFY(QMetaObject::invokeMethod(list,"forceLayout"));
+                QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
+                QTRY_VERIFY(list->property("atXBeginning").toBool());
+                QTRY_VERIFY(qAbs(list->property("contentX").toReal()-list->property("originX").toReal())<=0.5);
+                QTRY_VERIFY(QRectF(QPointF(),window->size()).contains(itemRect(listViewport)));
+                QJsonArray cards;
+                for(int i=0;i<ids.size();++i) {
+                    auto *card=visualItem(list,"clipboardCard:"+ids.at(i)); QVERIFY(card);
+                    QTRY_VERIFY(visibleSceneRect(card).width()>=card->width()-0.5);
+                    QTRY_VERIFY(visibleSceneRect(card).height()>=card->height()-0.5);
+                    auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
+                    auto *viewport=visualItem(card,"cardContentViewport"); QVERIFY(viewport);
+                    auto *outer=visualItem(card,"cardOuterSelectionBorder"); QVERIFY(outer);
+                    auto *time=visualItem(card,"cardTime"); QVERIFY(time);
+                    QCOMPARE(card->property("displayTimeMs").toReal(),displayTime);
+                    QCOMPARE(time->property("text").toString(),QStringLiteral("1 小时"));
+                    QCOMPARE(card->property("current").toBool(),i==0);
+                    QCOMPARE(card->property("outerSelectionEnabled").toBool(),!compact && !dark && i==0);
+                    QCOMPARE(outer->isVisible(),!compact && !dark && i==0);
+                    if(outer->isVisible()) {
+                        QTRY_VERIFY(visibleSceneRect(outer).width()>=outer->width()-0.5);
+                        QTRY_VERIFY(visibleSceneRect(outer).height()>=outer->height()-0.5);
+                    }
+                    QJsonArray texts;
+                    const auto collectTexts=[&](auto &&self,QQuickItem *parent)->void {
+                        if(parent->isVisible() && parent->property("textFormat").isValid()
+                            && !parent->property("text").toString().isEmpty()) texts.append(textJson(parent));
+                        for(auto *child:parent->childItems()) self(self,child);
+                    };
+                    collectTexts(collectTexts,card);
+                    QJsonObject entry{{"id",ids.at(i)},{"card",rectJson(itemRect(card))},
+                        {"visibleCard",rectJson(visibleSceneRect(card))},{"header",rectJson(itemRect(header))},
+                        {"viewport",rectJson(itemRect(viewport))},{"radius",card->property("radius").toReal()},
+                        {"current",card->property("current").toBool()},
+                        {"outerSelectionEnabled",card->property("outerSelectionEnabled").toBool()},
+                        {"outerVisible",outer->isVisible()},{"outer",rectJson(itemRect(outer))},
+                        {"visibleOuter",rectJson(visibleSceneRect(outer))},{"texts",texts}};
+                    if(i==0) { auto *body=visualItem(card,"cardText"); QVERIFY(body); entry.insert("body",textJson(body)); }
+                    if(i==1) {
+                        const auto findVisibleTitle=[&](auto &&self,QQuickItem *parent)->QQuickItem* {
+                            if(parent->isVisible() && parent->property("textFormat").isValid()
+                                && parent->property("textFormat").toInt()==int(Qt::PlainText)
+                                && parent->property("text").toString()==link.getTitle()
+                                && itemRect(viewport).contains(itemRect(parent))) return parent;
+                            for(auto *child:parent->childItems()) if(auto *found=self(self,child)) return found;
+                            return nullptr;
+                        };
+                        auto *title=findVisibleTitle(findVisibleTitle,card); QVERIFY(title);
+                        QVERIFY(!visibleSceneRect(title).isEmpty());
+                        entry.insert("linkTitle",textJson(title));
+                    }
+                    cards.append(entry);
+                }
+                QJsonObject geometryTokens;
+                for(const auto &name:{"regularLayout","compactLayout","regularPresentationLayout","compactPresentationLayout",
+                    "lightReferenceLayout","highContrast","panelPadding","panelTopPadding","panelBottomPadding",
+                    "panelSectionGap","cardGap","cardRadius","cardHeaderHeight","toolbarHeight","toolbarPillHeight",
+                    "cardTextSize","cardTextLineHeight","cardLinkTitleSize"})
+                    geometryTokens.insert(QString::fromLatin1(name),QJsonValue::fromVariant(tokens->property(name)));
+                QImage frame; QTRY_VERIFY(!(frame=window->grabWindow()).isNull());
+                const auto stem=QString(compact ? "p03m-types-compact-%1" : "p03m-types-%1").arg(dark ? "dark" : "light");
+                QVERIFY(frame.save(artifacts.filePath(stem+".png"),"PNG"));
+                QVERIFY(frame.save(artifacts.filePath(QString(stem).replace("p03m-","p03k-")+".png"),"PNG"));
+                const QFont windowFont=window->property("font").value<QFont>();
+                const QJsonObject evidence{{"schemaVersion",1},{"fixtureVersion","p03m-controlled-four-mode-v1"},
+                    {"baseline",baseline},{"dark",dark},{"compact",compact},{"fixtureLocalFontInputs",localFontInputs},
+                    {"fontRegistrationLifetime","This method only; removed after QuickPanelHost destruction."},
+                    {"qtVersion",qVersion()},{"platform",QGuiApplication::platformName()},
+                    {"backendRequested",qEnvironmentVariable("QT_QUICK_BACKEND")},{"sceneGraphBackend",QQuickWindow::sceneGraphBackend()},
+                    {"root",rectJson(QRectF(QPointF(),window->size()))},{"surface",rectJson(itemRect(surface))},
+                    {"toolbar",rectJson(itemRect(toolbar))},{"list",rectJson(itemRect(list))},
+                    {"listViewport",rectJson(itemRect(listViewport))},{"listSpacing",list->property("spacing").toReal()},
+                    {"currentIndex",list->property("currentIndex").toInt()},
+                    {"selectionLead",QJsonObject::fromVariantMap(window->property("selectionLead").value<QJSValue>().toVariant().toMap())},
+                    {"contentX",list->property("contentX").toReal()},{"originX",list->property("originX").toReal()},
+                    {"atXBeginning",list->property("atXBeginning").toBool()},{"windowDevicePixelRatio",window->devicePixelRatio()},
+                    {"captureWidth",frame.width()},{"captureHeight",frame.height()},{"captureMetadataDpr",frame.devicePixelRatio()},
+                    {"captureScaleX",qreal(frame.width())/window->width()},{"captureScaleY",qreal(frame.height())/window->height()},
+                    {"uiFontFamilyRequested",host.uiFontFamily()},{"windowFontResolvedFamily",QFontInfo(windowFont).family()},
+                    {"copiedAtUtc",copiedAt.toString(Qt::ISODate)},{"fixedNowUtc",fixedNow.toString(Qt::ISODate)},
+                    {"displayTimeMs",displayTime},{"clockRunning",clock->property("running").toBool()},
+                    {"tokens",geometryTokens},{"cards",cards}};
+                QSaveFile output(artifacts.filePath(stem+".json")); QVERIFY(output.open(QIODevice::WriteOnly));
+                const auto bytes=QJsonDocument(evidence).toJson(QJsonDocument::Indented);
+                QCOMPARE(output.write(bytes),qint64(bytes.size())); QVERIFY(output.commit());
+                if(!baseline) {
+                    QCOMPARE(tokens->property("panelPadding").toInt(),compact ? 18 : 25);
+                    QCOMPARE(tokens->property("panelTopPadding").toInt(),compact ? 18 : 17);
+                    QCOMPARE(tokens->property("panelBottomPadding").toInt(),compact ? 18 : 26);
+                    QCOMPARE(list->property("spacing").toReal(),qreal(compact ? 16 : 25));
+                    QVERIFY(qAbs(itemRect(list).left()-itemRect(surface).left()-(compact ? 18 : 25))<=0.5);
+                    QVERIFY(qAbs(itemRect(toolbar).top()-itemRect(surface).top()-(compact ? 18 : 17))<=0.5);
+                    QVERIFY(qAbs(toolbar->height()-(compact ? 36 : 30))<=0.5);
+                    QVERIFY(qAbs(itemRect(list).top()-itemRect(toolbar).bottom()-(compact ? 16 : 24))<=0.5);
+                    QVERIFY(qAbs(itemRect(surface).bottom()-itemRect(list).bottom()-(compact ? 18 : 26))<=0.5);
+                    for(const auto &value:cards) {
+                        const auto card=value.toObject();
+                        QVERIFY(qAbs(card.value("header").toObject().value("height").toDouble()-(compact ? 22 : 56))<=0.5);
+                        if(compact) {
+                            QVERIFY(qAbs(card.value("card").toObject().value("width").toDouble()-196)<=0.5);
+                            QVERIFY(qAbs(card.value("card").toObject().value("height").toDouble()-196)<=0.5);
+                        } else QCOMPARE(card.value("radius").toDouble(),20.0);
+                    }
+                    const auto body=cards.at(0).toObject().value("body").toObject();
+                    QCOMPARE(body.value("fontPixelSize").toInt(),compact ? 16 : 15);
+                    QCOMPARE(body.value("lineHeightMode").toInt(),1); // Text.FixedHeight
+                    QCOMPARE(body.value("lineHeight").toDouble(),compact ? 20.0 : 19.0);
+                    const QString contentFamily=!compact && QFontDatabase::families().contains("Segoe UI")
+                        ? QStringLiteral("Segoe UI") : host.uiFontFamily();
+                    QCOMPARE(body.value("fontFamily").toString(),contentFamily);
+                    const auto title=cards.at(1).toObject().value("linkTitle").toObject();
+                    QCOMPARE(title.value("fontPixelSize").toInt(),compact ? 16 : 15);
+                    QCOMPARE(title.value("fontWeight").toInt(),int(QFont::DemiBold));
+                    QCOMPARE(title.value("fontFamily").toString(),contentFamily);
+                }
             }
         }
         host.hidePanel();
@@ -6330,6 +6503,10 @@ private slots:
             const auto linear=[](double x) { return x<=0.04045 ? x/12.92 : std::pow((x+0.055)/1.055,2.4); };
             return 0.2126*linear(c.redF())+0.7152*linear(c.greenF())+0.0722*linear(c.blueF());
         };
+        QJsonArray edgeProbes;
+        const auto rectJson=[](const QRectF &rect) {
+            return QJsonObject{{"x",rect.x()},{"y",rect.y()},{"width",rect.width()},{"height",rect.height()}};
+        };
         for(const auto theme:{MPasteSettings::ThemeLight,MPasteSettings::ThemeDark}) {
             settings->setThemeMode(theme);
             const bool dark=theme==MPasteSettings::ThemeDark;
@@ -6364,11 +6541,31 @@ private slots:
                 }
                 auto *ring=visualItem(card,"cardKeyboardFocusRing"); QVERIFY(ring);
                 QTRY_COMPARE(QQmlProperty(ring,"border.color").read().value<QColor>(),foreground);
+                QQuickItem *preview=nullptr;
+                if(i==0) {
+                    preview=visualItem(card,"cardImage"); QVERIFY(preview);
+                    QTRY_VERIFY(card->property("photoReady").toBool());
+                    QTRY_COMPARE(preview->property("status").toInt(),1);
+                    QCOMPARE(preview->property("fillMode").toInt(),1); // Image.PreserveAspectFit
+                }
                 QImage frame;
+                QJsonObject lastProbe;
                 const auto edgeRendered=[&](bool focused) {
-                    // The left straight edge is outside the content inset and rounded corners.
+                    // Full-width photos paint beneath this same inner-ring edge.
                     const auto edge=ring->mapRectToScene(QRectF(0,ring->height()/2-4,1.5,8));
                     if(!visibleSceneRect(ring).contains(edge)) return false;
+                    QColor expectedBacking=background;
+                    QRectF painted;
+                    if(preview) {
+                        const qreal width=preview->property("paintedWidth").toReal();
+                        const qreal height=preview->property("paintedHeight").toReal();
+                        if(!card->property("photoReady").toBool() || preview->property("status").toInt()!=1
+                            || width<=0 || height<=0) return false;
+                        painted=preview->mapRectToScene(QRectF((preview->width()-width)/2,
+                            (preview->height()-height)/2,width,height));
+                        if(!painted.contains(edge) || !visibleSceneRect(preview).contains(edge)) return false;
+                        expectedBacking=pixels.pixelColor(0,0); // The entire synthetic source is #60a49c.
+                    }
                     frame=host.window()->grabWindow();
                     if(frame.isNull()) return false;
                     const qreal sx=qreal(frame.width())/host.window()->width();
@@ -6377,6 +6574,7 @@ private slots:
                         QPoint(int(std::ceil(edge.right()*sx))-1,int(std::ceil(edge.bottom()*sy))-1));
                     if(!frame.rect().contains(probe)) return false;
                     int inkPixels=0,backingPixels=0;
+                    QJsonObject actualColors;
                     const auto matches=[](QColor a,QColor b) {
                         return qAbs(a.red()-b.red())<=2 && qAbs(a.green()-b.green())<=2 && qAbs(a.blue()-b.blue())<=2;
                     };
@@ -6384,22 +6582,40 @@ private slots:
                         for(int x=probe.left();x<=probe.right();++x) {
                             const auto pixel=frame.pixelColor(x,y);
                             inkPixels+=matches(pixel,foreground);
-                            backingPixels+=matches(pixel,background);
+                            backingPixels+=matches(pixel,expectedBacking);
+                            const QString color=pixel.name(QColor::HexArgb);
+                            actualColors.insert(color,actualColors.value(color).toInt()+1);
                         }
+                    lastProbe={{"dark",dark},{"id",id},{"focused",focused},{"edgeScene",rectJson(edge)},
+                        {"paintedImageScene",rectJson(painted)},{"probePixels",rectJson(probe)},
+                        {"captureWidth",frame.width()},{"captureHeight",frame.height()},
+                        {"scaleX",sx},{"scaleY",sy},{"windowDpr",host.window()->devicePixelRatio()},
+                        {"foreground",foreground.name()},{"cardBackground",card->property("color").value<QColor>().name()},
+                        {"expectedBacking",expectedBacking.name()},{"inkPixels",inkPixels},
+                        {"backingPixels",backingPixels},{"actualColors",actualColors},
+                        {"ringBorderWidth",QQmlProperty(ring,"border.width").read().toReal()},
+                        {"outerSelectionEnabled",card->property("outerSelectionEnabled").toBool()}};
                     return focused ? inkPixels>=4 : inkPixels==0 && backingPixels>=4;
                 };
                 list->forceActiveFocus();
                 QTRY_VERIFY(list->hasActiveFocus() && card->property("current").toBool() && card->property("keyboardFocused").toBool());
                 QTRY_COMPARE(QQmlProperty(ring,"border.width").read().toReal(),1.0);
-                QTRY_VERIFY2(edgeRendered(true),qPrintable(QString("Focused inner edge theme=%1 swatch=%2").arg(dark).arg(id)));
+                QTRY_VERIFY2(edgeRendered(true),QJsonDocument(lastProbe).toJson(QJsonDocument::Compact).constData());
+                edgeProbes.append(lastProbe);
+                if(i==0) QVERIFY(frame.save(artifacts+QString("/p03m-photo-ring-%1-focused.png").arg(dark ? "dark" : "light")));
                 if(id==tokens->property("ink").value<QColor>().name())
                     QVERIFY(frame.save(artifacts+QString("/p04i-%1-swatch-focus.png").arg(dark ? "dark" : "light")));
                 search->forceActiveFocus();
                 QTRY_VERIFY(search->hasActiveFocus() && card->property("current").toBool() && !card->property("keyboardFocused").toBool());
                 QTRY_COMPARE(QQmlProperty(ring,"border.width").read().toReal(),0.0);
-                QTRY_VERIFY2(edgeRendered(false),qPrintable(QString("Unfocused inner edge theme=%1 swatch=%2").arg(dark).arg(id)));
+                QTRY_VERIFY2(edgeRendered(false),QJsonDocument(lastProbe).toJson(QJsonDocument::Compact).constData());
+                edgeProbes.append(lastProbe);
+                if(i==0) QVERIFY(frame.save(artifacts+QString("/p03m-photo-ring-%1-unfocused.png").arg(dark ? "dark" : "light")));
             }
         }
+        QSaveFile output(artifacts+"/p03m-inner-ring-probes.json"); QVERIFY(output.open(QIODevice::WriteOnly));
+        const auto bytes=QJsonDocument(edgeProbes).toJson(QJsonDocument::Indented);
+        QCOMPARE(output.write(bytes),qint64(bytes.size())); QVERIFY(output.commit());
         host.hidePanel();
     }
     void sourceApplicationCardsUseStableAccessibleBrandTint() {
@@ -6452,10 +6668,15 @@ private slots:
             QObject *unknownName=createCard(QStringLiteral("Unlisted Editor"),firstIconUrl,1,QColor());
             QObject *emptyName=createCard(QString(),QString(),1,QColor());
             QObject *swatch=createCard(QStringLiteral("微信"),secondIconUrl,6,QColor("#7b49a7"));
-            for(QObject *card:{chineseName,englishName,weixinName,unknownName,emptyName,swatch})
+            const QList<QObject*> themeCards{chineseName,englishName,weixinName,unknownName,emptyName,swatch};
+            for(QObject *card:themeCards)
                 QVERIFY2(card,qPrintable(cardComponent.errorString()));
 
             QQuickWindow window;
+            const auto detach=qScopeGuard([&] {
+                for(QObject *card:themeCards) if(auto *item=qobject_cast<QQuickItem*>(card)) item->setParentItem(nullptr);
+                window.hide();
+            });
             window.resize(500,232);
             window.setColor(dark ? QColor("#25252b") : QColor("#edf2f2f5"));
             auto *chineseItem=qobject_cast<QQuickItem*>(chineseName);
@@ -6475,13 +6696,25 @@ private slots:
             QVERIFY(QDir().mkpath(artifacts));
             const QString themeName=dark ? QStringLiteral("dark") : QStringLiteral("light");
             QVERIFY(rendered.save(artifacts+QStringLiteral("/p02f6-wechat-%1.png").arg(themeName)));
-            chineseItem->setParentItem(nullptr);
-            englishItem->setParentItem(nullptr);
-            window.hide();
+            // Effective visibility must be read while all tested cards have visible parents.
+            window.resize(762,464);
+            for(int index=0;index<themeCards.size();++index) {
+                auto *item=qobject_cast<QQuickItem*>(themeCards.at(index)); QVERIFY(item);
+                item->setParentItem(window.contentItem());
+                item->setPosition(QPointF((index%3)*262,(index/3)*244));
+                item->setSize(QSizeF(238,220)); item->ensurePolished();
+            }
+            QTRY_VERIFY(window.isVisible() && window.contentItem()->isVisible());
 
             for(const bool compact:{false,true}) {
-                for(QObject *card:{chineseName,englishName,weixinName,unknownName,emptyName,swatch})
+                for(QObject *card:themeCards) {
                     QVERIFY(card->setProperty("compact",compact));
+                    auto *item=qobject_cast<QQuickItem*>(card); QVERIFY(item);
+                    QCOMPARE(item->parentItem(),window.contentItem());
+                    QTRY_VERIFY(item->isVisible());
+                    QTRY_VERIFY(visibleSceneRect(item).width()>=item->width()-0.5);
+                    QTRY_VERIFY(visibleSceneRect(item).height()>=item->height()-0.5);
+                }
                 const QColor expectedBrand=compact ? tokens->property("wechatCard").value<QColor>()
                     : tokens->property("card").value<QColor>();
                 QCOMPARE(chineseName->property("color").value<QColor>(),expectedBrand);
@@ -6493,8 +6726,14 @@ private slots:
                 QCOMPARE(swatch->property("color").value<QColor>(),QColor("#7b49a7"));
                 for(QObject *card:{chineseName,englishName,weixinName}) {
                     QCOMPARE(card->property("headerColor").value<QColor>(),QColor("#2ac557"));
-                    auto *headerFill=visualItem(qobject_cast<QQuickItem*>(card),"cardHeaderFill"); QVERIFY(headerFill);
-                    QCOMPARE(headerFill->property("visible").toBool(),!compact);
+                    auto *item=qobject_cast<QQuickItem*>(card);
+                    auto *surface=visualItem(item,"cardSurface"); QVERIFY(surface);
+                    QTRY_VERIFY(surface->isVisible());
+                    auto *headerFill=visualItem(item,"cardHeaderFill"); QVERIFY(headerFill);
+                    QCOMPARE(headerFill->parentItem(),surface);
+                    QTRY_COMPARE(headerFill->isVisible(),!compact);
+                    qInfo()<<"P03m brand effective visibility"<<dark<<compact<<card->property("stableId")
+                        <<"card"<<item->isVisible()<<"surface"<<surface->isVisible()<<"headerFill"<<headerFill->isVisible();
                     for(const QString &role:{QStringLiteral("foreground"),QStringLiteral("secondary")}) {
                         const QColor textColor=card->property(role.toUtf8().constData()).value<QColor>();
                         QVERIFY2(contrast(textColor,expectedBrand)>=4.5,qPrintable(role));
