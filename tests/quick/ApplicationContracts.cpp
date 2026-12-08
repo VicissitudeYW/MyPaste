@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference geometry and font evidence with original synthetic media, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference geometry and font evidence with original synthetic media, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -5135,7 +5135,14 @@ private slots:
         // Initial host show schedules a geometry correction; settle it before the final fixed-size capture.
         window->resize(1720,368);
         QTRY_COMPARE(window->size(),QSize(1720,368));
-        QVERIFY(list->setProperty("currentIndex",0)); QVERIFY(list->setProperty("contentX",0));
+        QList<QQuickItem*> layoutAncestors;
+        for(auto *item=list;item;item=item->parentItem()) layoutAncestors.prepend(item);
+        for(auto *item:layoutAncestors) item->ensurePolished();
+        QVERIFY(list->setProperty("currentIndex",0));
+        QVERIFY(QMetaObject::invokeMethod(list,"forceLayout"));
+        QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
+        QTRY_VERIFY(list->property("atXBeginning").toBool());
+        QTRY_VERIFY(qAbs(list->property("contentX").toReal()-list->property("originX").toReal())<=0.5);
         auto *clock=window->findChild<QObject*>("cardTimeClock"); QVERIFY(clock);
         QVERIFY(clock->setProperty("running",false));
         const qreal displayTime=copiedAt.addSecs(180).toMSecsSinceEpoch();
@@ -5613,6 +5620,168 @@ private slots:
             QTRY_VERIFY(!visibleSceneRect(label).isEmpty());
             QVERIFY(visualText(card,"example.com"));
         }
+        host.hidePanel();
+    }
+    void quickSelectedCardOuterBorderKeepsViewportOwnership() {
+        auto *settings=MPasteSettings::getInst();
+        const auto previousTheme=settings->getThemeMode();
+        const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(previousTheme); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
+        ClipboardBoardSession board("P03p-outer-border");
+        const QStringList ids{"p03p-first","p03p-middle","p03p-multi","p03p-fourth",
+            "p03p-fifth","p03p-sixth","p03p-seventh","p03p-last"};
+        for (const auto &id : ids) {
+            auto item=sample(id,QStringLiteral("outer border fixture ") + id);
+            item.setSourceApp(QStringLiteral("Notes"));
+            QVERIFY(board.appendLoaded(item));
+        }
+        ClipboardApplication app({{"Clipboard",&board}},&board,nullptr);
+        QuickPanelHost host(&app); QString error;
+        QVERIFY2(host.initialize(&error),qPrintable(error));
+        host.showPanel();
+        const auto hide=qScopeGuard([&] { host.hidePanel(); });
+        QTRY_VERIFY(host.window()->isVisible());
+        QCoreApplication::processEvents();
+        host.window()->resize(900,380);
+        QTRY_COMPARE(host.window()->size(),QSize(900,380));
+        auto *content=host.window()->contentItem();
+        auto *list=visualItem(content,"clipList"); QVERIFY(list);
+        auto *viewport=visualItem(content,"clipListViewport"); QVERIFY(viewport);
+        QList<QQuickItem*> layoutAncestors;
+        for(auto *item=list;item;item=item->parentItem()) layoutAncestors.prepend(item);
+        for(auto *item:layoutAncestors) item->ensurePolished();
+        QTRY_VERIFY(QRectF(QPointF(),host.window()->size()).contains(
+            viewport->mapRectToScene(QRectF(0,0,viewport->width(),viewport->height()))));
+        QVERIFY(viewport->clip());
+        QVERIFY(!list->clip());
+        QVERIFY(list->parentItem()==viewport);
+        QVERIFY(viewport->parentItem()==visualItem(content,"cardListSlot"));
+        QTRY_VERIFY(qAbs(viewport->width()-list->width()-4)<=0.5);
+        QTRY_VERIFY(qAbs(viewport->height()-list->height()-4)<=0.5);
+        QTRY_COMPARE(list->property("count").toInt(),ids.size());
+        QTRY_VERIFY(list->property("contentWidth").toReal()>list->width());
+        auto *scrollbar=visualItem(content,"clipListHorizontalScrollBar"); QVERIFY(scrollbar);
+        QTRY_VERIFY(scrollbar->property("size").toReal()<1.0);
+        list->setProperty("currentIndex",1);
+        QQuickItem *current=nullptr;
+        QTRY_VERIFY((current=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
+        QTRY_COMPARE(current->property("stableId").toString(),QStringLiteral("p03p-middle"));
+        auto *currentOuter=visualItem(current,"cardOuterSelectionBorder"); QVERIFY(currentOuter);
+        QVERIFY(currentOuter->isVisible());
+        QCOMPARE(QQmlProperty(currentOuter,"border.width").read().toReal(),2.0);
+        QCOMPARE(current->property("selectionBorderColor").value<QColor>(),QColor("#0076e8"));
+        QCOMPARE(current->property("selectionBorderWidth").toReal(),3.0);
+        QVERIFY(QMetaObject::invokeMethod(host.window(),"toggleSelectedItem",
+            Q_ARG(QVariant,QStringLiteral("Clipboard")),Q_ARG(QVariant,QStringLiteral("p03p-multi"))));
+        QTRY_COMPARE(list->property("currentIndex").toInt(),2);
+        QQuickItem *currentAndMulti=visualItem(content,"clipboardCard:p03p-multi"); QVERIFY(currentAndMulti);
+        QTRY_VERIFY(currentAndMulti->property("multiSelected").toBool());
+        auto *currentAndMultiOuter=visualItem(currentAndMulti,"cardOuterSelectionBorder");
+        QVERIFY(currentAndMultiOuter);
+        QVERIFY(currentAndMulti->property("current").toBool());
+        QVERIFY(currentAndMultiOuter->isVisible());
+        QCOMPARE(currentAndMulti->property("selectionBorderWidth").toReal(),3.0);
+        QVERIFY(list->setProperty("currentIndex",1));
+        QQuickItem *multi=visualItem(content,"clipboardCard:p03p-multi"); QVERIFY(multi);
+        QTRY_VERIFY(multi->property("multiSelected").toBool());
+        QVERIFY(!multi->property("current").toBool());
+        auto *multiOuter=visualItem(multi,"cardOuterSelectionBorder"); QVERIFY(multiOuter);
+        QVERIFY(multiOuter->isVisible());
+        QCOMPARE(QQmlProperty(multiOuter,"border.width").read().toReal(),2.0);
+
+        const auto verifyOuterFitsViewport=[&](QQuickItem *outer) {
+            const QRectF viewportRect=viewport->mapRectToScene(
+                QRectF(0,0,viewport->width(),viewport->height()));
+            const QRectF fullRect=outer->mapRectToScene(QRectF(0,0,outer->width(),outer->height()));
+            const QRectF visibleRect=visibleSceneRect(outer);
+            return viewportRect.contains(fullRect.topLeft())
+                && viewportRect.contains(fullRect.bottomRight())
+                && qAbs(fullRect.left()-visibleRect.left())<=0.5
+                && qAbs(fullRect.top()-visibleRect.top())<=0.5
+                && qAbs(fullRect.right()-visibleRect.right())<=0.5
+                && qAbs(fullRect.bottom()-visibleRect.bottom())<=0.5;
+        };
+        const auto positionState=[&] {
+            return QString("current=%1 contentX=%2 originX=%3 atBeginning=%4 atEnd=%5")
+                .arg(list->property("currentIndex").toInt()).arg(list->property("contentX").toReal())
+                .arg(list->property("originX").toReal()).arg(list->property("atXBeginning").toBool())
+                .arg(list->property("atXEnd").toBool());
+        };
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        QJsonArray endpoints;
+        const auto rectJson=[](const QRectF &rect) {
+            return QJsonObject{{"x",rect.x()},{"y",rect.y()},{"width",rect.width()},{"height",rect.height()}};
+        };
+        const auto captureEndpoint=[&](const QString &label,QQuickItem *outer,const QImage &frame) {
+            if(frame.isNull() || !frame.save(artifacts.filePath("p03p-"+label+".png"),"PNG")) return false;
+            const auto sceneRect=[](QQuickItem *item) {
+                return item->mapRectToScene(QRectF(0,0,item->width(),item->height()));
+            };
+            endpoints.append(QJsonObject{{"endpoint",label},{"currentIndex",list->property("currentIndex").toInt()},
+                {"contentX",list->property("contentX").toReal()},{"originX",list->property("originX").toReal()},
+                {"atXBeginning",list->property("atXBeginning").toBool()},{"atXEnd",list->property("atXEnd").toBool()},
+                {"windowWidth",host.window()->width()},{"windowHeight",host.window()->height()},
+                {"windowDpr",host.window()->devicePixelRatio()},{"captureWidth",frame.width()},{"captureHeight",frame.height()},
+                {"list",rectJson(sceneRect(list))},{"viewport",rectJson(sceneRect(viewport))},
+                {"outer",rectJson(sceneRect(outer))},{"visibleOuter",rectJson(visibleSceneRect(outer))}});
+            qInfo()<<"P03p endpoint"<<label<<positionState();
+            return true;
+        };
+        QVERIFY(QMetaObject::invokeMethod(host.window(),"clearSelectedItems"));
+        QVERIFY(list->setProperty("currentIndex",0));
+        QVERIFY(QMetaObject::invokeMethod(list,"forceLayout"));
+        QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
+        // ListView may retain a non-zero origin after delegate size changes.
+        QTRY_VERIFY2(list->property("atXBeginning").toBool(),qPrintable(positionState()));
+        QTRY_VERIFY2(qAbs(list->property("contentX").toReal()-list->property("originX").toReal())<=0.5,
+            qPrintable(positionState()));
+        current=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>());
+        QVERIFY(current);
+        currentOuter=visualItem(current,"cardOuterSelectionBorder"); QVERIFY(currentOuter);
+        QTRY_VERIFY(verifyOuterFitsViewport(currentOuter));
+        QImage firstFrame; QTRY_VERIFY(!(firstFrame=host.window()->grabWindow()).isNull());
+        QVERIFY(captureEndpoint("first",currentOuter,firstFrame));
+
+        QVERIFY(QMetaObject::invokeMethod(host.window(),"clearSelectedItems"));
+        QVERIFY(list->setProperty("currentIndex",0));
+        QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
+        QTRY_VERIFY2(list->property("atXBeginning").toBool(),qPrintable(positionState()));
+        list->forceActiveFocus();
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTest::keyClick(host.window(),Qt::Key_Right);
+        QTRY_COMPARE(list->property("currentIndex").toInt(),1);
+        current=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>());
+        QVERIFY(current);
+        QTRY_VERIFY(current->property("keyboardFocused").toBool());
+        currentOuter=visualItem(current,"cardOuterSelectionBorder"); QVERIFY(currentOuter);
+        QVERIFY(currentOuter->isVisible());
+        QTest::keyClick(host.window(),Qt::Key_Left);
+        QTRY_COMPARE(list->property("currentIndex").toInt(),0);
+        QTRY_VERIFY2(list->property("atXBeginning").toBool(),qPrintable(positionState()));
+
+        // Use the production selection entry point to keep the stable lead in sync.
+        QVERIFY(QMetaObject::invokeMethod(host.window(),"chooseSelectionItem",
+            Q_ARG(QVariant,QStringLiteral("Clipboard")),Q_ARG(QVariant,ids.at(ids.size()-2))));
+        QTRY_COMPARE(list->property("currentIndex").toInt(),ids.size()-2);
+        list->forceActiveFocus();
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTest::keyClick(host.window(),Qt::Key_Right);
+        QTRY_COMPARE(list->property("currentIndex").toInt(),ids.size()-1);
+        QTRY_VERIFY2(list->property("atXEnd").toBool(),qPrintable(positionState()));
+        current=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>());
+        QVERIFY(current);
+        QCOMPARE(current->property("stableId").toString(),ids.constLast());
+        currentOuter=visualItem(current,"cardOuterSelectionBorder"); QVERIFY(currentOuter);
+        QVERIFY(currentOuter->isVisible());
+        QTRY_VERIFY(verifyOuterFitsViewport(currentOuter));
+        QImage lastFrame; QTRY_VERIFY(!(lastFrame=host.window()->grabWindow()).isNull());
+        QVERIFY(captureEndpoint("last",currentOuter,lastFrame));
+        QSaveFile output(artifacts.filePath("p03p-viewport-endpoints.json"));
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        const auto bytes=QJsonDocument(endpoints).toJson(QJsonDocument::Indented);
+        QCOMPARE(output.write(bytes),qint64(bytes.size())); QVERIFY(output.commit());
+
         host.hidePanel();
     }
     void emptySearchAndLoadingStatesFollowActualHost() {

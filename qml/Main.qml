@@ -1888,137 +1888,159 @@ ApplicationWindow {
             onFiltersChanged: function(type, app, period) { panel.setSearchFilters(type, app, period) }
             onClearRequested: panel.clearSearchFilters()
         }
-        ListView {
-            id: cards
-            objectName: "clipList"
+        Item {
+            id: cardListSlot
+            objectName: "cardListSlot"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            orientation: ListView.Horizontal
             Layout.minimumHeight: 1
-            spacing: tokens.cardGap
-            clip: true
-            model: panel.itemModel
-            currentIndex: count > 0 ? 0 : -1
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.horizontal: PanelScrollBar {
-                policy: ScrollBar.AsNeeded
-                motionEnabled: tokens.motionEnabled
-            }
-            function pasteFromKey(event) {
-                if (toolbar.inputMethodComposing || (root.selectedItemIds.length === 0 && count === 0))
-                    return
-                event.accepted = true
-                if (event.isAutoRepeat && root.hasSearchCriteria
-                    && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)
-                    return
-                root.pasteSelectedOrCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
-            }
-            Keys.onReturnPressed: function(event) { pasteFromKey(event) }
-            Keys.onEnterPressed: function(event) { pasteFromKey(event) }
-            Keys.onPressed: function(event) {
-                const editAction = event.key === Qt.Key_F2 && event.modifiers === Qt.NoModifier ? "rename"
-                    : event.key === Qt.Key_E && event.modifiers === Qt.ControlModifier ? "text"
-                    : event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier ? "undo" : ""
-                if (editAction) {
-                    event.accepted = true
-                    if (!event.isAutoRepeat)
-                        root.requestItemEdit(editAction, root.keyboardEditTarget(), root.activeFocusItem, true)
-                    return
-                }
-                if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-                    event.accepted = true
-                    if (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)
-                        root.moveSelection(event.key === Qt.Key_Left ? -1 : 1,
-                            event.modifiers === Qt.ShiftModifier)
-                    return
-                }
-                if (event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier) {
-                    event.accepted = true
-                    root.selectAllItems()
-                    return
-                }
-                if (!activeFocus || toolbar.inputMethodComposing || root.popupOpen)
-                    return
-                if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
-                    event.accepted = true
-                    if (!event.isAutoRepeat) {
-                        const entry = root.resultAt(currentIndex)
-                        expandedPreviewDialog.openForItem(entry.boardId, entry.itemId, root.activeFocusItem)
-                    }
-                    return
-                }
-                if (!(event.modifiers & Qt.AltModifier)
-                    || (event.modifiers & ~(Qt.AltModifier | Qt.ShiftModifier)))
-                    return
-                const index = event.key - Qt.Key_1
-                if (index < 0 || index > 8) return
-                event.accepted = true
-                root.pasteEntry(root.resultAt(index), (event.modifiers & Qt.ShiftModifier) !== 0)
-            }
-            delegate: ClipboardCard {
-                required property var model
-                required property int index
-                entry: model
-                displayTimeMs: root.displayTimeMs
-                sourceBoardId: model.resultBoardId || panel.selectedBoard
-                sourceBoardTitle: {
-                    if (!root.showingGlobalResults) return ""
-                    const board = panel.navigationBoards.find(function(value) { return value.boardId === sourceBoardId })
-                    return board ? board.title : ""
-                }
-                multiSelected: root.selectionIndex(sourceBoardId, stableId) >= 0
-                selectionEnabled: root.canChangeSelection(false)
-                compact: root.height < 320
-                reorderEnabled: !root.showingGlobalResults && root.boardKind === "board"
-                nativeDragEnabled: !!panel.nativeItemDragEnabled
-                tokens: root.presentationTokens
-                current: ListView.isCurrentItem
-                keyboardFocused: cards.activeFocus
-                width: Math.min(tokens.cardWidth, cards.width,
-                    Math.max(tokens.cardMinimumWidth, cards.height))
-                height: Math.max(1, cards.height)
-                function requestCardPreview() {
-                    if (root.showingGlobalResults) panel.prepareBoardPreview(sourceBoardId, stableId)
-                    else panel.preparePreview(stableId)
-                }
-                Component.onCompleted: requestCardPreview()
-                onStableIdChanged: requestCardPreview()
-                onSourceBoardIdChanged: requestCardPreview()
-                onChosen: root.chooseSelectionItem(sourceBoardId, stableId)
-                onSelectionToggleRequested: function(itemId) {
-                    root.toggleSelectedItem(sourceBoardId, itemId)
-                }
-                onSelectionRangeRequested: function(itemId) { root.selectRangeItem(sourceBoardId, itemId) }
-                onActivated: root.pasteEntry({boardId: sourceBoardId, itemId: stableId}, false)
-                onExternalDragRequested: function(boardId, itemId) { panel.startNativeItemDrag(boardId, itemId) }
-                onReorderRequested: function(itemId,targetItemId,before) {
-                    if (root.boardKind === "board")
-                        panel.moveItemWithinBoard(panel.selectedBoard,itemId,targetItemId,before)
-                }
-                onContextMenuRequested: function(itemId,position,sourceItem) {
-                    itemContextMenu.sourceBoardId=sourceBoardId
-                    itemContextMenu.itemId=itemId
-                    itemContextMenu.contentType = model.contentType
-                    itemContextMenu.globalResult=root.showingGlobalResults
-                    itemContextMenu.itemIds=root.selectionIndex(sourceBoardId, itemId)>=0
-                        ? root.selectedItemIds.slice() : [{boardId: sourceBoardId, itemId: itemId}]
-                    itemContextMenu.returnFocusItem = root.activeFocusItem
-                    const mapped=itemContextMenu.parent.mapFromItem(sourceItem,position.x,position.y)
-                    itemContextMenu.popup(mapped.x,mapped.y)
-                }
-            }
-            PanelEmptyState {
-                parent: cards
+
+            // Give the view a two-DIP safety band on every side.  The view
+            // keeps its original geometry while this item owns the final
+            // clipping boundary for the card's outer selection stroke.
+            Item {
+                id: clipListViewport
+                objectName: "clipListViewport"
+                readonly property real selectionOutset: tokens.lightReferenceLayout ? 2 : 0
                 anchors.fill: parent
-                visible: cards.count === 0
-                tokens: root.presentationTokens
-                searching: root.hasSearchCriteria
-                boardKind: root.boardKind
-                loading: panel.loading
-                onClearSearch: {
-                    if (root.searchFiltersAvailable) panel.clearSearchCriteria()
-                    filterToggle.checked = false
-                    toolbar.clearSearch()
+                anchors.margins: -selectionOutset
+                clip: true
+
+                ListView {
+                    id: cards
+                    objectName: "clipList"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    orientation: ListView.Horizontal
+                    spacing: tokens.cardGap
+                    anchors.fill: parent
+                    anchors.margins: clipListViewport.selectionOutset
+                    clip: false
+                    model: panel.itemModel
+                    currentIndex: count > 0 ? 0 : -1
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.horizontal: PanelScrollBar {
+                        objectName: "clipListHorizontalScrollBar"
+                        policy: ScrollBar.AsNeeded
+                        motionEnabled: tokens.motionEnabled
+                    }
+                    function pasteFromKey(event) {
+                        if (toolbar.inputMethodComposing || (root.selectedItemIds.length === 0 && count === 0))
+                        return
+                        event.accepted = true
+                        if (event.isAutoRepeat && root.hasSearchCriteria
+                        && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)
+                        return
+                        root.pasteSelectedOrCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
+                    }
+                    Keys.onReturnPressed: function(event) { pasteFromKey(event) }
+                    Keys.onEnterPressed: function(event) { pasteFromKey(event) }
+                    Keys.onPressed: function(event) {
+                        const editAction = event.key === Qt.Key_F2 && event.modifiers === Qt.NoModifier ? "rename"
+                        : event.key === Qt.Key_E && event.modifiers === Qt.ControlModifier ? "text"
+                        : event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier ? "undo" : ""
+                        if (editAction) {
+                            event.accepted = true
+                            if (!event.isAutoRepeat)
+                            root.requestItemEdit(editAction, root.keyboardEditTarget(), root.activeFocusItem, true)
+                            return
+                        }
+                        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                            event.accepted = true
+                            if (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)
+                            root.moveSelection(event.key === Qt.Key_Left ? -1 : 1,
+                            event.modifiers === Qt.ShiftModifier)
+                            return
+                        }
+                        if (event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier) {
+                            event.accepted = true
+                            root.selectAllItems()
+                            return
+                        }
+                        if (!activeFocus || toolbar.inputMethodComposing || root.popupOpen)
+                        return
+                        if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
+                            event.accepted = true
+                            if (!event.isAutoRepeat) {
+                                const entry = root.resultAt(currentIndex)
+                                expandedPreviewDialog.openForItem(entry.boardId, entry.itemId, root.activeFocusItem)
+                            }
+                            return
+                        }
+                        if (!(event.modifiers & Qt.AltModifier)
+                        || (event.modifiers & ~(Qt.AltModifier | Qt.ShiftModifier)))
+                        return
+                        const index = event.key - Qt.Key_1
+                        if (index < 0 || index > 8) return
+                        event.accepted = true
+                        root.pasteEntry(root.resultAt(index), (event.modifiers & Qt.ShiftModifier) !== 0)
+                    }
+                    delegate: ClipboardCard {
+                        required property var model
+                        required property int index
+                        entry: model
+                        displayTimeMs: root.displayTimeMs
+                        sourceBoardId: model.resultBoardId || panel.selectedBoard
+                        sourceBoardTitle: {
+                            if (!root.showingGlobalResults) return ""
+                            const board = panel.navigationBoards.find(function(value) { return value.boardId === sourceBoardId })
+                            return board ? board.title : ""
+                        }
+                        multiSelected: root.selectionIndex(sourceBoardId, stableId) >= 0
+                        selectionEnabled: root.canChangeSelection(false)
+                        compact: root.height < 320
+                        reorderEnabled: !root.showingGlobalResults && root.boardKind === "board"
+                        nativeDragEnabled: !!panel.nativeItemDragEnabled
+                        tokens: root.presentationTokens
+                        current: ListView.isCurrentItem
+                        keyboardFocused: cards.activeFocus
+                        width: Math.min(tokens.cardWidth, cards.width,
+                        Math.max(tokens.cardMinimumWidth, cards.height))
+                        height: Math.max(1, cards.height)
+                        function requestCardPreview() {
+                            if (root.showingGlobalResults) panel.prepareBoardPreview(sourceBoardId, stableId)
+                            else panel.preparePreview(stableId)
+                        }
+                        Component.onCompleted: requestCardPreview()
+                        onStableIdChanged: requestCardPreview()
+                        onSourceBoardIdChanged: requestCardPreview()
+                        onChosen: root.chooseSelectionItem(sourceBoardId, stableId)
+                        onSelectionToggleRequested: function(itemId) {
+                            root.toggleSelectedItem(sourceBoardId, itemId)
+                        }
+                        onSelectionRangeRequested: function(itemId) { root.selectRangeItem(sourceBoardId, itemId) }
+                        onActivated: root.pasteEntry({boardId: sourceBoardId, itemId: stableId}, false)
+                        onExternalDragRequested: function(boardId, itemId) { panel.startNativeItemDrag(boardId, itemId) }
+                        onReorderRequested: function(itemId,targetItemId,before) {
+                            if (root.boardKind === "board")
+                            panel.moveItemWithinBoard(panel.selectedBoard,itemId,targetItemId,before)
+                        }
+                        onContextMenuRequested: function(itemId,position,sourceItem) {
+                            itemContextMenu.sourceBoardId=sourceBoardId
+                            itemContextMenu.itemId=itemId
+                            itemContextMenu.contentType = model.contentType
+                            itemContextMenu.globalResult=root.showingGlobalResults
+                            itemContextMenu.itemIds=root.selectionIndex(sourceBoardId, itemId)>=0
+                            ? root.selectedItemIds.slice() : [{boardId: sourceBoardId, itemId: itemId}]
+                            itemContextMenu.returnFocusItem = root.activeFocusItem
+                            const mapped=itemContextMenu.parent.mapFromItem(sourceItem,position.x,position.y)
+                            itemContextMenu.popup(mapped.x,mapped.y)
+                        }
+                    }
+                    PanelEmptyState {
+                        parent: cards
+                        anchors.fill: parent
+                        visible: cards.count === 0
+                        tokens: root.presentationTokens
+                        searching: root.hasSearchCriteria
+                        boardKind: root.boardKind
+                        loading: panel.loading
+                        onClearSearch: {
+                            if (root.searchFiltersAvailable) panel.clearSearchCriteria()
+                            filterToggle.checked = false
+                            toolbar.clearSearch()
+                        }
+                    }
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Active Tasks
 
-> 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-07。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
+> 长期架构与稳定踩坑见 `.agent/patterns.md`。状态更新于 2026-12-08。中文功能对应与样式优先顺序见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。
 
 ## 当前工作区与交接
 - [x] P03l｜按一比一复刻标准固定官方参考基线，收敛普通浅色面板与类型卡片的布局、字阶及素材呈现。
@@ -10,7 +10,9 @@
   - R2将普通浅色无标题、无就绪媒体正文top inset 14→11 DIP；同尺度 Notes 首行墨迹top 74.2902→71.2784，参考71.5142，残差+2.7760→−0.2357，七个行簇上移3源像素。首行宽残差+1.6258、首行高+1.6177、Safari left+0.4471、footer+1.2559、段间glyph-top+2.1664等其余差异保留，后续换行仍不同。
   - R2 source 29/0/0；正常构建exit0、202217ms、二进制SHA `CCABEF01…`；宿主10/0/0（Qt内5376ms/外8489ms），QWARN1且stderr另有字体WARN，登记进程均退出。两组独立Verifier与R2干净Skeptic均规格/质量PASS，新增及未关闭实质问题0；报告见`docs/verification/p03o-light-card-polish.md`，证据见`build/p03o/comparison/results-r2/`及`build/p03o/reviews/`。
   - 用户于2026-12-07认可P03l后要求继续推进；本片只改普通浅色tokens/card和受控测试/说明，外扩选中描边归P03p。官方宣传图、Segoe候选、合成素材、原生材质/DPI边界均已诚实保留。L1 `9bfa33f`。
-- [ ] P03p｜普通浅色选中外描边与裁剪所有权精修，须同时保护ListView视口边界、滚动及键盘焦点；P03o保留既有内描边。
+- [x] P03p｜普通浅色选中外描边与裁剪所有权精修，保护ListView视口边界、滚动及键盘焦点，保留P03o既有内描边。
+  - `cardSurface` 内容裁切、普通浅色 current/multi 2 DIP 外描边及外层 viewport 最终裁切已实现。续查第三轮正常 Quick Debug exit0、243207ms，源6/0/0、29/0/0、22/0/0；新增宿主3/0/0、行为相邻8/0/0、视觉相邻9/0/0，首尾900×380且完整outer=visibleOuter，登记宿主与观察子进程均自然退出、四项保护摘要保持。
+  - 最小编译探针证实沙箱管道拒绝，获准执行路径三轮构建均通过，但不能认定PATH是所有旧阻塞唯一根因。夹具按实际origin/端点、祖先polish和稳定selection lead修正，原完整可见阈值未放宽；133条同类生命周期QWARN与字体WARN分别保留，未逐条证明存量。两组独立Verifier及干净Skeptic均规格/质量PASS，确认新增、夸大及未关闭0项；原始失败、精确命令与原生/DPI/官方逐像素边界见`docs/verification/p03p-light-selection-outline.md`，update_plan不可用，根CSV按全DONE移除。L1 `4861897`（回填amend前实现提交）。
 - [ ] P03m｜沿同一参考基线收敛 Compact 与深色主题的布局、字阶和状态视觉。
 - [ ] P03n｜核对并收敛 Windows 原生材质及实际 DPI 下的视觉差异，原生桌面测试继续遵守既有暂停约束。
 - [ ] P04aa｜依据可用官方参考继续收敛预览、编辑、菜单与设置的整屏样式。

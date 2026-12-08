@@ -112,11 +112,14 @@ Rectangle {
     signal externalDragRequested(string boardId, string itemId)
     signal contextMenuRequested(string itemId, point position, var sourceItem)
     radius: tokens.cardRadius
-    clip: true
+    // Content clipping is owned by cardSurface so the light reference
+    // selection stroke can extend outside the card bounds.
+    clip: false
     color: swatch ? displaySwatch : photoReady ? tokens.previewWell
         : compact && wechatSource ? tokens.wechatCard
         : compact && kind === 1 ? tokens.note : compact && kind === 4 ? tokens.richNote : tokens.card
     readonly property bool motionEnabled: tokens.motionEnabled
+    readonly property bool outerSelectionEnabled: lightReferenceLayout && (current || multiSelected)
     readonly property real selectionBorderWidth: current ? 3 : multiSelected ? 2 : 1
     readonly property color selectionBorderColor: current || multiSelected ? tokens.accent : tokens.cardBorder
     function updateSelectionWidth() {
@@ -200,8 +203,16 @@ Rectangle {
         : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
         : kind === 4 ? qsTr("富文本") : qsTr("文本")
 
+    Item {
+        id: cardSurface
+        objectName: "cardSurface"
+        anchors.fill: parent
+        clip: true
+    }
+
     Rectangle {
         objectName: "cardHeaderFill"
+        parent: cardSurface
         visible: card.coloredHeader
         anchors.left: parent.left
         anchors.right: parent.right
@@ -220,6 +231,7 @@ Rectangle {
 
     ColumnLayout {
         id: cardLayout
+        parent: cardSurface
         anchors.fill: parent
         anchors.leftMargin: card.photoReady ? card.photoInset
             : card.linkMediaReady ? card.compact ? 6 : 0 : card.contentInset
@@ -579,6 +591,7 @@ Rectangle {
     }
     Rectangle {
         objectName: "photoHeaderBacking"
+        parent: cardSurface
         visible: card.compact && (card.photoReady || card.linkMediaReady)
         x: card.photoReady ? card.photoInset : 6
         y: x
@@ -608,6 +621,7 @@ Rectangle {
     RowLayout {
         id: cardHeader
         objectName: "cardDragHandle"
+        parent: cardSurface
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -724,6 +738,19 @@ Rectangle {
         border.width: card.border.width
         border.color: card.border.color
         z: 3
+    }
+    Rectangle {
+        objectName: "cardOuterSelectionBorder"
+        visible: card.outerSelectionEnabled
+        x: -2
+        y: -2
+        width: card.width + 4
+        height: card.height + 4
+        radius: card.radius + 2
+        color: "transparent"
+        border.width: 2
+        border.color: tokens.accent
+        z: 4
     }
     Rectangle {
         id: hoverOverlay

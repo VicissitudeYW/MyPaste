@@ -309,4 +309,6 @@ Qt 与匹配 MinGW 的 bin 加入 PATH 后，可运行 `qmltestrunner.exe -input
 
 P03o新增 `tst_cardLightPolish.qml`，直接导入真实tokens/card，覆盖浅色padding门禁、原文/PlainText/计数、固定行高与半高空行、固定渐隐及滚轮穿透、滚到底消失和回顶恢复、动态内容/高度，以及短卡、Compact、深色、高对比和媒体类型排除。另以九组数据核对无标题/无媒体正文顶部11 DIP及其他路径原留白。该Windows夹具局部FontLoader读取本机字体，使用原生Qt Quick Test合成事件，不操作物理输入。运行入口为 `qmltestrunner.exe -input tests/quick/tst_cardLightPolish.qml`，保持Hidden/offscreen/software及独立TEMP。
 
+P03p 新增 `tst_cardOuterBorder.qml`，导入真实 `ClipboardCard` 与 `PanelTokens`，覆盖普通浅色 current/multi-selected 描边、未选卡、Compact/深色/高对比门控，以及首尾滚动位置的视口矩形，Windows offscreen/software 为 6/0/0。正常 Quick Debug 构建通过，真实 `QuickPanelHost` 契约 `quickSelectedCardOuterBorderKeepsViewportOwnership` 为 3/0/0，覆盖视口所有权、attached scrollbar、首尾真实键盘与焦点，保存两张 900×380 PNG 及恰好两端点几何记录。夹具先按 root→list polish 并稳定实际窗口内的 viewport，再用视图方法及 `originX`/端点状态定位；旧参考方法同样修正前置条件，完整可见阈值未放宽。行为相邻 8/0/0（133 QWARN）、视觉相邻 9/0/0（1 QWARN），stderr 字体目录 WARN 独立记账；失败轮次、精确命令和原生边界见 [P03p报告](../../docs/verification/p03p-light-selection-outline.md)。
+
 `cardsMatchLightReferenceGeometryAndContent` 升为P03o v3观察器：同方法局部加载并最终释放Segoe UI Regular/Semibold，修前/修后字体可用条件一致，保存真实字体文件SHA与逐卡几何/实际行数。普通正文渐隐以同状态opacity0/1真实帧检查墨迹变浅和差异边界，再验证渐隐下部合成滚轮、到底消失与回顶恢复；原MIME、稳定ID、原文及完整Fit断言保留。完整修前源归档、失败轮次、定向filter和最终结果见 [P03o报告](../../docs/verification/p03o-light-card-polish.md)。
