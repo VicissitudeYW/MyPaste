@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 独立设置侧栏、蓝白选中导航、分级标题与完整可见的隐私标题/说明，保留键盘焦点、完整快捷键宽度、工作区滚动适配与既有设置入口。
+// output: 独立设置侧栏、蓝白选中导航、分级标题与隐私页参考原型，保留键盘焦点、完整快捷键宽度、工作区滚动适配与既有设置入口。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Settings surfaces follow the official sidebar and grouped-row reference within the existing six-page window.
@@ -553,6 +553,8 @@ static QString settingsAuroraStyle(bool dark) {
     const QString panel = dark ? QStringLiteral("#29292F") : QStringLiteral("#F0F0F2");
     const QString edge = dark ? QStringLiteral("#45454D") : QStringLiteral("#DADADF");
     const QString sidebar = dark ? QStringLiteral("#202026") : QStringLiteral("#F5F5F7");
+    const QString privacyCard = dark ? QStringLiteral("#303036") : QStringLiteral("#EEEAE4");
+    const QString privacyInput = dark ? QStringLiteral("#29292F") : QStringLiteral("#E4E0DA");
     return QStringLiteral(
         "QScrollArea#settingsContentScroll, QScrollArea#settingsContentScroll > QWidget,"
         "QWidget#generalCard, QFrame#generalCard, QStackedWidget#settingsStack, QStackedWidget#settingsStack > QWidget"
@@ -564,6 +566,12 @@ static QString settingsAuroraStyle(bool dark) {
         "QFrame#generalCard QLabel#auroraHint, QFrame#generalCard QLabel#historyRetentionNotice"
         "  { color: %2; font-size: 12px; padding: 0; }"
         "QFrame#card { background: %7; border: none; border-radius: 12px; padding: 0; }"
+        "QFrame#privacyCard { background: %9; border: none; border-radius: 13px; }"
+        "QFrame#privacyCard QLabel#auroraHint { color: %2; font-size: 12px; }"
+        "QFrame#privacyAppsCard { background: %9; border: none; border-radius: 13px; }"
+        "QFrame#privacyAppsCard QLineEdit#ignoredAppsEdit { min-height: 38px; max-height: 38px;"
+        "  padding: 0 12px; border: none; border-radius: 8px; background: %10; }"
+        "QFrame#privacyAppsCard QLineEdit#ignoredAppsEdit:focus { border: 1px solid #0072E5; background: %4; }"
         "QFrame#settingsDivider { background: %8; border: none; min-height: 1px; max-height: 1px; }"
         // Keep the established button geometry and focus border while changing its surface.
         "QToolButton#navBtn { min-height: 36px; max-height: 36px; margin: 0px; border: 2px solid transparent; border-radius: 9px;"
@@ -587,6 +595,8 @@ static QString settingsAuroraStyle(bool dark) {
         "QToolButton#cardStyleChoice:checked { border: 1.5px solid #5B8DEF; background: %6; }"
         "QToolButton#cardStyleChoice:hover:!checked { background: %5; }")
         .arg(ink, soft, faint, fill, fillHover, chosen, panel, edge)
+        .arg(privacyCard)
+        .arg(privacyInput)
         + QStringLiteral("QWidget#settingsSidebar { background: %1; border: none; border-radius: 12px; }").arg(sidebar);
 }
 
@@ -1111,6 +1121,14 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             return g;
         };
 
+        auto makePrivacyGrid = [&makeSettingsGrid]() {
+            auto *g = makeSettingsGrid();
+            g->setContentsMargins(14, 12, 14, 12);
+            g->setHorizontalSpacing(12);
+            g->setVerticalSpacing(10);
+            return g;
+        };
+
         gLayout->addWidget(makePageTitle(uiText("General", QStringLiteral("通用")), generalPage));
         gLayout->addWidget(makeSectionLabel(uiText("Appearance", QStringLiteral("外观")), generalPage));
         {
@@ -1199,13 +1217,16 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         // height-for-width calculation.
         // ── Privacy page ──
         auto *privacyPage = new QWidget(stack);
+        privacyPage->setObjectName(QStringLiteral("privacyPage"));
         auto *pLayout = createPageLayout(privacyPage);
+        pLayout->setContentsMargins(18, 8, 18, 20);
+        pLayout->setSpacing(14);
         pLayout->addWidget(makePageTitle(uiText("Privacy", QStringLiteral("隐私")), privacyPage));
         {
-            auto *g = makeSettingsGrid();
+            auto *g = makePrivacyGrid();
 #ifdef Q_OS_WIN
             auto *captureExclusionLabel = new QLabel(
-                uiText("Exclude MPaste windows from screen capture", QStringLiteral("屏幕共享时隐藏 MPaste 窗口")),
+                uiText("Hide during screen sharing", QStringLiteral("屏幕共享时隐藏 MPaste 窗口")),
                 privacyPage);
             captureExclusionLabel->setWordWrap(true);
             captureExclusionSwitch_ = new ToggleSwitch(privacyPage);
@@ -1216,8 +1237,8 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
                 QStringLiteral("Windows 屏幕捕获排除使用系统窗口显示亲和性 API，仅对受支持的捕获路径和启用桌面合成的场景生效，也无法防止相机拍摄。Windows 10 2004 之前的版本在录制中可能显示空白区域，而不是完全移除窗口。")), privacyPage), 1, 0, 1, 2);
             g->addWidget(makeDivider(), 2, 0, 1, 2);
 #endif
-            auto *linkPreviewLabel = new QLabel(uiText("Fetch title and picture for links",
-                                                       QStringLiteral("为链接抓取网页标题和图片")), privacyPage);
+            auto *linkPreviewLabel = new QLabel(uiText("Generate link previews",
+                                                       QStringLiteral("生成链接预览")), privacyPage);
             linkPreviewLabel->setWordWrap(true);
             linkPreviewSwitch_ = new ToggleSwitch(privacyPage);
             g->addWidget(linkPreviewLabel, 3, 0);
@@ -1225,12 +1246,14 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             g->addWidget(makeHint(uiText(
                 "Fetching for links opens each copied address once, so its site learns of it.",
                 QStringLiteral("开启链接抓取后，每个复制的网址都会被访问一次，对应网站会知道这次访问。")), privacyPage), 4, 0, 1, 2);
-            pLayout->addWidget(makeCard(g));
+            auto *card = makeCard(g);
+            card->setObjectName(QStringLiteral("privacyCard"));
+            pLayout->addWidget(card);
         }
         {
-            auto *g = makeSettingsGrid();
-            auto *sensitiveLabel = new QLabel(uiText("Skip what password managers mark as secret",
-                                                     QStringLiteral("不记录密码管理器标记为敏感的内容")), privacyPage);
+            auto *g = makePrivacyGrid();
+            auto *sensitiveLabel = new QLabel(uiText("Ignore confidential content",
+                                                     QStringLiteral("忽略敏感内容")), privacyPage);
             sensitiveLabel->setWordWrap(true);
             sensitiveSwitch_ = new ToggleSwitch(privacyPage);
             g->addWidget(sensitiveLabel, 0, 0);
@@ -1238,23 +1261,26 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             g->addWidget(makeHint(uiText(
                 "Password managers such as KeePassXC mark the passwords they copy; those copies are left out of history.",
                 QStringLiteral("KeePassXC 等密码管理器复制密码时会附带“敏感”标记，带标记的内容不会被记录。")), privacyPage), 1, 0, 1, 2);
-            pLayout->addWidget(makeCard(g));
+            auto *card = makeCard(g);
+            card->setObjectName(QStringLiteral("privacyCard"));
+            pLayout->addWidget(card);
         }
         pLayout->addSpacing(4);
-        pLayout->addWidget(makeSectionLabel(uiText("Never record from", QStringLiteral("不记录这些应用")), privacyPage));
+        pLayout->addWidget(makeSectionLabel(uiText("Ignore Applications", QStringLiteral("忽略应用")), privacyPage));
         pLayout->addWidget(makeHint(uiText(
-            "Copies from the apps listed are left out entirely; use the name a card shows as its source. "
-            "Items already in history stay until you delete them.",
-            QStringLiteral("列表里的应用复制的任何内容都不会被记录，名称与卡片上显示的来源应用一致。"
-                           "已经记录下来的条目不受影响，需要手动删除。")), privacyPage));
+            "Do not save history for the apps below. Use the source name shown on a card.",
+            QStringLiteral("不记录下方应用复制的内容。请填写卡片上显示的来源名称。")), privacyPage));
         {
-            auto *g = makeSettingsGrid();
+            auto *g = makePrivacyGrid();
             ignoredAppsEdit_ = new QLineEdit(privacyPage);
-            ignoredAppsEdit_->setMinimumHeight(36);
+            ignoredAppsEdit_->setObjectName(QStringLiteral("ignoredAppsEdit"));
+            ignoredAppsEdit_->setMinimumHeight(38);
             ignoredAppsEdit_->setPlaceholderText(uiText("App names, separated by commas", QStringLiteral("应用名，用逗号分隔")));
             ignoredAppsEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             g->addWidget(ignoredAppsEdit_, 0, 0, 1, 2);
-            pLayout->addWidget(makeCard(g));
+            auto *card = makeCard(g);
+            card->setObjectName(QStringLiteral("privacyAppsCard"));
+            pLayout->addWidget(card);
         }
         auto *mcpButton = new QPushButton(tr("Manage local MCP access"), privacyPage);
         mcpButton->setObjectName(QStringLiteral("openLocalMcpSettings"));

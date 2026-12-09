@@ -16,6 +16,10 @@
 - [x] DE01｜共享层单向依赖：模型、checked 看板操作和发布控制器归 app，声音/目录监听归 utils；迁完 Widgets/Quick/测试调用方并删除旧路径，构建时守卫 app 不依赖宿主目录。
 - [x] DE02｜Quick 检索状态所有权：内嵌搜索类提为独立模块，缓存/计时器/取消代次归同一对象；26个方法保持原逻辑，删除旧实现，宿主保留接口别名。
 - [ ] DE03｜构建与测试职责：14755行 ApplicationContracts 单 TU 仍需 MinGW big-obj；先按检索/发布/持久化/UI盘点共享夹具及入口，再拆分并核对注册/结果集合。目标重组及共享状态隔离先评估；本轮时间预算内不启动此片。
+
+## 前端复刻原型切片（2026-12-09）
+
+- [x] P04ab｜隐私设置页浅色视觉原型：以 `build/p03j/references/official-privacy.png` 为布局参考，调整 Privacy 页留白、暖色分组面板、说明层级与忽略应用输入框；复用现有设置行为，不重做全局设置壳。原图是营销合成图，Windows 原生材质、真实 DPI 与像素级验收留待后续。
 ## 暂停、阻塞与未验收
 
 - [ ] P03n｜Windows 原生材质、真实多显示器/DPI、唤起与焦点恢复：继续暂停原生桌面复测。
@@ -34,6 +38,7 @@
 
 - DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
 - DE02（2026-12-09）：QuickBoardSearchFilter 独占检索条件、缓存、单在途取消状态和 SearchPeriod；宿主类型/常量别名不增加第二套状态。Debug0、35方法59/0、36方法与原基线逐条同75/2、CTest3/3及两组Verifier+干净Skeptic通过；Focused排除完整定位方法，原菜单焦点和DE03未解决，详见同一报告。
+- P04ab（2026-12-09）：Privacy 卡片使用页面专属暖色样式，应用排除仍用原逗号分隔读写和 editingFinished 保存；Quick Debug r2 exit0，两个既有设置契约 4/0/0。浅深原型图在 `build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/p04z-light-settings-page-3.png` 与对应 `p04z-dark-settings-page-3.png`；offscreen/software 只核对布局可见性，不代表真实 DPI 或逐像素验收。
 
 - 测试使用合成数据、独立 profile/TEMP、Hidden/offscreen/software 路径，结束只关闭本轮登记进程。禁止占屏、物理输入、触碰真实剪贴板、清空真实历史/配置，以及启动、退出或覆盖日常应用/根目录已有 `MPaste.exe`。
 - 原有 `qml.qrc` 改动、P15p/P17c 根 CSV、P07a 未跟踪方案及缓存不属于本次范围；不批量暂存、清理或重置。未完成切片的源码、夹具、日志与冻结副本保留在各交接树，清理授权以 C01 及原报告为准。
@@ -47,6 +52,7 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。
 - [2026-12-09] P03m Compact/深色收尾、坏 PE 与恢复记录 → commit `b384730` | `docs/verification/p03m-compact-dark-style.md`。
 - [2026-12-08] P03p 普通浅色外描边/裁剪所有权、精确构建与宿主契约命令 → commit `f965dc0` | `docs/verification/p03p-light-selection-outline.md`。
 - [2026-12-07] P03o 普通浅色正文 inset、排版残差 → commit `a800ef4` | `docs/verification/p03o-light-card-polish.md`。
