@@ -1,6 +1,6 @@
 # Active Tasks
 
-> 更新于 2026-12-09（DE01/DE02 重构）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史契约及验证细节回正式报告、提交和原始日志核对。
+> 更新于 2026-12-10（P03q Paste 主面板原型）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
 
@@ -10,6 +10,10 @@
 - 最新正常 Quick Debug 为 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`，报告见下方索引。
 - 最近已记录的 Windows Release 交付为 P15t：`build/p15t-release-20261207-r1/`；它早于 P03j–m 等后续样式提交，不能当作最终前端 Debug 的交付或桌面验收。P03m 只在本地提交，未推送、未发布。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
+
+## 当前用户指定切片（2026-12-09）
+
+- [x] P03q｜Paste 主面板一体化视觉原型：暖色透明面板与卡片统一暖白卡体只限普通浅色主界面；使用 Windows 系统来源图标和固定原创照片夹具，并断言真实来源图标显示、通用回退隐藏。Debug/Quick 构建与四模式隔离契约通过；真实 Windows Acrylic 模糊、硬件投影和物理 DPI 未验收，见 `docs/verification/p03q-paste-panel-prototype.md`；L1 `b049452`。
 
 ## 架构降熵任务池（2026-12-09）
 
@@ -36,6 +40,7 @@
 
 ## 经验与交接边界
 
+- P03q（2026-12-10）：暖色必须留在 `mainPanel*` token，避免编辑器/预览共享表面变色；离屏软件截图不能证明 Windows Acrylic 模糊和硬件投影。固定原创海岸照片与真实来源图标经隔离契约验证，真实桌面材质、投影及 DPI 仍待单独验收，详见 `docs/verification/p03q-paste-panel-prototype.md`。
 - DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
 - DE02（2026-12-09）：QuickBoardSearchFilter 独占检索条件、缓存、单在途取消状态和 SearchPeriod；宿主类型/常量别名不增加第二套状态。Debug0、35方法59/0、36方法与原基线逐条同75/2、CTest3/3及两组Verifier+干净Skeptic通过；Focused排除完整定位方法，原菜单焦点和DE03未解决，详见同一报告。
 - P04ab（2026-12-09）：Privacy 卡片使用页面专属暖色样式，应用排除仍用原逗号分隔读写和 editingFinished 保存；Quick Debug r2 exit0，两个既有设置契约 4/0/0。浅深原型图在 `build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/p04z-light-settings-page-3.png` 与对应 `p04z-dark-settings-page-3.png`；offscreen/software 只核对布局可见性，不代表真实 DPI 或逐像素验收。

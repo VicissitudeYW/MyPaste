@@ -1,5 +1,5 @@
 // input: Shared application/session and QML adapter using an isolated profile.
-// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference and four-mode type geometry and font evidence with original synthetic media, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference and four-mode type geometry and font evidence with an original photographic fixture, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QHash>
 #include <QCryptographicHash>
 #include <QSaveFile>
 #include <QSettings>
@@ -62,6 +63,7 @@
 #include <qt_windows.h>
 #include "tests/windows/NativeClipboardSmoke.h"
 #endif
+#include "tests/quick/FixtureApplicationIcon.h"
 #include "utils/RuntimeProfile.h"
 #include "utils/MPasteSettings.h"
 #include "utils/WindowsHotkeyKey.h"
@@ -5359,15 +5361,10 @@ private slots:
         auto text=sample("text",QStringLiteral("正文以清晰的层级呈现\n保留完整原始格式"));
         text.setAlias(QStringLiteral("<b>旅行计划</b>")); text.setSourceApp("Notes");
         auto link=sample("link","https://example.com/reading"); link.setTitle(QStringLiteral("阅读清单")); link.setUrl("https://example.com/reading");
-        QImage pixels(280,160,QImage::Format_ARGB32); pixels.fill(QColor("#b7dce5"));
-        {
-            QPainter painter(&pixels);
-            painter.fillRect(0,78,280,82,QColor("#71afa7"));
-            painter.setBrush(QColor("#3f7772")); painter.setPen(Qt::NoPen);
-            painter.drawPolygon(QPolygonF{QPointF(0,116),QPointF(72,54),QPointF(164,160),QPointF(0,160)});
-            painter.setBrush(QColor("#e8d8ad"));
-            painter.drawPolygon(QPolygonF{QPointF(122,160),QPointF(280,102),QPointF(280,160)});
-        }
+        const QString fixturePath = QDir(QString::fromUtf8(QT_TESTCASE_SOURCEDIR))
+                                        .filePath(QStringLiteral("tests/quick/fixtures/p03q-coast.png"));
+        const QImage pixels(fixturePath);
+        QVERIFY2(!pixels.isNull(), "Missing the fixed P03q photo thumbnail fixture");
         QMimeData photo; photo.setImageData(pixels); ClipboardItem image(QPixmap(),&photo); image.setName("image"); image.setThumbnail(QPixmap::fromImage(pixels));
         QMimeData urls; urls.setUrls({QUrl::fromLocalFile("C:/synthetic/设计规范.pdf"),QUrl::fromLocalFile("C:/synthetic/a.txt")});
         ClipboardItem file(QPixmap(),&urls); file.setName("file");
@@ -5382,18 +5379,13 @@ private slots:
         richPixels.fill(Qt::white);
         { QPainter painter(&richPixels); document.drawContents(&painter); }
         formatted.setThumbnail(QPixmap::fromImage(richPixels));
-        const QStringList sources{"Notes","Safari","Photos","Explorer","MyPaste","Notes"};
-        const QList<QColor> iconColors{QColor("#e3af29"),QColor("#2787d5"),QColor("#d95e70"),QColor("#687e9b"),QColor("#819a70"),QColor("#e3af29")};
+        const QStringList sources{"Notepad","Microsoft Edge","File Explorer","File Explorer","MyPaste","Notepad"};
         int sourceIndex=0;
         for(auto item:{text,link,image,file,color,formatted}) {
-            QPixmap icon(48,48); icon.fill(Qt::transparent);
-            QPainter painter(&icon); painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(Qt::NoPen); painter.setBrush(iconColors.at(sourceIndex));
-            painter.drawRoundedRect(QRectF(4,4,40,40),9,9);
-            QFont iconFont=QApplication::font(); iconFont.setPixelSize(22); iconFont.setBold(true);
-            painter.setFont(iconFont); painter.setPen(Qt::white);
-            painter.drawText(QRect(4,4,40,40),Qt::AlignCenter,sources.at(sourceIndex).left(1)); painter.end();
-            item.setIcon(icon); item.setSourceApp(sources.at(sourceIndex++));
+            const QString sourceApp=sources.at(sourceIndex++);
+            const auto sourceIcon=fixtureApplicationIcon(sourceApp);
+            QVERIFY2(!sourceIcon.isNull(),qPrintable(QStringLiteral("Missing real fixture icon for %1").arg(sourceApp)));
+            item.setIcon(sourceIcon); item.setSourceApp(sourceApp);
             item.setTime(copiedAt); QVERIFY(board.appendLoaded(item));
         }
         ClipboardApplication app({{"Clipboard",&board}},&board,nullptr); QuickPanelHost host(&app);
@@ -5418,8 +5410,9 @@ private slots:
             auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);
             auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
             auto *fallbackIcon=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallbackIcon);
-            auto *activeIcon=sourceIcon->isVisible() ? sourceIcon : fallbackIcon;
-            QVERIFY(activeIcon->isVisible());
+            QTRY_VERIFY2(sourceIcon->isVisible(), "The card must display its real source application icon");
+            QTRY_VERIFY2(!fallbackIcon->isVisible(), "A resolved source application icon must suppress the generic fallback");
+            auto *activeIcon=sourceIcon;
             QVERIFY(visibleSceneRect(activeIcon).center().x()>visibleSceneRect(type).center().x());
             auto *metadata=visualItem(card,"cardMetadata"); QVERIFY(metadata);
             auto *sourceApp=visualItem(card,"cardSourceApp"); QVERIFY(sourceApp);
@@ -5431,7 +5424,7 @@ private slots:
                 QVERIFY(aspect>=0.75 && aspect<=1.25);
             }
             if(i==0) {
-                QCOMPARE(sourceApp->property("text").toString(),QStringLiteral("Notes"));
+                QCOMPARE(sourceApp->property("text").toString(),QStringLiteral("Notepad"));
                 auto *title=visualText(card,QStringLiteral("<b>旅行计划</b>")); QVERIFY(title);
                 QCOMPARE(title->property("textFormat").toInt(),int(Qt::PlainText));
                 auto *preview=visualItem(card,"cardText"); QVERIFY(preview);
@@ -5562,6 +5555,19 @@ private slots:
                 const bool compact=size.height()<320;
                 host.window()->resize(size);
                 QTRY_COMPARE(host.window()->size(),size);
+                if(!dark && !compact) {
+                    QCOMPARE(tokens->property("surface").value<QColor>(),QColor("#c8f2f2f5"));
+                    QCOMPARE(tokens->property("surfaceBorder").value<QColor>(),QColor("#70ffffff"));
+                    QCOMPARE(tokens->property("card").value<QColor>(),QColor("#ffffff"));
+                    QCOMPARE(tokens->property("cardBorder").value<QColor>(),QColor("#d7d7dd"));
+                    QCOMPARE(tokens->property("previewWell").value<QColor>(),QColor("#ebedf0"));
+                    QCOMPARE(tokens->property("mainPanelSurface").value<QColor>(),QColor("#b8f2e6d5"));
+                    QCOMPARE(tokens->property("mainPanelSurfaceBorder").value<QColor>(),QColor("#a8fff8ed"));
+                    QCOMPARE(tokens->property("mainPanelCard").value<QColor>(),QColor("#fffdf9"));
+                    QCOMPARE(tokens->property("mainPanelCardBorder").value<QColor>(),QColor("#e8dfd3"));
+                    QCOMPARE(tokens->property("mainPanelPreviewWell").value<QColor>(),QColor("#fffdf9"));
+                    QCOMPARE(surface->property("color").value<QColor>(),QColor("#b8f2e6d5"));
+                }
                 for(auto *item:layoutAncestors) item->ensurePolished();
                 QVERIFY(QMetaObject::invokeMethod(list,"forceLayout"));
                 QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtBeginning"));
@@ -5573,6 +5579,8 @@ private slots:
                     QTRY_COMPARE(card->property("stableId").toString(),ids.at(i));
                     QTRY_COMPARE(card->property("compact").toBool(),compact);
                     QCOMPARE(card->property("shortCard").toBool(),card->height()<176);
+                    if(!dark && !compact && i==0)
+                        QCOMPARE(card->property("color").value<QColor>(),QColor("#fffdf9"));
                     auto *type=visualItem(card,"cardType"); QVERIFY(type);
                     auto *time=visualItem(card,"cardTime"); QVERIFY(time);
                     auto *header=visualItem(card,"cardDragHandle"); QVERIFY(header);

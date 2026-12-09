@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P03q 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 输出同一组四模式卡片截图，并断言浅色普通布局的共享表面 token 保持原值、主面板专用 token 使用暖色。Windows 截图夹具从本机 Notepad、Edge 和 Explorer 可执行文件读取应用图标；Edge 同时搜索用户级 `%LOCALAPPDATA%` 安装位置。契约要求每张卡的真实来源图标可见且通用回退图标隐藏，MyPaste 样本读取应用资源中的 SVG 图标。图片卡片读取固定原创照片 `tests/quick/fixtures/p03q-coast.png`，避免使用几何占位图或真实剪贴板内容。Windows 系统图标版本可能随安装更新而变化。该方法继续使用隔离 profile、hidden/offscreen/software，故不能验证 Windows Acrylic 背景模糊或硬件投影。
+
 P03l 新增 `cardsMatchLightReferenceGeometryAndContent`，在普通浅色、1720×368 DIP 的真实 Quick 宿主中使用固定 UTC 时间及已安装的宿主 `uiFontFamily`。五张合成卡按 Maps、Safari、Notes、Photos、Books 的参考顺序排列；Notes 使用参考图中可确认的英文正文，其余缩略图与来源图标均由 QPainter 原创绘制，不嵌入参考截图。链接实际经过模型和图片 provider 进入有媒体布局，图片保留 PreserveAspectFit。原有六类型、字面标记、无媒体链接和四边回归样本及断言不变。
 
 同方法输出 `profile/artifacts/p03l-reference-light.png` 和 JSON，记录固定文本、时间、平台、请求和实际场景图后端、字体请求/解析名称及字号、DPR、截图实际尺寸与缩放、面板/工具栏/已选看板胶囊/列表/五卡/卡头/来源图标/正文/媒体的场景坐标。链接标题只匹配实际可见文本，并要求位于媒体下方，避免记录隐藏的图片说明；正文、媒体和标题另外记录实际可见区域。运行时设置 `MPASTE_P03L_CAPTURE_BASELINE=1` 仅跳过新增的目标值断言，同时把 `baseline=true` 写入 JSON；结构、实际媒体 Ready、完整可见、PlainText、原始 MIME 与稳定身份检查仍运行。默认 after 要求工程目标为 255 DIP 卡宽、25 DIP 列表间距、56 DIP 普通卡头、15 DIP 正文和链接标题、链接标题 DemiBold，以及五种同来源浅色头色；面板顶部留白 17 DIP、工具栏和胶囊高 30 DIP、工具栏到卡片 24 DIP、底部留白 26 DIP。368 DIP 只是固定视觉夹具的窗口高，不改变生产宿主高度；参考统一归一化锚点仍为卡宽 256，截图对照应按实际卡宽统一等比缩放，不将这些数值称为官方 DIP。原始 v1 before 的隐藏标题观测错误须保留并限定，v2 使用可见标题及工具栏观测重新捕获 before/after；构建、实际执行及图像对照结果由主流程报告登记。

@@ -67,6 +67,10 @@ QtObject {
     readonly property color floatingBorder: highContrast ? contrastPalette.windowText : dark ? "#40ffffff" : "#ccffffff"
     readonly property color card: highContrast ? contrastPalette.window : dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: highContrast ? contrastPalette.windowText : dark ? "#5c5c65" : "#d7d7dd"
+    readonly property color mainPanelSurface: lightReferenceLayout ? "#b8f2e6d5" : surface
+    readonly property color mainPanelSurfaceBorder: lightReferenceLayout ? "#a8fff8ed" : surfaceBorder
+    readonly property color mainPanelCard: lightReferenceLayout ? "#fffdf9" : card
+    readonly property color mainPanelCardBorder: lightReferenceLayout ? "#e8dfd3" : cardBorder
     readonly property color note: highContrast ? contrastPalette.window : dark ? "#3c392f" : "#fff4d0"
     readonly property color richNote: highContrast ? contrastPalette.window : dark ? "#35313e" : "#f3effc"
     readonly property color wechatCard: highContrast ? contrastPalette.window : dark ? "#185A38" : "#D9F4E1"
@@ -74,6 +78,7 @@ QtObject {
     readonly property color wechatMuted: highContrast ? contrastPalette.windowText : dark ? "#DCEBE0" : "#315B40"
     readonly property color cardHover: highContrast ? "transparent" : dark ? "#12ffffff" : "#08000000"
     readonly property color previewWell: highContrast ? contrastPalette.window : dark ? "#25252b" : "#ebedf0"
+    readonly property color mainPanelPreviewWell: lightReferenceLayout ? mainPanelCard : previewWell
     readonly property color ink: highContrast ? contrastPalette.windowText : dark ? "#f6f6f8" : "#26262c"
     readonly property color muted: highContrast ? contrastPalette.windowText : dark ? "#bdbdc6" : "#60606c"
     readonly property color accent: highContrast ? contrastPalette.highlight : dark ? "#62adff" : "#0076e8"

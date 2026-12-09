@@ -1748,9 +1748,9 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: Math.min(tokens.shadowInset, root.width / 8, root.height / 8)
         radius: Math.min(tokens.panelRadius, width / 2, height / 2)
-        color: tokens.surface
+        color: tokens.mainPanelSurface
         border.width: 1
-        border.color: tokens.surfaceBorder
+        border.color: tokens.mainPanelSurfaceBorder
     }
     MouseArea {
         id: resizeHandle

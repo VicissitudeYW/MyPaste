@@ -221,6 +221,7 @@ if(MPASTE_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/architecture/application_boundary.cmake")
     find_package(Qt6 REQUIRED COMPONENTS Test)
     target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h
+        tests/quick/FixtureApplicationIcon.cpp tests/quick/FixtureApplicationIcon.h
         tests/mcp/LocalMcpContracts.cpp tests/mcp/LocalMcpContracts.h
         tests/writing/LocalWritingContracts.cpp tests/writing/LocalWritingContracts.h)
     if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

@@ -4,6 +4,7 @@
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import QtQuick.Layouts
 
 Rectangle {
@@ -18,6 +19,8 @@ Rectangle {
     property bool selectionEnabled: true
     property bool compact: false
     readonly property bool lightReferenceLayout: !compact && tokens.lightReferenceLayout
+    readonly property color cardBaseColor: lightReferenceLayout ? tokens.mainPanelCard : tokens.card
+    readonly property color previewWellColor: lightReferenceLayout ? tokens.mainPanelPreviewWell : tokens.previewWell
     property bool reorderEnabled: false
     property bool nativeDragEnabled: false
     property string sourceBoardTitle: ""
@@ -52,9 +55,9 @@ Rectangle {
         || normalizedSourceApp === "wechat" || normalizedSourceApp === "weixin")
     function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
     readonly property color displaySwatch: Qt.rgba(
-        swatchColor.r * swatchColor.a + tokens.card.r * (1 - swatchColor.a),
-        swatchColor.g * swatchColor.a + tokens.card.g * (1 - swatchColor.a),
-        swatchColor.b * swatchColor.a + tokens.card.b * (1 - swatchColor.a), 1)
+        swatchColor.r * swatchColor.a + cardBaseColor.r * (1 - swatchColor.a),
+        swatchColor.g * swatchColor.a + cardBaseColor.g * (1 - swatchColor.a),
+        swatchColor.b * swatchColor.a + cardBaseColor.b * (1 - swatchColor.a), 1)
     readonly property real swatchLuminance: 0.2126 * linear(displaySwatch.r) + 0.7152 * linear(displaySwatch.g) + 0.0722 * linear(displaySwatch.b)
     readonly property color foreground: swatch ? (swatchLuminance > 0.179 ? "#000000" : "#ffffff")
         : compact && wechatSource ? tokens.wechatInk : tokens.ink
@@ -121,13 +124,14 @@ Rectangle {
     // Content clipping is owned by cardSurface so the light reference
     // selection stroke can extend outside the card bounds.
     clip: false
-    color: swatch ? displaySwatch : photoReady ? tokens.previewWell
+    color: swatch ? displaySwatch : photoReady ? previewWellColor
         : compact && wechatSource ? tokens.wechatCard
-        : compact && kind === 1 ? tokens.note : compact && kind === 4 ? tokens.richNote : tokens.card
+        : compact && kind === 1 ? tokens.note : compact && kind === 4 ? tokens.richNote : cardBaseColor
     readonly property bool motionEnabled: tokens.motionEnabled
     readonly property bool outerSelectionEnabled: lightReferenceLayout && (current || multiSelected)
     readonly property real selectionBorderWidth: current ? 3 : multiSelected ? 2 : 1
-    readonly property color selectionBorderColor: current || multiSelected ? tokens.accent : tokens.cardBorder
+    readonly property color selectionBorderColor: current || multiSelected ? tokens.accent
+        : lightReferenceLayout ? tokens.mainPanelCardBorder : tokens.cardBorder
     function updateSelectionWidth() {
         if (!selectionWidthAnimation) return
         selectionWidthAnimation.stop()
@@ -170,6 +174,18 @@ Rectangle {
         selectionColorAnimation.stop()
         border.width = selectionBorderWidth
         border.color = selectionBorderColor
+    }
+    Loader {
+        anchors.fill: parent
+        z: -1
+        active: card.lightReferenceLayout && !tokens.highContrast
+            && GraphicsInfo.api !== GraphicsInfo.Software
+        sourceComponent: RectangularShadow {
+            radius: card.radius
+            blur: 8
+            offset: Qt.vector2d(0, 2)
+            color: "#24000000"
+        }
     }
     Drag.keys: ["mpaste-card"]
     Drag.supportedActions: Qt.CopyAction
@@ -308,7 +324,7 @@ Rectangle {
                         elide: Text.ElideRight
                         background: Rectangle {
                             visible: tokens.highContrast
-                            color: tokens.card
+                            color: card.cardBaseColor
                         }
                     }
                 }
@@ -321,7 +337,7 @@ Rectangle {
                         objectName: "previewWell"
                         anchors.fill: parent
                         radius: 10
-                        color: tokens.previewWell
+                        color: card.previewWellColor
                     }
                     PanelIcon {
                         anchors.centerIn: parent
@@ -610,18 +626,18 @@ Rectangle {
         gradient: Gradient {
             GradientStop {
                 position: 0
-                color: tokens.highContrast ? tokens.card : card.photoReady ? "#a6000000"
-                    : Qt.rgba(tokens.card.r, tokens.card.g, tokens.card.b, 0.94)
+                color: tokens.highContrast ? card.cardBaseColor : card.photoReady ? "#a6000000"
+                    : Qt.rgba(card.cardBaseColor.r, card.cardBaseColor.g, card.cardBaseColor.b, 0.94)
             }
             GradientStop {
                 position: 0.55
-                color: tokens.highContrast ? tokens.card : card.photoReady ? "#99000000"
-                    : Qt.rgba(tokens.card.r, tokens.card.g, tokens.card.b, 0.8)
+                color: tokens.highContrast ? card.cardBaseColor : card.photoReady ? "#99000000"
+                    : Qt.rgba(card.cardBaseColor.r, card.cardBaseColor.g, card.cardBaseColor.b, 0.8)
             }
             GradientStop {
                 position: 1
-                color: tokens.highContrast ? tokens.card : card.photoReady ? "#00000000"
-                    : Qt.rgba(tokens.card.r, tokens.card.g, tokens.card.b, 0)
+                color: tokens.highContrast ? card.cardBaseColor : card.photoReady ? "#00000000"
+                    : Qt.rgba(card.cardBaseColor.r, card.cardBaseColor.g, card.cardBaseColor.b, 0)
             }
         }
         z: 1
