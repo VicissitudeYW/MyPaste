@@ -1,8 +1,9 @@
 // input: Shared model notifications on the GUI thread.
-// output: Safe bounded card text, known original photo dimensions, expanded preview fields and preview-state notifications.
+// output: Safe card text, visible source icon snapshots, known photo dimensions and preview-state notifications.
 // pos: Quick adapter, performs no lazy MIME reads.
 // update: Keep quick/README.md in sync.
 #include "ClipboardQuickModel.h"
+#include "QuickCardIcons.h"
 ClipboardQuickModel::ClipboardQuickModel(ClipboardBoardSession *board,QObject *parent,
         std::shared_ptr<ClipboardImageCache> cache)
     :QAbstractListModel(parent),board_(board),cache_(cache ? std::move(cache) : std::make_shared<ClipboardImageCache>()) {
@@ -100,9 +101,12 @@ void ClipboardQuickModel::refreshImages(int first,int last) {
         const QPair<QString,QPixmap> values[]={{"thumbnail",item->thumbnail()},{"icon",item->getIcon()},{"favicon",item->getFavicon()}};
         for(const auto &value:values) {
             const auto key=imageKey(item->getName(),value.first);
-            if(images_.contains(key) && images_.value(key).key==value.second.cacheKey()
-                && (value.second.isNull() || cache_->contains(images_.value(key).url.mid(18)))) continue;
-            const auto token=cache_->publish(key,value.second.toImage());
+            const bool isIcon = value.first == QStringLiteral("icon");
+            const auto ref = images_.constFind(key);
+            if(ref != images_.cend() && ref->key == value.second.cacheKey()
+                && (value.second.isNull() || (isIcon && ref->url.isEmpty()) || cache_->contains(ref->url.mid(18)))) continue;
+            const auto image = value.second.toImage();
+            const auto token=cache_->publish(key, isIcon ? QuickCardIcons::visibleImage(image) : image);
             images_.insert(key,{value.second.cacheKey(),token.isEmpty() ? QString() : "image://clipboard/"+token});
         }
     }

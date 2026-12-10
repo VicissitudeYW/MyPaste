@@ -1,5 +1,5 @@
 // input: Synthetic display roles, explicit presentation modes and dynamic viewport sizes.
-// output: Source contracts for mode restoration, paragraph rhythm, covered photo pixels and corners, captions and overflow.
+// output: Source contracts for mode restoration, card icon recovery, photo pixels, captions and overflow.
 // pos: Hidden offscreen/software Qt Quick Test; no clipboard or production profile access.
 import QtQuick
 import QtTest
@@ -48,8 +48,70 @@ Item {
             card.entry = fixture.roles(fixture.prose)
             card.current = false
             card.keyboardFocused = false
+            card.textFallbackIconUrl = ""
             viewport().contentY = 0
             wait(20)
+        }
+        function test_sourceIconPrecedenceAndRecovery() {
+            const real = findChild(card, "cardSourceAppIcon")
+            const substitute = findChild(card, "cardTextFallbackAppIcon")
+            const glyph = findChild(card, "cardTypeFallbackGlyph")
+            const red = "data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQr/AAA="
+            const blue = "data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQoAAP8="
+            function setEntry(kind, url) {
+                const row = fixture.roles("Example", kind)
+                row.sourceApp = "Microsoft Word"; row.iconUrl = url
+                card.entry = row
+            }
+            function bitmap(image, expected) {
+                tryCompare(image, "visible", true)
+                compare(glyph.visible, false)
+                const p = image.mapToItem(card, image.width / 2, image.height / 2)
+                tryVerify(() => Qt.colorEqual(grabImage(card).pixel(Math.floor(p.x), Math.floor(p.y)), expected))
+                compare(card.sourceDescription, "Microsoft Word")
+            }
+            function drawnGlyph(expected) {
+                tryCompare(glyph, "visible", true)
+                compare(glyph.name, expected)
+                verify(!real.visible && !substitute.visible)
+                const p = glyph.mapToItem(card, 0, 0)
+                tryVerify(function() {
+                    const frame = grabImage(card)
+                    let ink = 0
+                    for (let y = Math.ceil(p.y); y < p.y + glyph.height - 1; ++y)
+                        for (let x = Math.ceil(p.x); x < p.x + glyph.width - 1; ++x)
+                            if (Qt.colorEqual(frame.pixel(x, y), glyph.color)) ++ink
+                    return ink >= 8
+                })
+            }
+            card.textFallbackIconUrl = blue
+            setEntry(4, red); bitmap(real, "#ff0000")
+            setEntry(4, ""); bitmap(substitute, "#0000ff")
+            setEntry(4, undefined); bitmap(substitute, "#0000ff")
+            setEntry(1, ""); bitmap(substitute, "#0000ff")
+            ignoreWarning(/.*Cannot open:.*p03t-absent-source.png.*/)
+            setEntry(4, "qrc:/p03t-absent-source.png"); bitmap(substitute, "#0000ff")
+            ignoreWarning(/.*Cannot open:.*p03t-absent-substitute.png.*/)
+            card.textFallbackIconUrl = "qrc:/p03t-absent-substitute.png"; drawnGlyph("richText")
+            card.textFallbackIconUrl = ""
+            setEntry(1, ""); drawnGlyph("text")
+            setEntry(4, red); bitmap(real, "#ff0000")
+            card.textFallbackIconUrl = blue
+            for (const [kind, name] of [[2,"link"],[3,"image"],[5,"file"],[6,"swatch"],[7,"file"]]) {
+                setEntry(kind, ""); drawnGlyph(name)
+            }
+            // Hold the real Image in its loading state for this event turn.
+            // The local file completes asynchronously, without network or timers.
+            real.cache = false; real.asynchronous = true
+            try {
+                setEntry(4, Qt.resolvedUrl("fixtures/p03q-coast.png").toString())
+                compare(real.status, Image.Loading)
+                verify(!real.visible && (glyph.visible || substitute.visible))
+                tryCompare(real, "status", Image.Ready)
+                verify(real.visible && !glyph.visible && !substitute.visible)
+            } finally {
+                real.asynchronous = false; real.cache = true
+            }
         }
         function test_horizontalPadding_data() {
             return [{tag:"ordinary-light", regular:true, dark:false, contrast:false, padding:25},

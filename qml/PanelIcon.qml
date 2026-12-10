@@ -1,5 +1,5 @@
 // input: A toolbar/card icon name, color and DIP size.
-// output: Consistent line icons without depending on a symbol font.
+// output: Toolbar and card-type line icons without depending on a font or image file.
 // pos: Quick toolbar presentation; contains no commands or clipboard data.
 // update: Keep qml/README.md in sync.
 import QtQuick
@@ -37,6 +37,19 @@ Canvas {
             ctx.moveTo(13, 5); ctx.lineTo(5, 13)
         } else if (name === "collapse") {
             ctx.moveTo(4, 7); ctx.lineTo(9, 12); ctx.lineTo(14, 7)
+        } else if (name === "text" || name === "richText") {
+            ctx.roundedRect(3, 2, 12, 14, 2, 2)
+            if (name === "richText") {
+                ctx.moveTo(6, 5.5); ctx.lineTo(12, 5.5)
+                ctx.moveTo(6, 7); ctx.lineTo(12, 7)
+            } else {
+                ctx.moveTo(6, 6); ctx.lineTo(12, 6)
+            }
+            ctx.moveTo(6, 10); ctx.lineTo(12, 10)
+            ctx.moveTo(6, 13); ctx.lineTo(10, 13)
+        } else if (name === "swatch") {
+            ctx.roundedRect(2, 2, 14, 14, 3, 3)
+            ctx.moveTo(3.5, 14.5); ctx.lineTo(14.5, 3.5)
         } else if (name === "file") {
             ctx.moveTo(4, 2); ctx.lineTo(10, 2); ctx.lineTo(14, 6); ctx.lineTo(14, 16)
             ctx.lineTo(4, 16); ctx.closePath()

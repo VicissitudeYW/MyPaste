@@ -1,4 +1,4 @@
-// input: Safe display roles and stable-ID commands from QuickPanelHost.
+// input: Safe display roles, a shared text fallback icon and stable-ID commands from QuickPanelHost.
 // output: Bottom-panel cards, a clear tinted surface with an exterior shadow, and identity-stable navigation and actions.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
@@ -10,6 +10,7 @@ import QtQuick.Effects
 ApplicationWindow {
     id: root
     objectName: "quickPanel"
+    property string textFallbackIconUrl: ""
     title: "MyPaste — Qt Quick"
     visible: false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -1994,6 +1995,7 @@ ApplicationWindow {
                         required property var model
                         required property int index
                         entry: model
+                        textFallbackIconUrl: root.textFallbackIconUrl
                         displayTimeMs: root.displayTimeMs
                         sourceBoardId: model.resultBoardId || panel.selectedBoard
                         sourceBoardTitle: {

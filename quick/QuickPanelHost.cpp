@@ -1,11 +1,12 @@
 // input: Shared application/session commands, the search model and window events.
-// output: Independent QML window with current-screen work-area geometry, role-aware selection pruning and versioned drafts.
+// output: Independent QML window with current-screen geometry, a shared text-card icon, role-aware selection and versioned drafts.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
 #include <QScopedValueRollback>
 #include "QuickPanelVisibilityPolicy.h"
 #include "QuickPanelPresentation.h"
+#include "QuickCardIcons.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QGuiApplication>
@@ -876,6 +877,7 @@ bool QuickPanelHost::initialize(QString *error) {
     engine_->addImageProvider("expanded",new ClipboardImageProvider(expandedImages_));
     engine_->addImageProvider("ocr",new ClipboardImageProvider(ocrImages_));
     engine_->rootContext()->setContextProperty("panel",this);
+    engine_->setInitialProperties({{QStringLiteral("textFallbackIconUrl"), QuickCardIcons::notepadIconUrl()}});
     engine_->load(QUrl("qrc:/p02/qml/Main.qml"));
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }

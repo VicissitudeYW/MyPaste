@@ -13,6 +13,8 @@
 
 ## 当前用户指定切片（2026-12-10）
 
+- [x] P03t｜卡片右上角应用图标不中断：保留真实来源图标；文本/富文本缺图时显示本机记事本图标，其余状态用随包类型图形兜底。隔离 Debug/Quick、宿主 5/0/0、QML 3/0/0 与启动 smoke 均通过；来源名称、历史文件及 MIME 保持原值，见 `docs/verification/p03t-source-icons.md`。
+
 - [x] P03n 材质前景｜普通浅色面板的投影只画在外侧；实机 D3D11 两处内侧 RGBA 从 (225,213,199,195) 到 (242,230,214,180)，明暗合成对照及可见桌面观察入口见[材质记录](../docs/verification/p03n-panel-material.md)。L1 `abc2a45`（回填 amend 前）。
 
 - [x] P03r｜主面板真实来源图标：Windows 只复制借用图标的像素；普通浅色非短卡、非色值卡的就绪图标使用沿外圆角收口的卡身色底衬。Debug/Quick 和一个定向宿主用例通过，普通浅色变化限五个图标槽；见 `docs/verification/p03r-source-icons.md`；L1 `bd11ecc`（回填 amend 前）。
@@ -52,6 +54,7 @@
 - P03r：截图夹具现在经不可见 HWND 两次调用生产取图，不把直接从 EXE 读取图案当成整个采集路径的验证。未改旧历史；真实第三方窗口、Acrylic、投影和物理 DPI 未验收。
 
 - P03q（2026-12-10）：暖色必须留在 `mainPanel*` token，避免编辑器/预览共享表面变色；离屏软件截图不能证明 Windows Acrylic 模糊和硬件投影。固定原创海岸照片与真实来源图标经隔离契约验证，真实桌面材质、投影及 DPI 仍待单独验收，详见 `docs/verification/p03q-paste-panel-prototype.md`。
+- P03t（2026-12-10）：系统记事本图通过根属性注入卡片，加载失败/类型图形持续兜底；审查中“未接通 URL”属误报，QuickPanelHost→Main.qml→卡片链已复核。沙箱内宿主契约的 Qt 临时目录无写权限，须走获准隔离执行路径复跑（5/0/0）；离屏截图只证明图标呈现，不证明桌面材质或 DPI。
 - DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
 - DE02（2026-12-09）：QuickBoardSearchFilter 独占检索条件、缓存、单在途取消状态和 SearchPeriod；宿主类型/常量别名不增加第二套状态。Debug0、35方法59/0、36方法与原基线逐条同75/2、CTest3/3及两组Verifier+干净Skeptic通过；Focused排除完整定位方法，原菜单焦点和DE03未解决，详见同一报告。
 - P04ab（2026-12-09）：Privacy 卡片使用页面专属暖色样式，应用排除仍用原逗号分隔读写和 editingFinished 保存；Quick Debug r2 exit0，两个既有设置契约 4/0/0。浅深原型图在 `build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/p04z-light-settings-page-3.png` 与对应 `p04z-dark-settings-page-3.png`；offscreen/software 只核对布局可见性，不代表真实 DPI 或逐像素验收。
@@ -68,6 +71,7 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-10] P03t 卡片真实来源图标、记事本显示替代和类型图形兜底 → commit `14d4ffe`（回填 amend 前） | `docs/verification/p03t-source-icons.md`；系统图标只影响展示，隔离 TEMP 写入失败须走获准执行路径。
 - [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。
 - [2026-12-09] P03m Compact/深色收尾、坏 PE 与恢复记录 → commit `b384730` | `docs/verification/p03m-compact-dark-style.md`。
 - [2026-12-08] P03p 普通浅色外描边/裁剪所有权、精确构建与宿主契约命令 → commit `f965dc0` | `docs/verification/p03p-light-selection-outline.md`。

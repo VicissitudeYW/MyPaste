@@ -5479,7 +5479,7 @@ private slots:
             }
             if(i==1 || i==3) {
                 std::function<QQuickItem*(QQuickItem*)> findIcon=[&](QQuickItem *parent)->QQuickItem* {
-                    if(parent->property("name").toString()==(i==1 ? "link" : "file")) return parent;
+                    if(parent->isVisible() && parent->property("name").toString()==(i==1 ? "link" : "file")) return parent;
                     for(auto *child:parent->childItems()) if(auto *found=findIcon(child)) return found;
                     return nullptr;
                 };

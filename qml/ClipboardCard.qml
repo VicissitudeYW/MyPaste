@@ -1,5 +1,5 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Source-colored cards with integrated app icons, rounded photo covers, fitted fallback media and display-only metadata.
+// output: Source-colored cards with real app icons, text/type fallbacks, rounded photo covers and display-only metadata.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -13,6 +13,7 @@ Rectangle {
     required property var entry
     required property var tokens
     required property string sourceBoardId
+    property string textFallbackIconUrl: ""
     property bool current: false
     property bool keyboardFocused: false
     property bool multiSelected: false
@@ -812,7 +813,7 @@ Rectangle {
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
             Rectangle {
                 anchors.fill: parent
-                visible: sourceIconSlot.integrated && sourceAppIcon.status === Image.Ready
+                visible: sourceIconSlot.integrated && (sourceAppIcon.visible || textAppIcon.visible)
                 color: card.cardBaseColor
                 radius: 8
                 topRightRadius: card.radius
@@ -828,19 +829,44 @@ Rectangle {
                 anchors.rightMargin: card.coloredHeader ? 6 : 0
                 anchors.leftMargin: sourceIconSlot.integrated ? 6 : 0
                 anchors.bottomMargin: sourceIconSlot.integrated ? 6 : 0
-                source: entry.iconUrl
+                source: entry.iconUrl || ""
                 visible: status === Image.Ready
                 sourceSize: Qt.size(iconExtent, iconExtent)
                 fillMode: Image.PreserveAspectFit
                 Accessible.name: entry.sourceApp
             }
-            PanelIcon {
+            Item {
+                id: fallbackIcon
                 objectName: "cardSourceFallbackIcon"
                 visible: sourceAppIcon.status !== Image.Ready
-                anchors.centerIn: parent
-                name: "clipboard"
-                size: card.coloredHeader ? Math.round(sourceIconSlot.iconExtent * 0.84) : 18
-                color: card.headerForeground
+                readonly property bool hasAppIcon: textAppIcon.status === Image.Ready
+                readonly property real size: hasAppIcon ? sourceAppIcon.iconExtent
+                    : card.coloredHeader ? Math.round(sourceIconSlot.iconExtent * 0.84) : 18
+                readonly property color color: card.headerForeground
+                width: size; height: size
+                anchors.centerIn: hasAppIcon ? sourceAppIcon : sourceIconSlot
+                Image {
+                    id: textAppIcon
+                    objectName: "cardTextFallbackAppIcon"
+                    anchors.fill: parent
+                    source: card.textContent && (sourceAppIcon.status === Image.Null || sourceAppIcon.status === Image.Error)
+                        ? card.textFallbackIconUrl : ""
+                    sourceSize: sourceAppIcon.sourceSize
+                    fillMode: Image.PreserveAspectFit
+                    visible: fallbackIcon.hasAppIcon
+                    Accessible.ignored: true
+                }
+                PanelIcon {
+                    objectName: "cardTypeFallbackGlyph"
+                    visible: !fallbackIcon.hasAppIcon
+                    anchors.fill: parent
+                    Accessible.ignored: true
+                    name: card.textContent ? (card.kind === 4 ? "richText" : "text")
+                        : card.photo ? "image" : card.link ? "link" : card.file ? "file"
+                        : card.swatch ? "swatch" : "clipboard"
+                    size: fallbackIcon.size
+                    color: fallbackIcon.color
+                }
             }
         }
     }
