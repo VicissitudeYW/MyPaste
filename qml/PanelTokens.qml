@@ -75,7 +75,7 @@ QtObject {
         : lightReferenceLayout ? mainPanelCardBorder : cardBorder
     readonly property color card: highContrast ? contrastPalette.window : dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: highContrast ? contrastPalette.windowText : dark ? "#5c5c65" : "#d7d7dd"
-    readonly property color mainPanelSurface: lightReferenceLayout ? "#b8f2e6d5" : surface
+    readonly property color mainPanelSurface: lightReferenceLayout ? "#9ef2e6d5" : surface
     readonly property color mainPanelSurfaceBorder: lightReferenceLayout ? "#a8fff8ed" : surfaceBorder
     readonly property color mainPanelCard: lightReferenceLayout ? "#fffdf9" : card
     readonly property color mainPanelCardBorder: lightReferenceLayout ? "#e8dfd3" : cardBorder

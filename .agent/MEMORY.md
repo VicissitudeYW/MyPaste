@@ -27,7 +27,7 @@
 
 - [x] P04ad｜Quick Acrylic 保留材质调用并关闭整窗 DWM 扩展帧，避免与 QML 外沿叠成双框；横向滚动条外置到卡片下方，固定预留 12 DIP，窄窗契约同时检查不相交及处于卡片下方。Debug/Quick 构建和 `quickPanelCapturesFixedLightDarkAndNarrowLayouts` 3/0/0，无 QML 警告；原生 DWM 外观仍待实机目视，见 `docs/verification/p04ad-panel-outline-scrollbar.md`。
 - [x] P04ae｜移除工具栏“新建文本”和“Paste Stack”按钮，保留看板加号、看板菜单新建文本与 Paste Stack 管理，以及卡片菜单入队行为；同步搜索宽度、焦点顺序和定向契约。Debug/Quick 构建通过；宿主契约 6/0/0、工具栏焦点 28/0/0、搜索宽度 38/0/0；独立 Verifier 与 Skeptic 均 PASS。详见 `docs/verification/p04ae-toolbar-actions.md`；L1 `e0f53ea`。
-- [ ] P04af｜降低普通浅色主面板前景色层的不透明度，保留暖色 RGB 与既有主题门控；真实 Acrylic 观感留待本机目视。
+- [x] P04af｜降低普通浅色主面板前景色层的不透明度，保留暖色 RGB 与既有主题门控；Debug/Quick 构建通过，定向宿主契约的新颜色断言通过，但方法随后在无关的列表底部几何断言失败；独立审查确认失败与 alpha 无关。真实 Acrylic 观感留待本机目视，见 `docs/verification/p04af-acrylic-surface-opacity.md`。
 - [ ] P03u｜提高卡片真实来源应用图标清晰度，优先修复有效候选图标分辨率选择与设备像素缩放；缺图回退和历史 MIME 不变。
 - [ ] P03v｜卡片头颜色轻度参考真实应用图标强调色，保留文本对比、无图标旧配色、色值卡及高对比路径。
 - [ ] P03w｜Quick 面板字体采用更粗的苹方风格字重；继续优先选择本机苹方并保留系统回退，不分发字体。
@@ -87,6 +87,7 @@
 
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
+- [2026-12-11] P04af 普通浅色常规面板 alpha 由约 72% 降到约 62%，保留暖色 RGB 与主题门控 → L1 `c6cc602`（amend 前） | `docs/verification/p04af-acrylic-surface-opacity.md`；构建通过、契约目标断言通过，后续独立几何断言失败且与颜色无关；DWM Acrylic 未实机目视。
 - [2026-12-10] P04ac 非 Compact 普通浅色富文本编辑气泡整体表面与工具栏收敛，深色/Compact/高对比回退原样 → commit `8a101e0`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；离屏结果不代表 DWM Acrylic、硬件阴影或物理 DPI 验收。
 - [2026-12-10] P03t 卡片真实来源图标、记事本显示替代和类型图形兜底 → commit `14d4ffe`（回填 amend 前） | `docs/verification/p03t-source-icons.md`；系统图标只影响展示，隔离 TEMP 写入失败须走获准执行路径。
 - [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。

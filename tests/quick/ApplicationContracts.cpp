@@ -5573,12 +5573,12 @@ private slots:
                     QCOMPARE(tokens->property("card").value<QColor>(),QColor("#ffffff"));
                     QCOMPARE(tokens->property("cardBorder").value<QColor>(),QColor("#d7d7dd"));
                     QCOMPARE(tokens->property("previewWell").value<QColor>(),QColor("#ebedf0"));
-                    QCOMPARE(tokens->property("mainPanelSurface").value<QColor>(),QColor("#b8f2e6d5"));
+                    QCOMPARE(tokens->property("mainPanelSurface").value<QColor>(),QColor("#9ef2e6d5"));
                     QCOMPARE(tokens->property("mainPanelSurfaceBorder").value<QColor>(),QColor("#a8fff8ed"));
                     QCOMPARE(tokens->property("mainPanelCard").value<QColor>(),QColor("#fffdf9"));
                     QCOMPARE(tokens->property("mainPanelCardBorder").value<QColor>(),QColor("#e8dfd3"));
                     QCOMPARE(tokens->property("mainPanelPreviewWell").value<QColor>(),QColor("#fffdf9"));
-                    QCOMPARE(surface->property("color").value<QColor>(),QColor("#b8f2e6d5"));
+                    QCOMPARE(surface->property("color").value<QColor>(),QColor("#9ef2e6d5"));
                 }
                 for(auto *item:layoutAncestors) item->ensurePolished();
                 QVERIFY(QMetaObject::invokeMethod(list,"forceLayout"));

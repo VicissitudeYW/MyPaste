@@ -1,8 +1,8 @@
 id,item,status,done_at,notes
 1,修正主面板重复外沿与横向滚动条遮挡卡片,DONE,2026-12-11,关闭 Quick DWM 扩展帧并为附着滚动条固定预留底栏；窄窗契约通过
 2,移除工具栏中的新建文本和 Paste Stack 按钮,DONE,2026-12-11,保留看板菜单中的新建文本与 Paste Stack 管理及卡片菜单入队
-3,降低普通浅色主面板色层不透明度以增强 Acrylic 观感,IN_PROGRESS,,沿用既有浅色门控与暖色调
-4,提高卡片真实应用图标清晰度,TODO,,检查高分辨率候选选择及设备像素请求
+3,降低普通浅色主面板色层不透明度以增强 Acrylic 观感,DONE,2026-12-11,Debug/Quick 构建通过；目标颜色断言通过，随后失败于独立几何断言，Verifier/Skeptic 确认与本片无关；见 docs/verification/p04af-acrylic-surface-opacity.md
+4,提高卡片真实应用图标清晰度,IN_PROGRESS,,检查高分辨率候选选择及设备像素请求
 5,让卡片头颜色轻度参考真实应用图标,TODO,,保留无图标回退及文字对比
 6,提高 Quick 面板字体字重并优先苹方,TODO,,保留本机字体回退
 7,将 Windows 全局快捷键切换为 Win+Alt+V 并仅迁移旧默认,TODO,,自定义快捷键保持不变
