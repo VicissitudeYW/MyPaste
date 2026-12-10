@@ -65,6 +65,14 @@ QtObject {
     readonly property color surfaceBorder: highContrast ? contrastPalette.windowText : dark ? "#24ffffff" : "#70ffffff"
     readonly property color floatingSurface: highContrast ? contrastPalette.window : dark ? "#ee303036" : "#eef7f7fa"
     readonly property color floatingBorder: highContrast ? contrastPalette.windowText : dark ? "#40ffffff" : "#ccffffff"
+    readonly property color richTextEditorBubble: highContrast ? contrastPalette.window
+        : lightReferenceLayout ? "#eaf2ddc2" : floatingSurface
+    readonly property color richTextEditorBubbleBorder: highContrast ? contrastPalette.windowText
+        : lightReferenceLayout ? "#aafff8eb" : floatingBorder
+    readonly property color richTextEditorBody: highContrast ? contrastPalette.window
+        : lightReferenceLayout ? "#fffdf9" : card
+    readonly property color richTextEditorBodyBorder: highContrast ? contrastPalette.windowText
+        : lightReferenceLayout ? mainPanelCardBorder : cardBorder
     readonly property color card: highContrast ? contrastPalette.window : dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: highContrast ? contrastPalette.windowText : dark ? "#5c5c65" : "#d7d7dd"
     readonly property color mainPanelSurface: lightReferenceLayout ? "#b8f2e6d5" : surface

@@ -29,6 +29,11 @@ Dialog {
     readonly property bool renaming: operation === "rename"
     readonly property bool richTextEditing: operation === "richText"
     readonly property bool compact: resolvedPopupHeight < (renaming ? 128 : 240)
+    readonly property bool pasteReferenceStyle: tokens.lightReferenceLayout && !compact
+    readonly property color bubbleSurface: richTextEditing && pasteReferenceStyle
+        ? tokens.richTextEditorBubble : tokens.floatingSurface
+    readonly property color bubbleBorder: richTextEditing && pasteReferenceStyle
+        ? tokens.richTextEditorBubbleBorder : tokens.floatingBorder
     readonly property bool inputMethodComposing: renaming
         ? editorTitle.inputMethodComposing : editorBody.inputMethodComposing
     readonly property bool canSubmit: !inputMethodComposing
@@ -191,8 +196,8 @@ Dialog {
             width: parent.width
             height: Math.max(0, parent.height - editor.arrowHeight)
             radius: editor.bubbleRadius
-            color: editor.tokens.floatingSurface
-            border.color: editor.tokens.floatingBorder
+            color: editor.bubbleSurface
+            border.color: editor.bubbleBorder
         }
         Canvas {
             objectName: "itemEditorArrow"
@@ -201,8 +206,8 @@ Dialog {
             y: bubble.height - 1
             width: editor.arrowHalfWidth * 2
             height: editor.arrowHeight + 1
-            property color fillColor: editor.tokens.floatingSurface
-            property color strokeColor: editor.tokens.floatingBorder
+            property color fillColor: editor.bubbleSurface
+            property color strokeColor: editor.bubbleBorder
             onFillColorChanged: requestPaint()
             onStrokeColorChanged: requestPaint()
             onWidthChanged: requestPaint()
@@ -335,10 +340,15 @@ Dialog {
                                 verticalAlignment: Text.AlignVCenter
                             }
                             background: Rectangle {
-                                radius: 7
-                                color: formatButton.down || formatButton.checked
+                                readonly property bool referenceStyle: editor.tokens.lightReferenceLayout
+                                    && !editor.compact
+                                width: referenceStyle ? Math.min(parent.width, parent.height) : parent.width
+                                height: referenceStyle ? Math.min(parent.width, parent.height) : parent.height
+                                anchors.centerIn: parent
+                                color: formatButton.down || (!referenceStyle && formatButton.checked)
                                     ? editor.tokens.toolbarPressed
                                     : formatButton.hovered ? editor.tokens.toolbarHover : "transparent"
+                                radius: referenceStyle ? width / 2 : 7
                                 border.width: formatButton.visualFocus ? 2 : 0
                                 border.color: editor.tokens.accent
                             }
@@ -441,8 +451,10 @@ Dialog {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             background: Rectangle {
                 radius: editor.compact ? 10 : editor.tokens.floatingInnerRadius
-                color: editor.tokens.card
-                border.color: editor.tokens.cardBorder
+                color: editor.richTextEditing && editor.pasteReferenceStyle
+                    ? editor.tokens.richTextEditorBody : editor.tokens.card
+                border.color: editor.richTextEditing && editor.pasteReferenceStyle
+                    ? editor.tokens.richTextEditorBodyBorder : editor.tokens.cardBorder
             }
             TextArea {
                 id: editorBody

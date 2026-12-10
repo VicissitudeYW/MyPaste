@@ -7,6 +7,7 @@
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
 - 用户要求尽快收尾并已授权 de-entropy 全局重构；本轮完成 DE01/DE02，旧前端切片保持暂停。重构分支 `codex/de-entropy`，验证根 `C:/Users/ADMIN/.codex/worktrees/mypaste-de-entropy/MyPaste`；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
+- P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型；焦点用例 10/0/0、独立浮层宿主 3/0/0，浅深与短窗软件截图见 `docs/verification/p04ac-rich-text-editor-bubble.md`。DWM Acrylic、GPU 阴影和物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
 - 最近已记录的 Windows Release 交付为 P15t：`build/p15t-release-20261207-r1/`；它早于 P03j–m 等后续样式提交，不能当作最终前端 Debug 的交付或桌面验收。P03m 只在本地提交，未推送、未发布。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
@@ -31,6 +32,7 @@
 ## 前端复刻原型切片（2026-12-09）
 
 - [x] P04ab｜隐私设置页浅色视觉原型：以 `build/p03j/references/official-privacy.png` 为布局参考，调整 Privacy 页留白、暖色分组面板、说明层级与忽略应用输入框；复用现有设置行为，不重做全局设置壳。原图是营销合成图，Windows 原生材质、真实 DPI 与像素级验收留待后续。
+- [x] P04ac｜富文本编辑气泡整体样式：非 Compact 普通浅色富文本编辑采用 Paste 参考的暖色半透明外壳、暖白正文区与无常驻灰底格式图标；深色、Compact、高对比及编辑/保存行为保持原样。焦点 10/0/0、浮层宿主 3/0/0；DWM Acrylic、GPU 阴影和物理 DPI 仍待实机验收，见 `docs/verification/p04ac-rich-text-editor-bubble.md`。L1 `8a101e0`（本次 amend 前）。
 ## 暂停、阻塞与未验收
 
 - [ ] P03n｜活动桌面上 Windows Acrylic 的背景模糊仍待目视：私有桌面无法还原校准色，不以 GPU 前景代替 DWM 结果。真实多显示器/DPI、唤起与焦点恢复继续暂停。
@@ -54,6 +56,7 @@
 - P03r：截图夹具现在经不可见 HWND 两次调用生产取图，不把直接从 EXE 读取图案当成整个采集路径的验证。未改旧历史；真实第三方窗口、Acrylic、投影和物理 DPI 未验收。
 
 - P03q（2026-12-10）：暖色必须留在 `mainPanel*` token，避免编辑器/预览共享表面变色；离屏软件截图不能证明 Windows Acrylic 模糊和硬件投影。固定原创海岸照片与真实来源图标经隔离契约验证，真实桌面材质、投影及 DPI 仍待单独验收，详见 `docs/verification/p03q-paste-panel-prototype.md`。
+- P04ac（2026-12-10）：浮层外观门控同时检查主面板主题布局与编辑器自身 Compact 几何；仅看主面板布局会让短编辑窗口误用普通浅色样式。更新后的常规浅色、深色及短窗帧见 `build/p04ac/profile-review-r2/artifacts/`，原生 Acrylic、投影和 DPI 仍待验收。
 - P03t（2026-12-10）：系统记事本图通过根属性注入卡片，加载失败/类型图形持续兜底；审查中“未接通 URL”属误报，QuickPanelHost→Main.qml→卡片链已复核。沙箱内宿主契约的 Qt 临时目录无写权限，须走获准隔离执行路径复跑（5/0/0）；离屏截图只证明图标呈现，不证明桌面材质或 DPI。
 - DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
 - DE02（2026-12-09）：QuickBoardSearchFilter 独占检索条件、缓存、单在途取消状态和 SearchPeriod；宿主类型/常量别名不增加第二套状态。Debug0、35方法59/0、36方法与原基线逐条同75/2、CTest3/3及两组Verifier+干净Skeptic通过；Focused排除完整定位方法，原菜单焦点和DE03未解决，详见同一报告。
@@ -71,6 +74,7 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-10] P04ac 非 Compact 普通浅色富文本编辑气泡整体表面与工具栏收敛，深色/Compact/高对比回退原样 → commit `8a101e0`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；离屏结果不代表 DWM Acrylic、硬件阴影或物理 DPI 验收。
 - [2026-12-10] P03t 卡片真实来源图标、记事本显示替代和类型图形兜底 → commit `14d4ffe`（回填 amend 前） | `docs/verification/p03t-source-icons.md`；系统图标只影响展示，隔离 TEMP 写入失败须走获准执行路径。
 - [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。
 - [2026-12-09] P03m Compact/深色收尾、坏 PE 与恢复记录 → commit `b384730` | `docs/verification/p03m-compact-dark-style.md`。
