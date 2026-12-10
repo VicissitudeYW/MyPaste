@@ -4,6 +4,8 @@
 
 普通浅色面板的透色与投影对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。Windows 原生背景模糊由现有宿主请求，面板外侧的投影由 QML 绘制。
 
+P04ad 保留 Windows Acrylic Accent Policy，同时关闭 Quick 面板的 DWM 扩展帧，让面板只显示 QML 的单一外沿与投影。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP；仅内容溢出时显示滚动条。离屏布局契约不证明原生 DWM 阴影与背景材质效果。
+
 图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。
 
 卡头展示采集时随条目保存的应用图标。Windows 采集与 P03r 的不可见来源窗口样例共用 `PlatformRelated::getWindowIcon`，Quick 继续从现有模型和图片 provider 读取，不在滚动或重绘时查询外部应用。

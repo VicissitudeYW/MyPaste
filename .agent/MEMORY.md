@@ -23,6 +23,17 @@
 
 - [x] P03q｜Paste 主面板一体化视觉原型：暖色透明面板与卡片统一暖白卡体只限普通浅色主界面；使用 Windows 系统来源图标和固定原创照片夹具，并断言真实来源图标显示、通用回退隐藏。Debug/Quick 构建与四模式隔离契约通过；真实 Windows Acrylic 模糊、硬件投影和物理 DPI 未验收，见 `docs/verification/p03q-paste-panel-prototype.md`；L1 `b049452`。
 
+## Paste 面板复刻完善切片（2026-12-11）
+
+- [x] P04ad｜Quick Acrylic 保留材质调用并关闭整窗 DWM 扩展帧，避免与 QML 外沿叠成双框；横向滚动条外置到卡片下方，固定预留 12 DIP，窄窗契约同时检查不相交及处于卡片下方。Debug/Quick 构建和 `quickPanelCapturesFixedLightDarkAndNarrowLayouts` 3/0/0，无 QML 警告；原生 DWM 外观仍待实机目视，见 `docs/verification/p04ad-panel-outline-scrollbar.md`。
+- [ ] P04ae｜移除工具栏“新建文本”和“Paste Stack”按钮，保留看板加号、条目菜单新建文本与队列数据/菜单入队行为；同步搜索宽度、焦点顺序和定向契约。
+- [ ] P04af｜降低普通浅色主面板前景色层的不透明度，保留暖色 RGB 与既有主题门控；真实 Acrylic 观感留待本机目视。
+- [ ] P03u｜提高卡片真实来源应用图标清晰度，优先修复有效候选图标分辨率选择与设备像素缩放；缺图回退和历史 MIME 不变。
+- [ ] P03v｜卡片头颜色轻度参考真实应用图标强调色，保留文本对比、无图标旧配色、色值卡及高对比路径。
+- [ ] P03w｜Quick 面板字体采用更粗的苹方风格字重；继续优先选择本机苹方并保留系统回退，不分发字体。
+- [ ] P04ag｜Windows 全局快捷键改为 Win+Alt+V；只迁移旧默认 Ctrl+Win+Shift+V，保留用户自定义快捷键。
+- [ ] P15u｜完成隔离 Release 构建、替换当前快捷方式目标并核对文件哈希；保留一个可回滚旧版本，不启动日常实例。
+
 ## 架构降熵任务池（2026-12-09）
 
 - [x] DE01｜共享层单向依赖：模型、checked 看板操作和发布控制器归 app，声音/目录监听归 utils；迁完 Widgets/Quick/测试调用方并删除旧路径，构建时守卫 app 不依赖宿主目录。
@@ -75,6 +86,7 @@
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
+- [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `c3e163c`（本次 amend 前） | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
 - [2026-12-10] P04ac 非 Compact 普通浅色富文本编辑气泡整体表面与工具栏收敛，深色/Compact/高对比回退原样 → commit `8a101e0`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；离屏结果不代表 DWM Acrylic、硬件阴影或物理 DPI 验收。
 - [2026-12-10] P03t 卡片真实来源图标、记事本显示替代和类型图形兜底 → commit `14d4ffe`（回填 amend 前） | `docs/verification/p03t-source-icons.md`；系统图标只影响展示，隔离 TEMP 写入失败须走获准执行路径。
 - [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。

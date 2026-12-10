@@ -117,7 +117,7 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
 #endif
 #endif
     connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
-        if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark());
+        if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark(),false);
     });
     connect(application,&ClipboardApplication::publicationFailed,this,[this] {
         setStatus(tr("剪贴板暂时不可用，请重试"));
@@ -1138,7 +1138,7 @@ void QuickPanelHost::showPanel() {
     setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged();
     setPresentationVisible(true);
     window_->show();
-    WindowBlurHelper::enableBlurBehind(window_,dark());
+    WindowBlurHelper::enableBlurBehind(window_,dark(),false);
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     window_->requestActivate();
     if(window_->isActive()) activatedThisShow_=true;

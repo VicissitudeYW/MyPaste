@@ -1931,12 +1931,19 @@ ApplicationWindow {
                     spacing: tokens.cardGap
                     anchors.fill: parent
                     anchors.margins: clipListViewport.selectionOutset
+                    anchors.bottomMargin: clipListViewport.selectionOutset + 12
                     clip: false
                     model: panel.itemModel
                     currentIndex: count > 0 ? 0 : -1
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.horizontal: PanelScrollBar {
+                        id: horizontalBar
                         objectName: "clipListHorizontalScrollBar"
+                        parent: clipListViewport
+                        x: cards.x
+                        y: cards.y + cards.height + 4
+                        width: cards.width
+                        height: 8
                         policy: ScrollBar.AsNeeded
                         motionEnabled: tokens.motionEnabled
                     }

@@ -7252,6 +7252,8 @@ private slots:
             auto *handle=visualItem(host.window()->contentItem(),"quickPanelResizeHandle"); QVERIFY(handle);
             auto *grip=visualItem(host.window()->contentItem(),"quickPanelResizeGrip"); QVERIFY(grip);
             auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
+            auto *cards=visualItem(host.window()->contentItem(),"clipList"); QVERIFY(cards);
+            auto *horizontalBar=visualItem(host.window()->contentItem(),"clipListHorizontalScrollBar"); QVERIFY(horizontalBar);
             for(const auto size:{QSize(1440,360),QSize(300,200)}) {
                 host.window()->resize(size);
                 QTRY_COMPARE(host.window()->size(),size);
@@ -7260,6 +7262,17 @@ private slots:
                 const qreal inset=qMin(8.0,qMin(size.width()/8.0,size.height()/8.0));
                 QTRY_COMPARE(surface->width(),size.width()-2*inset);
                 QTRY_COMPARE(surface->height(),size.height()-2*inset);
+                if(size.width()<400) {
+                    QTRY_VERIFY(horizontalBar->property("size").toReal()<1.0);
+                    auto *card=qobject_cast<QQuickItem*>(cards->property("currentItem").value<QObject*>());
+                    QTRY_VERIFY(card);
+                    const QRectF cardRect=card->mapRectToItem(host.window()->contentItem(),
+                        QRectF(0,0,card->width(),card->height()));
+                    const QRectF barRect=horizontalBar->mapRectToItem(host.window()->contentItem(),
+                        QRectF(0,0,horizontalBar->width(),horizontalBar->height()));
+                    QVERIFY2(!cardRect.intersects(barRect),"horizontal scroll bar must not cover the card surface");
+                    QVERIFY2(barRect.top()>=cardRect.bottom(),"horizontal scroll bar must sit below the card surface");
+                }
                 const auto gripInsideHeader=[&] {
                     const QRectF header(0,0,surface->width(),toolbar->mapToItem(surface,QPointF()).y());
                     return grip->height()>0 && header.contains(grip->mapRectToItem(surface,
