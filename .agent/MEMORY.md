@@ -1,15 +1,15 @@
 # Active Tasks
 
-> 更新于 2026-12-10（P03n 普通浅色面板前景与投影）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
+> 更新于 2026-12-11（P04ac 日常 Quick Release 部署与测试产物清理）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
 - 用户要求尽快收尾并已授权 de-entropy 全局重构；本轮完成 DE01/DE02，旧前端切片保持暂停。重构分支 `codex/de-entropy`，验证根 `C:/Users/ADMIN/.codex/worktrees/mypaste-de-entropy/MyPaste`；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
-- P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型；焦点用例 10/0/0、独立浮层宿主 3/0/0，浅深与短窗软件截图见 `docs/verification/p04ac-rich-text-editor-bubble.md`。DWM Acrylic、GPU 阴影和物理 DPI 仍未验收。
+- P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当前版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
-- 最近已记录的 Windows Release 交付为 P15t：`build/p15t-release-20261207-r1/`；它早于 P03j–m 等后续样式提交，不能当作最终前端 Debug 的交付或桌面验收。P03m 只在本地提交，未推送、未发布。
+- 本地日常 Windows Quick Release 现为 P04ac（详见 `docs/verification/p04ac-rich-text-editor-bubble.md`）；最近的正式三包源码交付记录仍为 P15t：`build/p15t-release-20261207-r1/`。P15t 早于 P03j–m 等后续样式提交，不能当作当前日常二进制；本次 P04ac 部署也未公开发布。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
 ## 当前用户指定切片（2026-12-10）
@@ -32,7 +32,7 @@
 ## 前端复刻原型切片（2026-12-09）
 
 - [x] P04ab｜隐私设置页浅色视觉原型：以 `build/p03j/references/official-privacy.png` 为布局参考，调整 Privacy 页留白、暖色分组面板、说明层级与忽略应用输入框；复用现有设置行为，不重做全局设置壳。原图是营销合成图，Windows 原生材质、真实 DPI 与像素级验收留待后续。
-- [x] P04ac｜富文本编辑气泡整体样式：非 Compact 普通浅色富文本编辑采用 Paste 参考的暖色半透明外壳、暖白正文区与无常驻灰底格式图标；深色、Compact、高对比及编辑/保存行为保持原样。焦点 10/0/0、浮层宿主 3/0/0；DWM Acrylic、GPU 阴影和物理 DPI 仍待实机验收，见 `docs/verification/p04ac-rich-text-editor-bubble.md`。L1 `8a101e0`（本次 amend 前）。
+- [x] P04ac｜富文本编辑气泡整体样式：非 Compact 普通浅色富文本编辑采用 Paste 参考的暖色半透明外壳、暖白正文区与无常驻灰底格式图标；深色、Compact、高对比及编辑/保存行为保持原样。焦点 10/0/0、浮层宿主 3/0/0；已部署本地日常 Quick Release，旧版本保留回退。DWM Acrylic、GPU 阴影和物理 DPI 仍待实机验收，见 `docs/verification/p04ac-rich-text-editor-bubble.md`。实现 L1 `8a101e0`（本次 amend 前）。
 ## 暂停、阻塞与未验收
 
 - [ ] P03n｜活动桌面上 Windows Acrylic 的背景模糊仍待目视：私有桌面无法还原校准色，不以 GPU 前景代替 DWM 结果。真实多显示器/DPI、唤起与焦点恢复继续暂停。
@@ -74,6 +74,7 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-10] P04ac 非 Compact 普通浅色富文本编辑气泡整体表面与工具栏收敛，深色/Compact/高对比回退原样 → commit `8a101e0`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；离屏结果不代表 DWM Acrylic、硬件阴影或物理 DPI 验收。
 - [2026-12-10] P03t 卡片真实来源图标、记事本显示替代和类型图形兜底 → commit `14d4ffe`（回填 amend 前） | `docs/verification/p03t-source-icons.md`；系统图标只影响展示，隔离 TEMP 写入失败须走获准执行路径。
 - [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。
