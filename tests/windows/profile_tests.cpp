@@ -33,6 +33,13 @@ int settingsProbe(const QStringList &arguments) {
     const QString path = arguments.value(2);
     QString error;
     if (!RuntimeProfile::configure(profileArgs(path), &error)) return 41;
+    if (arguments.value(3) == QStringLiteral("seed")) {
+        QSettings settings(RuntimeProfile::settingsFile(), QSettings::IniFormat);
+        settings.setFallbacksEnabled(false);
+        settings.setValue(QStringLiteral("main/shortcut"), arguments.value(4));
+        settings.sync();
+        return settings.status() == QSettings::NoError ? 0 : 46;
+    }
     auto *settings = MPasteSettings::getInst();
     if (settings->getSaveDir() != QDir(path).filePath(QStringLiteral("history"))) return 42;
     if (arguments.value(3) == QStringLiteral("retention")) {
@@ -41,6 +48,12 @@ int settingsProbe(const QStringList &arguments) {
             {QStringLiteral("error"), settings->getHistoryRetentionConfigurationError()}};
         const QByteArray json = QJsonDocument(result).toJson(QJsonDocument::Compact);
         std::fwrite(json.constData(), 1, json.size(), stdout);
+        return 0;
+    }
+    if (arguments.value(3) == QStringLiteral("shortcut")) {
+        const QByteArray shortcut = settings->getShortcutStr().toUtf8();
+        std::fwrite(shortcut.constData(), 1, static_cast<size_t>(shortcut.size()), stdout);
+        std::fputc('\n', stdout);
         return 0;
     }
     if (arguments.value(3) == QStringLiteral("write")) {
@@ -300,6 +313,40 @@ private slots:
         QSettings ini(QDir(profile).filePath("settings.ini"), QSettings::IniFormat);
         QCOMPARE(ini.value("main/itemScale").toInt(), 137);
         QCOMPARE(ini.value("main/saveDir").toString(), QDir(profile).filePath("history"));
+    }
+
+    void windowsShortcutDefaultMigratesOnlyLegacyDefault() {
+#ifdef Q_OS_WIN
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto readShortcut = [&temporary](const QString &name, const QString &seed) {
+            const QString profile = QDir(temporary.path()).filePath(name);
+            const QString settingsPath = QDir(profile).filePath(QStringLiteral("settings.ini"));
+            if (!seed.isNull()) {
+                QProcess setup;
+                setup.start(QCoreApplication::applicationFilePath(),
+                            {"--settings-probe", profile, "seed", seed});
+                if (!setup.waitForFinished(10000) || setup.exitStatus() != QProcess::NormalExit
+                    || setup.exitCode() != 0) return QStringLiteral("ERROR:seed");
+            }
+            QProcess probe;
+            probe.start(QCoreApplication::applicationFilePath(), {"--settings-probe", profile, "shortcut"});
+            if (!probe.waitForFinished(10000) || probe.exitStatus() != QProcess::NormalExit
+                || probe.exitCode() != 0) return QStringLiteral("ERROR:probe");
+            const QString result = QString::fromUtf8(probe.readAllStandardOutput()).trimmed();
+            QSettings persisted(settingsPath, QSettings::IniFormat);
+            if (persisted.value(QStringLiteral("main/shortcut")).toString() != result)
+                return QStringLiteral("ERROR:persistence");
+            return result;
+        };
+        QCOMPARE(readShortcut(QStringLiteral("default"), QString()), QStringLiteral("Alt+Meta+V"));
+        QCOMPARE(readShortcut(QStringLiteral("legacy"), QStringLiteral("Ctrl+Meta+Shift+V")),
+                 QStringLiteral("Alt+Meta+V"));
+        QCOMPARE(readShortcut(QStringLiteral("custom"), QStringLiteral("Ctrl+Alt+P")),
+                 QStringLiteral("Ctrl+Alt+P"));
+#else
+        QSKIP("Windows default shortcut migration");
+#endif
     }
 
     void actualSingleApplicationSeparatesProfilesAndLocksTheSameProfile() {

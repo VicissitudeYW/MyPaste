@@ -1048,6 +1048,7 @@ bool QuickPanelHost::selectionChangeNeedsPrune(const QList<int> &roles) const {
         switch (role) {
         case ClipboardQuickModel::ImageUrlRole:
         case ClipboardQuickModel::IconUrlRole:
+        case ClipboardQuickModel::IconAccentColorRole:
         case ClipboardQuickModel::FaviconUrlRole:
         case ClipboardQuickModel::PreviewStateRole:
             break;

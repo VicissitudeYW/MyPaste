@@ -25,7 +25,7 @@ ClipboardQuickModel::ClipboardQuickModel(ClipboardBoardSession *board,QObject *p
         // Only this exact source notification has presentation-only semantics.
         // Generic updateItem includes ItemRole and must retain all-role invalidation.
         const QList<int> publicRoles = roles == QList<int>{ClipboardBoardModel::PreviewStateRole}
-            ? QList<int>{PreviewStateRole,ImageUrlRole,IconUrlRole,FaviconUrlRole} : QList<int>{};
+            ? QList<int>{PreviewStateRole,ImageUrlRole,IconUrlRole,FaviconUrlRole,IconAccentColorRole} : QList<int>{};
         emit dataChanged(index(first.row(),0),index(last.row(),0),publicRoles);
     });
     connect(board,&ClipboardBoardSession::thumbnailArrived,this,[this](const QString &name,const QPixmap &image) {
@@ -41,7 +41,8 @@ QHash<int,QByteArray> ClipboardQuickModel::roleNames() const {
     return {{ItemIdRole,"itemId"},{PreviewTextRole,"previewText"},{TypeRole,"contentType"},
         {TitleRole,"title"},{AliasRole,"alias"},{SourceAppRole,"sourceApp"},{TimeRole,"copiedAt"},
         {PinnedRole,"pinned"},{FavoriteRole,"favorite"},{PreviewStateRole,"previewState"},
-        {ImageUrlRole,"imageUrl"},{IconUrlRole,"iconUrl"},{FaviconUrlRole,"faviconUrl"},{ColorRole,"itemColor"},
+        {ImageUrlRole,"imageUrl"},{IconUrlRole,"iconUrl"},{IconAccentColorRole,"iconAccentColor"},
+        {FaviconUrlRole,"faviconUrl"},{ColorRole,"itemColor"},
         {DisplayDetailRole,"displayDetail"},{FileCountRole,"fileCount"},{CharacterCountRole,"characterCount"}};
 }
 QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
@@ -62,6 +63,10 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     case PreviewStateRole: return int(board_->model()->previewState(index.row()));
     case ImageUrlRole: return images_.value(imageKey(item->getName(),"thumbnail")).url;
     case IconUrlRole: return images_.value(imageKey(item->getName(),"icon")).url;
+    case IconAccentColorRole: {
+        const QColor accent = images_.value(imageKey(item->getName(),"icon")).accentColor;
+        return accent.isValid() ? accent.name() : QString();
+    }
     case FaviconUrlRole: return images_.value(imageKey(item->getName(),"favicon")).url;
     case ColorRole: {
         const auto color=item->getColor();
@@ -106,8 +111,10 @@ void ClipboardQuickModel::refreshImages(int first,int last) {
             if(ref != images_.cend() && ref->key == value.second.cacheKey()
                 && (value.second.isNull() || (isIcon && ref->url.isEmpty()) || cache_->contains(ref->url.mid(18)))) continue;
             const auto image = value.second.toImage();
-            const auto token=cache_->publish(key, isIcon ? QuickCardIcons::visibleImage(image) : image);
-            images_.insert(key,{value.second.cacheKey(),token.isEmpty() ? QString() : "image://clipboard/"+token});
+            const auto visible = isIcon ? QuickCardIcons::visibleImage(image) : image;
+            const auto accent = isIcon ? QuickCardIcons::accentColor(visible) : QColor();
+            const auto token=cache_->publish(key, visible);
+            images_.insert(key,{value.second.cacheKey(),token.isEmpty() ? QString() : "image://clipboard/"+token,accent});
         }
     }
 }
@@ -115,7 +122,7 @@ void ClipboardQuickModel::ensurePreview(const QString &name) {
     if(!board_) return;
     const int row=board_->model()->rowForName(name); if(row<0) return;
     requestedNames_.insert(name); refreshImages(row,row);
-    emit dataChanged(index(row,0),index(row,0),{ImageUrlRole,IconUrlRole,FaviconUrlRole});
+    emit dataChanged(index(row,0),index(row,0),{ImageUrlRole,IconUrlRole,FaviconUrlRole,IconAccentColorRole});
     const auto item=board_->model()->itemAt(row);
     if(item.thumbnail().isNull() && item.hasThumbnailHint() && !pendingNames_.contains(name)) {
         pendingNames_.insert(name); board_->model()->setPreviewState(row,ClipboardBoardModel::PreviewLoading);

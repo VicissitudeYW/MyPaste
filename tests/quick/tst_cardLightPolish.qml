@@ -14,11 +14,11 @@ Item {
     FontLoader { source: "file:///C:/Windows/Fonts/segoeui.ttf" }
     FontLoader { source: "file:///C:/Windows/Fonts/seguisb.ttf" }
     Panel.PanelTokens { id: presentationTokens; regularLayout: true; uiFontFamily: "Microsoft YaHei UI" }
-    function roles(text, kind, image) {
+    function roles(text, kind, image, iconAccent) {
         return {itemId: "polish", contentType: kind || 1, imageUrl: image || "", iconUrl: "",
             previewState: 0, title: "", alias: "", previewText: text, characterCount: text.length,
             itemColor: "#000000", sourceApp: "Notes", copiedAt: new Date(0), pinned: false,
-            displayDetail: "example.com", fileCount: 0}
+            displayDetail: "example.com", fileCount: 0, iconAccentColor: iconAccent || ""}
     }
     Panel.ClipboardCard {
         id: card
@@ -112,6 +112,68 @@ Item {
             } finally {
                 real.asynchronous = false; real.cache = true
             }
+        }
+        function test_iconAccentInfluencesHeaderAndPreservesContrastGates() {
+            const base = Qt.color("#f2b600")
+            const accent = Qt.color("#2563eb")
+            const mixed = Qt.rgba(base.r * 0.78 + accent.r * 0.22,
+                base.g * 0.78 + accent.g * 0.22,
+                base.b * 0.78 + accent.b * 0.22, 1)
+            const luminance = color => 0.2126 * card.linear(color.r)
+                + 0.7152 * card.linear(color.g) + 0.0722 * card.linear(color.b)
+            const contrast = (a, b) => {
+                const l1 = luminance(a), l2 = luminance(b)
+                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+            }
+            const closeColor = (a, b) => Math.abs(a.r - b.r) < 0.005
+                && Math.abs(a.g - b.g) < 0.005 && Math.abs(a.b - b.b) < 0.005
+            card.entry = fixture.roles("Icon-colored source", 1, "", "#2563eb")
+            verify(card.iconTintedHeader)
+            verify(closeColor(card.headerColor, mixed))
+            verify(contrast(card.headerForeground, card.headerColor) >= 4.5)
+            verify(contrast(card.headerSecondary, card.headerColor) >= 4.5)
+
+            const darkBase = Qt.color("#9561bf")
+            const darkAccent = Qt.color("#1a0022")
+            const darkMixed = Qt.rgba(darkBase.r * 0.78 + darkAccent.r * 0.22,
+                darkBase.g * 0.78 + darkAccent.g * 0.22,
+                darkBase.b * 0.78 + darkAccent.b * 0.22, 1)
+            const darkEntry = fixture.roles("Dark accent source", 5, "", "#1a0022")
+            darkEntry.sourceApp = "OneNote"
+            card.entry = darkEntry
+            verify(card.iconTintedHeader)
+            verify(closeColor(card.headerColor, darkMixed))
+            verify(luminance(card.headerColor) <= 0.179)
+            compare(card.headerForeground, "#ffffff")
+            compare(card.headerSecondary, "#ffffff")
+            verify(contrast(card.headerForeground, card.headerColor) >= 4.5)
+
+            card.entry = fixture.roles("No source icon")
+            verify(!card.iconTintedHeader)
+            compare(card.headerColor, base)
+
+            card.entry = fixture.roles("Invalid color role", 1, "", "nonsense")
+            verify(!card.iconTintedHeader)
+            compare(card.headerColor, base)
+
+            const colorEntry = fixture.roles("Color content", 6, "", "#2563eb")
+            colorEntry.itemColor = "#d7edbf"
+            card.entry = colorEntry
+            verify(!card.iconTintedHeader)
+            verify(Qt.colorEqual(card.headerColor, Qt.color("#d7edbf")))
+
+            presentationTokens.contrastPalette = ({active:true, window:"#000000", windowText:"#ffffff",
+                highlight:"#ff00ff", highlightedText:"#00ffff"})
+            card.entry = fixture.roles("High contrast", 1, "", "#2563eb")
+            verify(!card.iconTintedHeader)
+            compare(card.headerColor, presentationTokens.accent)
+            compare(card.headerForeground, presentationTokens.highlightedText)
+            presentationTokens.contrastPalette = ({})
+
+            card.entry = fixture.roles("Compact fallback", 1, "", "#2563eb")
+            card.compact = true
+            verify(!card.iconTintedHeader)
+            compare(card.headerColor, base)
         }
         function test_horizontalPadding_data() {
             return [{tag:"ordinary-light", regular:true, dark:false, contrast:false, padding:25},

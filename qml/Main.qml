@@ -21,7 +21,7 @@ ApplicationWindow {
     color: "transparent"
     font.family: tokens.uiFontFamily
     font.pixelSize: tokens.bodySize
-    font.weight: Font.Normal
+    font.weight: Font.Medium
     property bool motionEnabled: !tokens.highContrast && panel.animationsEnabled
         && GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool shortPanel: height < 240

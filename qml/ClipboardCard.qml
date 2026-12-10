@@ -55,6 +55,9 @@ Rectangle {
     readonly property string caption: entry["alias"] || entry.title || (link ? entry.previewText : "")
     readonly property color swatchColor: entry.itemColor
     readonly property string normalizedSourceApp: String(entry.sourceApp || "").trim().toLowerCase()
+    readonly property string appIconAccent: String(entry.iconAccentColor || "")
+    readonly property bool iconTintedHeader: coloredHeader && !tokens.highContrast && !swatch
+        && /^#[0-9a-f]{6}$/i.test(appIconAccent)
     readonly property bool wechatSource: !swatch && (normalizedSourceApp === "微信"
         || normalizedSourceApp === "wechat" || normalizedSourceApp === "weixin")
     function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
@@ -83,12 +86,17 @@ Rectangle {
     readonly property string sourceDescription: sourceBoardTitle.length > 0
         ? sourceBoardTitle + (entry.sourceApp ? " · " + entry.sourceApp : "")
         : String(entry.sourceApp || "")
-    readonly property color headerColor: sourceHeaderColor()
+    readonly property color headerColor: iconTintedHeader
+        ? blendedHeaderColor(sourceHeaderColor(), appIconAccent) : sourceHeaderColor()
+    readonly property real headerLuminance: 0.2126 * linear(headerColor.r)
+        + 0.7152 * linear(headerColor.g) + 0.0722 * linear(headerColor.b)
     readonly property color headerForeground: coloredHeader
-        ? tokens.highContrast ? tokens.highlightedText : swatch ? foreground : "#ffffff"
+        ? tokens.highContrast ? tokens.highlightedText : swatch ? foreground
+            : iconTintedHeader ? headerLuminance > 0.179 ? "#000000" : "#ffffff" : "#ffffff"
         : photoReady ? tokens.highContrast ? tokens.ink : "#ffffff" : foreground
     readonly property color headerSecondary: coloredHeader || (compact && photoReady)
         ? tokens.highContrast ? headerForeground
+            : iconTintedHeader ? headerForeground
             : headerForeground.r > 0.5 ? "#c7ffffff" : "#c7000000"
         : secondary
     readonly property string fileExtension: {
@@ -116,6 +124,14 @@ Rectangle {
         if (link) return "#078bfa"
         if (file) return "#728ba0"
         return kind === 4 ? "#9561bf" : "#f2b600"
+    }
+    function blendedHeaderColor(base, accent) {
+        base = Qt.color(base)
+        accent = Qt.color(accent)
+        const amount = 0.22
+        return Qt.rgba(base.r * (1 - amount) + accent.r * amount,
+            base.g * (1 - amount) + accent.g * amount,
+            base.b * (1 - amount) + accent.b * amount, 1)
     }
     signal chosen()
     signal selectionToggleRequested(string itemId)

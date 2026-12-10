@@ -92,7 +92,7 @@ MPasteSettings::MPasteSettings()
     this->autoPaste = true;
     this->pasteShortcutMode = AutoPasteShortcut;
 #ifdef Q_OS_WIN
-    this->shortcutStr = "Ctrl+Meta+Shift+V";
+    this->shortcutStr = "Alt+Meta+V";
 #else
     this->shortcutStr = "Alt+Q";
 #endif
@@ -263,6 +263,10 @@ void MPasteSettings::loadSettings() {
     this->activationLayout = settings.value("main/activationLayout", static_cast<int>(LayoutPanel)).toInt() == LayoutStack
         ? LayoutStack : LayoutPanel;
     this->shortcutStr = settings.value("main/shortcut", this->shortcutStr).toString();
+#ifdef Q_OS_WIN
+    if (this->shortcutStr == QStringLiteral("Ctrl+Meta+Shift+V"))
+        this->shortcutStr = QStringLiteral("Alt+Meta+V");
+#endif
     this->itemScale = settings.value("main/itemScale", this->itemScale).toInt();
     this->playSound = settings.value("main/playSound", this->playSound).toBool();
     const int savedCardStyle = settings.value("main/cardStyle", static_cast<int>(CardStill)).toInt();

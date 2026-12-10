@@ -14,6 +14,8 @@ P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72
 
 P03u 让 Windows 来源采集在 `WM_GETICON` 大/小图标、窗口类大/小图标和 EXE 资源之间比较实际像素面积，优先保留清晰的候选。卡头 `Image.sourceSize` 按 `Screen.devicePixelRatio` 请求物理像素，`LocalSaver` 历史加载最多保留 128×128 图标；图片 provider 继续限制单请求 4096 像素，Quick 图像缓存仍为 16 MiB/512 项。离屏 DPR 契约验证请求像素，不代表所有第三方应用都提供高分辨率源图。
 
+P03v 只在 Quick 显示缓存中从来源应用图标提取一个强调色，并通过 `iconAccentColor` 只读角色交给卡片。普通非紧凑、非高对比、非颜色卡片将原卡头色与图标色按 22%/78% 混合；卡头文本按最终底色选择黑或白。无可用图标时保留原来源/类型颜色，高对比、紧凑和真实颜色卡继续走原路径。该展示角色加入纯展示通知白名单，不触碰来源 MIME、持久化图标或原始剪贴板内容。
+
 P03m 由 Main 显式提供 `compactLayout`，与 `regularLayout` 分别传入 PanelTokens；高 320–359 DIP 且筛选展开的压缩普通布局不会被误判成 Compact。普通浅深共享普通几何，正文/链接使用 15 px、正文固定 19 px 行高；Compact 保持原几何并使用 16 px、正文固定 20 px 行高。普通内容使用可用的 Segoe UI 回退，Compact 保留宿主字体；短卡、高对比和普通浅色 P03p 外描边门控继续独立。
 
 宿主类型契约使用固定时钟、局部字体注册、真实布局刷新和稳定首卡选择，分别保存四模式 PNG 与几何/字体 JSON。默认运行检查新目标，只有专用 baseline 环境变量允许捕获旧值。原始 MIME、字符计数、六类型媒体和完整 Fit 断言继续执行，观察器首轮隐藏标题误取限制及实际命令见 [P03m报告](../docs/verification/p03m-compact-dark-style.md)。
@@ -72,6 +74,7 @@ P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `C
 - ClipboardImageProvider：独立共享QImage cache，GUI线程准备快照，请求线程只读加锁缓存。默认同时约束16MiB像素和512项，LRU淘汰，同key更新后旧token失效，sourceSize超过4096拒绝。缩略图经既有后台service。
 - QuickPanelHost：窗口/选择/托盘与稳定ID命令，显示前固定目标；Windows 上由当前前台 Quick 面板主动关闭时，确认保存的 HWND/PID/TID 未变化后恢复唤起前窗口；失焦隐藏不抢焦点，发布成功继续由共同粘贴控制器处理恢复与发送。发布确认才隐藏/调用共同粘贴控制器/重排，失败保留面板，隐藏/切板块/搜索/销毁取消等待。日常桌面集成下，失焦延时隐藏只适用于当前显示周期已实际激活的面板；尚未获得前台激活的启动显示继续留在屏幕上，旧周期的延时回调不能关闭新唤起面板。该判定集中在QuickPanelVisibilityPolicy并有纯策略契约。P02b接口navigationBoards只含boardId/title/kind/color：Clipboard、Stared使用既有常量、颜色及中文显示名，未知ID原样显示为普通板块，命令始终保留原ID。
 - QuickPanelPresentation：仅几何/字体纯策略。以Qt DIP计算16边距、360首选高度并约束小工作区，支持负坐标且不再限制1280宽；字体优先实际可用的PingFang SC/苹方-简等，缺失时采用已安装回退。QuickPanelHost只向自身QML暴露uiFontFamily，不全局改Widgets字体。
+- Quick QML 主窗口将继承字重设为 Medium，使用已选中的本机苹方系列时提高常驻文字厚度；不内嵌字体，Widgets 全局字体保持不变。卡片正文仍按各自排版选择字体和链接字重。
 
 Quick 面板支持拖动上缘调整高度，底边锚定当前显示器工作区。宿主在本次运行内保留首选高度，并在较矮的工作区裁剪显示高度。低于 240 DIP 时使用紧凑布局，筛选展开且低于 360 DIP 时继续压缩内容留白。P03c 的 QML 握柄在顶部留白内悬停揭示，绘制位置与完整上缘命中区分别计算，正常及紧凑模式都受表面边界约束。
 
@@ -179,7 +182,7 @@ P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGenera
 `archivedBoards` 提供的原始标题在 Main.qml 归档列表中按纯文本显示。Label 使用稳定看板 ID 定位，保留标题中的标签、实体原文和右侧省略布局。
 
 
-P14l 为 QuickPanelHost 增加只读 selectionChangeNeedsPrune(roles) 判定。只有明确非空且全部属于 ImageUrlRole、IconUrlRole、FaviconUrlRole、PreviewStateRole 的通知可跳过选择快照。ClipboardQuickModel 仅将底层精确单个 PreviewStateRole 映射为这四个公开展示角色，因为刷新预览状态时仍会刷新已请求的图像缓存。空角色、未知或混合角色，以及带通用 ItemRole 的 updateItem 均继续公开全角色更新，保留身份、类型、别名和正文元信息的修剪。结构通知沿用原行为。正式证据与边界见 [P14l 报告](../docs/verification/p14l-presentation-selection-prune.md)。
+P14l 为 QuickPanelHost 增加只读 selectionChangeNeedsPrune(roles) 判定。只有明确非空且全部属于 ImageUrlRole、IconUrlRole、IconAccentColorRole、FaviconUrlRole、PreviewStateRole 的通知可跳过选择快照。ClipboardQuickModel 仅将底层精确单个 PreviewStateRole 映射为这五个公开展示角色，因为刷新预览状态时仍会刷新已请求的图像缓存。空角色、未知或混合角色，以及带通用 ItemRole 的 updateItem 均继续公开全角色更新，保留身份、类型、别名和正文元信息的修剪。结构通知沿用原行为。P14l 原验证报告记录的是本片加入前的四角色基线；P03v 对新增角色的更新映射另有定向契约。
 
 P03o普通浅色正文和链接的局部可用字体选择位于QML tokens/card内，宿主uiFontFamily及全局字体优先序不变。参考合成契约的方法作用域临时注册本机Segoe UI Regular/Semibold，host/engine销毁后移除；记录文件SHA、实际字体与行数、固定渐隐像素A/B和合成滚轮，不改变全局offscreen字体准备器。详见 [P03o报告](../docs/verification/p03o-light-card-polish.md)。
 

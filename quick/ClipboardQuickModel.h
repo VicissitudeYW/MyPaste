@@ -4,6 +4,7 @@
 // update: Keep quick/README.md and application contracts in sync.
 #pragma once
 #include <QAbstractListModel>
+#include <QColor>
 #include <QPointer>
 #include <QVariantMap>
 #include "app/ClipboardBoardSession.h"
@@ -15,7 +16,7 @@ public:
         AliasRole, SourceAppRole, TimeRole, PinnedRole, FavoriteRole, PreviewStateRole,
         ImageUrlRole, IconUrlRole, FaviconUrlRole, ColorRole, DisplayDetailRole, FileCountRole,
         // FileCountRole + 1 is the existing search-result board identity role.
-        CharacterCountRole=FileCountRole+2 };
+        CharacterCountRole=FileCountRole+2, IconAccentColorRole };
     explicit ClipboardQuickModel(ClipboardBoardSession *board,QObject *parent=nullptr,
         std::shared_ptr<ClipboardImageCache> cache={});
     QHash<int,QByteArray> roleNames() const override;
@@ -30,7 +31,7 @@ private:
     QString imageKey(const QString &name,const QString &kind) const;
     QPointer<ClipboardBoardSession> board_;
     std::shared_ptr<ClipboardImageCache> cache_;
-    struct ImageRef { qint64 key=0; QString url; };
+    struct ImageRef { qint64 key=0; QString url; QColor accentColor; };
     QHash<QString,ImageRef> images_;
     QSet<QString> requestedNames_,pendingNames_;
 };

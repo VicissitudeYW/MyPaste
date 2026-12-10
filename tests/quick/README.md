@@ -4,6 +4,10 @@ P04ae 从工具栏移除新建文本与 Paste Stack 按钮；看板加号保留�
 
 P04af 将普通浅色常规布局的 `mainPanelSurface` alpha 从 `#b8f2e6d5`（约 72%）降为 `#9ef2e6d5`（约 62%），暖色 RGB、边框、卡片和其他布局路径不变。复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 核对浅色目标值及浅/深、常规/Compact 多模式契约；offscreen/software 不验证实际 DWM Acrylic 混合。
 
+P03v 在模型契约中以纯蓝合成来源图核对 `iconAccentColor` 由显示图标产生，缺图返回空角色值；真实宿主卡片契约用与 Notes 原本金色不同的蓝色图标核对 22% 头色混合。`tst_cardLightPolish.qml` 另覆盖浅色和深色卡头文字对比度，深色样例明确断言白字，并检查无图标回退、颜色卡、高对比与 Compact 排除。图标强调色角色加入 P14l 的纯展示更新白名单。
+
+P03w 将 Quick 主窗口继承字重改为 `QFont::Medium`，既有本机 PingFang 字体优先策略和其他已安装字体回退保持不变。`quickHostBindsItsOwnFontWithoutChangingWidgets` 同时核对主窗口与搜索框继承 Medium，并确认 Widgets 应用字体未变。
+
 `CardLightPolish::test_sourceIconPrecedenceAndRecovery` 用两张不同色块区分来源图和替代图，在同一张卡上检查缺图、错误 URL、异步加载和恢复，并采样最终类型图形的像素。用 `qmltestrunner -input tests/quick/tst_cardLightPolish.qml CardLightPolish::test_sourceIconPrecedenceAndRecovery` 执行；宿主可用 `--quick-host-smoke` 的三条无图标合成历史核对 Windows 记事本图标。
 
 P03s 在已有六类型面板用例中区分原图和缩略图尺寸，并核验轻载、读取原图后的尺寸提示，以及四种面板模式中的封面和标签。QML 像素用例用蓝、红、绿三段色带区分居中裁切、拉伸和留白，同时检查底角。对照图和运行结果见 [图片卡验证记录](../../docs/verification/p03s-photo-card.md)。
@@ -322,7 +326,7 @@ P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入
 运行 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml -o build/p14k/qt-results.txt,txt`，沿 P14j 相同的 Hidden/offscreen/software、显式插件路径及禁用 QML 磁盘缓存配置。红绿结果与完整应用集成边界见 [P14k 报告](../../docs/verification/p14k-main-entry-motion.md)。
 
 
-P14l 新增 quickPresentationChangesAvoidSelectionSnapshots，50 个数据行分为本板和全局搜索两组。夹具创建真实 ClipboardBoardSession、QuickPanelHost、展示代理与 Main.qml，用仅计数并转发的 selectionEntries 包装统计真实快照调用和返回行数，角色分类仍转发实际 C++ 宿主。展示行检查图像 URL、组合 URL、公开预览状态和正常源模型 setPreviewState 的通知继续交付，快照调用与扫描行数均为零，选中集、anchor、lead 和 current 保持一致。保守场景覆盖空、未知、混合、身份、类型、别名、正文角色，带 ItemRole 的缩略图更新，以及源空/未知/混合通知和五类结构通知。真实身份变更、类型退出、移除和 reset 会修剪选择，移动后的 current 按最新双键快照定位。独立 profile 的 Hidden/offscreen/software 精确过滤为 MPASTE_APPLICATION_CONTRACTS_FILTER=quickPresentationChangesAvoidSelectionSnapshots，红绿和相邻 P05f/P05h/P06f 记录见 [P14l 报告](../../docs/verification/p14l-presentation-selection-prune.md)。
+P14l 新增 quickPresentationChangesAvoidSelectionSnapshots，50 个数据行分为本板和全局搜索两组。夹具创建真实 ClipboardBoardSession、QuickPanelHost、展示代理与 Main.qml，用仅计数并转发的 selectionEntries 包装统计真实快照调用和返回行数，角色分类仍转发实际 C++ 宿主。展示行检查图像 URL、图标强调色、favicon、公开预览状态和正常源模型 setPreviewState 的通知继续交付，快照调用与扫描行数均为零，选中集、anchor、lead 和 current 保持一致，见 P03v 对新增角色的定向复验。其余保守场景覆盖空、未知、混合、身份、类型、别名、正文角色，带 ItemRole 的缩略图更新，以及源空/未知/混合通知和五类结构通知。真实身份变更、类型退出、移除和 reset 会修剪选择，移动后的 current 按最新双键快照定位。独立 profile 的 Hidden/offscreen/software 精确过滤为 MPASTE_APPLICATION_CONTRACTS_FILTER=quickPresentationChangesAvoidSelectionSnapshots，历史基线与原边界见 [P14l 报告](../../docs/verification/p14l-presentation-selection-prune.md)。
 
 P03i 新增独立 Qt Quick Test 文件 `tst_toolbarSearchWidth.qml`，相对导入真实 PanelToolbar、PanelTokens 和 PanelIcon。36 个数据行覆盖四套普通/合成高对比色板，600/300/216 DIP、短看板名与合法40字符长名、搜索正文可见像素与几何、清除及Return单次派发、窄窗Tab揭示与Space切板，以及缩放宽度和重命名后的查询保持。另检查216 DIP空搜索时History与Board A完整显示，含初始化清理共38项。
 

@@ -475,15 +475,34 @@ class ApplicationContracts : public QObject {
     Q_OBJECT
 private slots:
 // input: Real Quick models and Main.qml with counted safe-host snapshot calls.
-// output: Conservative data-role selection pruning and source-role mapping contracts.
+// output: Cached app-icon accent colors and conservative display-role selection pruning.
 // pos: Included in ApplicationContracts private slots; isolated synthetic profiles only.
 // update: Keep tests/quick/README.md and the P14l verification report in sync.
 #ifdef MPASTE_ENABLE_QUICK_UI
+    void quickModelPublishesAccentFromTheDisplayedSourceIcon() {
+        ClipboardBoardSession board("P03v-icon-accent-" + QUuid::createUuid().toString(QUuid::Id128));
+        auto withIcon = sample("blue-icon", QStringLiteral("Synthetic icon source"));
+        QImage icon(24, 24, QImage::Format_ARGB32);
+        icon.fill(QColor("#2563eb"));
+        withIcon.setIcon(QPixmap::fromImage(icon));
+        QVERIFY(board.appendLoaded(withIcon));
+        QVERIFY(board.appendLoaded(sample("missing-icon", QStringLiteral("No app icon"))));
+
+        ClipboardQuickModel model(&board);
+        const int accentRole = model.roleNames().key("iconAccentColor", -1);
+        QCOMPARE(accentRole, ClipboardQuickModel::IconAccentColorRole);
+        QCOMPARE(model.data(model.index(0, 0), accentRole).toString(), QString());
+        model.ensurePreview(QStringLiteral("blue-icon"));
+        QCOMPARE(model.data(model.index(0, 0), accentRole).toString(), QStringLiteral("#2563eb"));
+        model.ensurePreview(QStringLiteral("missing-icon"));
+        QCOMPARE(model.data(model.index(1, 0), accentRole).toString(), QString());
+    }
+
     void quickPresentationChangesAvoidSelectionSnapshots_data() {
         QTest::addColumn<QString>("change");
         QTest::addColumn<bool>("global");
         for (bool global : {false, true}) {
-            for (const auto &change : {"image", "icon", "favicon", "images", "preview",
+            for (const auto &change : {"image", "icon", "icon-accent", "favicon", "images", "preview",
                                       "empty", "unknown", "mixed", "item-id", "content-type",
                                       "alias", "preview-text", "source-preview", "source-empty",
                                       "source-unknown", "source-mixed", "source-thumbnail-item",
@@ -572,10 +591,12 @@ private slots:
         const QModelIndex first = host.displayModel()->index(0, 0);
         QList<int> roles;
         const auto imageRoles = QList<int>{ClipboardQuickModel::ImageUrlRole,
-            ClipboardQuickModel::IconUrlRole, ClipboardQuickModel::FaviconUrlRole};
+            ClipboardQuickModel::IconUrlRole, ClipboardQuickModel::IconAccentColorRole,
+            ClipboardQuickModel::FaviconUrlRole};
         bool presentationOnly = true;
         if (change == "image") roles = {ClipboardQuickModel::ImageUrlRole};
         else if (change == "icon") roles = {ClipboardQuickModel::IconUrlRole};
+        else if (change == "icon-accent") roles = {ClipboardQuickModel::IconAccentColorRole};
         else if (change == "favicon") roles = {ClipboardQuickModel::FaviconUrlRole};
         else if (change == "images") roles = imageRoles;
         else if (change == "preview") roles = {ClipboardQuickModel::PreviewStateRole};
@@ -5097,6 +5118,8 @@ private slots:
         const QStringList ids{"p03l-map","p03l-link","p03l-text","p03l-photo","p03l-book"};
         const QStringList sources{"Maps","Safari","Notes","Photos","Books"};
         const QStringList targetColors{"#34c759","#0088ff","#f2b600","#ff383c","#ff8d28"};
+        QStringList iconColors = targetColors;
+        iconColors[2] = QStringLiteral("#2563eb"); // Verify that the Notes header borrows some of its real icon color.
         QMap<QString,QMap<QString,QByteArray>> originalMime;
         int sourceIndex=0;
         for(auto item:{map,link,text,photo,book}) {
@@ -5105,7 +5128,7 @@ private slots:
             QPainter painter(&icon); painter.setRenderHint(QPainter::Antialiasing);
             painter.setPen(Qt::NoPen); painter.setBrush(QColor("#fffdf7"));
             painter.drawRoundedRect(QRectF(4,4,56,56),10,10);
-            painter.setPen(QPen(QColor(targetColors.at(sourceIndex)),5));
+            painter.setPen(QPen(QColor(iconColors.at(sourceIndex)),5));
             if(sourceIndex%2) painter.drawEllipse(QRectF(16,16,32,32));
             else { painter.drawLine(17,21,47,21); painter.drawLine(17,32,47,32); painter.drawLine(17,43,40,43); }
             painter.end(); item.setIcon(icon); item.setSourceApp(sources.at(sourceIndex++));
@@ -5181,6 +5204,17 @@ private slots:
             auto *sourceIcon=visualItem(card,"cardSourceAppIcon"); QVERIFY(sourceIcon);
             QTRY_COMPARE(sourceIcon->property("status").toInt(),1);
             QVERIFY(sourceIcon->isVisible() && !visibleSceneRect(sourceIcon).isEmpty());
+            const QColor iconAccent(card->property("appIconAccent").toString());
+            QVERIFY(iconAccent.isValid());
+            const QColor baseHeader(targetColors.at(i));
+            const QColor expectedHeader = QColor::fromRgbF(baseHeader.redF() * 0.78 + iconAccent.redF() * 0.22,
+                baseHeader.greenF() * 0.78 + iconAccent.greenF() * 0.22,
+                baseHeader.blueF() * 0.78 + iconAccent.blueF() * 0.22);
+            const QColor actualHeader = card->property("headerColor").value<QColor>();
+            QVERIFY(qAbs(actualHeader.red() - expectedHeader.red()) <= 1);
+            QVERIFY(qAbs(actualHeader.green() - expectedHeader.green()) <= 1);
+            QVERIFY(qAbs(actualHeader.blue() - expectedHeader.blue()) <= 1);
+            if (i == 2) QVERIFY(iconAccent.blue() > iconAccent.red());
             QVERIFY(type->isVisible() && !visibleSceneRect(type).isEmpty());
             QVERIFY(time->isVisible() && !visibleSceneRect(time).isEmpty());
             QVERIFY(viewport->isVisible() && !visibleSceneRect(viewport).isEmpty());
@@ -5192,6 +5226,7 @@ private slots:
             QJsonObject entry{{"id",ids.at(i)},{"source",sources.at(i)},{"card",rectJson(itemRect(card))},
                 {"header",rectJson(itemRect(header))},{"viewport",rectJson(itemRect(viewport))},
                 {"sourceIcon",rectJson(itemRect(sourceIcon))},{"headerColor",card->property("headerColor").value<QColor>().name()},
+                {"iconAccent",iconAccent.name()},
                 {"typeFontFamily",typeFont.family()},{"typeFontResolvedFamily",QFontInfo(typeFont).family()},
                 {"typeFontPixelSize",typeFont.pixelSize()},{"timeFontPixelSize",timeFont.pixelSize()},
                 {"typeBaselineY",type->mapToScene(QPointF(0,type->baselineOffset())).y()},
@@ -5320,7 +5355,6 @@ private slots:
                 const auto *card=renderedCards.at(i);
                 QVERIFY(qAbs(card->width()-255)<=0.5);
                 QVERIFY(qAbs(card->property("headerHeight").toReal()-56)<=0.5);
-                QCOMPARE(card->property("headerColor").value<QColor>(),QColor(targetColors.at(i)));
                 if(i!=2 && i!=3) {
                     const auto entry=cards.at(i).toObject();
                     QCOMPARE(entry.value("linkTitleFontPixelSize").toInt(),15);
@@ -7204,8 +7238,10 @@ private slots:
         QVERIFY(!family.isEmpty());
         QVERIFY(QFontDatabase::families().contains(family));
         QCOMPARE(host.window()->property("font").value<QFont>().family(),family);
+        QCOMPARE(host.window()->property("font").value<QFont>().weight(),QFont::Medium);
         auto *search=host.window()->findChild<QQuickItem*>("searchField"); QVERIFY(search);
         QCOMPARE(search->property("font").value<QFont>().family(),family);
+        QCOMPARE(search->property("font").value<QFont>().weight(),QFont::Medium);
         QCOMPARE(QApplication::font(),widgetsFont);
     }
     void quickHostRestoresBottomGeometryAfterShowing() {

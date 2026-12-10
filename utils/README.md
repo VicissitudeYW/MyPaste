@@ -61,7 +61,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 
 - `ClipboardMonitor.h` / `ClipboardMonitor.cpp`：系统剪贴板监听与采集逻辑。`isPrivateCopy` 在读取或记录日志之前拦下不该进历史的复制：密码管理器的“敏感”标记（`x-kde-passwordManagerHint=secret`；Windows 上还有 `ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore` 和值为 0 的 `CanIncludeInClipboardHistory`），以及忽略列表里的来源应用。
 - `HotKeyManager.h` / `HotKeyManager.cpp`：全局快捷键注册与管理；Windows 将 Qt 键值映射为虚拟键码，F1–F24 和常见导航键显式映射，其他可打印字符按当前键盘布局解析，不支持的键拒绝注册。
-- `MPasteSettings.h` / `MPasteSettings.cpp`：运行配置、持久化设置与默认值管理；Windows 新配置默认使用 `Ctrl+Win+Shift+V`，其他平台保留 `Alt+Q`。用户可在设置中修改。`privacy/skipSensitive`（默认开）与 `privacy/ignoredApps`（默认预填 Bitwarden、KeePassXC、KeePass、1Password，按来源应用名不区分大小写匹配）；`privacy/excludeFromCapture`（默认关）控制 Windows 窗口捕获排除。`localWriting/enabled` 默认关闭，`localWriting/enginePath` 与 `localWriting/modelPath` 保存用户选择的本地引擎和模型绝对路径，配置校验与应用由共享 `LocalWritingService` 处理。
+- `MPasteSettings.h` / `MPasteSettings.cpp`：运行配置、持久化设置与默认值管理；Windows 新配置默认使用 `Win+Alt+V`，升级时仅将旧默认 `Ctrl+Win+Shift+V` 自动迁移；其他平台保留 `Alt+Q`。用户自定义值保持原样。`privacy/skipSensitive`（默认开）与 `privacy/ignoredApps`（默认预填 Bitwarden、KeePassXC、KeePass、1Password，按来源应用名不区分大小写匹配）；`privacy/excludeFromCapture`（默认关）控制 Windows 窗口捕获排除。`localWriting/enabled` 默认关闭，`localWriting/enginePath` 与 `localWriting/modelPath` 保存用户选择的本地引擎和模型绝对路径，配置校验与应用由共享 `LocalWritingService` 处理。
 - `WindowCaptureExclusion.h` / `WindowCaptureExclusion.cpp`：跟踪应用顶层 Qt 窗口并将屏幕捕获可见性偏好应用到 Windows 原生窗口。
 - `ThemeManager.h` / `ThemeManager.cpp`：统一管理应用主题切换、调色板更新与 QSS token 替换。
 - `IconResolver.h` / `IconResolver.cpp`：解析亮色 / 暗色图标资源并提供主题化图标。

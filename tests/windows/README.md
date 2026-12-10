@@ -28,6 +28,8 @@ P01e手工验收设施：`ManualPasteProfile`仅编入Windows测试应用。`--p
 
 `profile_tests`覆盖手工/自动模式开关与参数隔离；`verify.ps1`新增实际应用非法组合、无测试宏的RuntimeProfile拒绝手工模式、离屏准备与重复准备文件哈希不变。`manual.ps1 -PrepareOnly`验证脚本的真实子进程环境及4样本/设置。以上均不能替代真实桌面验收，手工指南见 [P01e](../../docs/verification/p01e-publication-recovery.md)。
 
+`profile_tests::windowsShortcutDefaultMigratesOnlyLegacyDefault` 使用三个独立合成 profile 检查 Windows 新默认 `Win+Alt+V`、旧默认 `Ctrl+Win+Shift+V` 的精确迁移及自定义组合保留，并读回实际持久化值；不注册桌面热键或注入按键。
+
 P01d `PublicationContract.h` 在默认fixture中运行真实 `ClipboardPasteController` 和MIME导出，仅将发布及monitor生命周期替换为内存边界；正常控制器的 `clipboard-write-blocked` 断言仍在。覆盖发布拒绝返回false、旧成功标记/失败guard清理、立即重连、成功/纯文本MIME和禁用不调用发布，不访问系统剪贴板。该边界回归与显式系统模式的真实Qt发布结果分别汇报。
 
 默认fixture还通过真实board双击slot和应用控制器，在禁止系统发布时等待失败完成，验证零pastingStarted、面板仍可见、列表顺序及所选合成文件完整字节不变。`pasteRequested` 现在表示意图，不能作为发布成功。
