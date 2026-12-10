@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P03r 将 Notepad、Edge 和 Explorer 的系统图标交给仅接收消息的窗口，连续两次从生产取图入口复制像素并与原图逐像素比较，再送入已有卡头契约。夹具不启动这些应用、不读取系统剪贴板；非 Windows 仍使用原主题图标路径。
+
 P03q 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 输出同一组四模式卡片截图，并断言浅色普通布局的共享表面 token 保持原值、主面板专用 token 使用暖色。Windows 截图夹具从本机 Notepad、Edge 和 Explorer 可执行文件读取应用图标；Edge 同时搜索用户级 `%LOCALAPPDATA%` 安装位置。契约要求每张卡的真实来源图标可见且通用回退图标隐藏，MyPaste 样本读取应用资源中的 SVG 图标。图片卡片读取固定原创照片 `tests/quick/fixtures/p03q-coast.png`，避免使用几何占位图或真实剪贴板内容。Windows 系统图标版本可能随安装更新而变化。该方法继续使用隔离 profile、hidden/offscreen/software，故不能验证 Windows Acrylic 背景模糊或硬件投影。
 
 P03l 新增 `cardsMatchLightReferenceGeometryAndContent`，在普通浅色、1720×368 DIP 的真实 Quick 宿主中使用固定 UTC 时间及已安装的宿主 `uiFontFamily`。五张合成卡按 Maps、Safari、Notes、Photos、Books 的参考顺序排列；Notes 使用参考图中可确认的英文正文，其余缩略图与来源图标均由 QPainter 原创绘制，不嵌入参考截图。链接实际经过模型和图片 provider 进入有媒体布局，图片保留 PreserveAspectFit。原有六类型、字面标记、无媒体链接和四边回归样本及断言不变。

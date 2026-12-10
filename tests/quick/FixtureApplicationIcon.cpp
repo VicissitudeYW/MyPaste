@@ -1,5 +1,5 @@
 // input: A synthetic source application identity, Qt resources and native shell icon APIs.
-// output: Real application icons for isolated Quick screenshots without hand-drawn glyphs.
+// output: Real application icons for isolated Quick screenshots; Windows fixtures exercise the production window lookup.
 // pos: Quick contract fixture support.
 // update: Keep tests/quick/README.md and the matching visual slice report in sync.
 #include "FixtureApplicationIcon.h"
@@ -16,6 +16,26 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <shellapi.h>
+#include "utils/PlatformRelated.h"
+
+namespace {
+QPixmap captureWindowIcon(HICON icon) {
+    // A message-only window can lend a real icon without showing or activating any app.
+    const HWND source = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
+                                        HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!source) return {};
+    SendMessageW(source, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
+    const QImage expected = QPixmap::fromImage(QImage::fromHICON(icon)).toImage();
+    const auto id = reinterpret_cast<WId>(source);
+    const QPixmap first = PlatformRelated::getWindowIcon(id);
+    const QPixmap second = PlatformRelated::getWindowIcon(id);
+    SendMessageW(source, WM_SETICON, ICON_BIG, 0);
+    DestroyWindow(source);
+    if (expected.isNull() || first.toImage() != expected || second.toImage() != expected)
+        return {};
+    return first;
+}
+}
 #endif
 
 QPixmap fixtureApplicationIcon(const QString &sourceApp) {
@@ -42,7 +62,7 @@ QPixmap fixtureApplicationIcon(const QString &sourceApp) {
         const auto path = reinterpret_cast<LPCWSTR>(candidate.utf16());
         HICON icon = nullptr;
         if (ExtractIconExW(path, 0, &icon, nullptr, 1) < 1 || !icon) continue;
-        const QPixmap pixmap = QPixmap::fromImage(QImage::fromHICON(icon));
+        const QPixmap pixmap = captureWindowIcon(icon);
         DestroyIcon(icon);
         if (!pixmap.isNull()) return pixmap;
     }

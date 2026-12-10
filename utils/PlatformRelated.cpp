@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: Windows 固定目标粘贴会话入口、X11 操作和 GNOME Wayland 图标/焦点/粘贴桥接。
+// output: Windows 来源图标快照与固定目标粘贴会话入口、X11 操作和 GNOME Wayland 图标/焦点/粘贴桥接。
 // pos: utils 层中的 PlatformRelated 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -261,6 +261,7 @@ bool PlatformRelated::revealInFileManager(const QList<QUrl> &urls) {
 #include <shellapi.h>
 #include <shlobj.h>
 #include <objbase.h>
+#include <QImage>
 #include <QPixmap>
 #include <QWindow>
 #include <QGuiApplication>
@@ -485,101 +486,39 @@ QString WinUtils::getWindowAppNameWin32(HWND hwnd) {
 }
 
 QPixmap WinUtils::getWindowIconWin32(HWND hwnd) {
-    if (!hwnd) {
-        return QPixmap(":/resources/resources/unknown.svg");
+    if (!hwnd) return {};
+
+    // Both WM_GETICON and the window class lend their icon. Only copy its pixels.
+    for (const WPARAM size : {ICON_BIG, ICON_SMALL}) {
+        DWORD_PTR result = 0;
+        if (SendMessageTimeoutW(hwnd, WM_GETICON, size, 0, SMTO_ABORTIFHUNG, 1000, &result) && result) {
+            const QImage image = QImage::fromHICON(reinterpret_cast<HICON>(result));
+            if (!image.isNull()) return QPixmap::fromImage(image);
+        }
     }
-
-    // 优先获取窗口的大图标
-    HICON hIcon = nullptr;
-    bool ownedIcon = false;  // 标记图标句柄是否需要在结束时释放
-    SendMessageTimeout(hwnd, WM_GETICON, ICON_BIG, 0, SMTO_ABORTIFHUNG, 1000, (PDWORD_PTR)&hIcon);
-    if (hIcon) ownedIcon = true;
-
-    // 如果没有大图标，再尝试获取小图标
-    if (!hIcon) {
-        SendMessageTimeout(hwnd, WM_GETICON, ICON_SMALL, 0, SMTO_ABORTIFHUNG, 1000, (PDWORD_PTR)&hIcon);
-        if (hIcon) ownedIcon = true;
-    }
-
-    if (!hIcon) {
-        hIcon = (HICON)GetClassLongPtr(hwnd, GCLP_HICON);
-    }
-
-    if (!hIcon) {
-        hIcon = (HICON)GetClassLongPtr(hwnd, GCLP_HICONSM);
-    }
-
-    // Fallback: extract icon from the process executable file.
-    if (!hIcon) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(hwnd, &pid);
-        if (pid) {
-            HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-            if (hProc) {
-                WCHAR exePath[MAX_PATH] = {};
-                DWORD pathLen = MAX_PATH;
-                if (QueryFullProcessImageNameW(hProc, 0, exePath, &pathLen) && pathLen > 0) {
-                    HICON exeIcon = nullptr;
-                    if (ExtractIconExW(exePath, 0, &exeIcon, nullptr, 1) >= 1 && exeIcon) {
-                        hIcon = exeIcon;
-                        ownedIcon = true;
-                    }
-                }
-                CloseHandle(hProc);
-            }
+    for (const int index : {GCLP_HICON, GCLP_HICONSM}) {
+        const auto icon = reinterpret_cast<HICON>(GetClassLongPtrW(hwnd, index));
+        if (icon) {
+            const QImage image = QImage::fromHICON(icon);
+            if (!image.isNull()) return QPixmap::fromImage(image);
         }
     }
 
-    if (!hIcon) {
-        return QPixmap();
-    }
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (!pid) return {};
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return {};
+    WCHAR path[MAX_PATH];
+    DWORD length = MAX_PATH;
+    const bool havePath = QueryFullProcessImageNameW(process, 0, path, &length) && length > 0;
+    CloseHandle(process);
+    if (!havePath) return {};
 
-    // 读取图标位图信息
-    ICONINFO iconInfo;
-    if (!GetIconInfo(hIcon, &iconInfo)) {
-        return QPixmap();
-    }
-
-    // 获取图标位图尺寸
-    BITMAP bm;
-    GetObject(iconInfo.hbmColor, sizeof(BITMAP), &bm);
-
-    // 创建屏幕 DC 和兼容内存 DC
-    HDC screenDC = GetDC(0);
-    HDC memDC = CreateCompatibleDC(screenDC);
-
-    // 创建兼容位图并选入内存 DC
-    HBITMAP hBitmap = CreateCompatibleBitmap(screenDC, bm.bmWidth, bm.bmHeight);
-    HGDIOBJ oldBitmap = SelectObject(memDC, hBitmap);
-
-    // 将图标绘制到位图上
-    DrawIcon(memDC, 0, 0, hIcon);
-
-    // 从位图像素构造 QImage，再转换为 QPixmap
-    BITMAPINFO bmi;
-    ZeroMemory(&bmi, sizeof(BITMAPINFO));
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = bm.bmWidth;
-    bmi.bmiHeader.biHeight = -bm.bmHeight; // 负高度表示自顶向下的位图
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    QImage image(bm.bmWidth, bm.bmHeight, QImage::Format_ARGB32_Premultiplied);
-    GetDIBits(memDC, hBitmap, 0, bm.bmHeight, image.bits(), &bmi, DIB_RGB_COLORS);
-
-    // 清理 GDI 资源
-    SelectObject(memDC, oldBitmap);
-    DeleteObject(hBitmap);
-    DeleteDC(memDC);
-    ReleaseDC(0, screenDC);
-    DeleteObject(iconInfo.hbmColor);
-    DeleteObject(iconInfo.hbmMask);
-
-    if (ownedIcon) {
-        DestroyIcon(hIcon);
-    }
-
+    HICON extracted = nullptr;
+    if (ExtractIconExW(path, 0, &extracted, nullptr, 1) != 1 || !extracted) return {};
+    const QImage image = QImage::fromHICON(extracted);
+    DestroyIcon(extracted);
     return QPixmap::fromImage(image);
 }
 

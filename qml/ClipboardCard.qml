@@ -1,5 +1,5 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Source-colored cards with full-height app icons, fitted media, readable captions and display-only text counts.
+// output: Source-colored cards with integrated app icons, fitted media, readable captions and display-only text counts.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -723,6 +723,7 @@ Rectangle {
         Item {
             id: sourceIconSlot
             readonly property int iconExtent: card.coloredHeader ? Math.round(card.headerHeight) : 22
+            readonly property bool integrated: card.lightReferenceLayout && !card.shortCard && !card.swatch
             Layout.preferredWidth: iconExtent
             Layout.minimumWidth: iconExtent
             Layout.maximumWidth: iconExtent
@@ -730,6 +731,14 @@ Rectangle {
             Layout.minimumHeight: iconExtent
             Layout.maximumHeight: iconExtent
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+            Rectangle {
+                anchors.fill: parent
+                visible: sourceIconSlot.integrated && sourceAppIcon.status === Image.Ready
+                color: card.cardBaseColor
+                radius: 8
+                topRightRadius: card.radius
+                bottomRightRadius: 0
+            }
             Image {
                 id: sourceAppIcon
                 readonly property int iconExtent: Math.round(width)
@@ -738,6 +747,8 @@ Rectangle {
                 // A 6 DIP top/right inset keeps opaque icons inside the rounded corner.
                 anchors.topMargin: card.coloredHeader ? 6 : 0
                 anchors.rightMargin: card.coloredHeader ? 6 : 0
+                anchors.leftMargin: sourceIconSlot.integrated ? 6 : 0
+                anchors.bottomMargin: sourceIconSlot.integrated ? 6 : 0
                 source: entry.iconUrl
                 visible: status === Image.Ready
                 sourceSize: Qt.size(iconExtent, iconExtent)
