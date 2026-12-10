@@ -1,5 +1,5 @@
 // input: Depends on LocalSaver.h, Qt serialization primitives, and clipboard item metadata/MIME payloads.
-// output: Persistence, exact MIME, complete-directory related privacy reads and external search.
+// output: Persistence, exact MIME, bounded photo-card size hints, related privacy reads and external search.
 // pos: Data-layer persistence implementation responsible for durable item storage and current-format reload.
 // update: If I change, update this header block and my folder README.md.
 // note: Preserve alias/pin metadata, avoid empty MIME payloads when rehydrating, and use shared card preview metrics.
@@ -10,6 +10,7 @@
 #include "LocalSaver.h"
 
 #include "CardPreviewMetrics.h"
+#include "ClipboardItemImageDecoder.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -798,7 +799,7 @@ bool readByteArrayWithLimit(QDataStream &in, quint32 maxBytes, QByteArray *out) 
 
 // Validate the QString allocation before letting QDataStream materialize a
 // format name. MIME payload bytes remain on disk, including deduplicated blobs.
-bool readBoundedMimeHeader(QDataStream &in, QFile &file, QString &format,
+bool readBoundedMimeHeader(QDataStream &in, QIODevice &file, QString &format,
                            quint32 &dataIndex, quint32 &dataSize) {
     const qint64 entryPosition = file.pos();
     quint32 stringBytes = 0;
@@ -1721,13 +1722,26 @@ ClipboardItem LocalSaver::loadFromRawData(const QByteArray &rawData) {
 }
 
 namespace {
-QColor readColorHint(QDataStream &in, quint64 mimeOffset) {
+bool isStoredImageFormat(const QString &format) {
+    if (ContentClassifier::preferredImageFormats().contains(format) || format.startsWith(QStringLiteral("image/")))
+        return true;
+    if (!format.startsWith(QStringLiteral("application/x-qt-windows-mime;value=\""))) return false;
+    for (const auto *value : {"PNG", "JFIF", "GIF", "DIB", "Bitmap"})
+        if (format.contains(QLatin1String(value))) return true;
+    return false;
+}
+
+QVariant readDisplayHint(QDataStream &in, quint64 mimeOffset, ContentType type) {
     QIODevice *device = in.device();
     if (!device || device->isSequential() || mimeOffset > quint64(device->size())
         || !device->seek(static_cast<qint64>(mimeOffset))) return {};
 
     quint32 count = 0;
     in >> count;
+    // Light image rows inspect only header prefixes in the already-open stream.
+    // An unusual format or a large EXIF block may leave the optional badge empty.
+    int imageBudget = ClipboardImageDecoder::kSizeHintBytes;
+    if (type == Image) count = qMin(count, 64u);
     struct BlobLocation {
         qint64 offset = 0;
         quint32 size = 0;
@@ -1737,8 +1751,7 @@ QColor readColorHint(QDataStream &in, quint64 mimeOffset) {
         QString format;
         quint32 dataIndex = 0;
         quint32 size = 0;
-        in >> format >> dataIndex >> size;
-        if (in.status() != QDataStream::Ok || format.isEmpty()
+        if (!readBoundedMimeHeader(in, *device, format, dataIndex, size)
             || dataIndex > quint32(blobs.size())) return {};
 
         const bool hasPayload = size != 0 && size != 0xFFFFFFFF;
@@ -1752,7 +1765,21 @@ QColor readColorHint(QDataStream &in, quint64 mimeOffset) {
         if (dataIndex == quint32(blobs.size())) blobs.append(location);
         else if (hasPayload) blobs[static_cast<qsizetype>(dataIndex)] = location;
 
-        if (format == QStringLiteral("application/x-color")) {
+        if (type == Image && location.size && isStoredImageFormat(format)) {
+            const qint64 here = device->pos();
+            if (!device->seek(location.offset)) return {};
+            const auto prefix = device->read(qMin(location.size, quint32(qMin(256, imageBudget))));
+            imageBudget -= int(prefix.size());
+            QSize pixels = probeImageSizeFromBytes(prefix);
+            if (pixels.isEmpty() && quint32(prefix.size()) < location.size && imageBudget > 0) {
+                const auto rest = device->read(qMin(location.size - quint32(prefix.size()), quint32(imageBudget)));
+                imageBudget -= int(rest.size());
+                pixels = probeImageSizeFromBytes(prefix + rest);
+            }
+            if (!pixels.isEmpty()) return pixels;
+            if (!imageBudget || !device->seek(here)) return {};
+        }
+        if (type == Color && format == QStringLiteral("application/x-color")) {
             // Normal Qt color payloads are short ASCII color strings. Retain only
             // file ranges for other formats, including deduplicated predecessors.
             constexpr quint32 kMaxColorPayloadBytes = 256;
@@ -1877,7 +1904,8 @@ ClipboardItem loadFromStreamLight(QDataStream &in, const QString &filePath, bool
         header.normalizedText,
         header.normalizedUrls,
         !header.thumbnail.isNull());
-    if (effectiveType == Color) item.setColorHint(readColorHint(in, header.mimeDataOffset));
+    if (effectiveType == Color) item.setColorHint(readDisplayHint(in, header.mimeDataOffset, Color).value<QColor>());
+    if (effectiveType == Image) item.setImagePixelSizeHint(readDisplayHint(in, header.mimeDataOffset, Image).toSize());
 
     return item;
 }
@@ -2115,27 +2143,7 @@ bool LocalSaver::loadMimePayloads(const QString &filePath,
         }
 
         const bool wantsHtml = htmlOut && htmlBytes.isEmpty() && format == QStringLiteral("text/html");
-        // Match standard image MIME types as well as Windows clipboard
-        // wrappers like application/x-qt-windows-mime;value="PNG".
-        bool isImageFormat = false;
-        if (imageOut && imageBytes.isEmpty()) {
-            isImageFormat = ContentClassifier::preferredImageFormats().contains(format)
-                || format.startsWith(QStringLiteral("image/"));
-            if (!isImageFormat && format.startsWith(QStringLiteral("application/x-qt-windows-mime;value=\""))) {
-                static const QStringList winImageValues = {
-                    QStringLiteral("PNG"), QStringLiteral("JFIF"),
-                    QStringLiteral("GIF"), QStringLiteral("DIB"),
-                    QStringLiteral("Bitmap"),
-                };
-                for (const QString &val : winImageValues) {
-                    if (format.contains(val)) {
-                        isImageFormat = true;
-                        break;
-                    }
-                }
-            }
-        }
-        const bool wantsImage = isImageFormat;
+        const bool wantsImage = imageOut && imageBytes.isEmpty() && isStoredImageFormat(format);
         const bool shouldRead = wantsHtml || wantsImage;
 
         QByteArray data;

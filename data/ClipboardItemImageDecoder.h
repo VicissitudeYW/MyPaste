@@ -1,5 +1,5 @@
 // input: QMimeData payloads containing image data in various formats.
-// output: Decoded QPixmap images and raw image byte extraction.
+// output: Decoded pixmaps, raw image bytes and bounded original-size hints.
 // pos: Data-layer image decoding utilities extracted from ClipboardItem.
 // update: If I change, update this header block and my folder README.md.
 #ifndef MPASTE_CLIPBOARDITEMIMAGEDECODER_H
@@ -12,6 +12,9 @@
 class QMimeData;
 
 namespace ClipboardImageDecoder {
+
+constexpr int kSizeHintBytes = 16 * 1024;
+QSize boundedSizeHint(const QByteArray &bytes);
 
 QPixmap decodePixmapFromMimeData(const QMimeData *mimeData);
 void materializeCanonicalImage(QMimeData *mimeData, const QPixmap &pixmap);

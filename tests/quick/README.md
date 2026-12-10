@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P03s 在已有六类型面板用例中区分原图和缩略图尺寸，并核验轻载、读取原图后的尺寸提示，以及四种面板模式中的封面和标签。QML 像素用例用蓝、红、绿三段色带区分居中裁切、拉伸和留白，同时检查底角。对照图和运行结果见 [图片卡验证记录](../../docs/verification/p03s-photo-card.md)。
+
 P03r 将 Notepad、Edge 和 Explorer 的系统图标交给仅接收消息的窗口，连续两次从生产取图入口复制像素并与原图逐像素比较，再送入已有卡头契约。夹具不启动这些应用、不读取系统剪贴板；非 Windows 仍使用原主题图标路径。
 
 P03q 复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 输出同一组四模式卡片截图，并断言浅色普通布局的共享表面 token 保持原值、主面板专用 token 使用暖色。Windows 截图夹具从本机 Notepad、Edge 和 Explorer 可执行文件读取应用图标；Edge 同时搜索用户级 `%LOCALAPPDATA%` 安装位置。契约要求每张卡的真实来源图标可见且通用回退图标隐藏，MyPaste 样本读取应用资源中的 SVG 图标。图片卡片读取固定原创照片 `tests/quick/fixtures/p03q-coast.png`，避免使用几何占位图或真实剪贴板内容。Windows 系统图标版本可能随安装更新而变化。该方法继续使用隔离 profile、hidden/offscreen/software，故不能验证 Windows Acrylic 背景模糊或硬件投影。

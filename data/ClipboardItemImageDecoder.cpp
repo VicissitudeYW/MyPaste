@@ -1,11 +1,12 @@
 // input: QMimeData payloads containing image data in various formats.
-// output: Decoded QPixmap images and raw image byte extraction.
+// output: Decoded pixmaps, raw image bytes and bounded original-size hints.
 // pos: Data-layer image decoding utilities extracted from ClipboardItem.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItemImageDecoder.h"
 
 #include <QBuffer>
 #include <QImage>
+#include <QImageReader>
 #include <QMimeData>
 #include <QStringList>
 #include <QVariant>
@@ -13,6 +14,13 @@
 #include "ContentClassifier.h"
 
 namespace ClipboardImageDecoder {
+
+QSize boundedSizeHint(const QByteArray &bytes) {
+    QBuffer header;
+    header.setData(bytes.left(kSizeHintBytes));
+    if (bytes.isEmpty() || !header.open(QIODevice::ReadOnly)) return {};
+    return QImageReader(&header).size();
+}
 
 QPixmap decodePixmapFromMimeData(const QMimeData *mimeData) {
     if (!mimeData) {

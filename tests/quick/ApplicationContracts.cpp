@@ -1,4 +1,4 @@
-// input: Shared application/session and QML adapter using an isolated profile.
+// input: Shared application/session, QML adapter and synthetic fixtures including distinct original and thumbnail sizes, using an isolated profile.
 // output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference and four-mode type geometry and font evidence with an original photographic fixture, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
@@ -5366,6 +5366,18 @@ private slots:
         const QImage pixels(fixturePath);
         QVERIFY2(!pixels.isNull(), "Missing the fixed P03q photo thumbnail fixture");
         QMimeData photo; photo.setImageData(pixels); ClipboardItem image(QPixmap(),&photo); image.setName("image"); image.setThumbnail(QPixmap::fromImage(pixels));
+        // A history card gets the original size, never the reduced thumbnail's,
+        // and reading this display hint leaves the original MIME unloaded.
+        QTemporaryDir photoDir; QVERIFY(photoDir.isValid());
+        const QString photoPath = photoDir.filePath("image.mpaste");
+        LocalSaver photoSaver;
+        QVERIFY(photoSaver.saveToFile(image, photoPath, pixels.scaledToWidth(160)));
+        auto lightPhoto = photoSaver.loadFromFileLight(photoPath);
+        QVERIFY(!lightPhoto.isMimeDataLoaded());
+        QCOMPARE(lightPhoto.knownImagePixelSize(), pixels.size());
+        lightPhoto.ensureMimeDataLoaded();
+        QVERIFY(lightPhoto.isMimeDataLoaded());
+        QCOMPARE(lightPhoto.knownImagePixelSize(), pixels.size());
         QMimeData urls; urls.setUrls({QUrl::fromLocalFile("C:/synthetic/设计规范.pdf"),QUrl::fromLocalFile("C:/synthetic/a.txt")});
         ClipboardItem file(QPixmap(),&urls); file.setName("file");
         QMimeData swatch; swatch.setColorData(QColor("#d7edbf")); ClipboardItem color(QPixmap(),&swatch); color.setName("color");
@@ -5633,7 +5645,19 @@ private slots:
                         QTRY_VERIFY(qAbs(preview->width()-(card->width()-2*inset))<=0.5);
                         QTRY_VERIFY(preview->implicitWidth()>0 && preview->implicitHeight()>0);
                         const qreal naturalHeight=preview->width()*preview->implicitHeight()/preview->implicitWidth();
-                        QTRY_VERIFY(qAbs(preview->height()-qMax(viewport->height(),naturalHeight))<=0.5);
+                        auto *cover = visualItem(card, "photoCover"); QVERIFY(cover);
+                        auto *badge = visualItem(card, "photoDimensions"); QVERIFY(badge);
+                        QTRY_COMPARE(cover->isVisible(), !compact && !dark);
+                        QTRY_COMPARE(badge->isVisible(), !compact && !dark);
+                        if (!compact && !dark) {
+                            QTRY_VERIFY(card->property("coverPainted").toBool());
+                            QCOMPARE(badge->property("text").toString(),
+                                     QStringLiteral("%1 × %2").arg(pixels.width()).arg(pixels.height()));
+                            QTRY_VERIFY(qAbs(cover->mapToItem(card,QPointF(0,cover->height())).y()-card->height())<=0.5);
+                            QTRY_VERIFY(qAbs(preview->height()-viewport->height())<=0.5);
+                        } else {
+                            QTRY_VERIFY(qAbs(preview->height()-qMax(viewport->height(),naturalHeight))<=0.5);
+                        }
                         const auto imageRect=preview->mapRectToScene(preview->boundingRect());
                         const qreal topInset=card->property("photoTopInset").toReal();
                         if(compact) {

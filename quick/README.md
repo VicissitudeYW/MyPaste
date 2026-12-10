@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。
+
 卡头展示采集时随条目保存的应用图标。Windows 采集与 P03r 的不可见来源窗口样例共用 `PlatformRelated::getWindowIcon`，Quick 继续从现有模型和图片 provider 读取，不在滚动或重绘时查询外部应用。
 
 P03m 由 Main 显式提供 `compactLayout`，与 `regularLayout` 分别传入 PanelTokens；高 320–359 DIP 且筛选展开的压缩普通布局不会被误判成 Compact。普通浅深共享普通几何，正文/链接使用 15 px、正文固定 19 px 行高；Compact 保持原几何并使用 16 px、正文固定 20 px 行高。普通内容使用可用的 Segoe UI 回退，Compact 保留宿主字体；短卡、高对比和普通浅色 P03p 外描边门控继续独立。

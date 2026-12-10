@@ -1,5 +1,5 @@
 // input: Shared model notifications on the GUI thread.
-// output: Safe bounded card text, expanded preview fields and precise preview-state image notifications.
+// output: Safe bounded card text, known original photo dimensions, expanded preview fields and preview-state notifications.
 // pos: Quick adapter, performs no lazy MIME reads.
 // update: Keep quick/README.md in sync.
 #include "ClipboardQuickModel.h"
@@ -70,6 +70,10 @@ QVariant ClipboardQuickModel::data(const QModelIndex &index,int role) const {
     case CharacterCountRole: return item->normalizedTextLength();
     case DisplayDetailRole: {
         const auto type=item->getContentType();
+        if(type==Image) {
+            const QSize size=item->knownImagePixelSize();
+            return size.isEmpty() ? QString() : QStringLiteral("%1 × %2").arg(size.width()).arg(size.height());
+        }
         const auto urls=item->getNormalizedUrls(); // Cached light metadata; never ensureMimeDataLoaded.
         if(type==File) return urls.isEmpty() ? QString() : urls.first().fileName().left(256);
         if(type==Link) {

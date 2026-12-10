@@ -1,20 +1,20 @@
 # Active Tasks
 
-> 更新于 2026-12-10（P03r 主面板来源图标）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
+> 更新于 2026-12-10（P03s 普通浅色图片卡）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
 - 用户要求尽快收尾并已授权 de-entropy 全局重构；本轮完成 DE01/DE02，旧前端切片保持暂停。重构分支 `codex/de-entropy`，验证根 `C:/Users/ADMIN/.codex/worktrees/mypaste-de-entropy/MyPaste`；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
-- 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03r，未发 Release。
+- 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
 - 最近已记录的 Windows Release 交付为 P15t：`build/p15t-release-20261207-r1/`；它早于 P03j–m 等后续样式提交，不能当作最终前端 Debug 的交付或桌面验收。P03m 只在本地提交，未推送、未发布。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
 ## 当前用户指定切片（2026-12-10）
 
 - [x] P03r｜主面板真实来源图标：Windows 只复制借用图标的像素；普通浅色非短卡、非色值卡的就绪图标使用沿外圆角收口的卡身色底衬。Debug/Quick 和一个定向宿主用例通过，普通浅色变化限五个图标槽；见 `docs/verification/p03r-source-icons.md`；L1 `bd11ecc`（回填 amend 前）。
-- [ ] P03s｜普通浅色图片卡一体化：对照官方图的贴边照片与尺寸标记，先设计兼顾完整预览和圆角的缩略构图。原生 Acrylic、投影与真实 DPI 仍归暂停的 P03n。
+- [x] P03s｜普通浅色图片卡一体化：缩略图从卡头铺到下圆角，叠加已知原图尺寸，展开仍读原分辨率。四模式像素对照仅普通浅色照片正文变化；[截图与验证](../docs/verification/p03s-photo-card.md)，L1 `eba270c`（回填 amend 前）。原生 Acrylic、投影与真实 DPI 仍归 P03n。
 
 - [x] P03q｜Paste 主面板一体化视觉原型：暖色透明面板与卡片统一暖白卡体只限普通浅色主界面；使用 Windows 系统来源图标和固定原创照片夹具，并断言真实来源图标显示、通用回退隐藏。Debug/Quick 构建与四模式隔离契约通过；真实 Windows Acrylic 模糊、硬件投影和物理 DPI 未验收，见 `docs/verification/p03q-paste-panel-prototype.md`；L1 `b049452`。
 
@@ -42,6 +42,8 @@
 - P13：GNOME Shell 51、Windows 捕获排除与屏幕共享程序联验待验。P16：官方 SDK 与正式包普通入口已有受控通过，其他第三方产品、跨用户端点及 Unix 权限待验。P17：固定中英文相关推荐通过，广泛质量、资源与屏幕上下文仍未全面验收。
 
 ## 经验与交接边界
+
+- P03s：软件渲染要等缩略图实际画完再隐藏 Fit 预览；仅断言组件 Ready 或布局坐标不能证明照片可见。尺寸标签独立于完整图片查询缓存，轻载和加载后都不拿缩略图尺寸填充。
 
 - P03r：截图夹具现在经不可见 HWND 两次调用生产取图，不把直接从 EXE 读取图案当成整个采集路径的验证。未改旧历史；真实第三方窗口、Acrylic、投影和物理 DPI 未验收。
 

@@ -1,5 +1,5 @@
 // input: Synthetic display roles, explicit presentation modes and dynamic viewport sizes.
-// output: Source contracts for mode restoration, paragraph rhythm, ready-photo short captions, original text and fixed overflow fade gates.
+// output: Source contracts for mode restoration, paragraph rhythm, covered photo pixels and corners, captions and overflow.
 // pos: Hidden offscreen/software Qt Quick Test; no clipboard or production profile access.
 import QtQuick
 import QtTest
@@ -214,6 +214,21 @@ Item {
             compare(text.font.pixelSize, 17)
             compare(text.font.family, presentationTokens.uiFontFamily)
             compare(presentationTokens.panelPadding, 18)
+        }
+        function test_photoCoverPaintsCenterAndKeepsCornersClear() {
+            // Blue / red / green stripes. A centered cover shows only red;
+            // stretching or fitting the thumbnail exposes its side stripes or blank bands.
+            const entry = fixture.roles("", 3, "data:image/x-portable-pixmap;base64,UDYKNyAxCjI1NQoAAP8AAP//AAD/AAD/AAAA/wAA/wA=")
+            entry.displayDetail = ""
+            card.entry = entry
+            tryCompare(card, "photoReady", true)
+            compare(findChild(card, "photoDimensions").visible, false)
+            tryVerify(function() {
+                const shot = grabImage(card)
+                const red = (x, y) => shot.red(x, y) > 235 && shot.green(x, y) < 20 && shot.blue(x, y) < 20
+                return red(15, card.headerHeight + 3) && red(card.width - 15, card.height - 5)
+                    && !red(card.width - 1, card.height - 1)
+            })
         }
         function test_photoCaptionPreservesShortFallbacks_data() {
             return test_modeTransitionsPreserveFallbacks_data()

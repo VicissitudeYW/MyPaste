@@ -1,5 +1,5 @@
 // input: Clipboard MIME payloads, cached metadata, and image/URL parsing utilities.
-// output: Exact compressed light text with bounded previews, normalization, fingerprinting, comparison, color hints and full-text search.
+// output: Bounded previews, normalization, fingerprinting, image dimension and color hints, and full-text search.
 // pos: Data-layer core clipboard model implementation extracted from ClipboardItem.h.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItem.h"
@@ -35,12 +35,23 @@ ClipboardItem::ClipboardItem(const QPixmap &icon, const QMimeData *mimeData) : i
             mimeData_->setHtml(cleanClipboardHtml(mimeData_->html()));
         }
 
-        ClipboardImageDecoder::materializeCanonicalImage(
-            mimeData_.data(),
-            ClipboardImageDecoder::decodePixmapFromMimeData(mimeData));
+        const QPixmap original = ClipboardImageDecoder::decodePixmapFromMimeData(mimeData);
+        ClipboardImageDecoder::materializeCanonicalImage(mimeData_.data(), original);
+        setImagePixelSizeHint(original.size());
 
         time_ = QDateTime::currentDateTime();
         name_ = QString::number(time_.toMSecsSinceEpoch());
+    }
+}
+
+void ClipboardItem::setMimeFormat(const QString &format, const QByteArray &data) {
+    if (!mimeData_) mimeData_.reset(new QMimeData);
+    mimeData_->setData(format, data);
+    if (format == QStringLiteral("application/x-color")) colorHint_ = QColor();
+    if (format.startsWith(QStringLiteral("image/"), Qt::CaseInsensitive) || !shouldSkipImageDecodeFormat(format)) {
+        imageCache_.reset();
+        imageSizeCache_.reset();
+        setImagePixelSizeHint(ClipboardImageDecoder::boundedSizeHint(extractFastImagePayloadBytes()));
     }
 }
 
@@ -639,6 +650,7 @@ ClipboardItem::ClipboardItem(const ClipboardItem &other) : icon_(other.icon_) {
     normalizedUrlsCache_ = other.normalizedUrlsCache_;
     imageCache_ = other.imageCache_;
     imageSizeCache_ = other.imageSizeCache_;
+    imageSizeHint_ = other.imageSizeHint_;
     colorHint_ = other.colorHint_;
     thumbnail_ = other.thumbnail_;
     thumbnailAvailableHint_ = other.thumbnailAvailableHint_;
@@ -672,6 +684,7 @@ ClipboardItem& ClipboardItem::operator=(const ClipboardItem &other) {
         normalizedUrlsCache_ = other.normalizedUrlsCache_;
         imageCache_ = other.imageCache_;
         imageSizeCache_ = other.imageSizeCache_;
+        imageSizeHint_ = other.imageSizeHint_;
         colorHint_ = other.colorHint_;
         thumbnail_ = other.thumbnail_;
         thumbnailAvailableHint_ = other.thumbnailAvailableHint_;
@@ -831,10 +844,12 @@ ClipboardItem ClipboardItem::createLightweight(const QPixmap &icon, const QMimeD
                 ? QStringLiteral("application/x-qt-image")
                 : imageFormat;
             item.mimeData_->setData(format, imageBytes);
+            item.setImagePixelSizeHint(ClipboardImageDecoder::boundedSizeHint(imageBytes));
             capturedImage = true;
         } else if (mimeData->hasImage()) {
             const QPixmap pixmap = ClipboardImageDecoder::decodePixmapFromMimeData(mimeData);
             ClipboardImageDecoder::materializeCanonicalImage(item.mimeData_.data(), pixmap);
+            item.setImagePixelSizeHint(pixmap.size());
             capturedImage = !pixmap.isNull();
         }
 
@@ -852,6 +867,7 @@ ClipboardItem ClipboardItem::createLightweight(const QPixmap &icon, const QMimeD
                 }
                 if (!pixmap.isNull()) {
                     ClipboardImageDecoder::materializeCanonicalImage(item.mimeData_.data(), pixmap);
+                    item.setImagePixelSizeHint(pixmap.size());
                 }
             }
         }

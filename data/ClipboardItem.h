@@ -1,5 +1,5 @@
 // input: Depends on Qt mime/image/text primitives and raw clipboard payloads from the system.
-// output: Exposes comparable clipboard items with exact compressed light text, bounded previews, alias/pin metadata, fingerprints and image/color hints.
+// output: Exposes comparable clipboard items with bounded previews and passive original-image size hints for card rendering.
 // pos: Data-layer core clipboard model used by persistence, filtering, dedup, and rendering code.
 // update: If I change, update this header block and my folder README.md (data-layer preview kind for card rendering).
 #ifndef MPASTE_CLIPBOARDITEM_H
@@ -47,6 +47,7 @@ private:
     mutable std::optional<QList<QUrl>> normalizedUrlsCache_;
     mutable std::optional<QPixmap> imageCache_;
     mutable std::optional<QSize> imageSizeCache_;
+    QSize imageSizeHint_; // Display metadata only; never substitutes for a full image probe.
     QColor colorHint_;
 
     // Lazy-load support (V4 format)
@@ -159,6 +160,9 @@ public:
     }
     void setMimeData(QMimeData *data) {
         mimeData_.reset(data);
+        imageSizeHint_ = {};
+        imageSizeCache_.reset();
+        imageCache_.reset();
         colorHint_ = QColor();
     }
     QString getText() const { return mimeData_ ? mimeData_->text() : QString(); }
@@ -183,6 +187,9 @@ public:
     QPixmap getImage() const;
 
     QSize getImagePixelSize() const;
+    // Display-only: never open the source file or decode a payload for a card.
+    QSize knownImagePixelSize() const { return imageSizeHint_; }
+    void setImagePixelSizeHint(QSize size) { imageSizeHint_ = size; }
     QByteArray imagePayloadBytesFast() const { return extractFastImagePayloadBytes(); }
 
     QString getHtml() const { return mimeData_ ? cleanClipboardHtml(mimeData_->html()) : QString(); }
@@ -222,13 +229,7 @@ public:
     void setName(const QString &name) { name_ = name; }
     QString getName() const { return name_; }
 
-    void setMimeFormat(const QString &format, const QByteArray &data) {
-        if (!mimeData_) {
-            mimeData_.reset(new QMimeData);
-        }
-        mimeData_->setData(format, data);
-        if (format == QStringLiteral("application/x-color")) colorHint_ = QColor();
-    }
+    void setMimeFormat(const QString &format, const QByteArray &data);
 
     void reclassifyContentType() {
         if (mimeData_) {
@@ -281,6 +282,8 @@ public:
         mimeDataLoaded_ = true;
         colorHint_ = QColor();
         if (mimeDataLoader_) {
+            // The loader may replace this item and learn the original dimensions.
+            imageSizeHint_ = {};
             mimeDataLoader_(*this);
             // Invalidate caches that were built from light-loaded metadata.
             imageCache_.reset();

@@ -1,5 +1,5 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Source-colored cards with integrated app icons, fitted media, readable captions and display-only text counts.
+// output: Source-colored cards with integrated app icons, rounded photo covers, fitted fallback media and display-only metadata.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -47,6 +47,8 @@ Rectangle {
     readonly property bool hasImage: entry.imageUrl.length > 0
     readonly property bool imageAvailable: hasImage && previewImage.status === Image.Ready
     readonly property bool photoReady: photo && imageAvailable
+    readonly property bool coverPhoto: photo && lightReferenceLayout && !shortCard
+    readonly property bool coverPainted: coverPhoto && coverLoader.item !== null && coverLoader.item.hasPicture
     readonly property bool imageLoading: entry.previewState === 2 || (hasImage && previewImage.status === Image.Loading)
     readonly property string caption: entry["alias"] || entry.title || (link ? entry.previewText : "")
     readonly property color swatchColor: entry.itemColor
@@ -69,9 +71,9 @@ Rectangle {
     readonly property int textTopInset: regularTextLayout && textContent && !imageAvailable
         && caption.length === 0 ? contentInset - 3 : contentInset
     readonly property int photoInset: 0
-    // Keep full-width fitted photos inside the round card's safe vertical band.
+    // Fitted previews keep their safe band until the rounded cover is painted.
     readonly property int photoTopInset: compact ? radius : 0
-    readonly property int photoBottomInset: radius
+    readonly property int photoBottomInset: coverPainted ? 0 : radius
     readonly property real fileMediaHeight: Math.max(0, viewport.height - fileDetails.implicitHeight
         - content.spacing - (contentCaption.visible ? contentCaption.implicitHeight + content.spacing : 0))
     readonly property real headerHeight: coloredHeader
@@ -294,6 +296,7 @@ Rectangle {
                     objectName: "cardImage"
                     source: entry.imageUrl
                     visible: card.imageAvailable
+                    opacity: card.coverPainted ? 0 : 1
                     asynchronous: true
                     cache: false
                     fillMode: Image.PreserveAspectFit
@@ -302,16 +305,18 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: card.file ? card.fileMediaHeight : card.linkMediaReady
                         ? Math.max(64, viewport.height - linkDetails.implicitHeight)
-                        : card.photo ? Math.max(viewport.height, naturalHeight) : naturalHeight
+                        : card.coverPhoto ? viewport.height : card.photo ? Math.max(viewport.height, naturalHeight) : naturalHeight
                     Layout.minimumHeight: visible ? Layout.preferredHeight : 0
                     Layout.maximumHeight: visible ? Layout.preferredHeight : Number.POSITIVE_INFINITY
                     Accessible.name: card.caption || card.typeName
                     Label {
+                        parent: card.coverPhoto ? photoCover : previewImage
                         visible: card.photoReady && card.caption.length > 0
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 10
+                        anchors.bottomMargin: card.coverPhoto && dimensionBadge.visible ? dimensionBadge.height + 12 : 10
                         text: card.caption
                         textFormat: Text.PlainText
                         color: tokens.highContrast ? tokens.ink : "#ffffff"
@@ -611,6 +616,80 @@ Rectangle {
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.rgba(card.color.r, card.color.g, card.color.b, 0) }
             GradientStop { position: 1; color: card.color }
+        }
+    }
+    Item {
+        id: photoCover
+        objectName: "photoCover"
+        parent: cardSurface
+        anchors.fill: parent
+        anchors.topMargin: card.headerHeight
+        visible: card.coverPhoto && card.photoReady
+        Loader {
+            id: coverLoader
+            anchors.fill: parent
+            active: photoCover.visible
+            z: -1
+            sourceComponent: Canvas {
+                id: photoCanvas
+                antialiasing: true
+                property url picture
+                property bool hasPicture: false
+                function useThumbnail() {
+                    if (String(picture) === String(previewImage.source)) return
+                    hasPicture = false
+                    if (String(picture)) unloadImage(picture)
+                    picture = previewImage.source
+                    if (String(picture)) loadImage(picture)
+                }
+                Component.onCompleted: useThumbnail()
+                onImageLoaded: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                Connections {
+                    target: previewImage
+                    function onStatusChanged() { photoCanvas.requestPaint() }
+                    function onSourceChanged() { photoCanvas.useThumbnail() }
+                }
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    const w = previewImage.implicitWidth, h = previewImage.implicitHeight
+                    if (!card.photoReady || !isImageLoaded(picture) || w <= 0 || h <= 0 || width <= 0 || height <= 0) return
+                    const scale = Math.max(width / w, height / h)
+                    const r = Math.min(card.radius, width / 2, height)
+                    ctx.save()
+                    ctx.beginPath()
+                    ctx.moveTo(0, 0)
+                    ctx.lineTo(width, 0)
+                    ctx.lineTo(width, height - r)
+                    ctx.arc(width - r, height - r, r, 0, Math.PI / 2)
+                    ctx.lineTo(r, height)
+                    ctx.arc(r, height - r, r, Math.PI / 2, Math.PI)
+                    ctx.closePath()
+                    ctx.clip()
+                    ctx.drawImage(picture, (width - w * scale) / 2, (height - h * scale) / 2, w * scale, h * scale)
+                    ctx.restore()
+                    hasPicture = true
+                }
+            }
+        }
+        Label {
+            id: dimensionBadge
+            objectName: "photoDimensions"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
+            text: photoCover.visible ? (entry.displayDetail || "") : ""
+            textFormat: Text.PlainText
+            visible: text.length > 0
+            color: "white"
+            font.pixelSize: tokens.smallSize
+            leftPadding: 8
+            rightPadding: 8
+            topPadding: 2
+            bottomPadding: 2
+            background: Rectangle { radius: height / 2; color: "#99000000" }
         }
     }
     Rectangle {
