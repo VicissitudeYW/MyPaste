@@ -3,6 +3,8 @@
      update: Keep feature descriptions aligned with their owning directory documentation. -->
 # MPaste
 
+[Windows 面板材质对照](docs/verification/p03n-panel-material.md)包含同一组卡片在明暗背景上的预览，以及只使用合成历史的本机观察入口。
+
 共享业务在 [app/](app/README.md)，系统能力在 [utils/](utils/README.md)，Widgets 与 Quick 宿主分别在 `widget/`、`quick/`。共享层的直接依赖由 [构建检查](cmake/README.md) 自动守卫；本轮重构与验证记录见 [de-entropy](docs/verification/de-entropy.md)。
 
 当前 Paste 功能对应、已完成边界及“先样式、再功能”的顺序见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- The face occupies (8,8)–(88,88), radius 32. Keep it transparent:
+       otherwise the shadow is visible through the translucent panel itself. -->
+  <defs>
+    <linearGradient id="shade" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#000" stop-opacity=".30"/>
+      <stop offset=".5" stop-color="#000" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#shade)" stroke-width="1">
+    <rect x="7.5" y="7.5" width="81" height="81" rx="32.5" stroke-opacity=".135"/>
+    <rect x="6.5" y="6.5" width="83" height="83" rx="33.5" stroke-opacity=".105"/>
+    <rect x="5.5" y="5.5" width="85" height="85" rx="34.5" stroke-opacity=".077"/>
+    <rect x="4.5" y="4.5" width="87" height="87" rx="35.5" stroke-opacity=".053"/>
+    <rect x="3.5" y="3.5" width="89" height="89" rx="36.5" stroke-opacity=".033"/>
+    <rect x="2.5" y="2.5" width="91" height="91" rx="37.5" stroke-opacity=".019"/>
+    <rect x="1.5" y="1.5" width="93" height="93" rx="38.5" stroke-opacity=".009"/>
+    <rect x=".5" y=".5" width="95" height="95" rx="39.5" stroke-opacity=".004"/>
+  </g>
+</svg>

@@ -1,6 +1,6 @@
 <!--
 input: 依赖 resources 与 translations 内的资源路径。
-output: 提供 Qt 资源索引，包含深色選單使用的亮色儲存圖示。
+output: 提供 Qt 资源索引，包含菜单图标及普通浅色面板的外侧投影。
 pos: 根目录中的资源注册清单。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
@@ -9,6 +9,7 @@ update: 一旦我被更新，务必更新我的开头注释，以及所属的文
     <qresource prefix="/resources">
         <file>resources/sound.wav</file>
         <file>resources/mpaste.svg</file>
+        <file>resources/panel-shadow-exterior.svg</file>
         <file>resources/unknown.svg</file>
         <file>resources/search.svg</file>
         <file>resources/search_light.svg</file>

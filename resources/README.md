@@ -7,6 +7,8 @@ update: 修改本目录文件时，同步更新本 README。
 
 # resources
 
+`panel-shadow-exterior.svg` 是 Windows 普通浅色面板的九宫格投影：只画圆角外侧，中心透明，避免压暗 Acrylic 表面。
+
 > `resources` 目录存放应用打包进程序的静态资源，包括图标、音效、翻译产物和样式子目录。
 
 ## 目录职责

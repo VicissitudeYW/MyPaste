@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+普通浅色面板的透色与投影对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。Windows 原生背景模糊由现有宿主请求，面板外侧的投影由 QML 绘制。
+
 图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。
 
 卡头展示采集时随条目保存的应用图标。Windows 采集与 P03r 的不可见来源窗口样例共用 `PlatformRelated::getWindowIcon`，Quick 继续从现有模型和图片 provider 读取，不在滚动或重绘时查询外部应用。

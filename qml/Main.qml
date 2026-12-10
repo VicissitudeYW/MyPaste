@@ -1,5 +1,5 @@
 // input: Safe display roles and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards with identity-stable navigation, card-anchored editing and work-area previews, themed menus, batch board copies and role-aware selection.
+// output: Bottom-panel cards, a clear tinted surface with an exterior shadow, and identity-stable navigation and actions.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -1734,12 +1734,26 @@ ApplicationWindow {
     }
     Loader {
         anchors.fill: panelSurface
+        readonly property bool exterior: Qt.platform.os === "windows" && tokens.lightReferenceLayout
+        anchors.margins: exterior ? -tokens.shadowInset : 0
         active: !tokens.highContrast && GraphicsInfo.api !== GraphicsInfo.Software
-        sourceComponent: RectangularShadow {
-            radius: tokens.panelRadius
-            blur: 6
-            offset: Qt.vector2d(0, 2)
-            color: "#30000000"
+        sourceComponent: exterior ? exteriorShadow : standardShadow
+        Component {
+            id: exteriorShadow
+            BorderImage {
+                source: "qrc:/resources/resources/panel-shadow-exterior.svg"
+                // 8 DIP of shadow + the 32 DIP corner; only the straight edges stretch.
+                border { left: 40; right: 40; top: 40; bottom: 40 }
+            }
+        }
+        Component {
+            id: standardShadow
+            RectangularShadow {
+                radius: tokens.panelRadius
+                blur: 6
+                offset: Qt.vector2d(0, 2)
+                color: "#30000000"
+            }
         }
     }
     Rectangle {

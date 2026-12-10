@@ -1,0 +1,71 @@
+#requires -Version 7.0
+# User-initiated visual comparison. Shows a real Quick window; takes no screenshots.
+[CmdletBinding()] param([switch]$ShowNative)
+$ErrorActionPreference = 'Stop'
+if (!$ShowNative) { Write-Output '加 -ShowNative 查看真实面板：明暗背景各约 5 秒，随后自动关闭。'; return }
+$repo = (Get-Item $PSScriptRoot).Parent.Parent.FullName
+$exe = Join-Path $repo 'build/p03q/MPaste.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw '请先用 tools/windows/build.ps1 -WithQuick -WithTests -BuildDirectory build/p03q 构建隔离版。' }
+$tc = Get-Content "$env:LOCALAPPDATA/MyPasteDev/toolchains/mypaste-toolchain.json" -Raw | ConvertFrom-Json
+$stage = Join-Path $repo ('build/p03n/observe-' + [guid]::NewGuid().ToString('N'))
+$profile = Join-Path $stage 'profile'
+$tempDir = [IO.Directory]::CreateDirectory((Join-Path $stage 'temp')).FullName
+function Start-Sample([string]$mode) {
+    $s = [Diagnostics.ProcessStartInfo]::new($exe)
+    $s.UseShellExecute = $false; $s.CreateNoWindow = $true; $s.WorkingDirectory = $repo
+    $s.Environment['PATH'] = "$($tc.qtRoot)/bin;$($tc.mingwBin);$env:PATH"
+    $s.Environment['QT_QPA_PLATFORM_PLUGIN_PATH'] = "$($tc.qtRoot)/plugins/platforms"
+    $s.Environment['QT_PLUGIN_PATH'] = "$($tc.qtRoot)/plugins"
+    $s.Environment['QT_QPA_PLATFORM'] = 'windows'; $s.Environment['QSG_RHI_BACKEND'] = 'd3d11'
+    $s.Environment['QML_DISABLE_DISK_CACHE'] = '1'; $s.Environment['QSG_RHI_DISABLE_DISK_CACHE'] = '1'
+    $null = $s.Environment.Remove('QT_QUICK_BACKEND')
+    $s.Environment['TEMP'] = $tempDir; $s.Environment['TMP'] = $tempDir
+    foreach ($a in @('--ui=quick','--test-profile',$profile,$mode)) { $s.ArgumentList.Add($a) }
+    [Diagnostics.Process]::Start($s)
+}
+$seed = Start-Sample '--prepare-manual-profile'
+try {
+    if (!$seed.WaitForExit(20000)) { $seed.Kill(); throw '合成样例准备超时。' }
+    if ($seed.ExitCode -ne 0) { throw "合成样例准备失败：$($seed.ExitCode)" }
+} finally { $seed.Dispose() }
+$ini = Join-Path $profile 'settings.ini'
+$settings = [IO.File]::ReadAllText($ini) -replace '(?m)^themeMode=\d+', 'themeMode=1' -replace '(?m)^autoPaste=true','autoPaste=false'
+[IO.File]::WriteAllText($ini,$settings)
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$area = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
+$bg = [Windows.Forms.Form]::new()
+$bg.FormBorderStyle = 'None'; $bg.StartPosition = 'Manual'; $bg.Bounds = $area; $bg.ShowInTaskbar = $false
+$bg.BackColor = [Drawing.Color]::FromArgb(240,220,190)
+$bg.Add_Paint({
+    param($sender,$eventArgs)
+    $g = $eventArgs.Graphics; $r = $sender.ClientRectangle
+    $dark = $sender.Tag -eq 'dark'
+    $far = if ($dark) { [Drawing.Color]::FromArgb(29,64,88) } else { [Drawing.Color]::FromArgb(139,202,193) }
+    $bar = if ($dark) { [Drawing.Color]::FromArgb(101,83,125) } else { [Drawing.Color]::FromArgb(241,180,145) }
+    $gradient = [Drawing.Drawing2D.LinearGradientBrush]::new($r,$sender.BackColor,$far,0.0)
+    $pen = [Drawing.Pen]::new($bar,2)
+    try {
+        $g.FillRectangle($gradient,$r)
+        for ($x=0; $x -lt $r.Width; $x+=18) { $g.DrawLine($pen,$x,0,$x-120,$r.Height) }
+    } finally { $gradient.Dispose(); $pen.Dispose() }
+})
+$clock = [Windows.Forms.Timer]::new(); $clock.Interval = 5000
+$clock.Add_Tick({
+    if ($bg.Tag -eq 'dark') { $bg.Close(); return }
+    $bg.Tag = 'dark'; $bg.BackColor = [Drawing.Color]::FromArgb(36,29,48); $bg.Refresh()
+})
+$panel = $null
+try {
+    $bg.Show(); $bg.Refresh()
+    $panel = Start-Sample '--show'
+    $clock.Start()
+    [Windows.Forms.Application]::Run([Windows.Forms.ApplicationContext]::new($bg))
+    if ($panel.HasExited -and $panel.ExitCode -ne 0) { throw "隔离面板启动失败：$($panel.ExitCode)" }
+} finally {
+    $clock.Stop(); $clock.Dispose(); $bg.Dispose()
+    if ($null -ne $panel) {
+        try { if (!$panel.HasExited) { $panel.Kill(); $panel.WaitForExit() } } finally { $panel.Dispose() }
+    }
+}
