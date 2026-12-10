@@ -754,6 +754,11 @@ ApplicationWindow {
                 })
             }
         }
+        StyledMenuItem {
+            objectName: "openPasteStackMenuItem"
+            text: qsTr("Paste Stack（%1 项）").arg(panel.pasteStackCount)
+            onTriggered: pasteStackDialog.open()
+        }
         StyledMenuSeparator { visible: boardContextMenu.customBoard }
         StyledMenuItem {
             objectName: "editBoardMenuItem"
@@ -1839,14 +1844,8 @@ ApplicationWindow {
                 cards.forceActiveFocus()
             }
             onPasteRequested: function(plainText) { root.pasteSelectedOrCurrent(plainText) }
-            pasteStackCount: panel.pasteStackCount
-            onPasteStackRequested: pasteStackDialog.open()
             onMoveToCards: cards.forceActiveFocus()
             onCreateBoardRequested: createBoardDialog.open()
-            onCreateTextItemRequested: {
-                itemEditorDialog.anchorPoint = root.anchorForItem(null, itemEditorDialog.parent)
-                itemEditorDialog.openNew(panel.selectedBoard, root.activeFocusItem)
-            }
             onEditBoardRequested: function(boardId,position) {
                 boardContextMenu.boardId=boardId
                 boardContextMenu.returnFocusItem = root.activeFocusItem

@@ -7753,6 +7753,8 @@ private slots:
         QSignalSpy editRequested(toolbar,SIGNAL(editBoardRequested(QString,QPointF)));
         QVERIFY(editRequested.isValid());
         auto *contextMenu=host.window()->findChild<QObject*>("boardContextMenu"); QVERIFY(contextMenu);
+        QVERIFY(!visualItem(toolbar,"pasteStackButton"));
+        QVERIFY(!visualItem(toolbar,"createTextItemButton"));
         auto *builtInButton=visualItem(toolbar,"boardButton:Clipboard"); QVERIFY(builtInButton);
         QTRY_VERIFY(builtInButton->width()>2 && builtInButton->height()>2);
         builtInButton->forceActiveFocus();
@@ -7765,11 +7767,17 @@ private slots:
         QTRY_VERIFY(contextMenu->property("opened").toBool());
         auto *newText = host.window()->findChild<QQuickItem*>("createTextItemInBoardMenuItem");
         QVERIFY(newText && newText->isVisible());
+        auto *openStack = host.window()->findChild<QQuickItem*>("openPasteStackMenuItem");
+        QVERIFY(openStack && openStack->isVisible());
         auto *editBoard = host.window()->findChild<QQuickItem*>("editBoardMenuItem");
         QVERIFY(editBoard && !editBoard->isVisible());
         auto *archiveBoard = host.window()->findChild<QQuickItem*>("archiveBoardMenuItem");
         QVERIFY(archiveBoard && !archiveBoard->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(contextMenu, "close"));
+        clickQuickItem(host.window(),openStack);
+        auto *stackDialog=host.window()->findChild<QObject*>("pasteStackDialog"); QVERIFY(stackDialog);
+        QTRY_VERIFY(stackDialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(stackDialog,"close"));
+        QTRY_VERIFY(!stackDialog->property("visible").toBool());
         QTRY_VERIFY(!contextMenu->property("visible").toBool());
         QCOMPARE(host.selectedBoard(),selectedBoardId);
 
@@ -9364,15 +9372,16 @@ private slots:
         auto *nav=visualItem(toolbar,"boardNavigation"); QVERIFY(nav);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
-        auto *tail=visualItem(toolbar,"pasteStackButton"); QVERIFY(tail);
+        QVERIFY(!visualItem(toolbar,"pasteStackButton"));
+        QVERIFY(!visualItem(toolbar,"createTextItemButton"));
         auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
         const auto toolbarLayoutMatches=[&]() {
             const auto rowX=contentRow->mapToItem(toolbar,QPointF()).x();
             const auto searchX=search->mapToItem(toolbar,QPointF()).x();
             const auto navigationX=nav->mapToItem(toolbar,QPointF()).x();
-            const auto hideX=tail->mapToItem(toolbar,QPointF()).x();
-            const auto hideRight=tail->mapToItem(toolbar,QPointF(tail->width(),0)).x();
+            const auto hideX=plus->mapToItem(toolbar,QPointF()).x();
+            const auto hideRight=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
             return qAbs(rowX+contentRow->width()/2-toolbar->width()/2)<1.0
                 && qAbs(searchX-rowX)<1.0
                 && navigationX>=searchX+search->width()-1.0
@@ -9403,8 +9412,12 @@ private slots:
                 QCoreApplication::processEvents();
                 QTRY_VERIFY(!nav->property("moving").toBool());
                 QTRY_VERIFY(fullyVisible(visualItem(toolbar,"boardButton:Clipboard")));
-                wheelQuickItem(host.window(),nav,QPoint(-600,0));
-                QTRY_VERIFY(!nav->property("moving").toBool());
+                for(int attempt=0;attempt<8;++attempt) {
+                    selected=visualItem(toolbar,"boardButton:"+opaque);
+                    if(selected && fullyVisible(selected)) break;
+                    wheelQuickItem(host.window(),nav,QPoint(-600,0));
+                    QTRY_VERIFY(!nav->property("moving").toBool());
+                }
                 QTRY_VERIFY2((selected=visualItem(toolbar,"boardButton:"+opaque)) && fullyVisible(selected),
                     qPrintable(QString("window=%1, navigation width=%2 content=%3 x=%4")
                         .arg(size.width()).arg(nav->width()).arg(nav->property("contentWidth").toReal()).arg(nav->property("contentX").toReal())));
@@ -9429,7 +9442,8 @@ private slots:
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
-        auto *tail=visualItem(toolbar,"pasteStackButton"); QVERIFY(tail);
+        QVERIFY(!visualItem(toolbar,"pasteStackButton"));
+        QVERIFY(!visualItem(toolbar,"createTextItemButton"));
         auto *contentRow=search->parentItem(); QVERIFY(contentRow);
         QQuickItem *button=nullptr;
         QTRY_VERIFY((button=visualItem(toolbar,"boardButton:"+fullTitle)));
@@ -9437,7 +9451,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(contentRow->width()<toolbar->width()-1,1000);
         const auto centered=[&]() {
             const auto left=search->mapToItem(toolbar,QPointF()).x();
-            const auto right=tail->mapToItem(toolbar,QPointF(tail->width(),0)).x();
+            const auto right=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
             return left>1 && right<toolbar->width()-1
                 && qAbs((left+right)/2-toolbar->width()/2)<1;
         };
@@ -9461,7 +9475,8 @@ private slots:
         QTRY_COMPARE(toolbar->width(),390.0);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
-        auto *tail=visualItem(toolbar,"pasteStackButton"); QVERIFY(tail);
+        QVERIFY(!visualItem(toolbar,"pasteStackButton"));
+        QVERIFY(!visualItem(toolbar,"createTextItemButton"));
         auto *navigation=visualItem(toolbar,"boardNavigation"); QVERIFY(navigation);
         auto *row=search->parentItem(); QVERIFY(row);
         const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
@@ -9472,7 +9487,7 @@ private slots:
         };
         const auto centered=[&]() {
             const auto left=search->mapToItem(toolbar,QPointF()).x();
-            const auto right=tail->mapToItem(toolbar,QPointF(tail->width(),0)).x();
+            const auto right=plus->mapToItem(toolbar,QPointF(plus->width(),0)).x();
             return qAbs((left+right)/2-toolbar->width()/2)<1;
         };
         for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
@@ -9755,7 +9770,8 @@ private slots:
                 auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
                 auto *clear=visualItem(toolbar,"clearSearchButton"); QVERIFY(clear);
                 auto *historyButton=visualItem(toolbar,"boardButton:Clipboard"); QVERIFY(historyButton);
-                auto *create=visualItem(toolbar,"createTextItemButton"); QVERIFY(create);
+                QVERIFY(!visualItem(toolbar,"createTextItemButton"));
+                QVERIFY(!visualItem(toolbar,"pasteStackButton"));
                 auto *historyContent=historyButton->property("contentItem").value<QQuickItem*>();
                 QVERIFY(historyContent);
                 auto *historyTitle=visualText(historyButton,historyButton->property("text").toString());
@@ -9787,12 +9803,11 @@ private slots:
                 const auto historyRect=visibleSceneRect(historyContent);
                 const auto clearRect=visibleSceneRect(clear);
                 QSignalSpy boardCommands(toolbar,SIGNAL(boardSelected(QString)));
-                QSignalSpy createCommands(toolbar,SIGNAL(createTextItemRequested()));
-                QVERIFY(boardCommands.isValid()); QVERIFY(createCommands.isValid());
+                QVERIFY(boardCommands.isValid());
                 QInputMethodEvent composing(QStringLiteral("中"),{});
                 QCoreApplication::sendEvent(search,&composing);
                 QTRY_VERIFY(toolbar->property("inputMethodComposing").toBool());
-                for(auto *control:{clear,historyButton,button,create}) {
+                for(auto *control:{clear,historyButton,button}) {
                     QVERIFY(!control->isEnabled());
                     auto *content=control->property("contentItem").value<QQuickItem*>(); QVERIFY(content);
                     QCOMPARE(content->opacity(),0.4);
@@ -9802,7 +9817,6 @@ private slots:
                 QCOMPARE(host.selectedBoard(),QString("Clipboard"));
                 QCOMPARE(search->property("text").toString(),QStringLiteral("合成"));
                 QCOMPARE(boardCommands.count(),0);
-                QCOMPARE(createCommands.count(),0);
                 QCOMPARE(visibleSceneRect(historyContent),historyRect);
                 QCOMPARE(visibleSceneRect(clear),clearRect);
                 QImage disabledFrame;
@@ -9814,7 +9828,7 @@ private slots:
                 QInputMethodEvent finish;
                 QCoreApplication::sendEvent(search,&finish);
                 QTRY_VERIFY(!toolbar->property("inputMethodComposing").toBool());
-                for(auto *control:{clear,historyButton,button,create}) {
+                for(auto *control:{clear,historyButton,button}) {
                     QVERIFY(control->isEnabled());
                     auto *content=control->property("contentItem").value<QQuickItem*>(); QVERIFY(content);
                     QCOMPARE(content->opacity(),1.0);

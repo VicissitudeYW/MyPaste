@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04ae 从工具栏移除新建文本与 Paste Stack 按钮；看板加号保留。新建文本继续由看板右键菜单提供，Paste Stack 计数与队列管理也移至该菜单；卡片菜单继续负责入队。`tst_toolbarFocus.qml` 和 `tst_toolbarSearchWidth.qml` 覆盖尾部焦点、释放后的搜索/导航宽度及按钮缺席；宿主契约覆盖看板菜单打开队列对话框。
+
 `CardLightPolish::test_sourceIconPrecedenceAndRecovery` 用两张不同色块区分来源图和替代图，在同一张卡上检查缺图、错误 URL、异步加载和恢复，并采样最终类型图形的像素。用 `qmltestrunner -input tests/quick/tst_cardLightPolish.qml CardLightPolish::test_sourceIconPrecedenceAndRecovery` 执行；宿主可用 `--quick-host-smoke` 的三条无图标合成历史核对 Windows 记事本图标。
 
 P03s 在已有六类型面板用例中区分原图和缩略图尺寸，并核验轻载、读取原图后的尺寸提示，以及四种面板模式中的封面和标签。QML 像素用例用蓝、红、绿三段色带区分居中裁切、拉伸和留白，同时检查底角。对照图和运行结果见 [图片卡验证记录](../../docs/verification/p03s-photo-card.md)。

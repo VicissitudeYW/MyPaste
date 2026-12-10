@@ -11,7 +11,6 @@ Item {
     required property var navigationBoards
     required property string selectedBoard
     required property var tokens
-    property int pasteStackCount: 0
     property bool searchRequested: false
     readonly property bool searchExpanded: searchRequested || search.text.length > 0
         || search.preeditText.length > 0 || search.inputMethodComposing
@@ -36,13 +35,13 @@ Item {
     readonly property int iconSize: compactToolbar ? 18 : tokens.toolbarIconSize
     readonly property int textSize: compactToolbar ? tokens.bodySize : tokens.toolbarTextSize
     readonly property int boardDotSize: compactToolbar ? 9 : 11
-    readonly property int trailingButtonCount: createTextButton.visible ? 3 : 2
+    readonly property int trailingButtonCount: 1
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
         + (selectedBoardKind === "history" ? toolbar.iconSize : boardDotSize) + 2
     readonly property real searchMinimumWidth: search.text.length > 0
         || search.preeditText.length > 0 || search.inputMethodComposing
-        ? search.leftPadding + search.rightPadding + toolbar.iconSize
+        ? search.leftPadding + search.rightPadding + toolbar.tokens.toolbarIconSize
         : toolbar.pillHeight
     readonly property real searchWidth: searchExpanded
         ? Math.max(searchMinimumWidth, Math.min(tokens.searchMaximumWidth, width * 0.43,
@@ -58,8 +57,6 @@ Item {
     signal pasteRequested(bool plainText)
     signal moveToCards()
     signal createBoardRequested()
-    signal createTextItemRequested()
-    signal pasteStackRequested()
     signal editBoardRequested(string boardId, point position)
     signal itemDropped(string sourceBoardId, string itemId, string targetBoardId)
     implicitHeight: tokens.toolbarHeight
@@ -343,42 +340,6 @@ Item {
             }
         }
         Button {
-            id: createTextButton
-            objectName: "createTextItemButton"
-            anchors.verticalCenter: parent.verticalCenter
-            visible: toolbar.width >= 480
-            width: toolbar.pillHeight
-            height: toolbar.pillHeight
-            enabled: !search.inputMethodComposing
-            focusPolicy: Qt.TabFocus
-            hoverEnabled: true
-            padding: (width - toolbar.iconSize) / 2
-            Accessible.name: qsTranslate("PanelItemEditor", "新建文本")
-            ToolTip {
-                visible: createTextButton.hovered
-                delay: 600
-                text: qsTranslate("PanelItemEditor", "新建文本")
-                font.family: toolbar.tokens.uiFontFamily
-            }
-            contentItem: PanelIcon {
-                name: "file"
-                color: toolbar.tokens.muted
-                size: toolbar.iconSize
-                opacity: createTextButton.enabled ? 1 : toolbar.tokens.disabledOpacity
-            }
-            background: Rectangle {
-                radius: height / 2
-                color: toolbar.tokens.highContrast ? toolbar.tokens.control
-                    : createTextButton.down ? toolbar.tokens.toolbarPressed
-                    : createTextButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: toolbar.tokens.highContrast
-                    ? (createTextButton.down || createTextButton.activeFocus ? 2 : createTextButton.hovered ? 1 : 0)
-                    : createTextButton.visualFocus ? 1 : 0
-                border.color: toolbar.tokens.accent
-            }
-            onClicked: toolbar.createTextItemRequested()
-        }
-        Button {
             id: createButton
             objectName: "createBoardButton"
             anchors.verticalCenter: parent.verticalCenter
@@ -413,59 +374,6 @@ Item {
                 border.color: toolbar.tokens.accent
             }
             onClicked: toolbar.createBoardRequested()
-        }
-        Button {
-            id: pasteStackButton
-            objectName: "pasteStackButton"
-            anchors.verticalCenter: parent.verticalCenter
-            width: toolbar.pillHeight
-            height: toolbar.pillHeight
-            focusPolicy: Qt.TabFocus
-            hoverEnabled: true
-            padding: 4
-            Accessible.name: qsTr("Paste Stack，%1 项").arg(toolbar.pasteStackCount)
-            ToolTip {
-                visible: pasteStackButton.hovered
-                delay: 600
-                text: qsTr("Paste Stack（%1 项）").arg(toolbar.pasteStackCount)
-                font.family: toolbar.tokens.uiFontFamily
-            }
-            contentItem: Item {
-                PanelIcon {
-                    anchors.centerIn: parent
-                    size: toolbar.iconSize
-                    color: toolbar.tokens.ink
-                    name: "clipboard"
-                }
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    width: Math.max(14, countLabel.implicitWidth + 6)
-                    height: 14
-                    radius: 7
-                    color: toolbar.tokens.accent
-                    visible: toolbar.pasteStackCount > 0
-                    Text {
-                        id: countLabel
-                        anchors.centerIn: parent
-                        text: toolbar.pasteStackCount > 99 ? "99+" : toolbar.pasteStackCount
-                        font.family: toolbar.tokens.uiFontFamily
-                        font.pixelSize: 9
-                        color: toolbar.tokens.highContrast ? toolbar.tokens.highlightedText : toolbar.tokens.surface
-                    }
-                }
-            }
-            background: Rectangle {
-                radius: height / 2
-                color: toolbar.tokens.highContrast ? toolbar.tokens.control
-                    : pasteStackButton.down ? toolbar.tokens.toolbarPressed
-                    : pasteStackButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: toolbar.tokens.highContrast
-                    ? (pasteStackButton.down || pasteStackButton.activeFocus ? 2 : pasteStackButton.hovered ? 1 : 0)
-                    : pasteStackButton.visualFocus ? 1 : 0
-                border.color: toolbar.tokens.accent
-            }
-            onClicked: toolbar.pasteStackRequested()
         }
     }
 }

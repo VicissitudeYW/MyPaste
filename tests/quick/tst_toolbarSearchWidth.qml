@@ -106,7 +106,10 @@ Control {
                 "Expanded search must retain at least one icon-width of text space; actual=" + textWidth)
             verify(icon.x + icon.width <= clear.x,
                 "Search and clear icons must not overlap")
-            const tail = findChild(toolbar, "pasteStackButton")
+            const tail = findChild(toolbar, "createBoardButton")
+            verify(tail !== null)
+            compare(findChild(toolbar, "pasteStackButton"), null)
+            compare(findChild(toolbar, "createTextItemButton"), null)
             const left = search.mapToItem(toolbar, 0, 0).x
             const right = tail.mapToItem(toolbar, tail.width, 0).x
             verify(left >= -0.01 && right <= toolbar.width + 0.01)

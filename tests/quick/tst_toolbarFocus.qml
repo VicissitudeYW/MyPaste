@@ -79,7 +79,7 @@ Control {
             return point.x >= -0.01 && point.x + board.width <= view.width + 0.01
         }
         function tabToBoard(board, reverse, inspectEachBoard) {
-            if (reverse) findChild(toolbar, "pasteStackButton").forceActiveFocus(Qt.OtherFocusReason)
+            if (reverse) findChild(toolbar, "createBoardButton").forceActiveFocus(Qt.OtherFocusReason)
             for (let step = 0; step < 14; ++step) {
                 keyClick(Qt.Key_Tab, reverse ? Qt.ShiftModifier : Qt.NoModifier)
                 wait(20)
