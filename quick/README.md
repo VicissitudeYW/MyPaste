@@ -12,6 +12,8 @@ P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72
 
 卡头展示采集时随条目保存的应用图标。Windows 采集与 P03r 的不可见来源窗口样例共用 `PlatformRelated::getWindowIcon`，Quick 继续从现有模型和图片 provider 读取，不在滚动或重绘时查询外部应用。
 
+P03u 让 Windows 来源采集在 `WM_GETICON` 大/小图标、窗口类大/小图标和 EXE 资源之间比较实际像素面积，优先保留清晰的候选。卡头 `Image.sourceSize` 按 `Screen.devicePixelRatio` 请求物理像素，`LocalSaver` 历史加载最多保留 128×128 图标；图片 provider 继续限制单请求 4096 像素，Quick 图像缓存仍为 16 MiB/512 项。离屏 DPR 契约验证请求像素，不代表所有第三方应用都提供高分辨率源图。
+
 P03m 由 Main 显式提供 `compactLayout`，与 `regularLayout` 分别传入 PanelTokens；高 320–359 DIP 且筛选展开的压缩普通布局不会被误判成 Compact。普通浅深共享普通几何，正文/链接使用 15 px、正文固定 19 px 行高；Compact 保持原几何并使用 16 px、正文固定 20 px 行高。普通内容使用可用的 Segoe UI 回退，Compact 保留宿主字体；短卡、高对比和普通浅色 P03p 外描边门控继续独立。
 
 宿主类型契约使用固定时钟、局部字体注册、真实布局刷新和稳定首卡选择，分别保存四模式 PNG 与几何/字体 JSON。默认运行检查新目标，只有专用 baseline 环境变量允许捕获旧值。原始 MIME、字符计数、六类型媒体和完整 Fit 断言继续执行，观察器首轮隐藏标题误取限制及实际命令见 [P03m报告](../docs/verification/p03m-compact-dark-style.md)。

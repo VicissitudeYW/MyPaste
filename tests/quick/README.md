@@ -20,6 +20,8 @@ P03k 复用类型、轻元数据、图片边缘、短卡、高对比和筛选方
 
 P03m 扩展同一 `cardsUseTypeSpecificLayoutsAndLiteralTitles`，保留六类型、字面标题、原字符计数、原始 MIME、媒体 Ready、完整 Fit、类型/时间/来源图标完整可见及 P04h 共享时钟动态断言。Windows offscreen 中仅在本方法注册本机 `segoeui.ttf` 与 `seguisb.ttf`，记录路径、SHA256 和字体族，QuickPanelHost 销毁后释放注册。共享 Timer 的真实触发检查结束后停止 `cardTimeClock`，把复制时间固定为 `2026-12-07T08:00:00Z`、展示时间固定为 `2026-12-07T09:00:00Z`；四模式六卡均要求显示“1 小时”。
 
+P03u 增加 `sourceApplicationIconsRetainHighDpiPixels`，用临时 `.mpaste` 核对 256×256 来源图标轻载后保持为 128×128，来源应用名与 MIME 轻载状态不变；六类型宿主契约核对 `Image.sourceSize` 等于可见图标 DIP 尺寸乘宿主 DPR。它验证存储边界和 QML 请求，不声称系统实际提供图标分辨率或完成物理 DPI 目视验收。
+
 每模式先按 root→list 顺序 `ensurePolished()`，调用真实 `forceLayout()`；捕获前再通过 `chooseSelectionItem` 同步第一卡的 current 与稳定 lead，重新 polish、`forceLayout()` 和 `positionViewAtBeginning()`，检查 `atXBeginning` 及 `contentX≈originX`，且六卡实际可见宽高均至少为完整卡片尺寸减 0.5 DIP。保持首端真实视口完整位于窗口内，普通浅色第一卡保留 P03p 外描边，其余模式外描边关闭。原可见性阈值未放宽。
 
 每模式在隔离 `profile/artifacts` 保存 `p03m-types-light.{png,json}`、`p03m-types-dark.{png,json}`、`p03m-types-compact-light.{png,json}`、`p03m-types-compact-dark.{png,json}`，同时保存相同帧的旧 `p03k-types[-compact]-{light,dark}.png` 兼容名称。JSON 记录实际 root、面板、工具栏、列表和视口、逐卡/卡头/正文视口/current/外描边与可见范围，以及每个可见文字项的文本、几何、基线、请求和解析字体、字号、权重、行高模式/数值及行数；另记录 token 几何、共享时间、稳定 lead、DPR、实际抓帧缩放与请求/场景图后端。链接标题仅匹配实际可见、PlainText 原文一致且完整位于 `cardContentViewport` 内的文字项，避免误取隐藏 caption。初版观察器新增的 `linkTitle` 查找曾命中隐藏 caption；旧 before JSON 保留此误观测限制，比对须改取同卡 `texts` 数组内实际可见的“阅读清单”，修正查找由最终 after 构建验证。短正文继续使用原两行合成内容，不改字面标题与字符计数。

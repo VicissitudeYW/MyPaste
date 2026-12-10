@@ -1,5 +1,5 @@
 // input: Shared application/session, QML adapter and synthetic fixtures including distinct original and thumbnail sizes, using an isolated profile.
-// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference and four-mode type geometry and font evidence with an original photographic fixture, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
+// output: Isolated contracts for floating-popup input routing, Tab-reachable read-only Widgets body scrolling, focus and close/paste keys, request-scoped Widgets preview close/hide, fallback and image-fit callbacks, conservative presentation-role selection snapshots, original-image loading interaction gates, opt-in real Windows local OCR for known English, Chinese and mixed text and two-process tilted-image persistence with rendered word-border evidence, high-DPI source-icon persistence and image requests, revision-guarded plain text drafts with exact MIME undo, exact-source original publication with retry and v4-v7 offset compatibility, exact compressed light text, fully visible NativeText shortcuts across themes, blocked restores and font changes, short-work-area settings with fixed-title scrolling and revealed Tab/Backtab focus, keyboard-reachable settings switches with contrasting focus tracks and single Space activation, rendered selected-board-color keyboard focus with exclusive repeated Space/mouse activation, readable keyboard-reachable narrow search filters, injected high-contrast palette rendering and restoration after queued host geometry settles, literal Widgets details source titles, literal screen-bounded Widgets preview headers and keyboard-focused preview actions with scoped Space/Enter behavior, checked single/batch board copies with original-source-only payloads, cancellable persisted search, presentation performance, fixed-time ordinary light reference and four-mode type geometry and font evidence with an original photographic fixture, ordinary colored two-row and compact baseline-aligned card headers with shared time, natural-size Fit thumbnails and compact media gradients, Quick current-row recovery, identity-stable deferred result location through keyboard-activated menus and scoped selection/edit keys, ordinary-light selected-card outer-border clipping and focus, semantic status colors, checked deletion/unfavorite, index-ready guarded edits and visible deferred menu undo, OCR and shared retention with spontaneous draft preservation.
 // pos: Optional application regression, invoked before any main window is created.
 // update: Keep tests/quick/README.md and the matching docs/verification slice report in sync.
 #include "ApplicationContracts.h"
@@ -5331,6 +5331,20 @@ private slots:
             }
         }
     }
+    void sourceApplicationIconsRetainHighDpiPixels() {
+        QTemporaryDir temporary; QVERIFY(temporary.isValid());
+        QMimeData mime; mime.setText(QStringLiteral("icon-resolution"));
+        QPixmap icon(256,256); icon.fill(QColor("#4785c4"));
+        ClipboardItem item(icon,&mime); item.setName(QStringLiteral("source-icon"));
+        item.setSourceApp(QStringLiteral("Notepad"));
+        LocalSaver saver;
+        const QString path=temporary.filePath(QStringLiteral("source-icon.mpaste"));
+        QVERIFY(saver.saveToFile(item,path));
+        const auto loaded=saver.loadFromFileLight(path,false);
+        QVERIFY(!loaded.isMimeDataLoaded());
+        QCOMPARE(loaded.getSourceApp(),QStringLiteral("Notepad"));
+        QCOMPARE(loaded.getIcon().size(),QSize(128,128));
+    }
     void cardsUseTypeSpecificLayoutsAndLiteralTitles() {
         auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();
         const auto restoreTheme=qScopeGuard([&] { settings->setThemeMode(theme); });
@@ -5424,6 +5438,9 @@ private slots:
             auto *fallbackIcon=visualItem(card,"cardSourceFallbackIcon"); QVERIFY(fallbackIcon);
             QTRY_VERIFY2(sourceIcon->isVisible(), "The card must display its real source application icon");
             QTRY_VERIFY2(!fallbackIcon->isVisible(), "A resolved source application icon must suppress the generic fallback");
+            const int requestedIconPixels=qCeil(sourceIcon->property("iconExtent").toReal()
+                * qMax<qreal>(1.0,host.window()->devicePixelRatio()));
+            QCOMPARE(sourceIcon->property("sourceSize").toSize(),QSize(requestedIconPixels,requestedIconPixels));
             auto *activeIcon=sourceIcon;
             QVERIFY(visibleSceneRect(activeIcon).center().x()>visibleSceneRect(type).center().x());
             auto *metadata=visualItem(card,"cardMetadata"); QVERIFY(metadata);

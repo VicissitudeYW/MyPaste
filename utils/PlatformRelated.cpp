@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: Windows 来源图标快照与固定目标粘贴会话入口、X11 操作和 GNOME Wayland 图标/焦点/粘贴桥接。
+// output: Windows 高分辨率来源图标快照与固定目标粘贴会话入口、X11 操作和 GNOME Wayland 图标/焦点/粘贴桥接。
 // pos: utils 层中的 PlatformRelated 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -7,6 +7,7 @@
 //
 
 #include <QApplication>
+#include <QImage>
 #include <QWidget>
 #include "PlatformRelated.h"
 #include <iostream>
@@ -488,38 +489,48 @@ QString WinUtils::getWindowAppNameWin32(HWND hwnd) {
 QPixmap WinUtils::getWindowIconWin32(HWND hwnd) {
     if (!hwnd) return {};
 
-    // Both WM_GETICON and the window class lend their icon. Only copy its pixels.
+    QImage bestImage;
+    const auto considerIcon = [&bestImage](HICON icon) {
+        if (!icon) return;
+        const QImage candidate = QImage::fromHICON(icon);
+        if (candidate.isNull()) return;
+        const qint64 candidateArea = qint64(candidate.width()) * candidate.height();
+        const qint64 bestArea = qint64(bestImage.width()) * bestImage.height();
+        if (candidateArea > bestArea) bestImage = candidate;
+    };
+
+    // Window messages and class handles are borrowed. Snapshot each one and keep
+    // the candidate with the most source pixels rather than the first small icon.
     for (const WPARAM size : {ICON_BIG, ICON_SMALL}) {
         DWORD_PTR result = 0;
         if (SendMessageTimeoutW(hwnd, WM_GETICON, size, 0, SMTO_ABORTIFHUNG, 1000, &result) && result) {
-            const QImage image = QImage::fromHICON(reinterpret_cast<HICON>(result));
-            if (!image.isNull()) return QPixmap::fromImage(image);
+            considerIcon(reinterpret_cast<HICON>(result));
         }
     }
     for (const int index : {GCLP_HICON, GCLP_HICONSM}) {
-        const auto icon = reinterpret_cast<HICON>(GetClassLongPtrW(hwnd, index));
-        if (icon) {
-            const QImage image = QImage::fromHICON(icon);
-            if (!image.isNull()) return QPixmap::fromImage(image);
-        }
+        considerIcon(reinterpret_cast<HICON>(GetClassLongPtrW(hwnd, index)));
     }
 
+    const auto bestPixmap = [&bestImage] {
+        return bestImage.isNull() ? QPixmap() : QPixmap::fromImage(bestImage);
+    };
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
-    if (!pid) return {};
+    if (!pid) return bestPixmap();
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return {};
+    if (!process) return bestPixmap();
     WCHAR path[MAX_PATH];
     DWORD length = MAX_PATH;
     const bool havePath = QueryFullProcessImageNameW(process, 0, path, &length) && length > 0;
     CloseHandle(process);
-    if (!havePath) return {};
+    if (!havePath) return bestPixmap();
 
     HICON extracted = nullptr;
-    if (ExtractIconExW(path, 0, &extracted, nullptr, 1) != 1 || !extracted) return {};
-    const QImage image = QImage::fromHICON(extracted);
-    DestroyIcon(extracted);
-    return QPixmap::fromImage(image);
+    if (ExtractIconExW(path, 0, &extracted, nullptr, 1) == 1 && extracted) {
+        considerIcon(extracted);
+        DestroyIcon(extracted);
+    }
+    return bestPixmap();
 }
 
 // Implementation of PlatformRelated for Windows

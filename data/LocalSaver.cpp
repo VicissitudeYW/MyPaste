@@ -1,5 +1,5 @@
 // input: Depends on LocalSaver.h, Qt serialization primitives, and clipboard item metadata/MIME payloads.
-// output: Persistence, exact MIME, bounded photo-card size hints, related privacy reads and external search.
+// output: Persistence, exact MIME, bounded source-icon/photo-card sizes, related privacy reads and external search.
 // pos: Data-layer persistence implementation responsible for durable item storage and current-format reload.
 // update: If I change, update this header block and my folder README.md.
 // note: Preserve alias/pin metadata, avoid empty MIME payloads when rehydrating, and use shared card preview metrics.
@@ -1828,8 +1828,8 @@ ClipboardItem loadFromStreamLight(QDataStream &in, const QString &filePath, bool
         header.thumbnail = QPixmap();
     }
     {
-        // Downscale icon to save memory — card header displays at ~40px.
-        constexpr int kMaxIconSize = 64;
+        // Keep enough source pixels for a ~44 DIP card icon on high-DPI screens.
+        constexpr int kMaxIconSize = 128;
         QPixmap icon = header.icon;
         if (!icon.isNull() && (icon.width() > kMaxIconSize || icon.height() > kMaxIconSize)) {
             icon = icon.scaled(kMaxIconSize, kMaxIconSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);

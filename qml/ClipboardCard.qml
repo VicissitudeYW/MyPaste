@@ -1,11 +1,12 @@
 // input: Display-only model roles, shared display time, theme tokens and stable-ID selection intents.
-// output: Source-colored cards with real app icons, text/type fallbacks, rounded photo covers and display-only metadata.
+// output: Source-colored cards with high-DPI real app icons, text/type fallbacks, rounded photo covers and display-only metadata.
 // pos: Quick presentation only; original MIME remains in the shared C++ session.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Window
 
 Rectangle {
     id: card
@@ -831,7 +832,8 @@ Rectangle {
                 anchors.bottomMargin: sourceIconSlot.integrated ? 6 : 0
                 source: entry.iconUrl || ""
                 visible: status === Image.Ready
-                sourceSize: Qt.size(iconExtent, iconExtent)
+                sourceSize: Qt.size(Math.ceil(iconExtent * Math.max(1.0, Screen.devicePixelRatio)),
+                                    Math.ceil(iconExtent * Math.max(1.0, Screen.devicePixelRatio)))
                 fillMode: Image.PreserveAspectFit
                 Accessible.name: entry.sourceApp
             }
