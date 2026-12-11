@@ -7299,6 +7299,149 @@ private slots:
         QTRY_COMPARE(host.window()->geometry(), QuickPanelPresentation::bottomPanelGeometry(area, 168));
         host.hidePanel();
     }
+    void quickAcrylicBackdropCopiesRoundedNativeRegion() {
+#ifdef Q_OS_WIN
+        if (QGuiApplication::platformName() != QStringLiteral("windows"))
+            QSKIP("This native HWND contract requires the Windows platform plugin.");
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const QString suffix = QUuid::createUuid().toString(QUuid::Id128);
+        const QString method = QString::fromLatin1(QTest::currentTestFunction());
+        const QString requestedDesktop = qEnvironmentVariable("MPASTE_ACRYLIC_TEST_DESKTOP");
+        if (requestedDesktop.isEmpty()) {
+            const QString name = QStringLiteral("MyPaste-Acrylic-") + suffix;
+            auto nativeName = name.toStdWString();
+            const HDESK isolated = CreateDesktopW(nativeName.c_str(), nullptr, nullptr, 0,
+                DESKTOP_CREATEWINDOW | DESKTOP_CREATEMENU | DESKTOP_ENUMERATE
+                | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS, nullptr);
+            QVERIFY2(isolated, "Could not create the private test desktop");
+            const auto closeDesktop = qScopeGuard([&] { CloseDesktop(isolated); });
+            QTemporaryDir childProfile(QDir(RuntimeProfile::rootDir()).filePath("acrylic-child-XXXXXX"));
+            QVERIFY(childProfile.isValid());
+            QProcess child;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("MPASTE_ACRYLIC_TEST_DESKTOP", name);
+            environment.insert("MPASTE_APPLICATION_CONTRACTS_FILTER", method);
+            child.setProcessEnvironment(environment);
+            child.setCreateProcessArgumentsModifier([&](QProcess::CreateProcessArguments *args) {
+                args->startupInfo->lpDesktop = nativeName.data();
+                args->startupInfo->dwFlags &= ~STARTF_USESHOWWINDOW;
+            });
+            child.start(QCoreApplication::applicationFilePath(), {"--ui=quick", "--test-profile",
+                childProfile.path(), "--application-contracts"});
+            QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
+            QVERIFY2(child.waitForFinished(45000), qPrintable(child.errorString()));
+            QFile report(childProfile.filePath("artifacts/application-contracts.txt"));
+            const QByteArray diagnostic = (report.open(QIODevice::ReadOnly) ? report.readAll() : QByteArray())
+                + child.readAllStandardError();
+            const QByteArray pass = "PASS   : ApplicationContracts::" + method.toLatin1() + "()";
+            QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0
+                && diagnostic.contains(pass), diagnostic.constData());
+            return;
+        }
+        wchar_t actualDesktop[128]{};
+        DWORD required = 0;
+        QVERIFY(requestedDesktop.startsWith(QStringLiteral("MyPaste-Acrylic-")));
+        QVERIFY(GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME,
+            actualDesktop, sizeof(actualDesktop), &required));
+        QCOMPARE(QString::fromWCharArray(actualDesktop), requestedDesktop);
+        ClipboardBoardSession history(QStringLiteral("P04ak-history-") + suffix);
+        ClipboardApplication application({{"Clipboard", &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QWindow *panel = host.window();
+        QVERIFY(panel);
+        panel->resize(720, 320);
+        HWND panelHwnd = reinterpret_cast<HWND>(panel->winId());
+        QVERIFY(panelHwnd && IsWindow(panelHwnd));
+
+        const auto backdrop = [&] { return reinterpret_cast<HWND>(host.acrylicBackdropWindowForTesting()); };
+        const auto bounds = [](HWND hwnd) {
+            RECT r{};
+            return hwnd && GetWindowRect(hwnd, &r) ? QRect(r.left, r.top, r.right-r.left, r.bottom-r.top) : QRect();
+        };
+        const HRGN contentRegion = CreateRectRgn(0, 0, 0, 0);
+        const HRGN glassRegion = CreateRectRgn(0, 0, 0, 0);
+        const auto releaseRegions = qScopeGuard([&] {
+            if (contentRegion) DeleteObject(contentRegion);
+            if (glassRegion) DeleteObject(glassRegion);
+        });
+        QVERIFY(contentRegion && glassRegion);
+        const auto matched = [&] {
+            const HWND glass = backdrop();
+            const QRect r = bounds(panelHwnd);
+            RECT extent{};
+            return IsWindow(glass) && !r.isEmpty() && r == bounds(glass)
+                && GetWindow(panelHwnd, GW_HWNDNEXT) == glass
+                && GetWindowRgn(panelHwnd, contentRegion) == COMPLEXREGION
+                && GetWindowRgn(glass, glassRegion) == COMPLEXREGION && EqualRgn(contentRegion, glassRegion)
+                && GetRgnBox(contentRegion, &extent) != ERROR
+                && qAbs(extent.right-r.width()) <= 1 && qAbs(extent.bottom-r.height()) <= 1
+                && !PtInRegion(glassRegion, 0, 0) && PtInRegion(glassRegion, r.width()/2, r.height()/2);
+        };
+        const auto shown = [&] {
+            return IsWindowVisible(panelHwnd) && !IsIconic(panelHwnd) && matched() && IsWindowVisible(backdrop());
+        };
+        QTRY_VERIFY(matched());
+        const LONG_PTR extendedStyle = GetWindowLongPtrW(backdrop(), GWL_EXSTYLE);
+        QVERIFY(extendedStyle & WS_EX_TOOLWINDOW);
+        QVERIFY(extendedStyle & WS_EX_NOACTIVATE);
+        QVERIFY(!(extendedStyle & WS_EX_LAYERED));
+        QVERIFY(GetWindow(backdrop(), GW_OWNER) == nullptr);
+        QVERIFY(!IsWindowVisible(panelHwnd) && !IsWindowVisible(backdrop()));
+
+        host.showPanel();
+        QTRY_VERIFY(shown());
+        auto *settings = MPasteSettings::getInst();
+        const bool previousExclusion = settings->isExcludeFromCapture();
+        const auto restoreExclusion = qScopeGuard([&] { settings->setExcludeFromCapture(previousExclusion); });
+        settings->setExcludeFromCapture(true);
+        QVERIFY(IsWindowVisible(panelHwnd));
+        // Windows does not guarantee affinity readback for a non-layered HWND.
+        DWORD affinity = WDA_NONE;
+        if (IsWindowVisible(backdrop()) && GetWindowDisplayAffinity(backdrop(), &affinity))
+            QVERIFY(affinity != WDA_NONE);
+        settings->setExcludeFromCapture(false);
+        QTRY_VERIFY(shown());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall); // first-show geometry correction
+        const QRect first = bounds(panelHwnd);
+        panel->setPosition(panel->position() + QPoint(19, -13));
+        QTRY_VERIFY(bounds(panelHwnd).topLeft() != first.topLeft() && shown());
+        const QSize previousSize = bounds(panelHwnd).size();
+        panel->resize(panel->width()-32, panel->height()-17);
+        QTRY_VERIFY(bounds(panelHwnd).size() != previousSize && shown());
+
+        host.hidePanel();
+        QTRY_VERIFY(!IsWindowVisible(panelHwnd) && !IsWindowVisible(backdrop()));
+        host.showPanel();
+        QTRY_VERIFY(shown());
+        panel->showMinimized();
+        QTRY_VERIFY(IsIconic(panelHwnd) && !IsWindowVisible(backdrop()));
+        panel->showNormal();
+        QTRY_VERIFY(shown());
+
+        const HWND oldBackdrop = backdrop();
+        panel->hide();
+        panel->destroy();
+        QVERIFY(!panel->handle()); // winId() here would implicitly create another HWND
+        host.hidePanel();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QCoreApplication::processEvents();
+        QVERIFY(!panel->handle() && !IsWindow(panelHwnd));
+        QVERIFY(!IsWindowVisible(oldBackdrop) && !IsWindowVisible(backdrop()));
+        panel->create();
+        QVERIFY(panel->handle());
+        panelHwnd = reinterpret_cast<HWND>(panel->winId());
+        host.showPanel();
+        QTRY_VERIFY(shown());
+        host.hidePanel();
+        QTRY_VERIFY(!IsWindowVisible(panelHwnd) && !IsWindowVisible(backdrop()));
+#else
+        QSKIP("Rounded Acrylic HWND is Windows-specific.");
+#endif
+    }
     void quickPanelCapturesFixedLightDarkAndNarrowLayouts() {
         auto *settings=MPasteSettings::getInst();
         const auto originalTheme=settings->getThemeMode();

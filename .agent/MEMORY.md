@@ -1,11 +1,11 @@
 # Active Tasks
 
-## Paste 面板圆角残影复现（2026-12-11）
+## Paste 面板圆角材质原型（2026-12-12）
 
-- [ ] P04ak｜用户实机截图确认 r4 圆角外仍有浅灰直角矩形。仅追踪 Windows 原生材质与圆角裁剪的合成边界，先建立能看见角外像素的独立 profile 探针，再修复并定向验证；图标已由用户确认解决。
-- [ ] P15y｜P04ak 验证后更新桌面入口指向的 Quick Release，核对包/安装/入口摘要并保留 r4 回滚；不启动、退出或重启日常实例。
+- [x] P04ak｜定位 r4 在透明的 Quick 内容窗上启用整窗 Acrylic；原型改由独立背景 HWND 使用内容窗同一物理圆角区域，并同步几何、显隐、层级与捕获偏好。Quick Debug/Tests 构建通过，原生圆角契约与离屏布局契约分别通过，四条预览样本准备读回成功。L1 `ba9061a`（amend 前）。
+- [ ] P15y｜先打开合成条纹预览，确认圆角外无灰块且圆角内仍模糊；通过后才更新桌面入口指向的 Quick Release，核对包/安装/入口摘要并保留 r4 回滚；不启动、退出或重启日常实例。
 
-P04ak 当前交接：业务代码与安装入口均未修改。私有桌面双标记合成仍失败；此前后台样例的只读窗口捕获报 `foreground window did not report a process id`。本轮修正了被忽略的 `build/p04ak/corner-probe.cpp` 可见样例启动分支并成功编译；从工具后台和 ShellExecute 启动时 `GetForegroundWindow()` 仍为 null，样例能创建 HWND 并在 10 秒后自动退出，但 CUA 窗口清单找不到它且定向截图调用失败，仍无可靠角外像素。日志中的 `stillCovered=1` 在无前台 HWND 时只是 `null == null`，不证明窗口可见或被覆盖。三次启动/观测路径未打通后按规则暂停，不以 mask/DWM 属性当视觉修复；后续需从真实交互桌面启动小型合成样例再继续。详见 `docs/verification/p04ak-rounded-material-diagnosis.md`。图标已验收，不继续改动。54 个原文件已按 stash 字节恢复且保留安全副本；诊断交接 L1 `06abac8`（amend 前）。
+P04ak 当前交接：后台不能可靠观察活动桌面 DWM 合成；原生契约验证了区域一致，未证明角外像素已修。用 `tools/windows/preview-panel-material.ps1 -BuildDirectory build/p04ak/repair-build -Theme Dark -ShowNative` 做可见对照。预览须先用 Widgets 离屏准备，`--ui=quick --prepare-manual-profile` 会被模式选择拒绝；捕获服务也须晚于样本准备。桌面入口仍为 r4，图标已验收。详见 [诊断与验证](../docs/verification/p04ak-rounded-material-diagnosis.md)。
 
 > 更新于 2026-12-11（P03y/P03z/P04ai 三项视觉反馈与 P15w 日常 Quick Release 交付）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 

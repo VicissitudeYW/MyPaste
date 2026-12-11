@@ -2,11 +2,11 @@
 
 卡头优先用条目采集时保存的来源图标。Windows 宿主首次初始化时，从系统目录的 `notepad.exe` 读取真实图标，作为所有无可用来源图标的文本和富文本卡的显示替代。全透明的来源图不会占用图标位；替代图不进入历史、原始 MIME 或来源名称。
 
-普通浅色面板的透色与投影对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。Windows 原生背景模糊由现有宿主请求，面板外侧的投影由 QML 绘制。
+普通浅色面板的透色与投影对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。Windows Quick 由独立圆角原生背景窗承载 Acrylic；其他平台保留 QML 外侧投影。
 
-P04ad 保留 Windows Acrylic Accent Policy，同时关闭 Quick 面板的 DWM 扩展帧，让面板只显示 QML 的单一外沿与投影。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP；仅内容溢出时显示滚动条。离屏布局契约不证明原生 DWM 阴影与背景材质效果。
+P04ad 关闭 Quick 内容窗的 DWM 扩展帧，让 QML 负责面板外沿；P04ak 把 Acrylic 移到独立、无 owner、不可激活且非 layered 的原生窗，按 Quick HWND 的实际矩形和 GetWindowRgn 复制裁剪，并放在内容窗之后。内容窗自身关闭 Accent，背景窗随移动、尺寸、屏幕、DPI、显示和隐藏同步。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP；原生 HWND 区域契约不证明最终 DWM 像素外观。
 
-P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；Windows Acrylic 仍走现有宿主 DWM 调用。离屏结果只能核对 QML token，不能证明桌面上的真实背景模糊效果。
+P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；Windows Acrylic 由独立圆角背景窗承载。离屏结果只能核对 QML token，不能证明桌面上的真实背景模糊效果。
 
 图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。
 
@@ -142,7 +142,7 @@ Quick 展开预览按稳定 ID 读取看板模型的显示数据，通过 `board
 
 Paste Stack 条目通过独立队列 ID 发起复制拖放。应用层收到成功的复制操作后消费条目。
 
-`WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.
+`WindowBlurHelper` keeps the QWidget/QWindow Acrylic entry points used by existing surfaces and adds a native-HWND overload for the Quick rounded backdrop. On Windows, Quick disables Accent on its alpha/D3D content HWND, then applies Acrylic to a separate non-layered popup whose HRGN is copied from the content HWND and whose physical bounds come from `GetWindowRect`; it has no owner, cannot activate, and stays directly behind Quick. If native composition setup fails, the rounded QML fill remains visible without restoring full-window Acrylic. A native-region contract checks HWND styles, bounds and exact region equality; the final DWM-composited corner still requires a desktop visual check.
 
 P04aj disables DWM non-client rendering for the self-painted Quick panel, in addition to the native corner/border attributes. On Windows the QML surface fades without translating, so its rounded outline stays aligned with the native region throughout show/hide. Native region and non-client property checks do not replace final desktop composition inspection.
 

@@ -17,6 +17,14 @@ namespace WindowBlurHelper {
     bool enableBlurBehind(QWindow *window, bool dark, bool extendFrame = true,
                           bool nativeWindowOutline = true);
 
+    /// Apply Acrylic directly to a native HWND that is not owned by a Qt surface.
+    /// The caller must provide its own paint/region lifecycle and keep the HWND
+    /// non-activating if it is only a backdrop.
+    bool enableBlurBehindNativeHandle(WId window, bool dark);
+
+    /// Remove native Acrylic, corners, border and shadow from a self-painted window.
+    void disableBlurBehindNativeHandle(WId window);
+
     /// Backdrop for a window that paints its own rounded body of `radius`, `inset`
     /// from its edges. Linux blurs exactly that shape. Windows gets no acrylic:
     /// DWM can only round it to 8 px, which would show past larger corners, so the

@@ -1,5 +1,5 @@
 // input: 依赖 Qt 应用入口、翻译加载、全局热键与主窗口初始化流程。
-// output: Widgets/Quick宿主、隔离应用/MCP/润色契约与官方SDK宿主、单实例及平台初始化。
+// output: Widgets/Quick宿主、隔离应用/MCP/润色契约与官方SDK宿主、单实例及手测配置和平台初始化。
 // pos: 项目入口层中的 MPaste 应用入口实现文件。
 // update: 修改本文件时，同步更新文件头注释、根目录 README.md 与 tests/mcp/README.md。
 #include <QApplication>
@@ -407,7 +407,6 @@ int main(int argc, char* argv[]) {
     SingleApplication singleApp(RuntimeProfile::instanceId());
 
     if (singleApp.isPrimaryInstance()) {
-        WindowCaptureExclusion windowCaptureExclusion;
         app.setApplicationName("MPaste");
         app.setWindowIcon(QIcon(":/resources/resources/mpaste.svg"));
         QNetworkProxyFactory::setUseSystemConfiguration(true);
@@ -439,8 +438,8 @@ int main(int argc, char* argv[]) {
         }
 
 #if defined(MPASTE_BUILD_TESTS) && defined(Q_OS_WIN)
-        // Prepare before ThemeManager creates settings.ini, so a fresh profile
-        // is distinguishable from an existing profile that must not be seeded.
+        // Prepare before services initialize settings, so a fresh profile is
+        // distinguishable from an existing profile that must not be seeded.
         if (prepareManual || RuntimeProfile::isInteractive()) {
             QString error;
             if (!ManualPasteProfile::prepare(&error)) { qCritical().noquote() << error; return 2; }
@@ -449,6 +448,7 @@ int main(int argc, char* argv[]) {
         }
 #endif
 
+        WindowCaptureExclusion windowCaptureExclusion;
         ThemeManager::instance()->initialize();
 #ifdef MPASTE_BUILD_TESTS
         if (fixtureSmoke) return runFixtureSmoke(app);

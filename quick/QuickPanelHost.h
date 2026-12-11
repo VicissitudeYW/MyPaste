@@ -19,6 +19,7 @@ class QMimeData;
 class QScreen;
 class QThread;
 class QDialog;
+class QuickPanelAcrylicBackdrop;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
@@ -68,6 +69,9 @@ public:
     ~QuickPanelHost() override;
     bool initialize(QString *error=nullptr);
     QQuickWindow *window() const { return window_; }
+#ifdef MPASTE_BUILD_TESTS
+    quintptr acrylicBackdropWindowForTesting() const;
+#endif
     QSortFilterProxyModel *displayModel() const;
     QAbstractItemModel *pasteStackModel() const;
     QVariantMap expandedPreview() const;
@@ -252,6 +256,9 @@ private:
     StatusTone statusTone_ = StatusTone::Info;
     quint64 statusGeneration_ = 0;
     std::unique_ptr<QQmlApplicationEngine> engine_;
+#ifdef Q_OS_WIN
+    std::unique_ptr<QuickPanelAcrylicBackdrop> acrylicBackdrop_;
+#endif
     QPointer<QQuickWindow> window_;
     QPointer<QDialog> historyRetentionDialog_;
     QString expandedPreviewBoardId_;
@@ -285,7 +292,10 @@ private:
     quint32 targetThreadId_=0;
     bool publicationHide_=false;
     bool activatedThisShow_=false;
+#ifdef Q_OS_WIN
     bool panelMaskUpdateQueued_=false;
+    bool panelSurfaceAvailable_=false;
+#endif
     bool presentationVisible_=false;
     bool hideAnimationPending_=false;
     bool nativeDragInProgress_=false;

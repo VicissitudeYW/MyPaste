@@ -28,6 +28,19 @@ P03u/P03x 增加 `sourceApplicationIconsRetainHighDpiPixels`，用临时 `.mpast
 
 P04aj 在 `quickPanelCapturesFixedLightDarkAndNarrowLayouts` 中读回 `DWMWA_NCRENDERING_ENABLED=false`，并核对 Windows 不再平移圆角背景。现有 Qt/native region 探针保留；这些属性与 QML 截图不证明 DWM 最终桌面角落像素。
 
+P04ak 的 `quickAcrylicBackdropCopiesRoundedNativeRegion` 使用真实 Windows QPA。测试自动在一个新的 Win32 桌面和临时 profile 中启动同一程序，只在该桌面显示合成面板；不切换用户桌面，也不访问系统剪贴板。测试核对背景窗不激活、没有 owner 和 `WS_EX_LAYERED`，验证首次显示、仅移动、调整尺寸、隐藏/重显以及最小化/恢复时两窗的显隐、物理矩形、前后层级和圆角 HRGN。它还在销毁 Quick 原生窗口后处理已排队事件，检查没有隐式重建或留下可见的背景窗，再显式重建并重新显示。这些断言验证窗口行为，不测量 DWM 合成后的角落像素。
+
+在已加载 Qt/MinGW 环境、打开 Quick 和 Tests 的 Windows 构建中运行（按实际构建目录替换二进制路径）：
+
+```powershell
+$env:QT_QPA_PLATFORM = 'windows'
+$env:MPASTE_APPLICATION_CONTRACTS_FILTER = 'quickAcrylicBackdropCopiesRoundedNativeRegion'
+$profileDir = Join-Path (Resolve-Path build).Path ('acrylic-' + [guid]::NewGuid().ToString('N'))
+$run = Start-Process .\build\dev\MPaste.exe -ArgumentList @('--ui=quick', '--test-profile', ('"{0}"' -f $profileDir), '--application-contracts') -WindowStyle Hidden -Wait -PassThru
+Get-Content -LiteralPath (Join-Path $profileDir 'artifacts/application-contracts.txt')
+if ($run.ExitCode -ne 0) { throw "Native Acrylic contract failed ($($run.ExitCode))" }
+```
+
 P04ah 在固定浅深主题及 1440×360/300×200 DIP 面板契约中检查圆角 surface 与 QWindow mask 一致。在真实 Windows QPA 下还读取 HWND region，核对外沿 gutter 与圆角外点被裁去、面板内部保留；离屏模式不声称已应用原生 region。
 
 每模式先按 root→list 顺序 `ensurePolished()`，调用真实 `forceLayout()`；捕获前再通过 `chooseSelectionItem` 同步第一卡的 current 与稳定 lead，重新 polish、`forceLayout()` 和 `positionViewAtBeginning()`，检查 `atXBeginning` 及 `contentX≈originX`，且六卡实际可见宽高均至少为完整卡片尺寸减 0.5 DIP。保持首端真实视口完整位于窗口内，普通浅色第一卡保留 P03p 外描边，其余模式外描边关闭。原可见性阈值未放宽。

@@ -1,26 +1,38 @@
 #requires -Version 7.0
 # User-initiated visual comparison. Shows a real Quick window; takes no screenshots.
-[CmdletBinding()] param([switch]$ShowNative)
+[CmdletBinding()]
+param(
+    [string]$BuildDirectory = 'build/p03q',
+    [ValidateSet('Light','Dark')][string]$Theme = 'Light',
+    [switch]$ShowNative
+)
 $ErrorActionPreference = 'Stop'
 if (!$ShowNative) { Write-Output '加 -ShowNative 查看真实面板：明暗背景各约 5 秒，随后自动关闭。'; return }
 $repo = (Get-Item $PSScriptRoot).Parent.Parent.FullName
-$exe = Join-Path $repo 'build/p03q/MPaste.exe'
-if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw '请先用 tools/windows/build.ps1 -WithQuick -WithTests -BuildDirectory build/p03q 构建隔离版。' }
+$buildRoot = [IO.Path]::GetFullPath($BuildDirectory, $repo)
+if (!$buildRoot.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'BuildDirectory 必须位于项目内。'
+}
+$exe = Join-Path $buildRoot 'MPaste.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "请先用 tools/windows/build.ps1 -WithQuick -WithTests -BuildDirectory '$BuildDirectory' 构建隔离版。" }
 $tc = Get-Content "$env:LOCALAPPDATA/MyPasteDev/toolchains/mypaste-toolchain.json" -Raw | ConvertFrom-Json
 $stage = Join-Path $repo ('build/p03n/observe-' + [guid]::NewGuid().ToString('N'))
 $profile = Join-Path $stage 'profile'
 $tempDir = [IO.Directory]::CreateDirectory((Join-Path $stage 'temp')).FullName
 function Start-Sample([string]$mode) {
+    $preparing = $mode -eq '--prepare-manual-profile'
     $s = [Diagnostics.ProcessStartInfo]::new($exe)
     $s.UseShellExecute = $false; $s.CreateNoWindow = $true; $s.WorkingDirectory = $repo
     $s.Environment['PATH'] = "$($tc.qtRoot)/bin;$($tc.mingwBin);$env:PATH"
     $s.Environment['QT_QPA_PLATFORM_PLUGIN_PATH'] = "$($tc.qtRoot)/plugins/platforms"
     $s.Environment['QT_PLUGIN_PATH'] = "$($tc.qtRoot)/plugins"
-    $s.Environment['QT_QPA_PLATFORM'] = 'windows'; $s.Environment['QSG_RHI_BACKEND'] = 'd3d11'
+    $s.Environment['QT_QPA_PLATFORM'] = if ($preparing) { 'offscreen' } else { 'windows' }
+    $s.Environment['QSG_RHI_BACKEND'] = 'd3d11'
     $s.Environment['QML_DISABLE_DISK_CACHE'] = '1'; $s.Environment['QSG_RHI_DISABLE_DISK_CACHE'] = '1'
     $null = $s.Environment.Remove('QT_QUICK_BACKEND')
     $s.Environment['TEMP'] = $tempDir; $s.Environment['TMP'] = $tempDir
-    foreach ($a in @('--ui=quick','--test-profile',$profile,$mode)) { $s.ArgumentList.Add($a) }
+    $hostMode = if ($preparing) { '--ui=widgets' } else { '--ui=quick' }
+    foreach ($a in @($hostMode,'--test-profile',$profile,$mode)) { $s.ArgumentList.Add($a) }
     [Diagnostics.Process]::Start($s)
 }
 $seed = Start-Sample '--prepare-manual-profile'
@@ -29,7 +41,8 @@ try {
     if ($seed.ExitCode -ne 0) { throw "合成样例准备失败：$($seed.ExitCode)" }
 } finally { $seed.Dispose() }
 $ini = Join-Path $profile 'settings.ini'
-$settings = [IO.File]::ReadAllText($ini) -replace '(?m)^themeMode=\d+', 'themeMode=1' -replace '(?m)^autoPaste=true','autoPaste=false'
+$themeMode = if ($Theme -eq 'Dark') { 2 } else { 1 }
+$settings = [IO.File]::ReadAllText($ini) -replace '(?m)^themeMode=\d+', "themeMode=$themeMode" -replace '(?m)^autoPaste=true','autoPaste=false'
 [IO.File]::WriteAllText($ini,$settings)
 
 Add-Type -AssemblyName System.Windows.Forms

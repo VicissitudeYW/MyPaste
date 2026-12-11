@@ -1,5 +1,5 @@
 // input: Shared application/session commands, the search model and window events.
-// output: Independent QML window with current-screen geometry, a shared text-card icon, role-aware selection and versioned drafts.
+// output: Independent rounded Quick window with a region-matched Windows Acrylic backdrop, role-aware selection and versioned drafts.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -34,6 +34,10 @@
 #include <QUuid>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <QAbstractNativeEventFilter>
+#include <QPlatformSurfaceEvent>
+#include "utils/WindowCaptureExclusion.h"
+#include <functional>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 #include <QAccessibilityHints>
 #endif
@@ -63,6 +67,188 @@ QVariantMap searchOption(const QString &label, const QVariant &value) {
     return {{QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
 }
 }
+
+#ifdef Q_OS_WIN
+class QuickPanelAcrylicBackdrop final : private QAbstractNativeEventFilter {
+public:
+    explicit QuickPanelAcrylicBackdrop(std::function<void()> scheduleUpdate)
+        : scheduleUpdate_(std::move(scheduleUpdate)) {
+        qApp->installNativeEventFilter(this);
+    }
+    ~QuickPanelAcrylicBackdrop() override {
+        qApp->removeNativeEventFilter(this);
+        detach();
+        if (ownsWindowClass_)
+            UnregisterClassW(windowClassName(), GetModuleHandleW(nullptr));
+    }
+
+    void sync(HWND panel, bool dark, bool excludeFromCapture) {
+        if (!IsWindow(panel)) {
+            hide();
+            return;
+        }
+        if (panel_ != panel) {
+            detach();
+            panel_ = panel;
+            WindowBlurHelper::disableBlurBehindNativeHandle(reinterpret_cast<WId>(panel));
+        }
+        if (IsIconic(panel) || !ensureWindow() || !updateCaptureAffinity(excludeFromCapture)) {
+            hide();
+            return;
+        }
+        RECT bounds{};
+        if (!GetWindowRect(panel, &bounds) || bounds.right <= bounds.left
+            || bounds.bottom <= bounds.top || !copyPanelRegion(panel)) {
+            hide();
+            return;
+        }
+        if (!accentReady_ || accentDark_ != dark) {
+            accentReady_ = WindowBlurHelper::enableBlurBehindNativeHandle(
+                reinterpret_cast<WId>(hwnd_), dark);
+            accentDark_ = dark;
+        }
+        if (!accentReady_) {
+            hide();
+            return;
+        }
+        UINT flags = SWP_NOACTIVATE;
+        const bool visible = IsWindowVisible(panel);
+        if (visible != bool(IsWindowVisible(hwnd_)))
+            flags |= visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW;
+        RECT current{};
+        if (GetWindowRect(hwnd_, &current) && EqualRect(&current, &bounds))
+            flags |= SWP_NOMOVE | SWP_NOSIZE;
+        if (GetWindow(panel, GW_HWNDNEXT) == hwnd_)
+            flags |= SWP_NOZORDER;
+        if (flags == (SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER)) return;
+        if (!SetWindowPos(hwnd_, panel, bounds.left, bounds.top,
+                          bounds.right - bounds.left, bounds.bottom - bounds.top, flags))
+            hide();
+    }
+
+    void hide() {
+        if (hwnd_ && IsWindowVisible(hwnd_)) ShowWindow(hwnd_, SW_HIDE);
+    }
+
+    void detach() {
+        panel_ = nullptr;
+        if (hwnd_) DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
+        accentReady_ = false;
+    }
+
+    quintptr nativeHandle() const { return reinterpret_cast<quintptr>(hwnd_); }
+
+private:
+    bool nativeEventFilter(const QByteArray &type, void *message, qintptr *) override {
+        if (!panel_ || type != "windows_generic_MSG") return false;
+        const auto *msg = static_cast<const MSG *>(message);
+        if (msg->hwnd != panel_) return false;
+        if (msg->message == WM_DPICHANGED) {
+            // Read the new native region after the Windows QPA updates its DPI.
+            scheduleUpdate_();
+        } else if (msg->message == WM_WINDOWPOSCHANGED) {
+            const auto *position = reinterpret_cast<const WINDOWPOS *>(msg->lParam);
+            // A pure z-order change need not produce a Qt move or resize event.
+            if (position && !(position->flags & SWP_NOZORDER)) scheduleUpdate_();
+        }
+        return false;
+    }
+
+    static const wchar_t *windowClassName() { return L"MyPasteQuickAcrylicBackdrop"; }
+
+    static LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+        switch (message) {
+        case WM_NCHITTEST: return HTTRANSPARENT;
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_ERASEBKGND: return 1;
+        case WM_DPICHANGED: return 0; // Only the Quick HWND chooses geometry.
+        case WM_PAINT: {
+            PAINTSTRUCT paint{};
+            BeginPaint(hwnd, &paint);
+            EndPaint(hwnd, &paint);
+            return 0;
+        }
+        }
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+
+    bool ensureWindow() {
+        if (hwnd_ && IsWindow(hwnd_)) return true;
+        const HINSTANCE instance = GetModuleHandleW(nullptr);
+        WNDCLASSEXW windowClass{};
+        windowClass.cbSize = sizeof(windowClass);
+        windowClass.lpfnWndProc = &QuickPanelAcrylicBackdrop::windowProc;
+        windowClass.hInstance = instance;
+        windowClass.lpszClassName = windowClassName();
+        const ATOM atom = RegisterClassExW(&windowClass);
+        if (atom) {
+            ownsWindowClass_ = true;
+        } else if (GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+            return false;
+        } else {
+            WNDCLASSEXW existing{};
+            existing.cbSize = sizeof(existing);
+            if (!GetClassInfoExW(instance, windowClassName(), &existing)
+                || existing.lpfnWndProc != &QuickPanelAcrylicBackdrop::windowProc)
+                return false;
+        }
+        hwnd_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            windowClassName(), L"", WS_POPUP, 0, 0, 1, 1,
+            nullptr, nullptr, instance, nullptr);
+        accentReady_ = false;
+        captureExcluded_ = false;
+        captureAffinityApplied_ = true;
+        return hwnd_ != nullptr;
+    }
+
+    bool updateCaptureAffinity(bool excluded) {
+        if (captureExcluded_ != excluded) {
+            captureExcluded_ = excluded;
+            captureAffinityApplied_ = WindowCaptureExclusion::applyToNativeWindow(
+                reinterpret_cast<WId>(hwnd_), excluded);
+        }
+        return !excluded || captureAffinityApplied_;
+    }
+
+    bool copyPanelRegion(HWND panelHwnd) {
+        HRGN source = CreateRectRgn(0, 0, 0, 0);
+        if (!source) return false;
+        const int sourceType = GetWindowRgn(panelHwnd, source);
+        if (sourceType == ERROR || sourceType == NULLREGION) {
+            DeleteObject(source);
+            return false;
+        }
+        HRGN current = CreateRectRgn(0, 0, 0, 0);
+        if (!current) {
+            DeleteObject(source);
+            return false;
+        }
+        const int currentType = GetWindowRgn(hwnd_, current);
+        const bool alreadyMatches = currentType != ERROR && EqualRgn(source, current);
+        DeleteObject(current);
+        if (alreadyMatches) {
+            DeleteObject(source);
+            return true;
+        }
+        if (!SetWindowRgn(hwnd_, source, TRUE)) {
+            DeleteObject(source);
+            return false;
+        }
+        // SetWindowRgn takes ownership of source on success.
+        return true;
+    }
+
+    std::function<void()> scheduleUpdate_;
+    HWND hwnd_ = nullptr;
+    HWND panel_ = nullptr;
+    bool ownsWindowClass_ = false;
+    bool accentReady_ = false;
+    bool accentDark_ = false;
+    bool captureExcluded_ = false;
+    bool captureAffinityApplied_ = true;
+};
+#endif
 
 QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent,QString metadataPath)
     :QObject(parent),application_(application),images_(std::make_shared<ClipboardImageCache>()),
@@ -119,8 +305,12 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
 #endif
 #endif
     connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
-        if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark(),false,false);
+        schedulePanelMaskUpdate();
     });
+#ifdef Q_OS_WIN
+    connect(MPasteSettings::getInst(), &MPasteSettings::excludeFromCaptureChanged,
+            this, &QuickPanelHost::updatePanelMask);
+#endif
     connect(application,&ClipboardApplication::publicationFailed,this,[this] {
         setStatus(tr("剪贴板暂时不可用，请重试"));
     });
@@ -164,8 +354,20 @@ QuickPanelHost::~QuickPanelHost() {
         dialog->close();
         delete dialog;
     }
+#ifdef Q_OS_WIN
+    acrylicBackdrop_.reset();
+#endif
     engine_.reset();
 }
+#ifdef MPASTE_BUILD_TESTS
+quintptr QuickPanelHost::acrylicBackdropWindowForTesting() const {
+#ifdef Q_OS_WIN
+    return acrylicBackdrop_ ? acrylicBackdrop_->nativeHandle() : 0;
+#else
+    return 0;
+#endif
+}
+#endif
 QSortFilterProxyModel *QuickPanelHost::displayModel() const { return filter_; }
 QStringList QuickPanelHost::boardIds() const {
     QStringList ids=baseBoardIds_;
@@ -890,6 +1092,10 @@ bool QuickPanelHost::initialize(QString *error) {
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }
     window_->installEventFilter(this);
 #ifdef Q_OS_WIN
+    panelSurfaceAvailable_ = window_->handle() != nullptr;
+    if (QGuiApplication::platformName() == QStringLiteral("windows"))
+        acrylicBackdrop_ = std::make_unique<QuickPanelAcrylicBackdrop>(
+            [this] { schedulePanelMaskUpdate(); });
     if (auto *surface = window_->findChild<QQuickItem *>(QStringLiteral("panelSurface"))) {
         // Keep the native Acrylic region aligned with the sole rounded QML surface.
         const auto scheduleMask = [this] { schedulePanelMaskUpdate(); };
@@ -1129,7 +1335,10 @@ void QuickPanelHost::updatePanelMask() {
 #ifdef Q_OS_WIN
     if (!window_) return;
     auto *surface = window_->findChild<QQuickItem *>(QStringLiteral("panelSurface"));
-    if (!surface || surface->width() <= 0 || surface->height() <= 0) return;
+    if (!surface || surface->width() <= 0 || surface->height() <= 0) {
+        if (acrylicBackdrop_) acrylicBackdrop_->hide();
+        return;
+    }
     const QRectF body(surface->x(), surface->y(), surface->width(), surface->height());
     const qreal radius = surface->property("radius").toReal();
     QPainterPath shape;
@@ -1137,6 +1346,10 @@ void QuickPanelHost::updatePanelMask() {
     // QWindow takes logical coordinates and applies the native screen scale.
     const QRegion mask(shape.toFillPolygon().toPolygon());
     if (window_->mask() != mask) window_->setMask(mask);
+    // winId() can create a platform surface; only read it while the surface exists.
+    if (acrylicBackdrop_ && panelSurfaceAvailable_ && window_->handle())
+        acrylicBackdrop_->sync(reinterpret_cast<HWND>(window_->winId()), dark(),
+            MPasteSettings::getInst()->isExcludeFromCapture());
 #endif
 }
 
@@ -1183,8 +1396,8 @@ void QuickPanelHost::showPanel() {
     setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged();
     setPresentationVisible(true);
     window_->show();
-    WindowBlurHelper::enableBlurBehind(window_,dark(),false,false);
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
+    updatePanelMask();
     window_->requestActivate();
     if(window_->isActive()) activatedThisShow_=true;
     if(application_) application_->setHostVisible(true);
@@ -1220,7 +1433,7 @@ void QuickPanelHost::completeAnimatedHide() {
 }
 void QuickPanelHost::hideWindowImmediately() {
 #ifdef Q_OS_WIN
-    const WId panelWindow=window_ ? WId(window_->winId()) : WId(0);
+    const WId panelWindow=window_ && window_->handle() ? WId(window_->winId()) : WId(0);
     const bool restoreTarget=window_ && window_->isVisible() && !publicationHide_
         && target_ && target_!=panelWindow
         && PlatformRelated::currActiveWindow()==panelWindow;
@@ -1231,6 +1444,7 @@ void QuickPanelHost::hideWindowImmediately() {
         const DWORD threadId=IsWindow(targetWindow) ? GetWindowThreadProcessId(targetWindow,&processId) : 0;
         targetIdentityMatches=threadId!=0 && threadId==targetThreadId_ && processId==targetProcessId_;
     }
+    if (acrylicBackdrop_) acrylicBackdrop_->hide();
 #endif
     if(window_) window_->hide();
 #ifdef Q_OS_WIN
@@ -1247,11 +1461,31 @@ bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
 #ifdef Q_OS_WIN
     if (object == qApp && event->type() == QEvent::ApplicationPaletteChange)
         emit appearanceChanged();
-    if (object == window_ && (event->type() == QEvent::Resize || event->type() == QEvent::Show
-        || event->type() == QEvent::PlatformSurface))
+    bool geometryOrSurfaceChanged = event->type() == QEvent::Move
+        || event->type() == QEvent::Resize || event->type() == QEvent::Show
+        || event->type() == QEvent::WindowStateChange
+        || event->type() == QEvent::ScreenChangeInternal;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    geometryOrSurfaceChanged = geometryOrSurfaceChanged
+        || event->type() == QEvent::DevicePixelRatioChange;
+#endif
+    if (object == window_ && event->type() == QEvent::PlatformSurface) {
+        const auto *surfaceEvent = static_cast<QPlatformSurfaceEvent *>(event);
+        if (surfaceEvent->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
+            panelSurfaceAvailable_ = false;
+            if (acrylicBackdrop_) acrylicBackdrop_->detach();
+        } else if (surfaceEvent->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
+            panelSurfaceAvailable_ = true;
+            schedulePanelMaskUpdate();
+        }
+    }
+    if (object == window_ && geometryOrSurfaceChanged)
         schedulePanelMaskUpdate();
 #endif
     if(object==window_ && event->type()==QEvent::Hide) {
+#ifdef Q_OS_WIN
+        if (acrylicBackdrop_) acrylicBackdrop_->hide();
+#endif
         hideAnimationPending_=false;
         setPresentationVisible(false);
         if(application_) {

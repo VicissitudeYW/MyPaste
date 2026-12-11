@@ -1,6 +1,6 @@
 // input: Native Windows acrylic or optional Wayland background-effect protocol.
 // output: Native blur with rounded popup regions, shaped backdrops for self-painted
-//         windows (no acrylic on Windows), and surface lifecycle cleanup.
+//         windows (no acrylic on Windows), native-handle Acrylic and surface lifecycle cleanup.
 // pos: Shared window/menu blur backend; update widget/README.md with behavior changes.
 #include "WindowBlurHelper.h"
 
@@ -42,42 +42,47 @@ DWORD accentColorFromArgb(const QColor &color) {
         | static_cast<DWORD>(color.red());
 }
 
-bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame, bool nativeWindowOutline) {
+bool applyWindowsAccent(HWND hwnd, ACCENT_POLICY accent) {
     if (!hwnd) return false;
-
-    if (extendFrame) {
-        MARGINS margins = {-1, -1, -1, -1};
-        DwmExtendFrameIntoClientArea(hwnd, &margins);
-    }
-
-    DWORD preference = nativeWindowOutline ? 2 : 1; // DWMWCP_ROUND / DWMWCP_DONOTROUND
-    DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
-    if (!nativeWindowOutline) {
-        DWORD border = 0xFFFFFFFE; // DWMWA_COLOR_NONE; QML owns the visible outline.
-        DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));
-        // Border/corner attributes do not disable the rectangular non-client shadow.
-        const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED;
-        DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
-    }
-
     auto user32 = GetModuleHandleW(L"user32.dll");
     if (!user32) return false;
     auto setWCA = reinterpret_cast<pfnSetWindowCompositionAttribute>(
         GetProcAddress(user32, "SetWindowCompositionAttribute"));
     if (!setWCA) return false;
 
-    const QColor tint = dark ? QColor(30, 40, 55, 18) : QColor(235, 235, 245, 1);
-    ACCENT_POLICY accent{};
-    accent.AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND;
-    // Quick owns its outline; request the native accent without optional flags.
-    accent.AccentFlags = nativeWindowOutline ? 2 : 0;
-    accent.GradientColor = accentColorFromArgb(tint);
-
     WINDOWCOMPOSITIONATTRIBDATA data{};
     data.Attrib = WCA_ACCENT_POLICY;
     data.pvData = &accent;
     data.cbData = sizeof(accent);
     return setWCA(hwnd, &data) == TRUE;
+}
+
+void configureWindowsOutline(HWND hwnd, bool nativeWindowOutline) {
+    if (!hwnd) return;
+    const DWORD preference = nativeWindowOutline ? 2 : 1; // DWMWCP_ROUND / DWMWCP_DONOTROUND
+    DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
+    if (!nativeWindowOutline) {
+        const DWORD border = 0xFFFFFFFE; // DWMWA_COLOR_NONE; the surface owns its outline.
+        DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));
+        const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED;
+        DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
+    }
+}
+
+bool setWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame, bool nativeWindowOutline) {
+    if (!hwnd) return false;
+    if (extendFrame) {
+        MARGINS margins = {-1, -1, -1, -1};
+        DwmExtendFrameIntoClientArea(hwnd, &margins);
+    }
+    configureWindowsOutline(hwnd, nativeWindowOutline);
+
+    const QColor tint = dark ? QColor(30, 40, 55, 18) : QColor(235, 235, 245, 1);
+    ACCENT_POLICY accent{};
+    accent.AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND;
+    accent.AccentFlags = nativeWindowOutline ? 2 : 0;
+    accent.GradientColor = accentColorFromArgb(tint);
+    return applyWindowsAccent(hwnd, accent);
 }
 
 } // anonymous namespace
@@ -87,7 +92,7 @@ void WindowBlurHelper::enableBlurBehind(QWidget *widget, bool dark, bool extendF
 #ifdef Q_OS_WIN
     if (!widget) return;
     HWND hwnd = reinterpret_cast<HWND>(widget->winId());
-    enableWindowsAcrylic(hwnd, dark, extendFrame, true);
+    setWindowsAcrylic(hwnd, dark, extendFrame, true);
 #else
     enableNativeBlur(widget);
     Q_UNUSED(dark);
@@ -99,13 +104,35 @@ bool WindowBlurHelper::enableBlurBehind(QWindow *window, bool dark, bool extendF
                                         bool nativeWindowOutline) {
     if (!window) return false;
 #ifdef Q_OS_WIN
-    return enableWindowsAcrylic(reinterpret_cast<HWND>(window->winId()), dark, extendFrame,
-                                nativeWindowOutline);
+    return setWindowsAcrylic(reinterpret_cast<HWND>(window->winId()), dark, extendFrame,
+                             nativeWindowOutline);
 #else
     Q_UNUSED(dark);
     Q_UNUSED(extendFrame);
     Q_UNUSED(nativeWindowOutline);
     return false;
+#endif
+}
+
+bool WindowBlurHelper::enableBlurBehindNativeHandle(WId window, bool dark) {
+#ifdef Q_OS_WIN
+    return setWindowsAcrylic(reinterpret_cast<HWND>(window), dark, true, false);
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(dark);
+    return false;
+#endif
+}
+
+void WindowBlurHelper::disableBlurBehindNativeHandle(WId window) {
+#ifdef Q_OS_WIN
+    const auto hwnd = reinterpret_cast<HWND>(window);
+    configureWindowsOutline(hwnd, false);
+    ACCENT_POLICY accent{};
+    accent.AccentState = ACCENT_DISABLED;
+    applyWindowsAccent(hwnd, accent);
+#else
+    Q_UNUSED(window);
 #endif
 }
 

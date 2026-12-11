@@ -14,7 +14,7 @@ P12d 的 ActionService 先按现有模型匹配、再按已有指纹索引解析
 
 P04ah 为 `WindowBlurHelper` 的 QWindow 入口增加可选原生外沿控制。Quick 主面板自行绘制外沿时关闭 DWM 圆角及边线，Widgets 和其他调用方保持默认原生外沿行为。
 
-P04ai 让 Windows Quick acrylic surface 铺满 QML 宿主，并由同一圆角 HWND region 裁切；Quick 清除可选 AccentPolicy flags，Widgets 保持原路径。`ACCENT_POLICY` 来自 `SetWindowCompositionAttribute` 非公开接口，圆角窗口 region 契约不能代替对 DWM 最终合成效果的桌面目视确认。其他平台保留原 shadow inset。
+P04ai 让 Windows Quick panelSurface 铺满 QML 宿主，并由同一圆角 HWND region 裁切；P04ak 将 Acrylic 从 Quick 的 alpha/D3D HWND 分离到独立非 layered、无 owner、不可激活的原生背景窗。背景窗复制 Quick 的实际 GetWindowRgn 与物理 GetWindowRect，置于其后，并跟随窗口区域、移动、尺寸、屏幕及 DPI 变化更新；Quick 内容窗关闭 Accent。`ACCENT_POLICY` 来自 `SetWindowCompositionAttribute` 非公开接口，原生区域契约不能代替对 DWM 最终合成效果的桌面目视确认。其他平台保留原 shadow inset。
 
 P04aj 的自绘 QWindow 路径额外设置 `DWMWA_NCRENDERING_POLICY=DWMNCRP_DISABLED`，关闭边线/圆角属性未覆盖的原生非客户区阴影；Widgets 默认路径保持不变。Quick 的圆角表面同时停止 Windows 整体位移动效。
 
