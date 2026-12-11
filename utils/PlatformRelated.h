@@ -11,6 +11,7 @@
 
 // must included, otherwise there is compile error on ubuntu 21.04
 #include <QtCore>
+#include <QImage>
 #include <QPixmap>
 #include <QUrl>
 #include "MPasteSettings.h"
@@ -71,10 +72,17 @@ private:
 
 class WinUtils {
 public:
+    struct ExecutableIconVariant {
+        QImage sourceFrame;
+        QImage displayImage;
+    };
+
     static void activeWindowWin32(HWND hwnd);
     static void triggerPasteShortcut(HWND hwnd, MPasteSettings::PasteShortcutMode mode);
     static HWND currentWinId();
     static QPixmap getWindowIconWin32(HWND hwnd);
+    static QPixmap getExecutableIconWin32(const QString &path);
+    static QVector<ExecutableIconVariant> getExecutableIconVariantsWin32(const QString &path);
     static QString getWindowAppNameWin32(HWND hwnd);
     static void startWindowTracking();
     static HWND getPreviousWindow();

@@ -7,7 +7,7 @@ update: 修改本目录文件时，同步更新本 README。
 
 # utils
 
-Windows 采集来源图标时，`PlatformRelated` 比较窗口消息、窗口类及来源进程可执行文件中的全部有效像素图，并保留面积最大的候选。窗口和窗口类只出借句柄；采集方复制像素，只有从可执行文件提取的图标才由采集方释放。没有来源窗口或没有可用图标时返回空，由界面显示回退图案。
+Windows 采集来源图标时，`PlatformRelated` 比较窗口消息、窗口类与来源 EXE 选定主图标组内的最大原生帧，并保留面积最大的候选。主组按 `IDR_MAINFRAME`、资源 ID 1、资源 ID 2、其他首个有效组的顺序选择；无法读取资源时回退到系统图标提取。窗口和窗口类只出借句柄；采集方复制像素，只有从可执行文件创建或提取的图标才由采集方释放。没有来源窗口或没有可用图标时返回空，由界面显示回退图案。
 
 `CopySoundPlayer.*` 与 `SyncWatcher.*` 是由共享 `ClipboardApplication` 拥有的系统服务：分别负责受设置约束的声音播放、带去抖与内部写入代次检测的本地目录监听。它们已从 widget/ 迁入本目录，行为与所有权保持不变。
 
@@ -68,7 +68,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 - `UrlTidy.h` / `UrlTidy.cpp`：网址的参数列表与“干净链接”：标出只记录分享来源的参数（`utm_*`、`spm`、`vd_source`、`spm_id_from`、`share_source` 等、`fbclid`/`gclid` 等；`si` 只在 YouTube/Spotify、`s`/`t` 只在 X、`scene`/`srcid` 只在微信文章），去掉它们时其余参数保持原顺序和编码。`share_token`、`xsec_token` 这类有的网站要用的参数不算跟踪。
 - `UrlTidy::markdown(url, title)` 供两个宿主共享，按反斜线、左/右方括号顺序转义标题，再将完整编码地址中剩余的括号转为 `%28`、`%29`。已有百分号编码保留，标题为空时返回完整编码地址。
 - `OpenGraphFetcher.h` / `OpenGraphFetcher.cpp`：抓取网页 Open Graph 元数据，供链接卡片预览使用。
-- `PlatformRelated.h` / `PlatformRelated.cpp`：平台相关辅助能力，例如粘贴注入、窗口行为和系统交互；Windows 来源应用图标从窗口消息、类图标及 EXE 资源中选取最大像素图，短图标才走 EXE 资源回退。
+- `PlatformRelated.h` / `PlatformRelated.cpp`：平台相关辅助能力，例如粘贴注入、窗口行为和系统交互；Windows 来源应用图标比较窗口消息、类图标及 EXE 主图标组最大帧，保留最大像素图。
 - `ClipboardExportService.h` / `ClipboardExportService.cpp`：剪贴板导出服务，提供 `buildMimeData()` 从条目构建导出载荷；`buildCombinedMimeData()` 接收展示顺序的多条快照，合并全部文本片段或本地文件URL。文件按首次出现顺序去重，混合类型与缺失载荷整体拒绝。
 - 原生颜色导出从同一 QColor 生成颜色 MIME 和大写 HEX 文本，Alpha 不为 255 时采用 Qt `#AARRGGBB`，完全不透明时采用 `#RRGGBB`。
 - `ClipboardImageTransform.h` / `ClipboardImageTransform.cpp` 接收完整编码字节或 detached 原生 QImage，自动应用来源方向后执行顺/逆时针 90°、水平或垂直翻转。worker 生成 PNG 与卡片缩略图，使用原图预览已有的 160 MiB 编码载荷和 64 MiB 单份解码边界，解码前后及变换后核验。64 MiB 限制针对一份像素图，原图、结果、编码、撤销快照和预览缓存会同时占用内存，总量可能超过该数值。

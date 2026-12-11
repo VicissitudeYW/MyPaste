@@ -11,6 +11,8 @@
 #include <QQmlContext>
 #include <QGuiApplication>
 #include <QQuickItem>
+#include <QPainterPath>
+#include <QRegion>
 #include <QCursor>
 #include <QScreen>
 #include <QEvent>
@@ -117,7 +119,7 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
 #endif
 #endif
     connect(this,&QuickPanelHost::appearanceChanged,this,[this] {
-        if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark(),false);
+        if(window_ && window_->isVisible()) WindowBlurHelper::enableBlurBehind(window_,dark(),false,false);
     });
     connect(application,&ClipboardApplication::publicationFailed,this,[this] {
         setStatus(tr("剪贴板暂时不可用，请重试"));
@@ -872,6 +874,7 @@ void QuickPanelHost::openHistoryRetentionSettings() {
 }
 bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
+    QuickCardIcons::prepareHistoricalIconVariants();
     engine_=std::make_unique<QQmlApplicationEngine>();
     engine_->addImageProvider("clipboard",new ClipboardImageProvider(images_));
     engine_->addImageProvider("expanded",new ClipboardImageProvider(expandedImages_));
@@ -882,6 +885,20 @@ bool QuickPanelHost::initialize(QString *error) {
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }
     window_->installEventFilter(this);
+#ifdef Q_OS_WIN
+    if (auto *surface = window_->findChild<QQuickItem *>(QStringLiteral("panelSurface"))) {
+        // The Accent backdrop otherwise fills the transparent shadow gutter,
+        // leaving a second rounded body outside the QML surface.
+        const auto scheduleMask = [this] { schedulePanelMaskUpdate(); };
+        connect(surface, &QQuickItem::xChanged, this, scheduleMask);
+        connect(surface, &QQuickItem::yChanged, this, scheduleMask);
+        connect(surface, &QQuickItem::widthChanged, this, scheduleMask);
+        connect(surface, &QQuickItem::heightChanged, this, scheduleMask);
+        connect(window_, &QWindow::visibleChanged, this, scheduleMask);
+        connect(window_, &QWindow::screenChanged, this, scheduleMask);
+        schedulePanelMaskUpdate();
+    }
+#endif
     connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
         if(state==Qt::ApplicationActive) emit motionPreferencesChanged();
     });
@@ -1095,6 +1112,30 @@ void QuickPanelHost::applyPanelGeometry() {
         geometryScreen_->availableGeometry(), preferredPanelHeight_);
     if(!geometry.isEmpty() && window_->geometry()!=geometry) window_->setGeometry(geometry);
 }
+void QuickPanelHost::schedulePanelMaskUpdate() {
+#ifdef Q_OS_WIN
+    if (panelMaskUpdateQueued_) return;
+    panelMaskUpdateQueued_ = true;
+    QTimer::singleShot(0, this, [this] {
+        panelMaskUpdateQueued_ = false;
+        updatePanelMask();
+    });
+#endif
+}
+void QuickPanelHost::updatePanelMask() {
+#ifdef Q_OS_WIN
+    if (!window_) return;
+    auto *surface = window_->findChild<QQuickItem *>(QStringLiteral("panelSurface"));
+    if (!surface || surface->width() <= 0 || surface->height() <= 0) return;
+    const QRectF body(surface->x(), surface->y(), surface->width(), surface->height());
+    const qreal radius = surface->property("radius").toReal();
+    QPainterPath shape;
+    shape.addRoundedRect(body, radius, radius);
+    // QWindow takes logical coordinates and applies the native screen scale.
+    const QRegion mask(shape.toFillPolygon().toPolygon());
+    if (window_->mask() != mask) window_->setMask(mask);
+#endif
+}
 
 void QuickPanelHost::resizePanelHeight(int preferredHeight) {
     if (!window_ || !geometryScreen_ || !presentationVisible_) return;
@@ -1139,7 +1180,7 @@ void QuickPanelHost::showPanel() {
     setStatus({}); emit appearanceChanged(); emit motionPreferencesChanged();
     setPresentationVisible(true);
     window_->show();
-    WindowBlurHelper::enableBlurBehind(window_,dark(),false);
+    WindowBlurHelper::enableBlurBehind(window_,dark(),false,false);
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     window_->requestActivate();
     if(window_->isActive()) activatedThisShow_=true;
@@ -1203,6 +1244,9 @@ bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
 #ifdef Q_OS_WIN
     if (object == qApp && event->type() == QEvent::ApplicationPaletteChange)
         emit appearanceChanged();
+    if (object == window_ && (event->type() == QEvent::Resize || event->type() == QEvent::Show
+        || event->type() == QEvent::PlatformSurface))
+        schedulePanelMaskUpdate();
 #endif
     if(object==window_ && event->type()==QEvent::Hide) {
         hideAnimationPending_=false;

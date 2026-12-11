@@ -8,6 +8,7 @@
 #include <QString>
 
 namespace QuickCardIcons {
+void prepareHistoricalIconVariants();
 QImage visibleImage(QImage icon);
 QColor accentColor(QImage icon);
 QString notepadIconUrl();

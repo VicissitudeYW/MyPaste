@@ -11,8 +11,10 @@ namespace WindowBlurHelper {
     void enableBlurBehind(QWidget *widget, bool dark, bool extendFrame = true);
 
     /// Apply the same native acrylic backdrop to a QWindow surface.
+    /// Set nativeWindowOutline=false when the window paints its own outline.
     /// Returns false when the platform or Windows composition API is unavailable.
-    bool enableBlurBehind(QWindow *window, bool dark, bool extendFrame = true);
+    bool enableBlurBehind(QWindow *window, bool dark, bool extendFrame = true,
+                          bool nativeWindowOutline = true);
 
     /// Backdrop for a window that paints its own rounded body of `radius`, `inset`
     /// from its edges. Linux blurs exactly that shape. Windows gets no acrylic:

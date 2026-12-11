@@ -1829,7 +1829,7 @@ ClipboardItem loadFromStreamLight(QDataStream &in, const QString &filePath, bool
     }
     {
         // Keep enough source pixels for a ~44 DIP card icon on high-DPI screens.
-        constexpr int kMaxIconSize = 128;
+        constexpr int kMaxIconSize = 256;
         QPixmap icon = header.icon;
         if (!icon.isNull() && (icon.width() > kMaxIconSize || icon.height() > kMaxIconSize)) {
             icon = icon.scaled(kMaxIconSize, kMaxIconSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);

@@ -4,14 +4,105 @@
 #include "QuickCardIcons.h"
 #include <algorithm>
 #include <array>
+#include <QDir>
 #include <QtMath>
 #ifdef Q_OS_WIN
 #include <QBuffer>
+#include <QFileInfo>
+#include <QSet>
 #include <qt_windows.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
+#include "utils/PlatformRelated.h"
 #endif
 
+#ifdef Q_OS_WIN
+namespace {
+QString systemNotepadPath() {
+    wchar_t systemDir[MAX_PATH];
+    const UINT n = GetSystemDirectoryW(systemDir, MAX_PATH);
+    if (!n || n >= MAX_PATH) return {};
+    return QString::fromWCharArray(systemDir, int(n)) + QStringLiteral("\\notepad.exe");
+}
+
+QStringList historicalIconCandidatePaths() {
+    QStringList paths{systemNotepadPath()};
+    for (const QString &root : {qEnvironmentVariable("ProgramFiles"),
+                                qEnvironmentVariable("ProgramFiles(x86)"),
+                                qEnvironmentVariable("LOCALAPPDATA")}) {
+        if (!root.isEmpty())
+            paths.append(QDir(root).filePath(QStringLiteral("Microsoft/Edge/Application/msedge.exe")));
+    }
+
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W process{};
+        process.dwSize = sizeof(process);
+        if (Process32FirstW(snapshot, &process)) {
+            do {
+                if (_wcsicmp(process.szExeFile, L"Codex.exe") != 0) continue;
+                HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.th32ProcessID);
+                if (!handle) continue;
+                std::array<wchar_t, 32768> path{};
+                DWORD length = DWORD(path.size());
+                if (QueryFullProcessImageNameW(handle, 0, path.data(), &length) && length > 0)
+                    paths.append(QString::fromWCharArray(path.data(), int(length)));
+                CloseHandle(handle);
+            } while (Process32NextW(snapshot, &process));
+        }
+        CloseHandle(snapshot);
+    }
+
+    QStringList uniquePaths;
+    QSet<QString> seen;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        const QString absolute = info.absoluteFilePath();
+        const QString key = QDir::cleanPath(absolute).toCaseFolded();
+        if (info.isFile() && !seen.contains(key)) {
+            seen.insert(key);
+            uniquePaths.append(absolute);
+        }
+    }
+    return uniquePaths;
+}
+
+const QVector<WinUtils::ExecutableIconVariant> &historicalIconVariants() {
+    static const QVector<WinUtils::ExecutableIconVariant> variants = [] {
+        QVector<WinUtils::ExecutableIconVariant> result;
+        for (const QString &path : historicalIconCandidatePaths())
+            result += WinUtils::getExecutableIconVariantsWin32(path);
+        return result;
+    }();
+    return variants;
+}
+
+QImage upgradeHistoricalIcon(const QImage &icon) {
+    if (icon.isNull() || icon.width() > 64 || icon.height() > 64) return icon;
+    const QImage source = icon.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QImage match;
+    for (const auto &variant : historicalIconVariants()) {
+        if (variant.sourceFrame.size() != source.size()
+            || variant.sourceFrame.convertToFormat(QImage::Format_ARGB32_Premultiplied) != source) continue;
+        const QImage display = variant.displayImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (match.isNull()) match = display;
+        else if (match != display) return icon;
+    }
+    return match.isNull() ? icon : match;
+}
+}
+#endif
+
+void QuickCardIcons::prepareHistoricalIconVariants() {
+#ifdef Q_OS_WIN
+    historicalIconVariants();
+#endif
+}
+
 QImage QuickCardIcons::visibleImage(QImage icon) {
+#ifdef Q_OS_WIN
+    icon = upgradeHistoricalIcon(icon);
+#endif
     // Bound the display copy (also for old history with oversized icons).
     if (icon.width() > 256 || icon.height() > 256)
         icon = icon.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -68,14 +159,7 @@ QColor QuickCardIcons::accentColor(QImage icon) {
 QString QuickCardIcons::notepadIconUrl() {
 #ifdef Q_OS_WIN
     static const QString url = []() -> QString {
-        wchar_t systemDir[MAX_PATH];
-        const UINT n = GetSystemDirectoryW(systemDir, MAX_PATH);
-        if (!n || n >= MAX_PATH) return {};
-        const auto path = (QString::fromWCharArray(systemDir, int(n)) + QStringLiteral("\\notepad.exe")).toStdWString();
-        HICON handle = nullptr;
-        if (ExtractIconExW(path.c_str(), 0, &handle, nullptr, 1) != 1 || !handle) return {};
-        const QImage icon = QImage::fromHICON(handle);
-        DestroyIcon(handle);
+        const QImage icon = WinUtils::getExecutableIconWin32(systemNotepadPath()).toImage();
         QBuffer png;
         if (!png.open(QIODevice::WriteOnly) || !visibleImage(icon).save(&png, "PNG")) return {};
         return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.data().toBase64());

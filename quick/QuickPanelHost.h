@@ -229,6 +229,8 @@ private:
     ClipboardBoardSession *activeBoard(const QString &boardId) const;
     void bindScreen(QScreen *);
     void applyPanelGeometry();
+    void schedulePanelMaskUpdate();
+    void updatePanelMask();
     QStringList itemIdsInDisplayOrder(const QStringList &itemIds) const;
     QList<QPair<QString, QString>> searchEntriesInDisplayOrder(const QVariantList &entries) const;
     bool pasteCombinedItems(const QList<ClipboardItem> &items);
@@ -283,6 +285,7 @@ private:
     quint32 targetThreadId_=0;
     bool publicationHide_=false;
     bool activatedThisShow_=false;
+    bool panelMaskUpdateQueued_=false;
     bool presentationVisible_=false;
     bool hideAnimationPending_=false;
     bool nativeDragInProgress_=false;

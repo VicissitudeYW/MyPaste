@@ -15,6 +15,9 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QUrl>
+#include <array>
+#include <cstring>
+#include <limits>
 
 #if defined(__linux__)
 #include "GnomeBridge.h"
@@ -272,6 +275,91 @@ static HWND s_previousWindow = nullptr;
 static HWINEVENTHOOK s_winEventHook = nullptr;
 
 namespace {
+struct ExecutableIconResources {
+    QImage largest;
+    QVector<WinUtils::ExecutableIconVariant> variants;
+    int groupRank = std::numeric_limits<int>::max();
+};
+
+struct IconResourceContext {
+    ExecutableIconResources *resources = nullptr;
+};
+
+QImage iconImageFromResource(HMODULE module, WORD resourceId) {
+    const HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(resourceId), RT_ICON);
+    if (!resource) return {};
+    const DWORD size = SizeofResource(module, resource);
+    if (size == 0 || size > 32 * 1024 * 1024) return {};
+    const HGLOBAL loaded = LoadResource(module, resource);
+    const auto *bytes = loaded ? static_cast<const BYTE *>(LockResource(loaded)) : nullptr;
+    if (!bytes) return {};
+    HICON icon = CreateIconFromResourceEx(const_cast<BYTE *>(bytes), size, TRUE,
+        0x00030000, 0, 0, LR_DEFAULTCOLOR);
+    if (!icon) return {};
+    const QImage image = QImage::fromHICON(icon).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    DestroyIcon(icon);
+    return image;
+}
+
+BOOL CALLBACK collectIconResourceGroup(HMODULE module, LPCWSTR, LPWSTR name, LONG_PTR parameter) {
+    auto *context = reinterpret_cast<IconResourceContext *>(parameter);
+    const HRSRC groupResource = FindResourceW(module, name, RT_GROUP_ICON);
+    if (!context || !context->resources || !groupResource) return TRUE;
+    const DWORD groupSize = SizeofResource(module, groupResource);
+    const HGLOBAL loaded = LoadResource(module, groupResource);
+    const auto *data = loaded ? static_cast<const BYTE *>(LockResource(loaded)) : nullptr;
+    if (!data || groupSize < 6) return TRUE;
+
+    WORD count = 0;
+    std::memcpy(&count, data + 4, sizeof(count));
+    count = static_cast<WORD>(qMin<DWORD>(count, (groupSize - 6) / 14));
+    QVector<QImage> groupFrames;
+    QImage groupLargest;
+    for (WORD i = 0; i < count; ++i) {
+        const BYTE *entry = data + 6 + i * 14;
+        WORD resourceId = 0;
+        std::memcpy(&resourceId, entry + 12, sizeof(resourceId));
+        const QImage image = iconImageFromResource(module, resourceId);
+        if (image.isNull() || image.width() > 4096 || image.height() > 4096) continue;
+        groupFrames.append(image);
+        if (qint64(image.width()) * image.height()
+            > qint64(groupLargest.width()) * groupLargest.height()) {
+            groupLargest = image;
+        }
+    }
+    if (groupLargest.isNull()) return TRUE;
+    int rank = 3;
+    if (!IS_INTRESOURCE(name) && _wcsicmp(name, L"IDR_MAINFRAME") == 0) rank = 0;
+    else if (IS_INTRESOURCE(name) && ULONG_PTR(name) == 1) rank = 1;
+    else if (IS_INTRESOURCE(name) && ULONG_PTR(name) == 2) rank = 2;
+    if (rank > context->resources->groupRank) return TRUE;
+    if (rank < context->resources->groupRank) {
+        context->resources->groupRank = rank;
+        context->resources->largest = groupLargest;
+        context->resources->variants.clear();
+    } else if (!context->resources->largest.isNull()) {
+        return TRUE;
+    }
+    for (const QImage &frame : groupFrames) {
+        if (frame.width() <= 64 && frame.height() <= 64)
+            context->resources->variants.append({frame, groupLargest});
+    }
+    return TRUE;
+}
+
+ExecutableIconResources executableIconResources(const QString &path) {
+    ExecutableIconResources resources;
+    const std::wstring nativePath = path.toStdWString();
+    HMODULE module = LoadLibraryExW(nativePath.c_str(), nullptr,
+        LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!module) return resources;
+    IconResourceContext context{&resources};
+    EnumResourceNamesW(module, RT_GROUP_ICON, collectIconResourceGroup,
+        reinterpret_cast<LONG_PTR>(&context));
+    FreeLibrary(module);
+    return resources;
+}
+
 QString canonicalLocalPath(const QUrl &url) {
     if (!url.isLocalFile()) {
         return {};
@@ -519,18 +607,39 @@ QPixmap WinUtils::getWindowIconWin32(HWND hwnd) {
     if (!pid) return bestPixmap();
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!process) return bestPixmap();
-    WCHAR path[MAX_PATH];
-    DWORD length = MAX_PATH;
-    const bool havePath = QueryFullProcessImageNameW(process, 0, path, &length) && length > 0;
+    std::array<WCHAR, 32768> path{};
+    DWORD length = DWORD(path.size());
+    const bool havePath = QueryFullProcessImageNameW(process, 0, path.data(), &length) && length > 0;
     CloseHandle(process);
     if (!havePath) return bestPixmap();
 
-    HICON extracted = nullptr;
-    if (ExtractIconExW(path, 0, &extracted, nullptr, 1) == 1 && extracted) {
-        considerIcon(extracted);
-        DestroyIcon(extracted);
+    const QPixmap executableIcon = getExecutableIconWin32(
+        QString::fromWCharArray(path.data(), int(length)));
+    if (!executableIcon.isNull()) {
+        const QImage image = executableIcon.toImage();
+        if (qint64(image.width()) * image.height()
+            > qint64(bestImage.width()) * bestImage.height()) {
+            bestImage = image;
+        }
     }
     return bestPixmap();
+}
+
+QPixmap WinUtils::getExecutableIconWin32(const QString &path) {
+    QImage image = executableIconResources(path).largest;
+    if (image.isNull()) {
+        HICON extracted = nullptr;
+        const std::wstring nativePath = path.toStdWString();
+        if (ExtractIconExW(nativePath.c_str(), 0, &extracted, nullptr, 1) == 1 && extracted) {
+            image = QImage::fromHICON(extracted).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            DestroyIcon(extracted);
+        }
+    }
+    return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
+}
+
+QVector<WinUtils::ExecutableIconVariant> WinUtils::getExecutableIconVariantsWin32(const QString &path) {
+    return executableIconResources(path).variants;
 }
 
 // Implementation of PlatformRelated for Windows

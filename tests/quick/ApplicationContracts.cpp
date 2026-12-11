@@ -61,6 +61,7 @@
 #include <QThread>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <shellapi.h>
 #include "tests/windows/NativeClipboardSmoke.h"
 #endif
 #include "tests/quick/FixtureApplicationIcon.h"
@@ -95,6 +96,7 @@
 #include "quick/ClipboardImageProvider.h"
 #include "quick/QuickPanelHost.h"
 #include "quick/QuickPanelPresentation.h"
+#include "quick/QuickCardIcons.h"
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QCursor>
@@ -5377,7 +5379,22 @@ private slots:
         const auto loaded=saver.loadFromFileLight(path,false);
         QVERIFY(!loaded.isMimeDataLoaded());
         QCOMPARE(loaded.getSourceApp(),QStringLiteral("Notepad"));
-        QCOMPARE(loaded.getIcon().size(),QSize(128,128));
+        QCOMPARE(loaded.getIcon().size(),QSize(256,256));
+#ifdef Q_OS_WIN
+        wchar_t systemDir[MAX_PATH];
+        const UINT length = GetSystemDirectoryW(systemDir, MAX_PATH);
+        QVERIFY(length > 0 && length < MAX_PATH);
+        const QString iconPath = QString::fromWCharArray(systemDir, int(length))
+            + QStringLiteral("\\notepad.exe");
+        HICON lowIcon = nullptr;
+        QVERIFY(ExtractIconExW(reinterpret_cast<LPCWSTR>(iconPath.utf16()), 0, &lowIcon, nullptr, 1) == 1);
+        QVERIFY(lowIcon);
+        const QImage lowImage = QImage::fromHICON(lowIcon);
+        DestroyIcon(lowIcon);
+        const QImage upgraded = QuickCardIcons::visibleImage(lowImage);
+        QVERIFY(upgraded.width() > lowImage.width());
+        QVERIFY(upgraded.width() >= 128);
+#endif
     }
     void cardsUseTypeSpecificLayoutsAndLiteralTitles() {
         auto *settings=MPasteSettings::getInst(); const auto theme=settings->getThemeMode();
@@ -7315,6 +7332,33 @@ private slots:
                 const qreal inset=qMin(8.0,qMin(size.width()/8.0,size.height()/8.0));
                 QTRY_COMPARE(surface->width(),size.width()-2*inset);
                 QTRY_COMPARE(surface->height(),size.height()-2*inset);
+#ifdef Q_OS_WIN
+                const QRect body(qRound(surface->x()),qRound(surface->y()),
+                    qRound(surface->width()),qRound(surface->height()));
+                QTRY_COMPARE(host.window()->mask().boundingRect(),body);
+                QVERIFY(!host.window()->mask().contains(QPoint(size.width()/2,0)));
+                QVERIFY(!host.window()->mask().contains(body.topLeft()));
+                QVERIFY(host.window()->mask().contains(body.center()));
+                QVERIFY(host.window()->mask().contains(QPoint(body.center().x(),body.top())));
+                if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+                    HRGN nativeRegion = CreateRectRgn(0, 0, 0, 0);
+                    QVERIFY(nativeRegion);
+                    const auto releaseRegion = qScopeGuard([&] { DeleteObject(nativeRegion); });
+                    const HWND hwnd = reinterpret_cast<HWND>(host.window()->winId());
+                    QVERIFY(GetWindowRgn(hwnd, nativeRegion) != ERROR);
+                    RECT nativeBounds{};
+                    QVERIFY(GetRgnBox(nativeRegion, &nativeBounds) != ERROR);
+                    const qreal dpr = host.window()->devicePixelRatio();
+                    QVERIFY(qAbs(nativeBounds.left - qRound(body.left() * dpr)) <= 1);
+                    QVERIFY(qAbs(nativeBounds.top - qRound(body.top() * dpr)) <= 1);
+                    QVERIFY(qAbs((nativeBounds.right - nativeBounds.left) - qRound(body.width() * dpr)) <= 1);
+                    QVERIFY(qAbs((nativeBounds.bottom - nativeBounds.top) - qRound(body.height() * dpr)) <= 1);
+                    QVERIFY(!PtInRegion(nativeRegion, qRound(size.width() / 2.0 * dpr), 0));
+                    QVERIFY(!PtInRegion(nativeRegion, qRound(body.left() * dpr), qRound(body.top() * dpr)));
+                    QVERIFY(PtInRegion(nativeRegion, qRound(body.center().x() * dpr),
+                        qRound(body.center().y() * dpr)));
+                }
+#endif
                 if(size.width()<400) {
                     QTRY_VERIFY(horizontalBar->property("size").toReal()<1.0);
                     auto *card=qobject_cast<QQuickItem*>(cards->property("currentItem").value<QObject*>());

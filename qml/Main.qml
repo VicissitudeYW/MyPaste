@@ -1,5 +1,5 @@
 // input: Safe display roles, a shared text fallback icon and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards, a clear tinted surface with an exterior shadow, and identity-stable navigation and actions.
+// output: Bottom-panel cards, one tinted surface outline, and identity-stable navigation and actions.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -1740,18 +1740,12 @@ ApplicationWindow {
     }
     Loader {
         anchors.fill: panelSurface
-        readonly property bool exterior: Qt.platform.os === "windows" && tokens.lightReferenceLayout
-        anchors.margins: exterior ? -tokens.shadowInset : 0
-        active: !tokens.highContrast && GraphicsInfo.api !== GraphicsInfo.Software
-        sourceComponent: exterior ? exteriorShadow : standardShadow
-        Component {
-            id: exteriorShadow
-            BorderImage {
-                source: "qrc:/resources/resources/panel-shadow-exterior.svg"
-                // 8 DIP of shadow + the 32 DIP corner; only the straight edges stretch.
-                border { left: 40; right: 40; top: 40; bottom: 40 }
-            }
-        }
+        anchors.margins: 0
+        // Windows clips its Acrylic HWND to the body; an inset black shadow
+        // would tint the translucent face instead of producing an exterior shadow.
+        active: Qt.platform.os !== "windows" && !tokens.highContrast
+            && GraphicsInfo.api !== GraphicsInfo.Software
+        sourceComponent: standardShadow
         Component {
             id: standardShadow
             RectangularShadow {

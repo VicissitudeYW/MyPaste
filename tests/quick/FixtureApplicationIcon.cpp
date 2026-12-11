@@ -35,6 +35,36 @@ QPixmap captureWindowIcon(HICON icon) {
         return {};
     return first;
 }
+
+HICON makeNativeIcon(const QImage &source) {
+    const QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull()) return nullptr;
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = image.width();
+    info.bmiHeader.biHeight = -image.height();
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void *pixels = nullptr;
+    HBITMAP color = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+    if (!color || !pixels) {
+        if (color) DeleteObject(color);
+        return nullptr;
+    }
+    for (int y = 0; y < image.height(); ++y)
+        std::memcpy(static_cast<uchar *>(pixels) + y * image.bytesPerLine(), image.constScanLine(y),
+            size_t(image.bytesPerLine()));
+    HBITMAP mask = CreateBitmap(image.width(), image.height(), 1, 1, nullptr);
+    ICONINFO iconInfo{};
+    iconInfo.fIcon = TRUE;
+    iconInfo.hbmColor = color;
+    iconInfo.hbmMask = mask;
+    const HICON icon = mask ? CreateIconIndirect(&iconInfo) : nullptr;
+    DeleteObject(color);
+    if (mask) DeleteObject(mask);
+    return icon;
+}
 }
 #endif
 
@@ -59,9 +89,9 @@ QPixmap fixtureApplicationIcon(const QString &sourceApp) {
 
     for (const QString &candidate : candidates) {
         if (!QFileInfo(candidate).isFile()) continue;
-        const auto path = reinterpret_cast<LPCWSTR>(candidate.utf16());
-        HICON icon = nullptr;
-        if (ExtractIconExW(path, 0, &icon, nullptr, 1) < 1 || !icon) continue;
+        const QPixmap source = WinUtils::getExecutableIconWin32(candidate);
+        HICON icon = makeNativeIcon(source.toImage());
+        if (!icon) continue;
         const QPixmap pixmap = captureWindowIcon(icon);
         DestroyIcon(icon);
         if (!pixmap.isNull()) return pixmap;

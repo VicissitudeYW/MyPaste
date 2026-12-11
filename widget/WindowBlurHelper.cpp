@@ -42,7 +42,7 @@ DWORD accentColorFromArgb(const QColor &color) {
         | static_cast<DWORD>(color.red());
 }
 
-bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame) {
+bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame, bool nativeWindowOutline) {
     if (!hwnd) return false;
 
     if (extendFrame) {
@@ -50,8 +50,12 @@ bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame) {
         DwmExtendFrameIntoClientArea(hwnd, &margins);
     }
 
-    DWORD preference = 2; // DWMWCP_ROUND
+    DWORD preference = nativeWindowOutline ? 2 : 1; // DWMWCP_ROUND / DWMWCP_DONOTROUND
     DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
+    if (!nativeWindowOutline) {
+        DWORD border = 0xFFFFFFFE; // DWMWA_COLOR_NONE; QML owns the visible outline.
+        DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));
+    }
 
     auto user32 = GetModuleHandleW(L"user32.dll");
     if (!user32) return false;
@@ -79,7 +83,7 @@ void WindowBlurHelper::enableBlurBehind(QWidget *widget, bool dark, bool extendF
 #ifdef Q_OS_WIN
     if (!widget) return;
     HWND hwnd = reinterpret_cast<HWND>(widget->winId());
-    enableWindowsAcrylic(hwnd, dark, extendFrame);
+    enableWindowsAcrylic(hwnd, dark, extendFrame, true);
 #else
     enableNativeBlur(widget);
     Q_UNUSED(dark);
@@ -87,13 +91,16 @@ void WindowBlurHelper::enableBlurBehind(QWidget *widget, bool dark, bool extendF
 #endif
 }
 
-bool WindowBlurHelper::enableBlurBehind(QWindow *window, bool dark, bool extendFrame) {
+bool WindowBlurHelper::enableBlurBehind(QWindow *window, bool dark, bool extendFrame,
+                                        bool nativeWindowOutline) {
     if (!window) return false;
 #ifdef Q_OS_WIN
-    return enableWindowsAcrylic(reinterpret_cast<HWND>(window->winId()), dark, extendFrame);
+    return enableWindowsAcrylic(reinterpret_cast<HWND>(window->winId()), dark, extendFrame,
+                                nativeWindowOutline);
 #else
     Q_UNUSED(dark);
     Q_UNUSED(extendFrame);
+    Q_UNUSED(nativeWindowOutline);
     return false;
 #endif
 }
