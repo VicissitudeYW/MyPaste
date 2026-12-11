@@ -5,7 +5,7 @@
 - [ ] P04ak｜用户实机截图确认 r4 圆角外仍有浅灰直角矩形。仅追踪 Windows 原生材质与圆角裁剪的合成边界，先建立能看见角外像素的独立 profile 探针，再修复并定向验证；图标已由用户确认解决。
 - [ ] P15y｜P04ak 验证后更新桌面入口指向的 Quick Release，核对包/安装/入口摘要并保留 r4 回滚；不启动、退出或重启日常实例。
 
-P04ak 当前交接：业务代码与安装入口均未修改。私有桌面双标记合成仍失败；后台合成样例成功启动并被窗口枚举识别，但只读窗口捕获报 `foreground window did not report a process id`，没有可靠角外像素反馈。不能重复以 mask/DWM 属性当视觉修复；下一步需允许短暂可见的合成样例，详见 `docs/verification/p04ak-rounded-material-diagnosis.md`。图标已验收，不继续改动。54 个原文件已按 stash 字节恢复且保留安全副本；诊断交接 L1 `49999c2`（amend 前），10 秒可见合成探针已编译、未运行。
+P04ak 当前交接：业务代码与安装入口均未修改。私有桌面双标记合成仍失败；此前后台样例的只读窗口捕获报 `foreground window did not report a process id`。本轮修正了被忽略的 `build/p04ak/corner-probe.cpp` 可见样例启动分支并成功编译；从工具后台和 ShellExecute 启动时 `GetForegroundWindow()` 仍为 null，样例能创建 HWND 并在 10 秒后自动退出，但 CUA 窗口清单找不到它且定向截图调用失败，仍无可靠角外像素。日志中的 `stillCovered=1` 在无前台 HWND 时只是 `null == null`，不证明窗口可见或被覆盖。三次启动/观测路径未打通后按规则暂停，不以 mask/DWM 属性当视觉修复；后续需从真实交互桌面启动小型合成样例再继续。详见 `docs/verification/p04ak-rounded-material-diagnosis.md`。图标已验收，不继续改动。54 个原文件已按 stash 字节恢复且保留安全副本；诊断交接 L1 `06abac8`（amend 前）。
 
 > 更新于 2026-12-11（P03y/P03z/P04ai 三项视觉反馈与 P15w 日常 Quick Release 交付）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
@@ -90,6 +90,8 @@ P04ak 当前交接：业务代码与安装入口均未修改。私有桌面双�
 - P13：GNOME Shell 51、Windows 捕获排除与屏幕共享程序联验待验。P16：官方 SDK 与正式包普通入口已有受控通过，其他第三方产品、跨用户端点及 Unix 权限待验。P17：固定中英文相关推荐通过，广泛质量、资源与屏幕上下文仍未全面验收。
 
 ## 经验与交接边界
+
+- P04ak 可见样例（2026-12-11）：后台启动上下文没有可用的前台 HWND，候选筛选阶段也未找到可用遮挡窗口；改为使用屏幕几何后，Qt 能创建样例 HWND，但 CUA 仍不枚举该 HWND。只编译/运行探针不足以验证 DWM 合成像素；需要下一轮从真实交互桌面启动，且只截合成绿色校准区。日志 `stillCovered` 在 null 前台时不可作视觉证据。
 
 - P03n：完整黑色投影会透过半透明面板内部；同一块空白的 GPU RGBA 比仅查 QML 底色更有用。观察 DWM 先核对背景标记，不能用独立窗口前景代替合成像素。
 
