@@ -11,6 +11,7 @@ ApplicationWindow {
     id: root
     objectName: "quickPanel"
     property string textFallbackIconUrl: ""
+    property string textFallbackIconAccent: ""
     title: "MyPaste — Qt Quick"
     visible: false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -1741,8 +1742,7 @@ ApplicationWindow {
     Loader {
         anchors.fill: panelSurface
         anchors.margins: 0
-        // Windows clips its Acrylic HWND to the body; an inset black shadow
-        // would tint the translucent face instead of producing an exterior shadow.
+        // Windows clips Acrylic to the same rounded extent as panelSurface.
         active: Qt.platform.os !== "windows" && !tokens.highContrast
             && GraphicsInfo.api !== GraphicsInfo.Software
         sourceComponent: standardShadow
@@ -1760,7 +1760,8 @@ ApplicationWindow {
         id: panelSurface
         objectName: "panelSurface"
         anchors.fill: parent
-        anchors.margins: Math.min(tokens.shadowInset, root.width / 8, root.height / 8)
+        anchors.margins: Qt.platform.os === "windows"
+            ? 0 : Math.min(tokens.shadowInset, root.width / 8, root.height / 8)
         radius: Math.min(tokens.panelRadius, width / 2, height / 2)
         color: tokens.mainPanelSurface
         border.width: 1
@@ -1996,6 +1997,7 @@ ApplicationWindow {
                         required property int index
                         entry: model
                         textFallbackIconUrl: root.textFallbackIconUrl
+                        textFallbackIconAccent: root.textFallbackIconAccent
                         displayTimeMs: root.displayTimeMs
                         sourceBoardId: model.resultBoardId || panel.selectedBoard
                         sourceBoardTitle: {

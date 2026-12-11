@@ -12,4 +12,5 @@ void prepareHistoricalIconVariants();
 QImage visibleImage(QImage icon);
 QColor accentColor(QImage icon);
 QString notepadIconUrl();
+QColor notepadIconAccentColor();
 }

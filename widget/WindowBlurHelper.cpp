@@ -66,7 +66,8 @@ bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame, bool nativeWin
     const QColor tint = dark ? QColor(30, 40, 55, 18) : QColor(235, 235, 245, 1);
     ACCENT_POLICY accent{};
     accent.AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND;
-    accent.AccentFlags = 2;
+    // Quick owns its outline; request the native accent without optional flags.
+    accent.AccentFlags = nativeWindowOutline ? 2 : 0;
     accent.GradientColor = accentColorFromArgb(tint);
 
     WINDOWCOMPOSITIONATTRIBDATA data{};

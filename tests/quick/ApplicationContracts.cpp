@@ -111,6 +111,14 @@
 #include <QJSValue>
 #endif
 namespace {
+qreal expectedQuickPanelSurfaceInset() {
+#ifdef Q_OS_WIN
+    return 0.0;
+#else
+    return 8.0;
+#endif
+}
+
 ClipboardItem sample(const QString &name,const QString &text) {
     QMimeData mime; mime.setText(text); mime.setData("application/x-p02", "original-mime");
     ClipboardItem item(QPixmap(),&mime); item.setName(name); return item;
@@ -5069,7 +5077,7 @@ private slots:
             }
         }
 #endif
-        const QString expectedContentFont=!baseline && QFontDatabase::families().contains("Segoe UI")
+        const QString expectedContentFont=QFontDatabase::families().contains("Segoe UI")
             ? QStringLiteral("Segoe UI") : QString();
         const QDateTime copiedAt=QDateTime::fromString("2026-12-07T08:00:00Z",Qt::ISODate);
         const QString body=QStringLiteral("Paste extends system clipboard capacity and stores everything you copy on your Mac, iPhone, and iPad so you can use it whenever you need it again.\n\nAll data is securely stored locally on your devices and in your private iCloud for a real-time sync.");
@@ -5144,6 +5152,10 @@ private slots:
         auto *window=host.window(); QVERIFY(window);
         auto *list=window->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         auto *surface=window->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
+        QCOMPARE(window->property("textFallbackIconUrl").toString(), QuickCardIcons::notepadIconUrl());
+        const QColor fallbackAccent = QuickCardIcons::notepadIconAccentColor();
+        QCOMPARE(window->property("textFallbackIconAccent").toString(),
+            fallbackAccent.isValid() ? fallbackAccent.name(QColor::HexRgb) : QString());
         QCoreApplication::processEvents(); window->resize(1720,368);
         QTRY_COMPARE(window->size(),QSize(1720,368));
         QTRY_COMPARE(list->property("count").toInt(),ids.size());
@@ -5208,10 +5220,7 @@ private slots:
             QVERIFY(sourceIcon->isVisible() && !visibleSceneRect(sourceIcon).isEmpty());
             const QColor iconAccent(card->property("appIconAccent").toString());
             QVERIFY(iconAccent.isValid());
-            const QColor baseHeader(targetColors.at(i));
-            const QColor expectedHeader = QColor::fromRgbF(baseHeader.redF() * 0.78 + iconAccent.redF() * 0.22,
-                baseHeader.greenF() * 0.78 + iconAccent.greenF() * 0.22,
-                baseHeader.blueF() * 0.78 + iconAccent.blueF() * 0.22);
+            const QColor expectedHeader = iconAccent;
             const QColor actualHeader = card->property("headerColor").value<QColor>();
             QVERIFY(qAbs(actualHeader.red() - expectedHeader.red()) <= 1);
             QVERIFY(qAbs(actualHeader.green() - expectedHeader.green()) <= 1);
@@ -7192,7 +7201,8 @@ private slots:
             auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
             for(const auto size:{QSize(1600,360),QSize(800,360),QSize(300,200),QSize(268,168),QSize(1440,520)}) {
                 host.window()->resize(size);
-                QTRY_COMPARE(surface->width(),size.width()-16.0); QTRY_COMPARE(surface->height(),size.height()-16.0);
+                QTRY_COMPARE(surface->width(),size.width()-2*expectedQuickPanelSurfaceInset());
+                QTRY_COMPARE(surface->height(),size.height()-2*expectedQuickPanelSurfaceInset());
                 QTest::qWait(70); // Canvas/image preparation, never a correctness or foreground wait.
                 QVERIFY(host.window()->grabWindow().save(directory+QString("/p02d-%1-%2x%3.png").arg(name).arg(size.width()).arg(size.height())));
                 auto *list=visualItem(host.window()->contentItem(),"clipList"); QVERIFY(list);
@@ -7328,16 +7338,23 @@ private slots:
                 host.window()->resize(size);
                 QTRY_COMPARE(host.window()->size(),size);
                 auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
-                // QWindow size changes before the Quick content item is polished.
-                const qreal inset=qMin(8.0,qMin(size.width()/8.0,size.height()/8.0));
+                // Windows aligns the rounded surface with the native host; other platforms retain shadow space.
+                const qreal inset=expectedQuickPanelSurfaceInset();
                 QTRY_COMPARE(surface->width(),size.width()-2*inset);
                 QTRY_COMPARE(surface->height(),size.height()-2*inset);
 #ifdef Q_OS_WIN
                 const QRect body(qRound(surface->x()),qRound(surface->y()),
                     qRound(surface->width()),qRound(surface->height()));
                 QTRY_COMPARE(host.window()->mask().boundingRect(),body);
-                QVERIFY(!host.window()->mask().contains(QPoint(size.width()/2,0)));
+                const qreal cornerRadius=surface->property("radius").toReal();
+                const QPoint roundedCornerOutside(body.left()+qRound(cornerRadius*0.25),
+                    body.top()+qRound(cornerRadius*0.25));
+                const QPoint roundedCornerInside(body.left()+qRound(cornerRadius*0.9),
+                    body.top()+qRound(cornerRadius*0.9));
+                QVERIFY(host.window()->mask().contains(QPoint(size.width()/2,0)));
                 QVERIFY(!host.window()->mask().contains(body.topLeft()));
+                QVERIFY(!host.window()->mask().contains(roundedCornerOutside));
+                QVERIFY(host.window()->mask().contains(roundedCornerInside));
                 QVERIFY(host.window()->mask().contains(body.center()));
                 QVERIFY(host.window()->mask().contains(QPoint(body.center().x(),body.top())));
                 if (QGuiApplication::platformName() == QStringLiteral("windows")) {
@@ -7353,8 +7370,14 @@ private slots:
                     QVERIFY(qAbs(nativeBounds.top - qRound(body.top() * dpr)) <= 1);
                     QVERIFY(qAbs((nativeBounds.right - nativeBounds.left) - qRound(body.width() * dpr)) <= 1);
                     QVERIFY(qAbs((nativeBounds.bottom - nativeBounds.top) - qRound(body.height() * dpr)) <= 1);
-                    QVERIFY(!PtInRegion(nativeRegion, qRound(size.width() / 2.0 * dpr), 0));
+                    QVERIFY(PtInRegion(nativeRegion, qRound(size.width() / 2.0 * dpr), 0));
                     QVERIFY(!PtInRegion(nativeRegion, qRound(body.left() * dpr), qRound(body.top() * dpr)));
+                    QVERIFY(!PtInRegion(nativeRegion,
+                        qRound((body.left()+cornerRadius*0.25)*dpr),
+                        qRound((body.top()+cornerRadius*0.25)*dpr)));
+                    QVERIFY(PtInRegion(nativeRegion,
+                        qRound((body.left()+cornerRadius*0.9)*dpr),
+                        qRound((body.top()+cornerRadius*0.9)*dpr)));
                     QVERIFY(PtInRegion(nativeRegion, qRound(body.center().x() * dpr),
                         qRound(body.center().y() * dpr)));
                 }
@@ -7459,7 +7482,7 @@ private slots:
         QCoreApplication::processEvents();
         host.window()->resize(268,168);
         auto *surface=host.window()->findChild<QQuickItem*>("panelSurface"); QVERIFY(surface);
-        QTRY_COMPARE(surface->height(),152.0);
+        QTRY_COMPARE(surface->height(),168.0-2*expectedQuickPanelSurfaceInset());
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         QQuickItem *card=nullptr;
         QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
@@ -7570,7 +7593,7 @@ private slots:
         QVERIFY(retainedCard);
         QTRY_COMPARE(qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>()),retainedCard.data());
         window->resize(268,168);
-        QTRY_COMPARE(surface->height(),152.0);
+        QTRY_COMPARE(surface->height(),168.0-2*expectedQuickPanelSurfaceInset());
         QCOMPARE(card->property("displayTimeMs").toReal(),window->property("displayTimeMs").toReal());
         QCOMPARE(card->property("stableId").toString(),QStringLiteral("short-card"));
         QCOMPARE(history.resolve("short-card").getTime(),item.getTime());
@@ -7594,7 +7617,7 @@ private slots:
         host.window()->resize(QSize(268,168));
         QTRY_COMPARE(host.window()->size(),QSize(268,168));
         auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
-        QTRY_COMPARE(surface->width(),252.0);
+        QTRY_COMPARE(surface->width(),268.0-2*expectedQuickPanelSurfaceInset());
         QQuickItem *plus=nullptr;
         QTRY_VERIFY2((plus=visualItem(host.window()->contentItem(),"createBoardButton")),"rightmost plus button missing");
         auto *accessible=QAccessible::queryAccessibleInterface(plus); QVERIFY(accessible);
@@ -7775,7 +7798,7 @@ private slots:
         // A real atomic-save failure must retain all form state and selection.
         host.window()->resize(QSize(268,168));
         auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
-        QTRY_COMPARE(surface->width(),252.0);
+        QTRY_COMPARE(surface->width(),268.0-2*expectedQuickPanelSurfaceInset());
         QVERIFY(QDir().mkdir(path));
         auto *create=visualItem(host.window()->contentItem(),"confirmCreateBoardButton"); QVERIFY(create);
         clickQuickItem(host.window(),create);
@@ -7803,7 +7826,7 @@ private slots:
         QVERIFY(button->property("checked").toBool());
         QCOMPARE(host.displayModel()->rowCount(),0);
         host.window()->resize(QSize(800,360));
-        QTRY_COMPARE(surface->width(),784.0);
+        QTRY_COMPARE(surface->width(),800.0-2*expectedQuickPanelSurfaceInset());
         QTRY_VERIFY(visualText(host.window()->contentItem(),QStringLiteral("看板已创建")));
         auto *subtitle=visualText(host.window()->contentItem(),QStringLiteral("在其他看板中右键条目，选择“加入到看板”")); QVERIFY(subtitle);
         QTRY_VERIFY(subtitle->isVisible());
@@ -9301,7 +9324,7 @@ private slots:
         auto *clear = visualItem(window->contentItem(), "clearSearchFilters");
         auto *cards = visualItem(window->contentItem(), "clipList");
         QVERIFY(surface && search && toggle && global && filters && clear && cards);
-        QTRY_COMPARE(surface->width(), 252.0);
+        QTRY_COMPARE(surface->width(), 268.0-2*expectedQuickPanelSurfaceInset());
         QTRY_VERIFY(search->isVisible() && !visibleSceneRect(search).isEmpty());
         clickQuickItem(window, search);
         QTRY_VERIFY(toggle->isVisible() && !visibleSceneRect(toggle).isEmpty());
@@ -9489,7 +9512,7 @@ private slots:
         for(const auto size:{QSize(1440,360),QSize(800,360),QSize(300,200),QSize(268,168)}) {
             host.window()->resize(size);
             auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
-            QTRY_COMPARE(surface->width(),size.width()-16.0);
+            QTRY_COMPARE(surface->width(),size.width()-2*expectedQuickPanelSurfaceInset());
             QTRY_VERIFY2_WITH_TIMEOUT(toolbarLayoutMatches(),
                 qPrintable(QString("window=%1 toolbar=%2 row=%3@%4 searchX=%5 nav=%6/%7 hideRight=%8")
                     .arg(size.width()).arg(toolbar->width()).arg(contentRow->width()).arg(contentRow->mapToItem(toolbar,QPointF()).x())
@@ -9686,7 +9709,7 @@ private slots:
         QCoreApplication::processEvents();
         host.window()->resize(QSize(268,168));
         auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
-        QTRY_COMPARE(surface->width(),252.0);
+        QTRY_COMPARE(surface->width(),268.0-2*expectedQuickPanelSurfaceInset());
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto focusSnapshot=[&]() {
@@ -9848,8 +9871,8 @@ private slots:
             for(const auto size:{QSize(1440,360),QSize(300,200)}) {
                 host.window()->resize(size);
                 auto *surface=visualItem(host.window()->contentItem(),"panelSurface"); QVERIFY(surface);
-                QTRY_COMPARE(surface->width(),size.width()-16.0);
-                QTRY_COMPARE(surface->height(),size.height()-16.0);
+                QTRY_COMPARE(surface->width(),size.width()-2*expectedQuickPanelSurfaceInset());
+                QTRY_COMPARE(surface->height(),size.height()-2*expectedQuickPanelSurfaceInset());
                 auto *button=visualItem(toolbar,"boardButton:Stared"); QVERIFY(button);
                 QTest::mouseMove(host.window(),visibleSceneRect(button).center().toPoint());
                 QTRY_VERIFY(button->property("hovered").toBool());

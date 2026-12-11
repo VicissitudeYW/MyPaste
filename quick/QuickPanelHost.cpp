@@ -880,15 +880,18 @@ bool QuickPanelHost::initialize(QString *error) {
     engine_->addImageProvider("expanded",new ClipboardImageProvider(expandedImages_));
     engine_->addImageProvider("ocr",new ClipboardImageProvider(ocrImages_));
     engine_->rootContext()->setContextProperty("panel",this);
-    engine_->setInitialProperties({{QStringLiteral("textFallbackIconUrl"), QuickCardIcons::notepadIconUrl()}});
+    const QColor notepadAccent = QuickCardIcons::notepadIconAccentColor();
+    engine_->setInitialProperties({
+        {QStringLiteral("textFallbackIconUrl"), QuickCardIcons::notepadIconUrl()},
+        {QStringLiteral("textFallbackIconAccent"), notepadAccent.isValid()
+            ? notepadAccent.name(QColor::HexRgb) : QString()}});
     engine_->load(QUrl("qrc:/p02/qml/Main.qml"));
     if(!engine_->rootObjects().isEmpty()) window_=qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     if(!window_) { if(error) *error=tr("QML 面板加载失败；可使用 --ui=widgets 启动"); engine_.reset(); return false; }
     window_->installEventFilter(this);
 #ifdef Q_OS_WIN
     if (auto *surface = window_->findChild<QQuickItem *>(QStringLiteral("panelSurface"))) {
-        // The Accent backdrop otherwise fills the transparent shadow gutter,
-        // leaving a second rounded body outside the QML surface.
+        // Keep the native Acrylic region aligned with the sole rounded QML surface.
         const auto scheduleMask = [this] { schedulePanelMaskUpdate(); };
         connect(surface, &QQuickItem::xChanged, this, scheduleMask);
         connect(surface, &QQuickItem::yChanged, this, scheduleMask);

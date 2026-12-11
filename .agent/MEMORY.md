@@ -1,16 +1,23 @@
 # Active Tasks
 
-> 更新于 2026-12-11（P04ac 日常 Quick Release 部署与测试产物清理）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
+> 更新于 2026-12-11（P03y/P03z/P04ai 三项视觉反馈与 P15w 日常 Quick Release 交付）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
 - 用户要求尽快收尾并已授权 de-entropy 全局重构；本轮完成 DE01/DE02，旧前端切片保持暂停。重构分支 `codex/de-entropy`，验证根 `C:/Users/ADMIN/.codex/worktrees/mypaste-de-entropy/MyPaste`；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
-- P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当前版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
+- P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当次版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，当次桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
-- 本地日常 Windows Quick Release 已更新至 P15v/P03x/P04ah：版本 `20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9`，SHA-256 `65403D2FB351F8D9F002E2907D3671DA3EE3141A0B364FE80CA6E2E3BA10B433`；桌面入口参数 `--ui=quick --show`，P15u 保留回滚。安装器要求退出旧进程后重开；部署时旧 P15u PID 53000 仍运行，未重启或关闭。DWM 目视验收待用户重开确认，详见 `docs/verification/p03x-p04ah-panel-secondary-feedback.md`。
+- 本地日常 Windows Quick Release 已更新至 P15w/P03y/P03z/P04ai：版本 `20261211-081532-023cb1c3ed47-a4fe1743afce4d468b0e6e0302df9ee9`，SHA-256 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`；桌面入口参数 `--ui=quick --show`，快捷方式、current.json、安装 EXE 与包内 EXE 已读回对齐。前版 P15v `20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9` 保留回滚且哈希匹配。最终只读查询无运行中的 MPaste，下一次桌面打开即为新版本；未启动或关闭日常实例。隔离 Release 8 秒启动检查通过，19 个 Qt 模块均来自包内；DWM 目视验收仍为 not_run，详见 `docs/verification/p03y-p03z-p04ai-visual-feedback.md`。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
+
+## Paste 面板三项视觉反馈（2026-12-11）
+
+- [x] P04ai｜Windows 唯一圆角 panelSurface 铺满 HWND，移除原生窗口内外围留边；Qt mask 与 GetWindowRgn 边界及圆角探针通过。非 Windows 保留留边；契约不等同 DWM 最终像素验收，详见 `docs/verification/p03y-p03z-p04ai-visual-feedback.md`。
+- [x] P03y｜移除真实来源/记事本回退图标的额外白色底衬，透明中心像素契约通过；原图自身的白色像素保持原样，不改历史与来源数据。
+- [x] P03z｜卡头直接使用实际就绪图标主色，记事本 URL/取色共用一份缓存并完整透传。组件定向 5/0/0、两个 Windows 宿主方法 4/0/0；旧 baseline 字体预期修正后通过，已随 P15w Release 交付。
+- [x] P15w｜三项视觉反馈已打包并安装到日常 Quick 版本目录，安装入口与 EXE 哈希读回一致，保留前版回滚；隔离启动与独立交付核对通过。此前隔离的无关文件按原样恢复，保留 stash 作为安全副本；日常桌面材质和物理 DPI 待用户目视。
 
 ## 当前用户指定切片（2026-12-10）
 
@@ -90,6 +97,7 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-11] P03y/P03z/P04ai/P15w 透明来源图标、实际就绪图标主题色与 Windows 单一圆角外沿，已安装日常 Quick Release → L1 `a8d3282`（交付记录回填 amend 前） | `docs/verification/p03y-p03z-p04ai-visual-feedback.md`；组件5/0/0、私有桌面宿主4/0/0、两组Verifier与干净Skeptic通过；安装哈希 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`，独立入口核对通过；DWM最终观感仍待目视。
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
 - [2026-12-11] P04af 普通浅色常规面板 alpha 由约 72% 降到约 62%，保留暖色 RGB 与主题门控 → L1 `c6cc602`（amend 前） | `docs/verification/p04af-acrylic-surface-opacity.md`；构建通过、契约目标断言通过，后续独立几何断言失败且与颜色无关；DWM Acrylic 未实机目视。

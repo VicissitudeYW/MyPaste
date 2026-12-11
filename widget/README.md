@@ -14,6 +14,8 @@ P12d 的 ActionService 先按现有模型匹配、再按已有指纹索引解析
 
 P04ah 为 `WindowBlurHelper` 的 QWindow 入口增加可选原生外沿控制。Quick 主面板自行绘制外沿时关闭 DWM 圆角及边线，Widgets 和其他调用方保持默认原生外沿行为。
 
+P04ai 让 Windows Quick acrylic surface 铺满 QML 宿主，并由同一圆角 HWND region 裁切；Quick 清除可选 AccentPolicy flags，Widgets 保持原路径。`ACCENT_POLICY` 来自 `SetWindowCompositionAttribute` 非公开接口，圆角窗口 region 契约不能代替对 DWM 最终合成效果的桌面目视确认。其他平台保留原 shadow inset。
+
 P04z 的设置窗口采用独立浅深侧栏、蓝底白字导航、页标题与分组层级，隐私说明放在对应开关或应用输入旁。保留六页设置、单滚动区、工作区夹限、长快捷键测宽及已有焦点轮廓。设置的高对比行为沿用原有主题入口。
 
 P04ab 隐私页首轮浅色原型调整 Privacy 页留白，以暖色分组面板区分两组隐私设置，并将屏幕共享、链接预览、敏感内容及应用排除用语贴近参考图。共用侧栏与导航尺寸沿用原有布局，应用排除仍沿用原有逗号分隔输入与保存行为；参考图中没有对应设置行为的“忽略临时内容”未加入，营销合成图不作为原生材质或 DPI 验收依据。

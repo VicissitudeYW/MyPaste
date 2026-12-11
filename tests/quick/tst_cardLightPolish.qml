@@ -49,6 +49,7 @@ Item {
             card.current = false
             card.keyboardFocused = false
             card.textFallbackIconUrl = ""
+            card.textFallbackIconAccent = ""
             viewport().contentY = 0
             wait(20)
         }
@@ -116,9 +117,6 @@ Item {
         function test_iconAccentInfluencesHeaderAndPreservesContrastGates() {
             const base = Qt.color("#f2b600")
             const accent = Qt.color("#2563eb")
-            const mixed = Qt.rgba(base.r * 0.78 + accent.r * 0.22,
-                base.g * 0.78 + accent.g * 0.22,
-                base.b * 0.78 + accent.b * 0.22, 1)
             const luminance = color => 0.2126 * card.linear(color.r)
                 + 0.7152 * card.linear(color.g) + 0.0722 * card.linear(color.b)
             const contrast = (a, b) => {
@@ -127,22 +125,24 @@ Item {
             }
             const closeColor = (a, b) => Math.abs(a.r - b.r) < 0.005
                 && Math.abs(a.g - b.g) < 0.005 && Math.abs(a.b - b.b) < 0.005
-            card.entry = fixture.roles("Icon-colored source", 1, "", "#2563eb")
+            const iconUrl = Qt.resolvedUrl("fixtures/p03y-transparent-app-icon.svg").toString()
+            function showSource(row) {
+                row.iconUrl = iconUrl
+                card.entry = row
+                tryCompare(findChild(card, "cardSourceAppIcon"), "status", Image.Ready)
+            }
+            showSource(fixture.roles("Icon-colored source", 1, "", "#2563eb"))
             verify(card.iconTintedHeader)
-            verify(closeColor(card.headerColor, mixed))
+            verify(closeColor(card.headerColor, accent))
             verify(contrast(card.headerForeground, card.headerColor) >= 4.5)
             verify(contrast(card.headerSecondary, card.headerColor) >= 4.5)
 
-            const darkBase = Qt.color("#9561bf")
             const darkAccent = Qt.color("#1a0022")
-            const darkMixed = Qt.rgba(darkBase.r * 0.78 + darkAccent.r * 0.22,
-                darkBase.g * 0.78 + darkAccent.g * 0.22,
-                darkBase.b * 0.78 + darkAccent.b * 0.22, 1)
             const darkEntry = fixture.roles("Dark accent source", 5, "", "#1a0022")
             darkEntry.sourceApp = "OneNote"
-            card.entry = darkEntry
+            showSource(darkEntry)
             verify(card.iconTintedHeader)
-            verify(closeColor(card.headerColor, darkMixed))
+            verify(closeColor(card.headerColor, darkAccent))
             verify(luminance(card.headerColor) <= 0.179)
             compare(card.headerForeground, "#ffffff")
             compare(card.headerSecondary, "#ffffff")
@@ -152,9 +152,24 @@ Item {
             verify(!card.iconTintedHeader)
             compare(card.headerColor, base)
 
-            card.entry = fixture.roles("Invalid color role", 1, "", "nonsense")
+            showSource(fixture.roles("Invalid color role", 1, "", "nonsense"))
             verify(!card.iconTintedHeader)
             compare(card.headerColor, base)
+
+            card.textFallbackIconUrl = iconUrl
+            card.textFallbackIconAccent = "#2563eb"
+            card.entry = fixture.roles("Fallback uses its own color", 1, "", "#ff0000")
+            tryCompare(findChild(card, "cardTextFallbackAppIcon"), "status", Image.Ready)
+            verify(closeColor(card.headerColor, accent))
+
+            const grayscaleEntry = fixture.roles("Achromatic source")
+            grayscaleEntry.iconUrl = "data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQr///8="
+            card.entry = grayscaleEntry
+            tryCompare(findChild(card, "cardSourceAppIcon"), "status", Image.Ready)
+            verify(!card.iconTintedHeader)
+            compare(card.headerColor, base)
+            card.textFallbackIconUrl = ""
+            card.textFallbackIconAccent = ""
 
             const colorEntry = fixture.roles("Color content", 6, "", "#2563eb")
             colorEntry.itemColor = "#d7edbf"
@@ -164,16 +179,37 @@ Item {
 
             presentationTokens.contrastPalette = ({active:true, window:"#000000", windowText:"#ffffff",
                 highlight:"#ff00ff", highlightedText:"#00ffff"})
-            card.entry = fixture.roles("High contrast", 1, "", "#2563eb")
+            showSource(fixture.roles("High contrast", 1, "", "#2563eb"))
             verify(!card.iconTintedHeader)
             compare(card.headerColor, presentationTokens.accent)
             compare(card.headerForeground, presentationTokens.highlightedText)
             presentationTokens.contrastPalette = ({})
 
-            card.entry = fixture.roles("Compact fallback", 1, "", "#2563eb")
+            showSource(fixture.roles("Compact fallback", 1, "", "#2563eb"))
             card.compact = true
             verify(!card.iconTintedHeader)
             compare(card.headerColor, base)
+        }
+        function test_transparentAppIconShowsHeaderThroughItsEmptyPixels() {
+            const accent = Qt.color("#2563eb")
+            const entry = fixture.roles("Transparent source icon", 1, "", "#2563eb")
+            entry.iconUrl = Qt.resolvedUrl("fixtures/p03y-transparent-app-icon.svg").toString()
+            card.entry = entry
+            const image = findChild(card, "cardSourceAppIcon")
+            tryCompare(image, "status", Image.Ready)
+            function headerThroughCenter(icon) {
+                const center = icon.mapToItem(card, icon.width / 2, icon.height / 2)
+                tryVerify(function() {
+                    return Qt.colorEqual(grabImage(card).pixel(Math.floor(center.x), Math.floor(center.y)), accent)
+                })
+            }
+            headerThroughCenter(image)
+            card.textFallbackIconUrl = entry.iconUrl
+            card.textFallbackIconAccent = "#2563eb"
+            card.entry = fixture.roles("Transparent fallback icon", 1, "", "")
+            const substitute = findChild(card, "cardTextFallbackAppIcon")
+            tryCompare(substitute, "visible", true)
+            headerThroughCenter(substitute)
         }
         function test_horizontalPadding_data() {
             return [{tag:"ordinary-light", regular:true, dark:false, contrast:false, padding:25},

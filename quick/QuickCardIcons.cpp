@@ -1,5 +1,5 @@
 // input: Detached icon pixels and, on Windows, the system copy of Notepad.
-// output: Visible header icons and one shared, in-memory text fallback URL.
+// output: Visible header icons and one shared, in-memory text fallback URL/accent.
 // pos: Quick presentation only. Keep quick/README.md in sync.
 #include "QuickCardIcons.h"
 #include <algorithm>
@@ -23,6 +23,25 @@ QString systemNotepadPath() {
     const UINT n = GetSystemDirectoryW(systemDir, MAX_PATH);
     if (!n || n >= MAX_PATH) return {};
     return QString::fromWCharArray(systemDir, int(n)) + QStringLiteral("\\notepad.exe");
+}
+
+struct NotepadIconData {
+    QString url;
+    QColor accent;
+};
+
+const NotepadIconData &notepadIconData() {
+    static const NotepadIconData data = [] {
+        const QImage icon = QuickCardIcons::visibleImage(
+            WinUtils::getExecutableIconWin32(systemNotepadPath()).toImage());
+        if (icon.isNull()) return NotepadIconData{};
+        QBuffer png;
+        if (!png.open(QIODevice::WriteOnly) || !icon.save(&png, "PNG")) return NotepadIconData{};
+        return NotepadIconData{
+            QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.data().toBase64()),
+            QuickCardIcons::accentColor(icon)};
+    }();
+    return data;
 }
 
 QStringList historicalIconCandidatePaths() {
@@ -158,13 +177,15 @@ QColor QuickCardIcons::accentColor(QImage icon) {
 
 QString QuickCardIcons::notepadIconUrl() {
 #ifdef Q_OS_WIN
-    static const QString url = []() -> QString {
-        const QImage icon = WinUtils::getExecutableIconWin32(systemNotepadPath()).toImage();
-        QBuffer png;
-        if (!png.open(QIODevice::WriteOnly) || !visibleImage(icon).save(&png, "PNG")) return {};
-        return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.data().toBase64());
-    }();
-    return url;
+    return notepadIconData().url;
+#else
+    return {};
+#endif
+}
+
+QColor QuickCardIcons::notepadIconAccentColor() {
+#ifdef Q_OS_WIN
+    return notepadIconData().accent;
 #else
     return {};
 #endif

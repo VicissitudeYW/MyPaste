@@ -15,6 +15,7 @@ Rectangle {
     required property var tokens
     required property string sourceBoardId
     property string textFallbackIconUrl: ""
+    property string textFallbackIconAccent: ""
     property bool current: false
     property bool keyboardFocused: false
     property bool multiSelected: false
@@ -56,8 +57,10 @@ Rectangle {
     readonly property color swatchColor: entry.itemColor
     readonly property string normalizedSourceApp: String(entry.sourceApp || "").trim().toLowerCase()
     readonly property string appIconAccent: String(entry.iconAccentColor || "")
+    readonly property string displayAppIconAccent: sourceAppIcon.status === Image.Ready ? appIconAccent
+        : textContent && fallbackIcon.hasAppIcon ? textFallbackIconAccent : ""
     readonly property bool iconTintedHeader: coloredHeader && !tokens.highContrast && !swatch
-        && /^#[0-9a-f]{6}$/i.test(appIconAccent)
+        && /^#[0-9a-f]{6}$/i.test(displayAppIconAccent)
     readonly property bool wechatSource: !swatch && (normalizedSourceApp === "微信"
         || normalizedSourceApp === "wechat" || normalizedSourceApp === "weixin")
     function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
@@ -87,7 +90,7 @@ Rectangle {
         ? sourceBoardTitle + (entry.sourceApp ? " · " + entry.sourceApp : "")
         : String(entry.sourceApp || "")
     readonly property color headerColor: iconTintedHeader
-        ? blendedHeaderColor(sourceHeaderColor(), appIconAccent) : sourceHeaderColor()
+        ? Qt.color(displayAppIconAccent) : sourceHeaderColor()
     readonly property real headerLuminance: 0.2126 * linear(headerColor.r)
         + 0.7152 * linear(headerColor.g) + 0.0722 * linear(headerColor.b)
     readonly property color headerForeground: coloredHeader
@@ -124,14 +127,6 @@ Rectangle {
         if (link) return "#078bfa"
         if (file) return "#728ba0"
         return kind === 4 ? "#9561bf" : "#f2b600"
-    }
-    function blendedHeaderColor(base, accent) {
-        base = Qt.color(base)
-        accent = Qt.color(accent)
-        const amount = 0.22
-        return Qt.rgba(base.r * (1 - amount) + accent.r * amount,
-            base.g * (1 - amount) + accent.g * amount,
-            base.b * (1 - amount) + accent.b * amount, 1)
     }
     signal chosen()
     signal selectionToggleRequested(string itemId)
@@ -828,14 +823,6 @@ Rectangle {
             Layout.minimumHeight: iconExtent
             Layout.maximumHeight: iconExtent
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-            Rectangle {
-                anchors.fill: parent
-                visible: sourceIconSlot.integrated && (sourceAppIcon.visible || textAppIcon.visible)
-                color: card.cardBaseColor
-                radius: 8
-                topRightRadius: card.radius
-                bottomRightRadius: 0
-            }
             Image {
                 id: sourceAppIcon
                 readonly property int iconExtent: Math.round(width)

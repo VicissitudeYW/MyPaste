@@ -4,7 +4,7 @@ P04ae 从工具栏移除新建文本与 Paste Stack 按钮；看板加号保留�
 
 P04af 将普通浅色常规布局的 `mainPanelSurface` alpha 从 `#b8f2e6d5`（约 72%）降为 `#9ef2e6d5`（约 62%），暖色 RGB、边框、卡片和其他布局路径不变。复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 核对浅色目标值及浅/深、常规/Compact 多模式契约；offscreen/software 不验证实际 DWM Acrylic 混合。
 
-P03v 在模型契约中以纯蓝合成来源图核对 `iconAccentColor` 由显示图标产生，缺图返回空角色值；真实宿主卡片契约用与 Notes 原本金色不同的蓝色图标核对 22% 头色混合。`tst_cardLightPolish.qml` 另覆盖浅色和深色卡头文字对比度，深色样例明确断言白字，并检查无图标回退、颜色卡、高对比与 Compact 排除。图标强调色角色加入 P14l 的纯展示更新白名单。
+P03v/P03z 在模型契约中以纯蓝合成来源图核对 `iconAccentColor` 由显示图标产生，缺图返回空角色值；真实宿主卡片契约要求有效蓝色图标成为卡头色，并核对记事本图 URL 和同图取色的宿主注入。`tst_cardLightPolish.qml` 覆盖浅色和深色卡头文字对比度、无图标回退、记事本替代图自身颜色、无彩色真实图不误用替代色、颜色卡、高对比与 Compact 排除，并用带透明中心的图标断言空像素显示卡头主题色，没有额外白色底衬。图标强调色角色加入 P14l 的纯展示更新白名单。
 
 P03w 将 Quick 主窗口继承字重改为 `QFont::Medium`，既有本机 PingFang 字体优先策略和其他已安装字体回退保持不变。`quickHostBindsItsOwnFontWithoutChangingWidgets` 同时核对主窗口与搜索框继承 Medium，并确认 Widgets 应用字体未变。
 
