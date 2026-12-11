@@ -1,5 +1,12 @@
 # Active Tasks
 
+## Paste 面板圆角残影复现（2026-12-11）
+
+- [ ] P04ak｜用户实机截图确认 r4 圆角外仍有浅灰直角矩形。仅追踪 Windows 原生材质与圆角裁剪的合成边界，先建立能看见角外像素的独立 profile 探针，再修复并定向验证；图标已由用户确认解决。
+- [ ] P15y｜P04ak 验证后更新桌面入口指向的 Quick Release，核对包/安装/入口摘要并保留 r4 回滚；不启动、退出或重启日常实例。
+
+P04ak 当前交接：业务代码与安装入口均未修改。私有桌面双标记合成仍失败；后台合成样例成功启动并被窗口枚举识别，但只读窗口捕获报 `foreground window did not report a process id`，没有可靠角外像素反馈。不能重复以 mask/DWM 属性当视觉修复；下一步需允许短暂可见的合成样例，详见 `docs/verification/p04ak-rounded-material-diagnosis.md`。图标已验收，不继续改动。54 个原文件已按 stash 字节恢复且保留安全副本；诊断交接 L1 `49999c2`（amend 前），10 秒可见合成探针已编译、未运行。
+
 > 更新于 2026-12-11（P03y/P03z/P04ai 三项视觉反馈与 P15w 日常 Quick Release 交付）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
