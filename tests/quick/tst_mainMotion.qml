@@ -71,6 +71,13 @@ Item {
         name: "MainMotionPreference"
         when: windowShown
         property var panelLayerItem
+        function dismissedOffset() {
+            return Qt.platform.os === "windows" ? 0 : 8
+        }
+        function followsEntryOffset() {
+            const offset = panelLayerItem.transform[0].y
+            return dismissedOffset() === 0 ? offset === 0 : offset > 0 && offset < dismissedOffset()
+        }
         function init() {
             main.motionEnabled = false
             hideTimer.stop()
@@ -95,11 +102,11 @@ Item {
             main.motionEnabled = true
             wait(180)
             compare(panelLayerItem.opacity, 0.9)
-            compare(panelLayerItem.transform[0].y, 8)
+            compare(panelLayerItem.transform[0].y, dismissedOffset())
             panel.showPanel()
             tryVerify(function() {
                 return panelLayerItem.opacity > 0.9 && panelLayerItem.opacity < 1
-                    && panelLayerItem.transform[0].y > 0 && panelLayerItem.transform[0].y < 8
+                    && followsEntryOffset()
             }, 120)
         }
         function test_closeMotionDuringEntrance_data() {
@@ -120,11 +127,11 @@ Item {
         function test_firstShowAfterEnablingHasEntryMotion() {
             main.motionEnabled = true
             compare(panelLayerItem.opacity, 0.9)
-            compare(panelLayerItem.transform[0].y, 8)
+            compare(panelLayerItem.transform[0].y, dismissedOffset())
             panel.showPanel()
             tryVerify(function() {
                 return panelLayerItem.opacity > 0.9 && panelLayerItem.opacity < 1
-                    && panelLayerItem.transform[0].y > 0 && panelLayerItem.transform[0].y < 8
+                    && followsEntryOffset()
             }, 120)
             verify(main.entering)
             tryCompare(panelLayerItem, "opacity", 1, 200)
@@ -140,11 +147,11 @@ Item {
             verify(main.visible)
             tryVerify(function() {
                 return panelLayerItem.opacity > 0.9 && panelLayerItem.opacity < 1
-                    && panelLayerItem.transform[0].y > 0 && panelLayerItem.transform[0].y < 8
+                    && followsEntryOffset()
             }, 120)
             tryVerify(function() { return !main.visible }, 200)
             tryCompare(panelLayerItem, "opacity", 0.9, 200)
-            compare(panelLayerItem.transform[0].y, 8)
+            compare(panelLayerItem.transform[0].y, dismissedOffset())
             compare(panel.completedHideCount, 1)
         }
         function test_closeMotionDuringDismissalCompletesHide() {

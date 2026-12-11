@@ -62,6 +62,7 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <shellapi.h>
+#include <dwmapi.h>
 #include "tests/windows/NativeClipboardSmoke.h"
 #endif
 #include "tests/quick/FixtureApplicationIcon.h"
@@ -5077,8 +5078,6 @@ private slots:
             }
         }
 #endif
-        const QString expectedContentFont=QFontDatabase::families().contains("Segoe UI")
-            ? QStringLiteral("Segoe UI") : QString();
         const QDateTime copiedAt=QDateTime::fromString("2026-12-07T08:00:00Z",Qt::ISODate);
         const QString body=QStringLiteral("Paste extends system clipboard capacity and stores everything you copy on your Mac, iPhone, and iPad so you can use it whenever you need it again.\n\nAll data is securely stored locally on your devices and in your private iCloud for a real-time sync.");
         ClipboardBoardSession board("P03l-reference-light");
@@ -5248,7 +5247,7 @@ private slots:
                 QCOMPARE(bodyText->property("text").toString(),body);
                 QCOMPARE(bodyText->property("textFormat").toInt(),int(Qt::PlainText));
                 const QFont font=bodyText->property("font").value<QFont>();
-                QCOMPARE(font.family(),expectedContentFont.isEmpty() ? host.uiFontFamily() : expectedContentFont);
+                QCOMPARE(font.family(),host.uiFontFamily());
                 entry.insert("body",rectJson(itemRect(bodyText)));
                 entry.insert("bodyVisible",rectJson(visibleSceneRect(bodyText)));
                 entry.insert("bodyText",body); entry.insert("bodyFontFamily",font.family());
@@ -5370,8 +5369,7 @@ private slots:
                     const auto entry=cards.at(i).toObject();
                     QCOMPARE(entry.value("linkTitleFontPixelSize").toInt(),15);
                     QCOMPARE(entry.value("linkTitleFontWeight").toInt(),int(QFont::DemiBold));
-                    QCOMPARE(entry.value("linkTitleFontFamily").toString(),expectedContentFont.isEmpty() ? host.uiFontFamily() : expectedContentFont);
-                    if(!expectedContentFont.isEmpty()) QCOMPARE(entry.value("linkTitleLineCount").toInt(),1);
+                    QCOMPARE(entry.value("linkTitleFontFamily").toString(),host.uiFontFamily());
                 }
             }
         }
@@ -5866,8 +5864,7 @@ private slots:
                     QCOMPARE(body.value("fontPixelSize").toInt(),compact ? 16 : 15);
                     QCOMPARE(body.value("lineHeightMode").toInt(),1); // Text.FixedHeight
                     QCOMPARE(body.value("lineHeight").toDouble(),compact ? 20.0 : 19.0);
-                    const QString contentFamily=!compact && QFontDatabase::families().contains("Segoe UI")
-                        ? QStringLiteral("Segoe UI") : host.uiFontFamily();
+                    const QString contentFamily=host.uiFontFamily();
                     QCOMPARE(body.value("fontFamily").toString(),contentFamily);
                     const auto title=cards.at(1).toObject().value("linkTitle").toObject();
                     QCOMPARE(title.value("fontPixelSize").toInt(),compact ? 16 : 15);
@@ -7326,6 +7323,10 @@ private slots:
             QuickPanelHost host(&application);
             QString error;
             QVERIFY2(host.initialize(&error),qPrintable(error));
+#ifdef Q_OS_WIN
+            // Moving QML over a stationary native region exposes rectangular Acrylic.
+            QCOMPARE(host.window()->property("dismissedOffset").toReal(),qreal(0));
+#endif
             host.showPanel();
             QTRY_VERIFY(host.window()->isVisible());
             QCoreApplication::processEvents();
@@ -7362,6 +7363,10 @@ private slots:
                     QVERIFY(nativeRegion);
                     const auto releaseRegion = qScopeGuard([&] { DeleteObject(nativeRegion); });
                     const HWND hwnd = reinterpret_cast<HWND>(host.window()->winId());
+                    BOOL nonClientRendering = TRUE;
+                    QCOMPARE(DwmGetWindowAttribute(hwnd, DWMWA_NCRENDERING_ENABLED,
+                        &nonClientRendering, sizeof(nonClientRendering)), HRESULT(S_OK));
+                    QVERIFY2(!nonClientRendering,"self-painted Quick panel must not retain a native rectangular shadow");
                     QVERIFY(GetWindowRgn(hwnd, nativeRegion) != ERROR);
                     RECT nativeBounds{};
                     QVERIFY(GetRgnBox(nativeRegion, &nativeBounds) != ERROR);

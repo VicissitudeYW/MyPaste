@@ -59,7 +59,12 @@ QStringList historicalIconCandidatePaths() {
         process.dwSize = sizeof(process);
         if (Process32FirstW(snapshot, &process)) {
             do {
-                if (_wcsicmp(process.szExeFile, L"Codex.exe") != 0) continue;
+                // DeepSeek Harness supplies a multi-size icon group. Include its
+                // live executable in the exact-frame upgrade set so old 32/48px
+                // history can reuse the native large frame without guessing by name.
+                const bool supported = _wcsicmp(process.szExeFile, L"Codex.exe") == 0
+                    || _wcsicmp(process.szExeFile, L"DeepSeek Harness.exe") == 0;
+                if (!supported) continue;
                 HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.th32ProcessID);
                 if (!handle) continue;
                 std::array<wchar_t, 32768> path{};

@@ -55,6 +55,9 @@ bool enableWindowsAcrylic(HWND hwnd, bool dark, bool extendFrame, bool nativeWin
     if (!nativeWindowOutline) {
         DWORD border = 0xFFFFFFFE; // DWMWA_COLOR_NONE; QML owns the visible outline.
         DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));
+        // Border/corner attributes do not disable the rectangular non-client shadow.
+        const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED;
+        DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
     }
 
     auto user32 = GetModuleHandleW(L"user32.dll");

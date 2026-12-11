@@ -14,13 +14,13 @@ P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72
 
 P03u 让 Windows 来源采集在 `WM_GETICON` 大/小图标、窗口类大/小图标和 EXE 资源之间比较实际像素面积，优先保留清晰的候选。卡头 `Image.sourceSize` 按 `Screen.devicePixelRatio` 请求物理像素，`LocalSaver` 历史加载最多保留 256×256 图标；图片 provider 继续限制单请求 4096 像素，Quick 图像缓存仍为 16 MiB/512 项。离屏 DPR 契约验证请求像素，不代表所有第三方应用都提供高分辨率源图。
 
-P03x 从 Windows EXE 的 RT_GROUP_ICON 资源读取原生最大帧，无法读取时回退到现有系统图标提取。历史 64px 及以下图标只在与记事本、Edge 或当前运行 Codex 的本机候选 EXE 资源低分辨率帧逐像素相同时，才在 Quick 显示缓存中换用对应高清帧；不会按来源名称推测，也不回写历史。候选在面板初始化时一次准备，卡片滚动不扫描进程或读应用文件。
+P03x 从 Windows EXE 的 RT_GROUP_ICON 资源读取原生最大帧，无法读取时回退到现有系统图标提取。历史 64px 及以下图标只在与记事本、Edge、当前运行 Codex 或 DeepSeek Harness 的本机候选 EXE 资源低分辨率帧逐像素相同时，才在 Quick 显示缓存中换用该 EXE 中最大的原生图标帧；不会按来源名称推测，也不回写历史。MyDockFinder 的 256px Shell 缓存是实现参考，不代表 MyPaste 候选帧达到相同尺寸；候选在面板初始化时一次准备，卡片滚动不扫描进程或读应用文件。
 
 P04ah 将 Windows Quick 窗口区域裁成 `panelSurface` 的圆角形状；P04ai 让 panelSurface 与宿主窗口共用同一圆角边界，消除两者间形成直角背景框的外围留边。Windows 不再绘制被原生裁切掉的面板外阴影；窗口大小及显示器改变后重算区域。原生系统区域会同步影响圆角外区域的鼠标命中；离屏契约只核对 Qt 形状，真实 DWM 材质需另作桌面目视。
 
 P03v/P03z 只在 Quick 显示缓存中从来源应用图标提取一个强调色，并通过 `iconAccentColor` 只读角色交给卡片。普通非紧凑、非高对比、非颜色卡片直接使用实际就绪图标的主题色作为卡头色，卡头文本按最终底色选择黑或白。记事本替代图的 PNG 与主题色由同一图像一次准备、共同缓存，经宿主和 Main 透传；真实图就绪时不会误用替代图颜色。无有效图标色时保留原来源/类型颜色，高对比、紧凑和真实颜色卡继续走原路径。该展示角色加入纯展示通知白名单，不触碰来源 MIME、持久化图标或原始剪贴板内容。P03y 让真实图标和记事本回退保留透明像素，不在图标后绘制卡片底色。
 
-P03m 由 Main 显式提供 `compactLayout`，与 `regularLayout` 分别传入 PanelTokens；高 320–359 DIP 且筛选展开的压缩普通布局不会被误判成 Compact。普通浅深共享普通几何，正文/链接使用 15 px、正文固定 19 px 行高；Compact 保持原几何并使用 16 px、正文固定 20 px 行高。普通内容使用可用的 Segoe UI 回退，Compact 保留宿主字体；短卡、高对比和普通浅色 P03p 外描边门控继续独立。
+P03m 由 Main 显式提供 `compactLayout`，与 `regularLayout` 分别传入 PanelTokens；高 320–359 DIP 且筛选展开的压缩普通布局不会被误判成 Compact。普通浅深共享普通几何，正文/链接使用 15 px、正文固定 19 px 行高；Compact 保持原几何并使用 16 px、正文固定 20 px 行高。P03aa 起正文与链接统一沿用宿主解析的苹方优先字体，避免单独强制 Segoe UI 触发中文衬线回退；短卡、高对比和普通浅色 P03p 外描边门控继续独立。
 
 宿主类型契约使用固定时钟、局部字体注册、真实布局刷新和稳定首卡选择，分别保存四模式 PNG 与几何/字体 JSON。默认运行检查新目标，只有专用 baseline 环境变量允许捕获旧值。原始 MIME、字符计数、六类型媒体和完整 Fit 断言继续执行，观察器首轮隐藏标题误取限制及实际命令见 [P03m报告](../docs/verification/p03m-compact-dark-style.md)。
 
@@ -143,6 +143,8 @@ Quick 展开预览按稳定 ID 读取看板模型的显示数据，通过 `board
 Paste Stack 条目通过独立队列 ID 发起复制拖放。应用层收到成功的复制操作后消费条目。
 
 `WindowBlurHelper::enableBlurBehind(QWindow *, dark)` shares the Windows DWM acrylic tint and composition path used by Widgets, and returns whether the native composition call succeeded. Unsupported platforms or unavailable Windows composition APIs return false. The Quick surface keeps its existing translucent QML panel fill as the readable fallback.
+
+P04aj disables DWM non-client rendering for the self-painted Quick panel, in addition to the native corner/border attributes. On Windows the QML surface fades without translating, so its rounded outline stays aligned with the native region throughout show/hide. Native region and non-client property checks do not replace final desktop composition inspection.
 
 Quick 编辑命令按活动看板和条目 ID 寻址，持久化成功后刷新搜索和预览。托盘的暂停采集开关作用于共享监控器。
 

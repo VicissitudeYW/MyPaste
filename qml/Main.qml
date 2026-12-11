@@ -38,7 +38,9 @@ ApplicationWindow {
     readonly property bool entering: motionEnabled && presentationVisible
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
     readonly property real dismissedOpacity: 0.9
-    readonly property real dismissedOffset: 8
+    // Keep the native Acrylic region and painted surface stationary together.
+    // Windows retains the fade; moving only QML exposes the fixed native backdrop.
+    readonly property real dismissedOffset: Qt.platform.os === "windows" ? 0 : 8
     readonly property bool popupOpen: itemContextMenu.visible || otherPopupOpen
     readonly property bool otherPopupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || pasteStackDialog.visible

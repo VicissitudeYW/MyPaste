@@ -11,7 +11,8 @@ namespace WindowBlurHelper {
     void enableBlurBehind(QWidget *widget, bool dark, bool extendFrame = true);
 
     /// Apply the same native acrylic backdrop to a QWindow surface.
-    /// Set nativeWindowOutline=false when the window paints its own outline.
+    /// Set nativeWindowOutline=false to disable non-client shadow/border rendering
+    /// when the window paints its own outline.
     /// Returns false when the platform or Windows composition API is unavailable.
     bool enableBlurBehind(QWindow *window, bool dark, bool extendFrame = true,
                           bool nativeWindowOutline = true);

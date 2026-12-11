@@ -42,9 +42,9 @@ QtObject {
     readonly property int cardTitleSize: 19
     readonly property int cardTextSize: regularPresentationLayout ? 15 : compactPresentationLayout ? 16 : cardBodySize
     readonly property int cardLinkTitleSize: regularPresentationLayout ? 15 : compactPresentationLayout ? 16 : cardTitleSize
-    // Only content opts into this face; toolbar/header and fallback keep the host family.
-    readonly property string cardContentFontFamily: Qt.fontFamilies().indexOf("Segoe UI") >= 0
-        ? "Segoe UI" : uiFontFamily
+    // Keep card content on the host's installed PingFang-first family. Segoe UI
+    // has no CJK glyphs, so forcing it makes Qt fall back to a serif face.
+    readonly property string cardContentFontFamily: uiFontFamily
     readonly property int cardTextLineHeight: 19
     readonly property int compactTextLineHeight: 20
     readonly property int cardFileLabelSize: 15

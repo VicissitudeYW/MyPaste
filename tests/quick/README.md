@@ -26,6 +26,8 @@ P03m 扩展同一 `cardsUseTypeSpecificLayoutsAndLiteralTitles`，保留六类�
 
 P03u/P03x 增加 `sourceApplicationIconsRetainHighDpiPixels`，用临时 `.mpaste` 核对 256×256 来源图标轻载后保持原分辨率，并用 Windows 记事本 32px EXE 图标核对旧历史精确命中后会提升到高清显示帧；来源应用名与 MIME 轻载状态不变。六类型宿主契约核对 `Image.sourceSize` 等于可见图标 DIP 尺寸乘宿主 DPR。它验证资源读取、精确匹配、存储边界和 QML 请求，不声称完成物理 DPI 目视验收。
 
+P04aj 在 `quickPanelCapturesFixedLightDarkAndNarrowLayouts` 中读回 `DWMWA_NCRENDERING_ENABLED=false`，并核对 Windows 不再平移圆角背景。现有 Qt/native region 探针保留；这些属性与 QML 截图不证明 DWM 最终桌面角落像素。
+
 P04ah 在固定浅深主题及 1440×360/300×200 DIP 面板契约中检查圆角 surface 与 QWindow mask 一致。在真实 Windows QPA 下还读取 HWND region，核对外沿 gutter 与圆角外点被裁去、面板内部保留；离屏模式不声称已应用原生 region。
 
 每模式先按 root→list 顺序 `ensurePolished()`，调用真实 `forceLayout()`；捕获前再通过 `chooseSelectionItem` 同步第一卡的 current 与稳定 lead，重新 polish、`forceLayout()` 和 `positionViewAtBeginning()`，检查 `atXBeginning` 及 `contentX≈originX`，且六卡实际可见宽高均至少为完整卡片尺寸减 0.5 DIP。保持首端真实视口完整位于窗口内，普通浅色第一卡保留 P03p 外描边，其余模式外描边关闭。原可见性阈值未放宽。
@@ -323,7 +325,7 @@ P04n 的 `widgetsPreviewActionsSupportKeyboardFocus` 使用浅深主题的文本
 
 P04o 新增 `widgetsPreviewLongHeadersStayWithinScreen`，浅深主题各覆盖长别名、长来源标题回退及短别名搭配长来源三个数据行。真实 `showItem()` 后检查屏幕限宽、完整窗口与头部操作区几何、两个标签的完整 PlainText 与 tooltip 解码原文，并以相同样式的原生 QLabel 核对实际右省略帧。随后在同一对话框打开短名称，检查恢复限宽、原文和 tooltip。使用精确 FILTER、独立 profile 和 hidden/offscreen/software，正式结果见 [P04o 报告](../../docs/verification/p04o-preview-header-width.md)。
 
-P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
+P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。Windows 保持原生 Acrylic 区域对齐，测试预期位移为 0 DIP；其他平台继续验证 8 DIP 位移动效。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
 
 运行 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml -o build/p14k/qt-results.txt,txt`，沿 P14j 相同的 Hidden/offscreen/software、显式插件路径及禁用 QML 磁盘缓存配置。红绿结果与完整应用集成边界见 [P14k 报告](../../docs/verification/p14k-main-entry-motion.md)。
 
