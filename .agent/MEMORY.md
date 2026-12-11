@@ -12,6 +12,10 @@
 - 本地日常 Windows Quick Release 已更新至 P15w/P03y/P03z/P04ai：版本 `20261211-081532-023cb1c3ed47-a4fe1743afce4d468b0e6e0302df9ee9`，SHA-256 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`；桌面入口参数 `--ui=quick --show`，快捷方式、current.json、安装 EXE 与包内 EXE 已读回对齐。前版 P15v `20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9` 保留回滚且哈希匹配。最终只读查询无运行中的 MPaste，下一次桌面打开即为新版本；未启动或关闭日常实例。隔离 Release 8 秒启动检查通过，19 个 Qt 模块均来自包内；DWM 目视验收仍为 not_run，详见 `docs/verification/p03y-p03z-p04ai-visual-feedback.md`。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
+## 过程文件与旧版本清理（2026-12-11）
+
+- [x] C02｜移除 4 个无状态链引用的旧版本、3 个完成的隔离 profile 和 191 个可再生成构建目录；归档并校验 225 份诊断材料，共净释放约 14.1 GiB。保留 5 个受管版本及安装状态链、当前/回滚 EXE、桌面入口、关键构建和未完成任务证据；54 个原工作区文件按原字节恢复。未启动日常应用或运行构建/测试；后续复用清理过的构建目录需重新配置。详见 `docs/verification/c02-artifact-cleanup-2026-12-11.md`。
+
 ## Paste 面板三项视觉反馈（2026-12-11）
 
 - [x] P04ai｜Windows 唯一圆角 panelSurface 铺满 HWND，移除原生窗口内外围留边；Qt mask 与 GetWindowRgn 边界及圆角探针通过。非 Windows 保留留边；契约不等同 DWM 最终像素验收，详见 `docs/verification/p03y-p03z-p04ai-visual-feedback.md`。
@@ -97,6 +101,7 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-11] C02 过程文件及旧版本清理：移除无引用版本、完成的 smoke profile 和旧构建中间产物，归档 225 份诊断记录 → L1 `67f4f48`（回填 amend 前） | `docs/verification/c02-artifact-cleanup-2026-12-11.md`；净减少约 14.1 GiB，保留 5 个受管版本及回滚版。
 - [2026-12-11] P03y/P03z/P04ai/P15w 透明来源图标、实际就绪图标主题色与 Windows 单一圆角外沿，已安装日常 Quick Release → L1 `a8d3282`（交付记录回填 amend 前） | `docs/verification/p03y-p03z-p04ai-visual-feedback.md`；组件5/0/0、私有桌面宿主4/0/0、两组Verifier与干净Skeptic通过；安装哈希 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`，独立入口核对通过；DWM最终观感仍待目视。
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
