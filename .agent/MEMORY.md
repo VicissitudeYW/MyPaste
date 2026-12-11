@@ -10,6 +10,7 @@
 - P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当次版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，当次桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
 - 本地日常 Windows Quick Release 已更新至 P15w/P03y/P03z/P04ai：版本 `20261211-081532-023cb1c3ed47-a4fe1743afce4d468b0e6e0302df9ee9`，SHA-256 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`；桌面入口参数 `--ui=quick --show`，快捷方式、current.json、安装 EXE 与包内 EXE 已读回对齐。前版 P15v `20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9` 保留回滚且哈希匹配。最终只读查询无运行中的 MPaste，下一次桌面打开即为新版本；未启动或关闭日常实例。隔离 Release 8 秒启动检查通过，19 个 Qt 模块均来自包内；DWM 目视验收仍为 not_run，详见 `docs/verification/p03y-p03z-p04ai-visual-feedback.md`。
+- P15x/P04aj/P03aa/P03ab 最终已安装 Release r4：版本 `20261211-130255-fd7c4060ea3c-a356a67605eb469d91d288a6a93aaab1`，SHA-256 `FD7C4060EA3C7BFBF766A2652DDA9EB74D8E487001C16A7000F868B8E0EAED7C`；当前入口 `--ui=quick --show` 已逐字节读回对齐。版本链保留已安装 r2、P15w 与 P15v 回滚。r2 项目源码 ZIP 有一行旧字体策略文案，r4 从提交快照重打包后已更正。私有桌面 8 秒 smoke 中 19 个 Qt 模块全来自包内，测试结束仅终止本轮 PID 15276；日常实例未运行或操作。许可材料仍 partial，DWM 桌面目视仍 not_run，详见 `docs/verification/p04aj-p03aa-p03ab-feedback.md`。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
 ## Paste 面板第三轮实机反馈（2026-12-11）
@@ -17,7 +18,7 @@
 - [x] P04aj｜修复圆角外直角残影：Quick 自绘窗口关闭原生非客户区阴影，Windows 入退场取消 QML 表面整体位移，避免原生 region 错位；私有桌面圆角/DWM/窄窗契约 5/0/0，DWM 最终桌面像素仍须用户重开后观察。
 - [x] P03aa｜卡片正文沿用宿主实际解析的苹方字体与 Medium 字重，移除单独的 Segoe UI 覆盖；QML 卡片 41/0/0、宿主字体契约通过。
 - [x] P03ab｜参考 MyDockFinder 的 Shell 256px 缓存证据，为旧历史补足正在运行 DeepSeek Harness 的真实 EXE 高清帧升级；仅精确像素匹配、仅显示缓存，不改历史文件。
-- [ ] P15x｜三项修复定向验证后打包更新桌面指向的日常 Quick Release，核对入口及 EXE 哈希并保留回滚；不操作日常运行实例，恢复本轮隔离的原有文件。
+- [x] P15x｜最终 Release r4 及源码 ZIP 均包含已修订字体说明；桌面入口、安装记录和包内 EXE 摘要一致，保留 r2/P15w/P15v 回滚。定向测试与隔离 smoke 通过；日常实例未运行或操作。最终 DWM 目视、物理 DPI 和许可完整度仍未验收，详见 `docs/verification/p04aj-p03aa-p03ab-feedback.md`。
 
 ## 过程文件与旧版本清理（2026-12-11）
 
@@ -116,6 +117,7 @@
 - [2026-12-11] P03u Windows 来源图标从窗口消息/类及 EXE 资源统一取最大像素候选，历史轻载上限 128×128、Quick 按屏幕 DPR 请求 → L1 `cb063cd`（amend 前） | `docs/verification/p03u-source-icon-resolution.md`；最终隔离契约 4/0/0，离屏测试不等同物理 DPI 目视。
 - [2026-12-11] P15u Paste 面板七项样式收敛、Release/Quick 安装并切换桌面入口 → L1 `db82253`（amend 前） | `docs/verification/p15u-paste-panel-refresh.md`；安装 SHA-256 `5169153743FF3ED838267DB7D89675353261A4B2BF182E91E2777DB3950693A2`，旧版保留；DWM、物理 DPI 与真实热键未验收。
 - [2026-12-11] P03x/P04ah 二次反馈：提高来源图标实际分辨率、消除 Acrylic 双外沿；验证并部署 Release/Quick → L1 `0e69684` | `docs/verification/p03x-p04ah-panel-secondary-feedback.md`；SHA-256 `65403D2FB351F8D9F002E2907D3671DA3EE3141A0B364FE80CA6E2E3BA10B433`；P15u 回滚保留，桌面 DWM 目视待重开。
+- [2026-12-11] P04aj/P03aa/P03ab 关闭直角残影、恢复苹方优先卡片正文并补足 DeepSeek Harness 高清候选；r4 Release 与源码说明一起安装 → L1 `ace5e02`（本次指针回填 amend 前） | `docs/verification/p04aj-p03aa-p03ab-feedback.md`；EXE SHA-256 `FD7C4060EA3C7BFBF766A2652DDA9EB74D8E487001C16A7000F868B8E0EAED7C`；r2/P15w/P15v 回滚保留，DWM 最终观感仍待用户重开目视。
 - [2026-12-10] P04ac 非 Compact 普通浅色富文本编辑气泡整体表面与工具栏收敛，深色/Compact/高对比回退原样 → commit `8a101e0`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；离屏结果不代表 DWM Acrylic、硬件阴影或物理 DPI 验收。
 - [2026-12-10] P03t 卡片真实来源图标、记事本显示替代和类型图形兜底 → commit `14d4ffe`（回填 amend 前） | `docs/verification/p03t-source-icons.md`；系统图标只影响展示，隔离 TEMP 写入失败须走获准执行路径。
 - [2026-12-09] P04ab Privacy 页浅色原型与双主题预览 → commit `54c3c2b` | `widget/README.md`、`build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/`。

@@ -22,12 +22,11 @@
 
 ## Release 与桌面入口
 
-- Release r2 包位于 `build/p15x-release-20261211-p04aj-p03aa-p03ab-r2/package/MPaste`，`package-result.json` 为 `status=completed`、`passed=true`、Quick 开启、测试关闭、`error=null`。编译使用固定源码快照，来源 HEAD 为 `3ba48a2` 且包含本片未提交修复；后续报告与 README 文案补充不改变已编译输入。许可材料状态仍为既有 `partial`。r1 下载阶段 TLS 失败，r2 获准联网后完成，不将失败产物用于安装。
-- 包内 EXE 的 SHA-256 为 `DFDA4239972CFF6EFA605160B5366F61D4F02DA6ADFF1CC4B68B0DA5E561EF7D`；Qt 伴随源码 ZIP 的 SHA-256 为 `3465933d3eb05112babf1c1b7f860e84f008cb105f40f9a95b1990a492ad997f`。Debug 定向测试与 Release 包启动检查分开记录，不将分轮结果声称为最终二进制的全量测试。
-- 新包使用独立 `--test-profile` 在不切换的私有 Win32 桌面启动，8 秒后仍在运行，19 个 Qt 模块全部来自包内，必需模块无缺失。结果见同目录 `release-quick-smoke-result.json`；正常线程退出请求未结束应用，随后仅终止本轮登记的 PID 36612。未操作日常实例。
-- 首次安装因桌面快捷方式字节与托管快照不同被安装器拒绝；只读比对确认目标、参数、工作目录、图标、热键与窗口样式一致，现有快捷方式多了描述文字。将现有入口、current.json 与管理记录原字节保存到同目录 `entry-backup-800960c2971f43d2a7df7458f1625d7e/` 后，恢复上一份已核验的托管快捷方式，再调用未修改的安装器；首次拒绝未覆盖入口或版本。
-- 安装版本为 `20261211-124618-dfda4239972c-800d2a87ae7444f1adf9e133598316c9`，位于 `%LOCALAPPDATA%/Programs/MyPaste/versions/`。安装器返回 `Status=installed`、`passed=true`、`RequiresRestart=true`、`DesktopAcceptance=not_run`。安装 EXE、包内 EXE、current.json 和 install-result.json 的 SHA-256 已对齐；桌面 `MyPaste.lnk` 目标为此版本，参数 `--ui=quick --show`，工作目录为此版本目录。
-- 上一版 P15w `20261211-081532-023cb1c3ed47-a4fe1743afce4d468b0e6e0302df9ee9` 保留回滚，EXE SHA-256 为 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`；P15v `20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9` 仍保留，SHA-256 为 `65403D2FB351F8D9F002E2907D3671DA3EE3141A0B364FE80CA6E2E3BA10B433`。最终读回时无运行中的 MPaste；下一次通过桌面快捷方式打开即使用新版本。
+- Release r4 包位于 `build/p15x-release-20261211-p04aj-p03aa-p03ab-r4/package/MPaste`，`package-result.json` 为 `status=completed`、`passed=true`、Quick 开启、测试关闭、`error=null`；源码快照 HEAD 为 `dbcca3d`。r2 首次交付的源码 ZIP 暴露出 `quick/README.md` 仍写普通卡片 Segoe UI 的旧说明，虽然源码中的 `Main.qml`、`PanelTokens.qml`、图标和窗口 C++ 已与工作区一致；为让随包说明也一致，最终以已提交修正重新构建和安装 r4。源码快照中现已记录 P03aa 苹方优先策略。
+- r4 包内 EXE SHA-256 为 `FD7C4060EA3C7BFBF766A2652DDA9EB74D8E487001C16A7000F868B8E0EAED7C`，便携 ZIP 为 `80738B788D83528442E5D66CECD25C6F964ED196E599F768A2F722AE1622444F`，项目源码 ZIP 为 `C2B4D5ECB3EE09D7DBBE1C86DED3265C4036C7AF31148F20676728B2FC605B8D`，Qt 伴随源码 ZIP 为 `8944ef76abe24c31fe585be613eb21cceda72ac283b8913950b955b7dd5b5694`。最终包许可材料状态仍为 `partial`；这次本地交付不等同完整发布许可验收。
+- r4 使用独立 `--test-profile` 在不切换的私有 Win32 桌面启动，8 秒后仍运行，19 个 Qt 模块全部来自包内，必需模块无缺失。结果见同目录 `release-quick-smoke-result.json`；退出线程请求未结束进程，随后仅终止本轮登记的 PID 15276。未操作日常实例。
+- 最终安装版本为 `20261211-130255-fd7c4060ea3c-a356a67605eb469d91d288a6a93aaab1`，安装器返回 `Status=installed`、`passed=true`、`RequiresRestart=true`、`DesktopAcceptance=not_run`。包内 EXE、安装 EXE、current.json 与 install-result.json 摘要相符；桌面 `MyPaste.lnk` 的目标/工作目录指向该版本，参数为 `--ui=quick --show`。只读最终核对无运行中的 MPaste；日常实例未启动、退出或重启。
+- 新版直接回滚链为 r4 → 已安装 r2 (`20261211-124618-dfda4239972c-800d2a87ae7444f1adf9e133598316c9`) → P15w (`20261211-081532-023cb1c3ed47-a4fe1743afce4d468b0e6e0302df9ee9`) → P15v (`20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9`)；四版目录仍在，r2、P15w、P15v 的 EXE 摘要已核对匹配既有记录。DWM 最终合成、桌面双框是否彻底消失及物理 DPI 仍须用户下次正常打开后目视验收。
 
 ## 验收边界
 
