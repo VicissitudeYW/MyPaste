@@ -51,6 +51,12 @@ Windows Debug + Quick + tests 构建通过，包含 AUTOMOC、七个实现文件
 
 全库 `rg boardServiceRef(` 复核后仅剩 `ScrollItemsWidget` 的声明及其宿主/测试调用；没有会话层别名引用。Windows Debug + Quick + tests 构建命令 `pwsh -NoProfile -File tools/windows/build.ps1 -WithTests -WithQuick -BuildDirectory build/dev` exit0，`MPaste` 与 `profile_tests` 均完成构建。该切片仅统一访问器名称，没有运行行为测试；`git diff --check` 通过。未运行完整 CTest、桌面验收或 Release 打包。
 
+## DE05：搜索周期枚举的唯一来源
+
+基线为 DE04 提交 `6a87501`。`QuickBoardSearchFilter::SearchPeriod` 已是搜索周期的权威定义；删除 `QuickPanelHost` 重复暴露的类型别名和三个枚举常量转发，并将宿主实现及四个 Quick 契约文件迁移到搜索模型枚举。周期值仍为 `AnyTime/Today/LastSevenDays` 对应的 `0/1/2`；QuickPanelHost 继续用 `int` 属性、`int` getter 和 `setSearchFilters(..., int)` 与 QML 交互，整数边界验证和选项值保持不变。`quick/README.md` 同步为当前接口说明。
+
+全库搜索确认当前 Quick/测试/应用代码不再引用 `QuickPanelHost::SearchPeriod` 或其周期常量。Windows Debug + Quick + tests 构建命令 `pwsh -NoProfile -File tools/windows/build.ps1 -WithTests -WithQuick -BuildDirectory build/dev` exit0，`MPaste` 与 `profile_tests` 均完成构建；本片未运行行为测试、完整 CTest、桌面验收或 Release 打包。首次沙箱构建因系统拒绝 `moc.exe` 子进程而失败；在获准环境重跑通过。`git diff --check` 通过。
+
 ## 后续治理范围
 
-DE01–DE04 已闭环。下一候选是复核并移除 `QuickPanelHost` 对 `QuickBoardSearchFilter::SearchPeriod` 的兼容别名与常量转发；实施前重新确认全库调用边界，保留必要的 QML 整数语义。大型生产源文件约 1,000–2,250 行且职责基本清晰，不能单凭长度继续拆分；不把 `.superpowers` 中的手工 moc 输出及历史审查材料当成自动清理对象。
+DE01–DE05 已闭环。下一处观察到的差异是 Paste Stack 只将十六进制文本识别为颜色，而普通卡片的 `ColorCardBody` 还接受 `rgb()/rgba()`；统一展示解析会改变 Stack 对这类文本的显示，需要产品决定后再动。`ContentClassifier` 的持久化/类型分类语义不同，保持独立。大型生产源文件约 1,000–2,250 行且职责基本清晰，不能单凭长度继续拆分；不把 `.superpowers` 中的手工 moc 输出及历史审查材料当成自动清理对象。

@@ -204,4 +204,4 @@ P03o普通浅色正文和链接的局部可用字体选择位于QML tokens/card�
 
 ## 检索状态所有权
 
-`QuickBoardSearchFilter.*` 唯一持有跨看板检索范围、过滤条件、磁盘命中缓存、去抖计时器和取消/请求代次。它依赖共享 session 与显示模型，不引用 QuickPanelHost、窗口或 QML；宿主只调用搜索命令并发布界面通知。`SearchPeriod` 在搜索模型定义一次，宿主保留既有类型与常量别名，QML 的数值与调用接口保持一致。每次仅一个扫描在途，取消仍保留原 token 完成语义和稳定 board/item 身份，正文与 MIME 不穿越显示接口。
+`QuickBoardSearchFilter.*` 唯一持有跨看板检索范围、过滤条件、磁盘命中缓存、去抖计时器和取消/请求代次。它依赖共享 session 与显示模型，不引用 QuickPanelHost、窗口或 QML；宿主只调用搜索命令并发布界面通知。`SearchPeriod` 只在搜索模型定义，宿主仅通过整数属性和方法向 QML 暴露周期值，不再重复转发枚举类型或常量。每次仅一个扫描在途，取消仍保留原 token 完成语义和稳定 board/item 身份，正文与 MIME 不穿越显示接口。

@@ -1374,7 +1374,7 @@
         QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
         host.selectBoard(favoritesId);
         host.setSearch("content");
-        host.setSearchFilters(Text, {}, QuickPanelHost::LastSevenDays);
+        host.setSearchFilters(Text, {}, QuickBoardSearchFilter::LastSevenDays);
         host.setGlobalSearchEnabled(true);
         const auto originalOrder = history.itemNamesInOrder();
 
@@ -1382,7 +1382,7 @@
         QCOMPARE(host.selectedBoard(), favoritesId);
         QCOMPARE(host.filterText(), QStringLiteral("content"));
         QCOMPARE(host.searchType(), int(Text));
-        QCOMPARE(host.searchPeriod(), int(QuickPanelHost::LastSevenDays));
+        QCOMPARE(host.searchPeriod(), int(QuickBoardSearchFilter::LastSevenDays));
         QVERIFY(host.globalSearchEnabled());
         QVERIFY(!host.status().isEmpty());
         QCOMPARE(host.showSearchResultInHistory(favoritesId, "expired-id"), -1);
@@ -1569,7 +1569,7 @@
                     QVERIFY(search->setProperty("text", "later query"));
                     QVERIFY(search->setProperty("text", ""));
                 } else if (change == "filters-roundtrip") {
-                    host.setSearchFilters(Text, {}, QuickPanelHost::AnyTime);
+                    host.setSearchFilters(Text, {}, QuickBoardSearchFilter::AnyTime);
                     host.clearSearchFilters();
                 } else if (change == "scope-roundtrip") {
                     host.setGlobalSearchEnabled(true);
@@ -3133,11 +3133,11 @@
         QuickPanelHost host(&application);
         host.selectBoard("history");
         host.setSearch("garden");
-        host.setSearchFilters(Text, "emeditor", QuickPanelHost::LastSevenDays);
+        host.setSearchFilters(Text, "emeditor", QuickBoardSearchFilter::LastSevenDays);
         QCOMPARE(host.displayModel()->rowCount(), 2);
         QCOMPARE(host.resultItemId(0), QString("today"));
         QCOMPARE(host.resultItemId(1), QString("six-days"));
-        host.setSearchFilters(Text, "EmEditor", QuickPanelHost::Today);
+        host.setSearchFilters(Text, "EmEditor", QuickBoardSearchFilter::Today);
         QCOMPARE(host.displayModel()->rowCount(), 1);
         host.setSearch({});
         host.setGlobalSearchEnabled(true);

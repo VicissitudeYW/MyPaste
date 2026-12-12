@@ -59,7 +59,7 @@
         host.selectBoard("history");
         if (global) {
             host.setGlobalSearchEnabled(true);
-            host.setSearchFilters(Text, {}, QuickPanelHost::AnyTime);
+            host.setSearchFilters(Text, {}, QuickBoardSearchFilter::AnyTime);
         }
         QQmlApplicationEngine engine;
         QQmlComponent component(&engine);

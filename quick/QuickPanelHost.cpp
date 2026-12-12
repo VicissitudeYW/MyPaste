@@ -1306,8 +1306,9 @@ QVariantList QuickPanelHost::searchTypeOptions() const {
             searchOption(tr("颜色"), int(Color)), searchOption(tr("文档"), int(Office))};
 }
 QVariantList QuickPanelHost::searchPeriodOptions() const {
-    return {searchOption(tr("时间不限"), int(AnyTime)), searchOption(tr("今天"), int(Today)),
-            searchOption(tr("近七天"), int(LastSevenDays))};
+    return {searchOption(tr("时间不限"), int(QuickBoardSearchFilter::AnyTime)),
+            searchOption(tr("今天"), int(QuickBoardSearchFilter::Today)),
+            searchOption(tr("近七天"), int(QuickBoardSearchFilter::LastSevenDays))};
 }
 QVariantList QuickPanelHost::searchSourceOptions() const {
     QVariantList options{searchOption(tr("来源不限"), QString())};
@@ -1316,17 +1317,19 @@ QVariantList QuickPanelHost::searchSourceOptions() const {
     return options;
 }
 void QuickPanelHost::setSearchFilters(int type, const QString &sourceApp, int period) {
-    if (type < All || type > Office || period < AnyTime || period > LastSevenDays) return;
+    if (type < All || type > Office || period < QuickBoardSearchFilter::AnyTime
+        || period > QuickBoardSearchFilter::LastSevenDays) return;
     const auto appName = sourceApp.trimmed();
     if (type == searchType() && appName == searchSourceApp() && period == searchPeriod()) return;
     setStatus({});
     invalidateLinkAction();
     if (application_) application_->cancelPublication();
-    filter_->setFilters(static_cast<ContentType>(type), appName, static_cast<SearchPeriod>(period));
+    filter_->setFilters(static_cast<ContentType>(type), appName,
+                        static_cast<QuickBoardSearchFilter::SearchPeriod>(period));
     emit searchFiltersChanged();
 }
 void QuickPanelHost::clearSearchFilters() {
-    setSearchFilters(All, {}, AnyTime);
+    setSearchFilters(All, {}, QuickBoardSearchFilter::AnyTime);
 }
 void QuickPanelHost::clearSearchCriteria() {
     setGlobalSearchEnabled(false);

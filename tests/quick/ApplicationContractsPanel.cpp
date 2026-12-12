@@ -2520,9 +2520,9 @@
         openWithKeyboard();
         QTRY_VERIFY(popup->property("visible").toBool() && options->hasActiveFocus());
         QTRY_COMPARE(options->property("currentIndex").toInt(), 0);
-        QVERIFY(activateOption(QStringLiteral("period"), int(QuickPanelHost::Today)));
+        QVERIFY(activateOption(QStringLiteral("period"), int(QuickBoardSearchFilter::Today)));
         QTRY_VERIFY(!popup->property("visible").toBool());
-        QTRY_COMPARE(host.searchPeriod(), int(QuickPanelHost::Today));
+        QTRY_COMPARE(host.searchPeriod(), int(QuickBoardSearchFilter::Today));
         QTRY_COMPARE(host.displayModel()->rowCount(), 1);
         QCOMPARE(host.resultItemId(0), QStringLiteral("narrow-filter-0"));
         QTRY_VERIFY(host.searchFiltersActive());
@@ -2605,7 +2605,7 @@
         QTRY_COMPARE(host.filterText(), QString());
         QCOMPARE(host.searchType(), int(Text));
         QCOMPARE(host.searchSourceApp(), QStringLiteral("ScopeA"));
-        QCOMPARE(host.searchPeriod(), int(QuickPanelHost::Today));
+        QCOMPARE(host.searchPeriod(), int(QuickBoardSearchFilter::Today));
         QCOMPARE(host.displayModel()->rowCount(), 1);
         QTRY_VERIFY(search->hasActiveFocus());
         QInputMethodEvent composing(QStringLiteral("中"), {});
@@ -2628,7 +2628,7 @@
         QTRY_VERIFY(!popup->property("visible").toBool());
         QTRY_COMPARE(host.searchType(), int(All));
         QTRY_COMPARE(host.searchSourceApp(), QString());
-        QTRY_COMPARE(host.searchPeriod(), int(QuickPanelHost::AnyTime));
+        QTRY_COMPARE(host.searchPeriod(), int(QuickBoardSearchFilter::AnyTime));
         QTRY_VERIFY(!host.searchFiltersActive());
         QTRY_COMPARE(host.displayModel()->rowCount(), 3);
         for (auto *chip : chips) QTRY_VERIFY(!chip->isVisible());

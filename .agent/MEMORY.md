@@ -32,7 +32,7 @@
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
-- 用户要求尽快收尾并已授权 de-entropy 全局重构；DE01–DE04 已完成，旧前端切片保持暂停。当前切片在 `codex/p01-windows-isolation` 主工作区独立提交；下列旧项只作交接，不自动续做。
+- 用户要求尽快收尾并已授权 de-entropy 全局重构；DE01–DE05 已完成，旧前端切片保持暂停。当前切片在 `codex/p01-windows-isolation` 主工作区独立提交；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
 - P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当次版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，当次桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
@@ -91,11 +91,19 @@
 - [x] DE02｜Quick 检索状态所有权：内嵌搜索类提为独立模块，缓存/计时器/取消代次归同一对象；26个方法保持原逻辑，删除旧实现，宿主保留接口别名。
 - [x] DE03｜Quick application contracts 按七个责任域拆分实现，保留单个 QTest 类、172 个槽顺序、17 个 `_data` 配对、筛选和单一报告输出；移除不再需要的 MinGW big-obj 设置。Debug/Quick/tests 构建与七分区契约通过，单项 offscreen 设置几何断言仍有环境差异；见 `docs/verification/de-entropy.md`，L1 `9f2ee3d`。
 - [x] DE04｜以 `ClipboardBoardSession::service()` 迁移 `ClipboardApplication` 的 6 处调用并删除会话层未使用别名；保留 `ScrollItemsWidget` 的同名适配接口。全库搜索剩余引用均为 Widgets 适配接口；Debug/Quick/tests 构建通过。详见 `docs/verification/de-entropy.md`；L1 `34ec518`（amend 前）。
-- [ ] DE05｜复核并删除 `QuickPanelHost` 对 `QuickBoardSearchFilter::SearchPeriod` 的兼容别名与常量转发；先确认全库调用范围及 QML 整数语义，再迁移并验证 Debug/Quick/tests 构建。
+- [x] DE05｜移除 `QuickPanelHost` 对 `QuickBoardSearchFilter::SearchPeriod` 的类型别名和三个周期常量转发；宿主及四个契约文件改用搜索模型枚举，QML 的 `int` 接口和值 `0/1/2` 保持不变。当前 Quick、测试和应用代码无旧宿主别名引用，Windows Debug/Quick/tests 构建通过；见 `docs/verification/de-entropy.md`，L1 `f94ac70`（amend 前）。
 
 ### DE04 经验与交接（2026-12-13）
 
 - `ClipboardBoardSession` 的 service 唯一访问器为 `service()`；同名 `ScrollItemsWidget::boardServiceRef()` 是仍在使用的 Widgets 适配接口，不能按字符串名称一并删除。六处应用层调用已迁移，行为与服务所有权不变；构建通过。详见 `docs/verification/de-entropy.md`。
+
+### DE05 经验与交接（2026-12-13）
+
+- 搜索周期由 `QuickBoardSearchFilter::SearchPeriod` 唯一定义；`QuickPanelHost` 只在 QML 边界转换为既有整数接口。迁移 C++ 契约常量时应引用模型枚举，不改变 `0/1/2` 数值或 QML 元对象签名；Debug/Quick/tests 编译通过，未运行行为测试。详见 `docs/verification/de-entropy.md`。
+
+### [待人工确认]
+
+- Paste Stack 目前只把十六进制文本识别为颜色，普通卡片还识别 `rgb()/rgba()`。若希望 Stack 与普通卡片对文本颜色语法保持一致，复用 `ColorCardBody` 解析器会改变 Stack 当前展示行为；先确认期望范围再实施。`ContentClassifier` 的持久化和类型分类语义不同，保持独立。
 
 ## 前端复刻原型切片（2026-12-09）
 

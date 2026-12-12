@@ -58,11 +58,6 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
     Q_PROPERTY(QRect availableWorkArea READ availableWorkArea NOTIFY workAreaChanged)
 public:
-    // Preserve the host API while search owns the single period definition.
-    using SearchPeriod = QuickBoardSearchFilter::SearchPeriod;
-    static constexpr SearchPeriod AnyTime = SearchPeriod::AnyTime;
-    static constexpr SearchPeriod Today = SearchPeriod::Today;
-    static constexpr SearchPeriod LastSevenDays = SearchPeriod::LastSevenDays;
     enum class StatusTone { Error, Success, Info };
 
     explicit QuickPanelHost(ClipboardApplication *,QObject *parent=nullptr,QString metadataPath={});

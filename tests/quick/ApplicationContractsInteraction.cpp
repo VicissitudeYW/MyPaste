@@ -321,7 +321,7 @@
         QTRY_COMPARE(selected(), QStringList({"history/shared"}));
         QTRY_VERIFY(identity("selectionAnchor").isEmpty());
         QVERIFY(identity("selectionLead").isEmpty());
-        host.setSearchFilters(Text, {}, QuickPanelHost::AnyTime);
+        host.setSearchFilters(Text, {}, QuickBoardSearchFilter::AnyTime);
         QVERIFY(selected().isEmpty());
         cards->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
@@ -366,7 +366,7 @@
         QCOMPARE(probe->property("lastMultiPasteIds").value<QJSValue>().toVariant().toStringList(),
                  QStringList({"shared", "tail"}));
         commandHost.setGlobalSearchEnabled(true);
-        commandHost.setSearchFilters(Text, {}, QuickPanelHost::AnyTime);
+        commandHost.setSearchFilters(Text, {}, QuickBoardSearchFilter::AnyTime);
         probe->setProperty("selectionSnapshot", commandHost.selectionEntries());
         probe->setProperty("globalSearchEnabled", true);
         probe->setProperty("searchFiltersActive", true);
