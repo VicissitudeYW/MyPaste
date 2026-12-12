@@ -38,8 +38,8 @@ ApplicationWindow {
     readonly property bool entering: motionEnabled && presentationVisible
         && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
     readonly property real dismissedOpacity: 0.9
-    // Keep the native Acrylic region and painted surface stationary together.
-    // Windows retains the fade; moving only QML exposes the fixed native backdrop.
+    // Keep the native clipping region and painted surface stationary together.
+    // Windows retains the fade without moving QML outside the native rounded mask.
     readonly property real dismissedOffset: Qt.platform.os === "windows" ? 0 : 8
     readonly property bool popupOpen: itemContextMenu.visible || otherPopupOpen
     readonly property bool otherPopupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
@@ -1810,7 +1810,7 @@ ApplicationWindow {
     Loader {
         anchors.fill: panelSurface
         anchors.margins: 0
-        // Windows clips Acrylic to the same rounded extent as panelSurface.
+        // Windows clips the native window to the same rounded extent as panelSurface.
         active: Qt.platform.os !== "windows" && !tokens.highContrast
             && GraphicsInfo.api !== GraphicsInfo.Software
         sourceComponent: standardShadow

@@ -4,6 +4,7 @@
 param(
     [string]$BuildDirectory = 'build/p04ak/repair-build',
     [ValidateSet('Light','Dark')][string]$Theme = 'Light',
+    [switch]$WithAcrylic,
     [switch]$WithoutAcrylic,
     [switch]$NoBackdrop,
     [switch]$ReapplyRegionAfterAcrylic,
@@ -11,9 +12,9 @@ param(
     [switch]$ShowNative
 )
 $ErrorActionPreference = 'Stop'
-$selectedModes = @($WithoutAcrylic, $NoBackdrop, $ReapplyRegionAfterAcrylic, $SystemBackdrop).Where({ $_ }).Count
-if ($selectedModes -gt 1) { throw 'WithoutAcrylic、NoBackdrop、ReapplyRegionAfterAcrylic 与 SystemBackdrop 只能选择一项。' }
-if (!$ShowNative) { Write-Output '用当前源码的 Quick 测试构建加 -ShowNative 预览，约十秒后关闭；可选 -WithoutAcrylic、-NoBackdrop、-ReapplyRegionAfterAcrylic 或 -SystemBackdrop 对照。'; return }
+$selectedModes = @($WithAcrylic, $WithoutAcrylic, $NoBackdrop, $ReapplyRegionAfterAcrylic, $SystemBackdrop).Where({ $_ }).Count
+if ($selectedModes -gt 1) { throw 'WithAcrylic、WithoutAcrylic、NoBackdrop、ReapplyRegionAfterAcrylic 与 SystemBackdrop 只能选择一项。' }
+if (!$ShowNative) { Write-Output '用当前源码的 Quick 测试构建加 -ShowNative 预览，默认无 Acrylic，约十秒后关闭；旧材质诊断可显式加 -WithAcrylic、-NoBackdrop、-ReapplyRegionAfterAcrylic 或 -SystemBackdrop。'; return }
 $repo = (Get-Item $PSScriptRoot).Parent.Parent.FullName
 $buildRoot = [IO.Path]::GetFullPath($BuildDirectory, $repo)
 if (!$buildRoot.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
@@ -36,6 +37,9 @@ function Start-Sample([string]$mode) {
     $s.Environment['QSG_RHI_BACKEND'] = 'd3d11'
     $s.Environment['QML_DISABLE_DISK_CACHE'] = '1'; $s.Environment['QSG_RHI_DISABLE_DISK_CACHE'] = '1'
     $null = $s.Environment.Remove('QT_QUICK_BACKEND')
+    if (!$preparing -and !$WithoutAcrylic -and ($WithAcrylic -or $NoBackdrop -or $ReapplyRegionAfterAcrylic -or $SystemBackdrop)) {
+        $s.Environment['MPASTE_TEST_ENABLE_QUICK_ACRYLIC'] = '1'
+    } else { $null = $s.Environment.Remove('MPASTE_TEST_ENABLE_QUICK_ACRYLIC') }
     if (!$preparing -and $WithoutAcrylic) { $s.Environment['MPASTE_TEST_DISABLE_QUICK_ACRYLIC'] = '1' }
     else { $null = $s.Environment.Remove('MPASTE_TEST_DISABLE_QUICK_ACRYLIC') }
     if (!$preparing -and $NoBackdrop) { $s.Environment['MPASTE_TEST_QUICK_NO_BACKDROP'] = '1' }

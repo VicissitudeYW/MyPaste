@@ -7306,6 +7306,8 @@ private slots:
         QVERIFY(RuntimeProfile::isTest());
         QVERIFY(!RuntimeProfile::systemClipboardEnabled());
         QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const bool diagnosticBackdrop = qEnvironmentVariableIntValue("MPASTE_TEST_ENABLE_QUICK_ACRYLIC") == 1
+            && qEnvironmentVariableIntValue("MPASTE_TEST_DISABLE_QUICK_ACRYLIC") != 1;
         const QString suffix = QUuid::createUuid().toString(QUuid::Id128);
         const QString method = QString::fromLatin1(QTest::currentTestFunction());
         const QString requestedDesktop = qEnvironmentVariable("MPASTE_ACRYLIC_TEST_DESKTOP");
@@ -7353,6 +7355,10 @@ private slots:
         QVERIFY2(host.initialize(&error), qPrintable(error));
         QWindow *panel = host.window();
         QVERIFY(panel);
+#ifdef MPASTE_BUILD_TESTS
+        if (!diagnosticBackdrop)
+            QCOMPARE(host.acrylicBackdropWindowForTesting(), quintptr(0));
+#endif
         panel->resize(720, 320);
         HWND panelHwnd = reinterpret_cast<HWND>(panel->winId());
         QVERIFY(panelHwnd && IsWindow(panelHwnd));
@@ -7373,23 +7379,31 @@ private slots:
             const HWND glass = backdrop();
             const QRect r = bounds(panelHwnd);
             RECT extent{};
-            return IsWindow(glass) && !r.isEmpty() && r == bounds(glass)
+            BOOL nonClientRendering = TRUE;
+            if (r.isEmpty() || GetWindowRgn(panelHwnd, contentRegion) != COMPLEXREGION
+                || GetRgnBox(contentRegion, &extent) == ERROR
+                || qAbs(extent.right-r.width()) > 1 || qAbs(extent.bottom-r.height()) > 1
+                || PtInRegion(contentRegion, 0, 0) || !PtInRegion(contentRegion, r.width()/2, r.height()/2)
+                || DwmGetWindowAttribute(panelHwnd, DWMWA_NCRENDERING_ENABLED,
+                    &nonClientRendering, sizeof(nonClientRendering)) != S_OK || nonClientRendering)
+                return false;
+            if (!diagnosticBackdrop) return glass == nullptr;
+            return IsWindow(glass) && r == bounds(glass)
                 && GetWindow(panelHwnd, GW_HWNDNEXT) == glass
-                && GetWindowRgn(panelHwnd, contentRegion) == COMPLEXREGION
-                && GetWindowRgn(glass, glassRegion) == COMPLEXREGION && EqualRgn(contentRegion, glassRegion)
-                && GetRgnBox(contentRegion, &extent) != ERROR
-                && qAbs(extent.right-r.width()) <= 1 && qAbs(extent.bottom-r.height()) <= 1
-                && !PtInRegion(glassRegion, 0, 0) && PtInRegion(glassRegion, r.width()/2, r.height()/2);
+                && GetWindowRgn(glass, glassRegion) == COMPLEXREGION && EqualRgn(contentRegion, glassRegion);
         };
         const auto shown = [&] {
-            return IsWindowVisible(panelHwnd) && !IsIconic(panelHwnd) && matched() && IsWindowVisible(backdrop());
+            return IsWindowVisible(panelHwnd) && !IsIconic(panelHwnd) && matched()
+                && (!diagnosticBackdrop || IsWindowVisible(backdrop()));
         };
         QTRY_VERIFY(matched());
-        const LONG_PTR extendedStyle = GetWindowLongPtrW(backdrop(), GWL_EXSTYLE);
-        QVERIFY(extendedStyle & WS_EX_TOOLWINDOW);
-        QVERIFY(extendedStyle & WS_EX_NOACTIVATE);
-        QVERIFY(!(extendedStyle & WS_EX_LAYERED));
-        QVERIFY(GetWindow(backdrop(), GW_OWNER) == nullptr);
+        if (diagnosticBackdrop) {
+            const LONG_PTR extendedStyle = GetWindowLongPtrW(backdrop(), GWL_EXSTYLE);
+            QVERIFY(extendedStyle & WS_EX_TOOLWINDOW);
+            QVERIFY(extendedStyle & WS_EX_NOACTIVATE);
+            QVERIFY(!(extendedStyle & WS_EX_LAYERED));
+            QVERIFY(GetWindow(backdrop(), GW_OWNER) == nullptr);
+        }
         QVERIFY(!IsWindowVisible(panelHwnd) && !IsWindowVisible(backdrop()));
 
         host.showPanel();
@@ -7467,7 +7481,7 @@ private slots:
             QString error;
             QVERIFY2(host.initialize(&error),qPrintable(error));
 #ifdef Q_OS_WIN
-            // Moving QML over a stationary native region exposes rectangular Acrylic.
+            // Moving QML outside the stationary native region clips the rounded surface.
             QCOMPARE(host.window()->property("dismissedOffset").toReal(),qreal(0));
 #endif
             host.showPanel();

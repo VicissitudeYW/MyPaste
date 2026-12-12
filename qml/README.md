@@ -10,13 +10,13 @@ P03v/P03z：普通非紧凑、非高对比、非颜色卡头直接使用实际�
 
 Windows 面板不绘制会被原生窗口遮罩裁掉的外侧投影，也不保留宿主外围留边；其他平台继续使用原投影和 `PanelTokens.qml` 的 8 DIP 留边。软件和高对比不绘制投影，常规面板圆角为 32 DIP。
 
-P04ad：Quick Windows Acrylic 保留宿主材质，但不再扩展整窗 DWM frame；横向滚动条置于卡片下方的独立底栏，卡片视口固定预留 12 DIP。P04ah 把 Windows Quick HWND 区域裁到圆角形状；P04ai 让圆角面板铺满宿主窗口，使原生 Acrylic 裁切边界与 QML 外沿重合，不再保留外围矩形底框。区域契约不代表原生 DWM 材质验收。
+P04ad：Windows Quick 使用圆角 QML 面板并关闭内容窗的 DWM 扩展帧；横向滚动条置于卡片下方的独立底栏，卡片视口固定预留 12 DIP。P04ah 将 Windows Quick HWND 区域裁到圆角形状；P04ai 让圆角面板铺满宿主窗口，移除外围矩形底框。独立 Acrylic 背景窗仅作为 P04ak 历史原型，在测试构建中显式启用；常规 Quick 默认不创建该窗口。
 
 P03s：普通浅色非短图片卡把就绪的缩略图按比例居中裁切，从彩色卡头铺至底边，沿卡片的下圆角收口。已知的原图尺寸显示在照片底部中央，别名在其上方。封面尚未绘出时保留原有预览；短卡、深色、Compact 和高对比仍用原来的适配方式。
 
 P03r/P03y：普通浅色来源图标保留 6 DIP 圆角避让，移除旧的暖白底衬后直接显示原图透明像素。色值卡保留完整色样；缺图继续使用记事本或类型图形。
 
-P03q 保留已校准的卡片尺寸与内容布局，将普通浅色主面板改为暖色 QML 透色层，并提高圆角边线的暖白高光；P04af 将该层不透明度从约 72% 降至约 62%，保留暖色 RGB、边框和既有布局门控。Windows Acrylic 背景模糊由宿主管理独立圆角材质窗。暖色由主面板专用 `mainPanel*` token 提供，共享 `surface`、`card` 与 `previewWell` 值保持原样，因此编辑器和展开预览不继承主面板暖色。主面板卡片正文使用统一暖白底与浅暖边线，图片卡片的安全留白也与卡面融为同色，硬件 Quick 渲染下增加轻微投影以加强整体轮廓。深色、Compact、高对比及选择/焦点行为保持原路；offscreen/software 截图只能核对 QML 表面，不能证明实际 Windows Acrylic 模糊或硬件投影效果。
+P03q 保留已校准的卡片尺寸与内容布局，将普通浅色主面板改为暖色 QML 透色层，并提高圆角边线的暖白高光；P04af 将该层不透明度从约 72% 降至约 62%，保留暖色 RGB、边框和既有布局门控。P04at 起常规 Windows Quick 只显示该 QML 表面，不启用 DWM Acrylic；暖色由主面板专用 `mainPanel*` token 提供，共享 `surface`、`card` 与 `previewWell` 值保持原样，因此编辑器和展开预览不继承主面板暖色。主面板卡片正文使用统一暖白底与浅暖边线，图片卡片的安全留白也与卡面融为同色，硬件 Quick 渲染下增加轻微投影以加强整体轮廓。深色、Compact、高对比及选择/焦点行为保持原路；offscreen/software 截图只能核对 QML 表面，不能证明实际 Windows 背景材质或硬件投影效果。
 
 P03m 将普通展示几何与普通浅色参考门控分开。普通浅深共享 25/17/26 DIP 横向/顶部/底部留白、24 DIP 纵距、25 DIP 卡距、56 DIP 卡头、20 DIP 圆角和 30 DIP 工具栏；Main 单独提供 `compactLayout: root.height < 320`，使筛选展开时的压缩普通布局继续使用原回退。Compact 保持 18 DIP 留白、16 DIP 间距、36 DIP 工具栏、196 方卡和 22 DIP 同行头。
 
@@ -30,7 +30,7 @@ P03w：Quick 面板根窗口继承苹方优先字体策略并使用 Medium 字�
 
 P03aa：普通浅色卡片正文与链接标题沿用同一宿主 `uiFontFamily`。此前单独指定 Segoe UI 会让中文字符回退到衬线字体；Segoe UI 仅作为系统字体候选，不再覆盖卡片中文排版。
 
-P04aj：Windows 入退场保留淡入淡出，取消表面整体纵向位移，使 QML 的 32 DIP 圆角与原生 region 在动画期间也保持重合；其他平台保留原位移动效。P04ak 将 Acrylic 交给独立的原生窗，复制同一个原生 region；QML 继续只绘制一个圆角面板。
+P04aj：Windows 入退场保留淡入淡出，取消表面整体纵向位移，使 QML 的 32 DIP 圆角与原生 region 在动画期间也保持重合；其他平台保留原位移动效。P04ak 曾将 Acrylic 交给独立的原生窗并复制同一个原生 region；P04at 后，该材质路径只供显式隔离诊断使用，常规 Quick 保持圆角 QML 面板和原生裁剪区域，不显示 Acrylic 背景窗。
 
 P03p 为普通浅色 current 与 multi-selected 卡片增加向外扩展 2 DIP 的强调描边。卡片内容继续由 `cardSurface` 裁切，卡片根不裁切；Main 的 `clipListViewport` 向外扩 2 DIP 并承担最终裁切，ListView 向内缩回原尺寸且保留直接 ClipboardCard delegate、滚动坐标及键盘处理。深色、Compact 和高对比不显示外描边。组件夹具 6/0/0；正常 Quick Debug 构建通过，真实宿主精确契约 3/0/0、行为相邻 8/0/0、视觉相邻 9/0/0。首尾均在布局稳定的 900×380 离屏窗口检查完整外描边；告警、失败轮次及原生边界见 [P03p报告](../docs/verification/p03p-light-selection-outline.md)。
 

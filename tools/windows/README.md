@@ -1,6 +1,6 @@
 # Windows 开发与验证工具
 
-`preview-panel-material.ps1 -ShowNative` 先离屏准备合成历史，再在鼠标所在屏幕显示约十秒的明暗测试背景和 Quick 面板，随后关闭本次实例。用当前源码的 `-WithTests -WithQuick` 构建（默认 `build/p04ak/repair-build`），可加 `-Theme Dark` 检视候选；同一构建加 `-WithoutAcrylic` 会隐藏原生材质窗；加 `-NoBackdrop` 会保留同一背景 HWND、圆角区域和层级并停用 Accent；加 `-ReapplyRegionAfterAcrylic` 会在 Accent 初始化后强制重提交同一圆角区域；加 `-SystemBackdrop` 则关闭 Accent 并请求 DWM System Acrylic。四种对照开关互斥，且仅测试构建与隔离 profile 可用。当前 DWM Acrylic 探索已暂停，`-NoBackdrop` 只保留为诊断入口；其预览没有用户视觉结论，原生区域契约也不证明最终桌面像素。P04al 之前的二进制不支持这些对照。只用新建测试目录，不截图、不注册全局快捷键。不带 `-ShowNative` 只打印用法。
+`preview-panel-material.ps1 -ShowNative` 默认显示无 Acrylic 的 Quick 面板；脚本先离屏准备合成历史，再在鼠标所在屏幕显示约十秒的明暗测试背景和面板，随后关闭本次实例。用当前源码的 `-WithTests -WithQuick` 构建（默认 `build/p04ak/repair-build`），可加 `-Theme Dark` 检视 QML 表面；`-WithAcrylic` 显式打开旧材质诊断，`-WithoutAcrylic` 保持无材质对照，`-NoBackdrop` 保留背景 HWND、圆角区域和层级并停用 Accent，`-ReapplyRegionAfterAcrylic` 在 Accent 初始化后重提交同一圆角区域，`-SystemBackdrop` 则关闭 Accent 并请求 DWM System Acrylic。诊断开关互斥，且仅测试构建与隔离 profile 可用。当前 DWM Acrylic 探索已暂停；`-NoBackdrop` 等入口只用于历史对照，不代表默认产品路径，其窗口区域契约也不证明最终桌面像素。P04al 之前的二进制不支持这些对照。只用新建测试目录，不截图、不注册全局快捷键。不带 `-ShowNative` 只打印用法。
 
 P02d前端整合与P02e日常交付：日常版使用`build.ps1 -WithQuick -Configuration Release -BuildDirectory 'build/p02-daily-release'`（不传WithTests），独立windeployqt运行包及明确`--ui=quick --show`快捷方式；保留根旧便携包回退。安装位置、原数据备份和启动证据见[日常交付](../../docs/verification/p02e-daily-app.md)。合成入口p02.ps1仍仅用于隔离手测，不再作为日常启动入口。
 

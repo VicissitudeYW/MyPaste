@@ -6,7 +6,7 @@ P04aq 在 `tst_itemEditorFocus.qml` 中核对常规 32 DIP、Compact 28 DIP 的�
 
 P04ae 从工具栏移除新建文本与 Paste Stack 按钮；看板加号保留。新建文本继续由看板右键菜单提供，Paste Stack 计数与队列管理也移至该菜单；卡片菜单继续负责入队。`tst_toolbarFocus.qml` 和 `tst_toolbarSearchWidth.qml` 覆盖尾部焦点、释放后的搜索/导航宽度及按钮缺席；宿主契约覆盖看板菜单打开队列对话框。
 
-P04af 将普通浅色常规布局的 `mainPanelSurface` alpha 从 `#b8f2e6d5`（约 72%）降为 `#9ef2e6d5`（约 62%），暖色 RGB、边框、卡片和其他布局路径不变。复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 核对浅色目标值及浅/深、常规/Compact 多模式契约；offscreen/software 不验证实际 DWM Acrylic 混合。
+P04af 将普通浅色常规布局的 `mainPanelSurface` alpha 从 `#b8f2e6d5`（约 72%）降为 `#9ef2e6d5`（约 62%），暖色 RGB、边框、卡片和其他布局路径不变。复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 核对浅色目标值及浅/深、常规/Compact 多模式契约；offscreen/software 只验证 QML 表面。P04at 后常规 Quick 不使用 DWM Acrylic，旧材质只能通过独立原生窗口诊断显式启用。
 
 P03v/P03z 在模型契约中以纯蓝合成来源图核对 `iconAccentColor` 由显示图标产生，缺图返回空角色值；真实宿主卡片契约要求有效蓝色图标成为卡头色，并核对记事本图 URL 和同图取色的宿主注入。`tst_cardLightPolish.qml` 覆盖浅色和深色卡头文字对比度、无图标回退、记事本替代图自身颜色、无彩色真实图不误用替代色、颜色卡、高对比与 Compact 排除，并用带透明中心的图标断言空像素显示卡头主题色，没有额外白色底衬。图标强调色角色加入 P14l 的纯展示更新白名单。
 
@@ -32,17 +32,25 @@ P03u/P03x 增加 `sourceApplicationIconsRetainHighDpiPixels`，用临时 `.mpast
 
 P04aj 在 `quickPanelCapturesFixedLightDarkAndNarrowLayouts` 中读回 `DWMWA_NCRENDERING_ENABLED=false`，并核对 Windows 不再平移圆角背景。现有 Qt/native region 探针保留；这些属性与 QML 截图不证明 DWM 最终桌面角落像素。
 
-P04ak 的 `quickAcrylicBackdropCopiesRoundedNativeRegion` 使用真实 Windows QPA。测试自动在一个新的 Win32 桌面和临时 profile 中启动同一程序，只在该桌面显示合成面板；不切换用户桌面，也不访问系统剪贴板。测试核对背景窗不激活、没有 owner 和 `WS_EX_LAYERED`，验证首次显示、仅移动、调整尺寸、隐藏/重显以及最小化/恢复时两窗的显隐、物理矩形、前后层级和圆角 HRGN。它还在销毁 Quick 原生窗口后处理已排队事件，检查没有隐式重建或留下可见的背景窗，再显式重建并重新显示。这些断言验证窗口行为，不测量 DWM 合成后的角落像素。
+P04at 的默认路径契约由 `quickAcrylicBackdropCopiesRoundedNativeRegion` 使用真实 Windows QPA 检查：常规启动没有 Acrylic 背景 HWND，内容窗保留圆角原生区域，并在首次显示、移动、缩放、隐藏/重显、最小化/恢复及原生窗销毁重建后继续成立。旧 Acrylic 路径可在隔离测试 profile 中通过 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 显式启用，同一方法再核对背景窗的样式、owner、物理矩形、层级和复制区域；它仍不测量 DWM 合成后的角落像素。两种路径均由测试在独立 Win32 桌面和临时 profile 中运行，不切换用户桌面，也不访问系统剪贴板。`quickPanelCapturesFixedLightDarkAndNarrowLayouts` 继续核对浅深主题和窄窗布局。
 
 在已加载 Qt/MinGW 环境、打开 Quick 和 Tests 的 Windows 构建中运行（按实际构建目录替换二进制路径）：
 
 ```powershell
 $env:QT_QPA_PLATFORM = 'windows'
 $env:MPASTE_APPLICATION_CONTRACTS_FILTER = 'quickAcrylicBackdropCopiesRoundedNativeRegion'
-$profileDir = Join-Path (Resolve-Path build).Path ('acrylic-' + [guid]::NewGuid().ToString('N'))
+$profileDir = Join-Path (Resolve-Path build).Path ('quick-default-' + [guid]::NewGuid().ToString('N'))
+Remove-Item Env:MPASTE_TEST_ENABLE_QUICK_ACRYLIC -ErrorAction SilentlyContinue
 $run = Start-Process .\build\dev\MPaste.exe -ArgumentList @('--ui=quick', '--test-profile', ('"{0}"' -f $profileDir), '--application-contracts') -WindowStyle Hidden -Wait -PassThru
 Get-Content -LiteralPath (Join-Path $profileDir 'artifacts/application-contracts.txt')
-if ($run.ExitCode -ne 0) { throw "Native Acrylic contract failed ($($run.ExitCode))" }
+if ($run.ExitCode -ne 0) { throw "Default Quick window contract failed ($($run.ExitCode))" }
+
+$env:MPASTE_TEST_ENABLE_QUICK_ACRYLIC = '1'
+$profileDir = Join-Path (Resolve-Path build).Path ('quick-acrylic-diagnostic-' + [guid]::NewGuid().ToString('N'))
+$run = Start-Process .\build\dev\MPaste.exe -ArgumentList @('--ui=quick', '--test-profile', ('"{0}"' -f $profileDir), '--application-contracts') -WindowStyle Hidden -Wait -PassThru
+Get-Content -LiteralPath (Join-Path $profileDir 'artifacts/application-contracts.txt')
+if ($run.ExitCode -ne 0) { throw "Isolated Acrylic diagnostic contract failed ($($run.ExitCode))" }
+Remove-Item Env:MPASTE_TEST_ENABLE_QUICK_ACRYLIC -ErrorAction SilentlyContinue
 ```
 
 P04ah 在固定浅深主题及 1440×360/300×200 DIP 面板契约中检查圆角 surface 与 QWindow mask 一致。在真实 Windows QPA 下还读取 HWND region，核对外沿 gutter 与圆角外点被裁去、面板内部保留；离屏模式不声称已应用原生 region。
@@ -342,7 +350,7 @@ P04n 的 `widgetsPreviewActionsSupportKeyboardFocus` 使用浅深主题的文本
 
 P04o 新增 `widgetsPreviewLongHeadersStayWithinScreen`，浅深主题各覆盖长别名、长来源标题回退及短别名搭配长来源三个数据行。真实 `showItem()` 后检查屏幕限宽、完整窗口与头部操作区几何、两个标签的完整 PlainText 与 tooltip 解码原文，并以相同样式的原生 QLabel 核对实际右省略帧。随后在同一对话框打开短名称，检查恢复限宽、原文和 tooltip。使用精确 FILTER、独立 profile 和 hidden/offscreen/software，正式结果见 [P04o 报告](../../docs/verification/p04o-preview-header-width.md)。
 
-P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。Windows 保持原生 Acrylic 区域对齐，测试预期位移为 0 DIP；其他平台继续验证 8 DIP 位移动效。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
+P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。Windows 保持圆角表面与原生裁切区域对齐，测试预期位移为 0 DIP；其他平台继续验证 8 DIP 位移动效。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
 
 运行 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml -o build/p14k/qt-results.txt,txt`，沿 P14j 相同的 Hidden/offscreen/software、显式插件路径及禁用 QML 磁盘缓存配置。红绿结果与完整应用集成边界见 [P14k 报告](../../docs/verification/p14k-main-entry-motion.md)。
 

@@ -4,17 +4,17 @@ P04ar 仅为卡片菜单和加入看板子菜单启用线图标与对齐的操�
 
 卡头优先用条目采集时保存的来源图标。Windows 宿主首次初始化时，从系统目录的 `notepad.exe` 读取真实图标，作为所有无可用来源图标的文本和富文本卡的显示替代。全透明的来源图不会占用图标位；替代图不进入历史、原始 MIME 或来源名称。
 
-普通浅色面板的透色与投影对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。Windows Quick 由独立圆角原生背景窗承载 Acrylic；其他平台保留 QML 外侧投影。
+P04at 起，Windows Quick 常规路径只显示圆角 QML 面板，不创建独立 Acrylic 背景 HWND；用户已决定暂停当前 DWM 材质路线。普通浅色表面仍保留原有暖色 alpha，其他平台保留 QML 外侧投影。普通浅色面板的透色与投影历史对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。
 
-P04ad 关闭 Quick 内容窗的 DWM 扩展帧，让 QML 负责面板外沿；P04ak 把 Acrylic 移到独立、无 owner、不可激活且非 layered 的原生窗，按 Quick HWND 的实际矩形和 GetWindowRgn 复制裁剪，并放在内容窗之后。内容窗自身关闭 Accent，背景窗随移动、尺寸、屏幕、DPI、显示和隐藏同步。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP；原生 HWND 区域契约不证明最终 DWM 像素外观。
+P04ad 关闭 Quick 内容窗的 DWM 扩展帧，让 QML 负责面板外沿；P04ak 曾把 Acrylic 移到独立、无 owner、不可激活且非 layered 的原生窗，并按 Quick HWND 的实际矩形和 GetWindowRgn 复制裁剪。P04at 后，此材质窗仅在测试构建、隔离 profile 和显式 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 下供历史诊断使用，常规 Quick 不创建该窗；区域契约仍用于验证圆角 QML 表面。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP。
 
-P04am 增加仅供测试构建使用的探针：Accent Acrylic 初始化后重新提交已复制的原生区域。它只在隔离测试 profile 中由 `MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION` 启用；普通构建与启动顺序保持原样。桌面对照入口为 `tools/windows/preview-panel-material.ps1 -ShowNative -ReapplyRegionAfterAcrylic`。
+P04am 增加仅供测试构建使用的探针：显式启用 Acrylic 诊断后，在 Accent 初始化后重新提交已复制的原生区域。它只在隔离测试 profile 中由 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 与 `MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION=1` 共同启用；桌面对照入口为 `tools/windows/preview-panel-material.ps1 -ShowNative -ReapplyRegionAfterAcrylic`。
 
-P04an 增加仅供隔离预览的 DWM System Acrylic 对照：`-SystemBackdrop` 使用 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`，先关闭同一 HWND 上的 Accent，且只在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_QUICK_SYSTEM_BACKDROP=1` 时启用。此入口用于验证 DWM 系统材质是否遵从复制的圆角区域，不代表已修复；普通产品构建保持 Accent 路径。
+P04an 增加仅供隔离预览的 DWM System Acrylic 对照：`-SystemBackdrop` 使用 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`，先关闭同一 HWND 上的 Accent，且只在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 与 `MPASTE_TEST_QUICK_SYSTEM_BACKDROP=1` 时启用。此入口用于历史诊断，不代表已修复；常规 Quick 不使用材质窗。
 
-P04ao 增加保留背景 HWND 的无材质诊断对照：`-NoBackdrop` 保持同一几何、HRGN、层级和捕获设置，只关闭 Accent/System Acrylic 后继续显示窗口。它仅在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_QUICK_NO_BACKDROP=1` 时启用，用于区分直角块来自窗口路径还是 DWM 材质像素；不改变普通产品路径。
+P04ao 增加保留背景 HWND 的无材质诊断对照：`-NoBackdrop` 保持同一几何、HRGN、层级和捕获设置，只关闭 Accent/System Acrylic 后继续显示窗口。它仅在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 与 `MPASTE_TEST_QUICK_NO_BACKDROP=1` 时启用，用于历史窗口路径诊断；不改变常规 Quick 路径。
 
-P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；Windows Acrylic 由独立圆角背景窗承载。离屏结果只能核对 QML token，不能证明桌面上的真实背景模糊效果。
+P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；这些 QML token 仍用于当前无 Acrylic 的常规 Quick 表面。离屏结果只能核对 QML token，不能证明桌面上的真实背景材质效果。
 
 图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。
 
@@ -152,7 +152,7 @@ Quick 展开预览按稳定 ID 读取看板模型的显示数据，通过 `board
 
 Paste Stack 条目通过独立队列 ID 发起复制拖放。应用层收到成功的复制操作后消费条目。
 
-`WindowBlurHelper` keeps the QWidget/QWindow Acrylic entry points used by existing surfaces and adds a native-HWND overload for the Quick rounded backdrop. On Windows, Quick disables Accent on its alpha/D3D content HWND, then applies Acrylic to a separate non-layered popup whose HRGN is copied from the content HWND and whose physical bounds come from `GetWindowRect`; it has no owner, cannot activate, and stays directly behind Quick. If native composition setup fails, the rounded QML fill remains visible without restoring full-window Acrylic. A native-region contract checks HWND styles, bounds and exact region equality; the final DWM-composited corner still requires a desktop visual check.
+`WindowBlurHelper` keeps the QWidget/QWindow Acrylic entry points used by existing surfaces and a native-HWND overload retained for Quick diagnostics. Normal Windows Quick disables Accent on its alpha/D3D content HWND and uses the rounded QML fill without creating a backdrop popup. The former non-layered popup, copied HRGN and physical-bound synchronization remain available only in test builds through an explicit isolated diagnostic opt-in. Native-region contracts check the rounded content window; they do not measure DWM-composited pixels.
 
 P04aj disables DWM non-client rendering for the self-painted Quick panel, in addition to the native corner/border attributes. On Windows the QML surface fades without translating, so its rounded outline stays aligned with the native region throughout show/hide. Native region and non-client property checks do not replace final desktop composition inspection.
 

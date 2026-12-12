@@ -1,5 +1,5 @@
 // input: Shared application/session commands, the search model and window events.
-// output: Independent rounded Quick window with a region-matched Windows Acrylic backdrop, role-aware selection and versioned drafts.
+// output: Independent rounded Quick window without native Acrylic by default, role-aware selection and versioned drafts.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
@@ -1160,11 +1160,20 @@ bool QuickPanelHost::initialize(QString *error) {
     window_->installEventFilter(this);
 #ifdef Q_OS_WIN
     panelSurfaceAvailable_ = window_->handle() != nullptr;
-    if (QGuiApplication::platformName() == QStringLiteral("windows"))
-        acrylicBackdrop_ = std::make_unique<QuickPanelAcrylicBackdrop>(
-            [this] { schedulePanelMaskUpdate(); });
+    if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+        if (panelSurfaceAvailable_)
+            WindowBlurHelper::disableBlurBehindNativeHandle(window_->winId());
+#ifdef MPASTE_BUILD_TESTS
+        // Keep the rejected native material available only for explicit isolated diagnostics.
+        if (RuntimeProfile::isTest() && !RuntimeProfile::systemClipboardEnabled()
+            && qEnvironmentVariableIntValue("MPASTE_TEST_ENABLE_QUICK_ACRYLIC") == 1
+            && qEnvironmentVariableIntValue("MPASTE_TEST_DISABLE_QUICK_ACRYLIC") != 1)
+            acrylicBackdrop_ = std::make_unique<QuickPanelAcrylicBackdrop>(
+                [this] { schedulePanelMaskUpdate(); });
+#endif
+    }
     if (auto *surface = window_->findChild<QQuickItem *>(QStringLiteral("panelSurface"))) {
-        // Keep the native Acrylic region aligned with the sole rounded QML surface.
+        // Keep the native clipping region aligned with the sole rounded QML surface.
         const auto scheduleMask = [this] { schedulePanelMaskUpdate(); };
         connect(surface, &QQuickItem::xChanged, this, scheduleMask);
         connect(surface, &QQuickItem::yChanged, this, scheduleMask);
@@ -1543,6 +1552,8 @@ bool QuickPanelHost::eventFilter(QObject *object,QEvent *event) {
             if (acrylicBackdrop_) acrylicBackdrop_->detach();
         } else if (surfaceEvent->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
             panelSurfaceAvailable_ = true;
+            if (QGuiApplication::platformName() == QStringLiteral("windows"))
+                WindowBlurHelper::disableBlurBehindNativeHandle(window_->winId());
             schedulePanelMaskUpdate();
         }
     }
