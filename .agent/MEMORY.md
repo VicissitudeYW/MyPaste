@@ -3,9 +3,12 @@
 ## Paste 面板圆角材质原型（2026-12-12）
 
 - [x] P04ak｜定位 r4 在透明的 Quick 内容窗上启用整窗 Acrylic；原型改由独立背景 HWND 使用内容窗同一物理圆角区域，并同步几何、显隐、层级与捕获偏好。Quick Debug/Tests 构建通过，原生圆角契约与离屏布局契约分别通过，四条预览样本准备读回成功。L1 `ba9061a`（amend 前）。
+- [ ] P04al｜实机确认独立背景窗圆角内已有磨砂、角外仍有灰块。已从该 HWND 移除全窗 DWM 扩展帧，并为同一合成样例提供无 Acrylic 对照；修正后的隔离原生契约 4/0/0。L1 `12ac3f6`。仍需用户在活动桌面确认角外条纹清晰、角内保留模糊，再决定是否继续调整。
 - [ ] P15y｜先打开合成条纹预览，确认圆角外无灰块且圆角内仍模糊；通过后才更新桌面入口指向的 Quick Release，核对包/安装/入口摘要并保留 r4 回滚；不启动、退出或重启日常实例。
 
 P04ak 当前交接：后台不能可靠观察活动桌面 DWM 合成；原生契约验证了区域一致，未证明角外像素已修。用 `tools/windows/preview-panel-material.ps1 -BuildDirectory build/p04ak/repair-build -Theme Dark -ShowNative` 做可见对照。预览须先用 Widgets 离屏准备，`--ui=quick --prepare-manual-profile` 会被模式选择拒绝；捕获服务也须晚于样本准备。桌面入口仍为 r4，图标已验收。详见 [诊断与验证](../docs/verification/p04ak-rounded-material-diagnosis.md)。
+
+P04al 交接：同一入口加 `-WithoutAcrylic` 隐藏独立材质窗，二者都使用临时 profile/TEMP，约十秒自动退出；两次均由用户主动运行以观察合成条纹。修正后的隔离 runner 在 `build/p04ak/run-targeted-windows.py` 中复用 `CreateProcessW` 并设置 `MPASTE_ACRYLIC_TEST_DESKTOP`，避免嵌套 QProcess 管道权限失败。未更新日常快捷方式。
 
 > 更新于 2026-12-11（P03y/P03z/P04ai 三项视觉反馈与 P15w 日常 Quick Release 交付）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 

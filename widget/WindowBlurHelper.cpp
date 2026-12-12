@@ -7,6 +7,9 @@
 #ifdef Q_OS_WIN
 #include <dwmapi.h>
 #include <windows.h>
+#ifdef MPASTE_BUILD_TESTS
+#include "utils/RuntimeProfile.h"
+#endif
 
 namespace {
 
@@ -116,7 +119,13 @@ bool WindowBlurHelper::enableBlurBehind(QWindow *window, bool dark, bool extendF
 
 bool WindowBlurHelper::enableBlurBehindNativeHandle(WId window, bool dark) {
 #ifdef Q_OS_WIN
-    return setWindowsAcrylic(reinterpret_cast<HWND>(window), dark, true, false);
+#ifdef MPASTE_BUILD_TESTS
+    if (RuntimeProfile::isTest() && !RuntimeProfile::systemClipboardEnabled()
+        && qEnvironmentVariableIntValue("MPASTE_TEST_DISABLE_QUICK_ACRYLIC") == 1)
+        return false; // Keep the separate backdrop hidden for a visual control.
+#endif
+    // The native host owns the rounded region. Do not request a full-client glass frame.
+    return setWindowsAcrylic(reinterpret_cast<HWND>(window), dark, false, false);
 #else
     Q_UNUSED(window);
     Q_UNUSED(dark);
