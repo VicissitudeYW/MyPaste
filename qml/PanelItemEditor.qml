@@ -235,7 +235,12 @@ Dialog {
     contentItem: ColumnLayout {
         spacing: editor.compact ? 4 : 8
         RowLayout {
+            objectName: "itemEditorHeader"
             Layout.fillWidth: true
+            // The toolbar is a fixed header. Without this explicit constraint
+            // the layout's default fillHeight lets the center spacer absorb
+            // the dialog's spare height and pushes the editor body down.
+            Layout.fillHeight: false
             Layout.preferredHeight: editor.compact ? 28 : 32
             spacing: editor.resolvedPopupWidth < 290 ? 4 : 8
             Button {

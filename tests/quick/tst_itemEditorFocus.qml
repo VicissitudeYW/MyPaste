@@ -1,5 +1,5 @@
 // input: Synthetic creation, plain/rich drafts and the real source item editor.
-// output: Bidirectional Tab navigation preserves drafts and Return keeps its editing/submit behavior.
+// output: Header geometry, bidirectional Tab navigation, draft preservation and Return/submit behavior.
 // pos: Standalone hidden/offscreen contract for the Quick item editor.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -123,6 +123,24 @@ Control {
             verify(editor.canSubmit)
             return body
         }
+        function verifyHeaderHeight() {
+            const header = findChild(editor, "itemEditorHeader")
+            verify(header !== null)
+            const expectedHeaderHeight = editor.compact ? 28 : 32
+            verify(Math.abs(header.height - expectedHeaderHeight) < 0.5,
+                "editor header expanded to " + header.height)
+        }
+        function verifyHeaderGeometry() {
+            verifyHeaderHeight()
+            const scrollView = findChild(editor, "itemEditorScrollView")
+            verify(scrollView !== null)
+            const expectedHeaderHeight = editor.compact ? 28 : 32
+            const bodyTop = scrollView.mapToItem(editor.background, 0, 0).y
+            verify(Math.abs(bodyTop - (editor.padding + expectedHeaderHeight
+                + editor.contentItem.spacing)) < 0.5,
+                "editor body starts at " + bodyTop)
+            verify(scrollView.height > 0)
+        }
         function visualItem(item, name) {
             if (item.objectName === name) return item
             for (const child of item.children) {
@@ -146,6 +164,7 @@ Control {
         function test_tabNavigationPreservesDraft_data() { return rows() }
         function test_tabNavigationPreservesDraft(data) {
             const body = openDraft(data.operation)
+            verifyHeaderGeometry()
             const cancel = findChild(editor, "cancelItemEditorButton")
             const save = findChild(editor, "saveItemEditorButton")
             verify(cancel !== null && save !== null)
@@ -166,6 +185,7 @@ Control {
         }
         function test_richTextArrowKeysKeepEditingFocus() {
             const body = openDraft("richText")
+            verifyHeaderGeometry()
             const original = draftState(body)
             body.cursorPosition = body.length
             const lastPosition = body.cursorPosition
@@ -177,8 +197,22 @@ Control {
             compare(body.cursorPosition, lastPosition)
             compareDraft(body, original)
         }
+        function test_renameKeepsHeaderAndActionsVisible() {
+            editor.openRename(fixture.boardId, fixture.plainItemId, "Rename test", null)
+            tryCompare(editor, "opened", true)
+            compare(editor.operation, "rename")
+            verifyHeaderHeight()
+            const title = findChild(editor, "itemEditorTitleField")
+            const cancel = findChild(editor, "cancelItemEditorButton")
+            const save = findChild(editor, "saveItemEditorButton")
+            verify(title !== null && title.activeFocus)
+            verify(title.visible && title.width > 0 && title.height > 0)
+            verify(cancel !== null && cancel.visible && cancel.height > 0)
+            verify(save !== null && save.visible && save.height > 0)
+        }
         function test_formatEndpointsDownReturnsToDraft() {
             const body = openDraft("richText")
+            verifyHeaderGeometry()
             const original = draftState(body)
             verify(editor.formattingAllowed)
             for (const name of ["itemEditorBoldButton", "itemEditorStrikeoutButton"]) {

@@ -40,6 +40,8 @@ P04z 的 QuickPanelHost 通过只读 availableWorkArea 提供当前屏幕全局�
 
 P04ac 的非 Compact 普通浅色富文本编辑仅使用独立暖色外壳和暖白正文 token，箭头与外壳共色；格式按钮无常驻底色，悬停、按下和焦点状态以圆形反馈显示。普通正文、预览、深色、Compact 与高对比维持现有浮层样式，验证见[整体气泡记录](../docs/verification/p04ac-rich-text-editor-bubble.md)。
 
+P04aq 将 `PanelItemEditor` 顶部 `RowLayout` 约束为固定高度：常规 32 DIP、Compact 28 DIP，避免头栏随对话框扩张而压低正文。剩余垂直空间由 `PanelScrollView` 使用；组件焦点测试断言工具栏尺寸、映射到气泡背景的正文起点及滚动区高度。浅深主题与短窗宿主帧见[头栏几何记录](../docs/verification/p04aq-rich-text-editor-header.md)。
+
 P03j 的普通卡片采用来源应用彩色双行头部，Compact 采用单行头部。Main 的普通工具栏、留白、半透明表面和随卡高增长的卡宽由 `PanelTokens` 提供。卡宽上限为 320 DIP，根高度低于 320 DIP 使用 Compact，极矮布局以 240 DIP 为阈值，筛选展开且高度低于 360 DIP 时同样压缩留白以保留正文。卡片媒体继续消费现有只读展示角色、缓存 URL 和稳定条目身份，完整图片使用自然比例 Fit 与纵向内容滚动。正常入口的整屏浅深及短窗结果见 [P03j 对照报告](../docs/verification/p03j-paste-panel-and-cards.md)。
 
 P07k 在共享看板表单的颜色 Button 上设置 `autoExclusive: true`，同一 `Row` 下的按钮互斥，重复键盘或鼠标激活当前色维持其 `checked`。颜色显示绑定 `selectedColor`，`onClicked` 更新该值，创建与编辑保存消费此色值。

@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04aq 在 `tst_itemEditorFocus.qml` 中核对常规 32 DIP、Compact 28 DIP 的编辑头栏，以及映射到气泡背景后的正文起点和有效滚动区高度；覆盖新建、纯文本、富文本和重命名可见性。宿主 `quickFloatingSurfacesFitWorkAreaAndCloseWithPanel` 同时检查普通及短工作区的头栏数值，继续覆盖分窗焦点与关闭行为，结果与浅深截图见[头栏几何记录](../../docs/verification/p04aq-rich-text-editor-header.md)。
+
 P04ae 从工具栏移除新建文本与 Paste Stack 按钮；看板加号保留。新建文本继续由看板右键菜单提供，Paste Stack 计数与队列管理也移至该菜单；卡片菜单继续负责入队。`tst_toolbarFocus.qml` 和 `tst_toolbarSearchWidth.qml` 覆盖尾部焦点、释放后的搜索/导航宽度及按钮缺席；宿主契约覆盖看板菜单打开队列对话框。
 
 P04af 将普通浅色常规布局的 `mainPanelSurface` alpha 从 `#b8f2e6d5`（约 72%）降为 `#9ef2e6d5`（约 62%），暖色 RGB、边框、卡片和其他布局路径不变。复用 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 核对浅色目标值及浅/深、常规/Compact 多模式契约；offscreen/software 不验证实际 DWM Acrylic 混合。

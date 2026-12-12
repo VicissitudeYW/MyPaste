@@ -11056,10 +11056,11 @@ private slots:
             auto *cards = visualItem(window->contentItem(), "clipList");
             auto *editor = window->findChild<QObject *>("itemEditorDialog");
             auto *body = window->findChild<QQuickItem *>("itemEditorBodyField");
+            auto *editorHeader = window->findChild<QQuickItem *>("itemEditorHeader");
             auto *cancel = window->findChild<QQuickItem *>("cancelItemEditorButton");
             auto *save = window->findChild<QQuickItem *>("saveItemEditorButton");
             auto *preview = window->findChild<QObject *>("expandedPreviewDialog");
-            QVERIFY(cards && editor && body && cancel && save && preview);
+            QVERIFY(cards && editor && body && editorHeader && cancel && save && preview);
             QTRY_COMPARE(cards->property("count").toInt(), 1);
             cards->forceActiveFocus();
             QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
@@ -11077,6 +11078,7 @@ private slots:
             const QString revision = editor->property("editRevision").toString();
             QVERIFY(!revision.isEmpty());
             QTRY_VERIFY(body->hasActiveFocus());
+            QTRY_VERIFY(qAbs(editorHeader->height() - 32.0) < 0.5);
             QTest::keyClick(editorWindow, Qt::Key_Tab);
             QTRY_VERIFY(cancel->hasActiveFocus());
             QTest::keyClick(editorWindow, Qt::Key_Tab);
@@ -11132,6 +11134,7 @@ private slots:
             QVERIFY(shortArea.x() < 0 || shortArea.y() < 0);
             QVERIFY(editor->setProperty("availableWorkArea", shortArea));
             QTRY_VERIFY(shortGlobal.adjusted(7, 7, -7, -7).contains(QRectF(editorWindow->geometry())));
+            QTRY_VERIFY(qAbs(editorHeader->height() - 28.0) < 0.5);
             QTRY_VERIFY(visibleSceneRect(body).height() >= 12);
             QTRY_VERIFY(visibleSceneRect(cancel).height() >= 20);
             QTRY_VERIFY(visibleSceneRect(save).height() >= 20);
