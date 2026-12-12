@@ -1,6 +1,6 @@
 # P02应用与Quick契约
 
-P04ar 的 `quickItemMenuKeepsIconAndLabelColumns` 通过真实合成富文本卡右键打开独立菜单窗，在浅深主题检查图标和文字列对齐、文字可见宽度、子菜单箭头留位及六行图标实际绘制的像素，并保存两张菜单截图；当时只读取展示与焦点状态，结果见[菜单列记录](../../docs/verification/p04ar-card-menu-columns.md)。P04as 未完成草稿在该方法追加 Space 激活与编辑器检查，并在 `quickEditKeysUseStableItemTargets` 中改用独立菜单窗按键，尝试覆盖 F2、Ctrl+E、Ctrl+Z、多选右键目标与焦点恢复。当前这两个方法未通过：前者 Space 激活后读取缺失的合成持久化条目，编辑模式为 text 而非预期 richText；后者首个菜单快捷键后菜单未关闭。后续键位和主题分支未到达，不能据此声称已覆盖通过。日志、三轮上限和下一步诊断边界见[未完成交接](../../docs/verification/p04as-menu-shortcuts-handoff.md)。
+P04ar 的 `quickItemMenuKeepsIconAndLabelColumns` 通过真实合成富文本卡右键打开独立菜单窗，在浅深主题检查图标和文字列对齐、文字可见宽度、子菜单箭头留位及六行图标实际绘制的像素，并保存两张菜单截图；结果见[菜单列记录](../../docs/verification/p04ar-card-menu-columns.md)。P04as 在此基础上验证 Space 原生激活，并由 `quickEditKeysUseStableItemTargets` 覆盖 F2、Ctrl+E、Ctrl+Z、多选右键目标、富文本/重命名/撤销及焦点恢复。两个定向契约最终 4 PASS / 0 FAIL / 0 SKIP。富文本样例会先持久化，避免编辑模式检查读取不存在的文件；快捷键契约使用 `Qt::Key` 防止 QTest 将按键枚举误选为字符重载。构建、日志与范围边界见[菜单快捷键验证记录](../../docs/verification/p04as-menu-shortcuts-handoff.md)。
 
 P04aq 在 `tst_itemEditorFocus.qml` 中核对常规 32 DIP、Compact 28 DIP 的编辑头栏，以及映射到气泡背景后的正文起点和有效滚动区高度；覆盖新建、纯文本、富文本和重命名可见性。宿主 `quickFloatingSurfacesFitWorkAreaAndCloseWithPanel` 同时检查普通及短工作区的头栏数值，继续覆盖分窗焦点与关闭行为，结果与浅深截图见[头栏几何记录](../../docs/verification/p04aq-rich-text-editor-header.md)。
 

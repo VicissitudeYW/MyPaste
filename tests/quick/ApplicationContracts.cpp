@@ -53,6 +53,8 @@
 #include <QSlider>
 #include <QKeySequenceEdit>
 #include <QLineEdit>
+#include <QShortcutEvent>
+#include <QMetaEnum>
 #include <QStyle>
 #include <QStyleOptionFrame>
 #include <QPushButton>
@@ -10822,10 +10824,62 @@ private slots:
                 QCOMPARE(menu->property("itemIds").value<QJSValue>().toVariant().toList().size(), 2);
             auto *menuWindow = action->window();
             QVERIFY(menuWindow && menuWindow != window);
-            const int key = renameAction ? Qt::Key_F2 : undoAction ? Qt::Key_Z : Qt::Key_E;
+            const Qt::Key key = renameAction ? Qt::Key_F2 : undoAction ? Qt::Key_Z : Qt::Key_E;
             const auto modifiers = renameAction ? Qt::NoModifier : Qt::ControlModifier;
+            QSignalSpy shortcutActivated(menuShortcut, SIGNAL(activated()));
+            QSignalSpy shortcutAmbiguous(menuShortcut, SIGNAL(activatedAmbiguously()));
+            QVERIFY(shortcutActivated.isValid());
+            QVERIFY(shortcutAmbiguous.isValid());
+            const auto describeObject = [](const QObject *object) {
+                return object ? QStringLiteral("%1/%2")
+                    .arg(QString::fromLatin1(object->metaObject()->className()), object->objectName())
+                    : QStringLiteral("<none>");
+            };
+            QStringList keyEvents;
+            struct KeyRouteObserver final : QObject {
+                QStringList *events = nullptr;
+                bool eventFilter(QObject *watched, QEvent *event) override {
+                    if (event->type() == QEvent::Shortcut) {
+                        const auto *shortcutEvent = static_cast<QShortcutEvent *>(event);
+                        events->append(QStringLiteral("Shortcut target=%1 id=%2 ambiguous=%3")
+                            .arg(watched->objectName()).arg(shortcutEvent->shortcutId())
+                            .arg(shortcutEvent->isAmbiguous()));
+                    } else if (event->type() == QEvent::ShortcutOverride
+                        || event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+                        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+                        events->append(QStringLiteral("%1 target=%2 key=%3 modifiers=%4 acceptedBefore=%5")
+                            .arg(QString::fromLatin1(QMetaEnum::fromType<QEvent::Type>()
+                                .valueToKey(event->type())))
+                            .arg(watched->objectName()).arg(keyEvent->key())
+                            .arg(static_cast<int>(keyEvent->modifiers())).arg(keyEvent->isAccepted()));
+                    }
+                    return false;
+                }
+            } keyObserver;
+            keyObserver.events = &keyEvents;
+            qApp->installEventFilter(&keyObserver);
+            const auto removeKeyObserver = qScopeGuard([&] { qApp->removeEventFilter(&keyObserver); });
+            const auto routeState = [&] {
+                const auto *focused = menuWindow->activeFocusItem();
+                const auto appFocusWindow = QGuiApplication::focusWindow();
+                return QStringLiteral("appState=%1 appFocus=%2 panelActive=%3 menuActive=%4 menuFocus=%5 shortcutActivated=%6 shortcutAmbiguous=%7 events=[%8]")
+                    .arg(static_cast<int>(QGuiApplication::applicationState()))
+                    .arg(describeObject(appFocusWindow))
+                    .arg(window->isActive()).arg(menuWindow->isActive())
+                    .arg(describeObject(focused))
+                    .arg(shortcutActivated.count()).arg(shortcutAmbiguous.count())
+                    .arg(keyEvents.join(QStringLiteral(" | ")));
+            };
+            const QString beforeKey = routeState();
             QTest::keyClick(menuWindow, key, modifiers);
-            QTRY_VERIFY(!menu->property("visible").toBool());
+            QTRY_VERIFY2(shortcutActivated.count() == 1,
+                qPrintable(QStringLiteral("key=%1 %2 before={%3} after={%4}")
+                    .arg(QKeySequence(QKeyCombination(modifiers, key)).toString())
+                    .arg(QString::fromLatin1(actionName)).arg(beforeKey, routeState())));
+            QTRY_VERIFY2(!menu->property("visible").toBool(),
+                qPrintable(QStringLiteral("shortcut activated but menu remained visible: %1")
+                    .arg(routeState())));
+            QCOMPARE(shortcutAmbiguous.count(), 0);
             if (undoAction) {
                 QTRY_VERIFY(!favorites.canUndoItemEdit("shared"));
                 QTRY_VERIFY(search->hasActiveFocus());
@@ -11065,6 +11119,8 @@ private slots:
             mime.setHtml("<p>Synthetic <b>menu</b> sample</p>");
             ClipboardItem item(QPixmap(), &mime);
             item.setName("menu-rich-item");
+            history.service()->saveItem(item);
+            QVERIFY(QFileInfo::exists(history.service()->filePathForName(item.getName())));
             QVERIFY(history.appendLoaded(item));
             QTemporaryDir metadata;
             QVERIFY(metadata.isValid());
@@ -11075,6 +11131,9 @@ private slots:
             QVERIFY2(host.createBoard(QStringLiteral("菜单目标看板"), "#8071BD"), qPrintable(host.status()));
             const QString targetId = host.navigationBoards().constLast().toMap().value("boardId").toString();
             host.selectBoard("history");
+            const auto persistedDetails = host.itemEditorData("history", item.getName());
+            QVERIFY2(persistedDetails.value("canEditRichText").toBool(),
+                qPrintable(persistedDetails.value("error").toString()));
             host.showPanel();
             const auto closePanel = qScopeGuard([&] { host.hidePanel(); });
             auto *window = host.window();
