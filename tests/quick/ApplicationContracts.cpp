@@ -10787,11 +10787,18 @@ private slots:
         // Menus capture the clicked identity and the focus preceding the popup.
         for (const auto &actionName : {"renameItemMenuItem", "editItemTextMenuItem", "undoItemEditMenuItem"}) {
             const bool undoAction = QString::fromLatin1(actionName) == "undoItemEditMenuItem";
+            const bool renameAction = QString::fromLatin1(actionName) == "renameItemMenuItem";
             if (undoAction) {
                 const auto details = host.itemEditorData("favorites", "shared");
                 QVERIFY(host.editItemRichText("favorites", "shared", "<p>match changed menu body</p>",
                     details.value("editRevision").toString()));
                 QVERIFY(favorites.canUndoItemEdit("shared"));
+            }
+            if (renameAction) {
+                QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+                    Q_ARG(QVariant, QString("favorites")), Q_ARG(QVariant, QString("shared"))));
+                QVERIFY(QMetaObject::invokeMethod(window, "toggleSelectedItem",
+                    Q_ARG(QVariant, QString("history")), Q_ARG(QVariant, QString("shared"))));
             }
             QVERIFY(cards->setProperty("currentIndex", rowFor("favorites", "shared")));
             QQuickItem *favoriteCard = nullptr;
@@ -10806,7 +10813,18 @@ private slots:
             QCOMPARE(menu->property("returnFocusItem").value<QQuickItem *>(), search);
             auto *action = window->findChild<QQuickItem *>(actionName);
             QVERIFY(action && action->isEnabled() && action->isVisible());
-            clickQuickItem(window, action);
+            auto *menuShortcut = action->findChild<QObject *>("menuItemShortcut");
+            QVERIFY(menuShortcut);
+            QTRY_VERIFY(menuShortcut->property("enabled").toBool());
+            action->forceActiveFocus();
+            QTRY_VERIFY(action->hasActiveFocus());
+            if (renameAction)
+                QCOMPARE(menu->property("itemIds").value<QJSValue>().toVariant().toList().size(), 2);
+            auto *menuWindow = action->window();
+            QVERIFY(menuWindow && menuWindow != window);
+            const int key = renameAction ? Qt::Key_F2 : undoAction ? Qt::Key_Z : Qt::Key_E;
+            const auto modifiers = renameAction ? Qt::NoModifier : Qt::ControlModifier;
+            QTest::keyClick(menuWindow, key, modifiers);
             QTRY_VERIFY(!menu->property("visible").toBool());
             if (undoAction) {
                 QTRY_VERIFY(!favorites.canUndoItemEdit("shared"));
@@ -10830,6 +10848,8 @@ private slots:
                 .arg(window->isActive())
                 .arg(window->property("popupOpen").toBool())
                 .arg(window->activeFocusItem() ? window->activeFocusItem()->objectName() : "<none>")));
+            if (renameAction)
+                QVERIFY(QMetaObject::invokeMethod(window, "clearSelectedItems"));
         }
         auto restoredRich = saver.loadFromFileLight(favoritePath);
         QVERIFY(LocalSaver::loadMimeSection(favoritePath, restoredRich.mimeDataFileOffset(), restoredRich, false, true));
@@ -11052,7 +11072,7 @@ private slots:
             QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
             QString error;
             QVERIFY2(host.initialize(&error), qPrintable(error));
-            QVERIFY(host.createBoard(QStringLiteral("菜单目标看板"), "#8071BD"));
+            QVERIFY2(host.createBoard(QStringLiteral("菜单目标看板"), "#8071BD"), qPrintable(host.status()));
             const QString targetId = host.navigationBoards().constLast().toMap().value("boardId").toString();
             host.selectBoard("history");
             host.showPanel();
@@ -11070,8 +11090,8 @@ private slots:
             QCOMPARE(menu->property("sourceBoardId").toString(), QString("history"));
             QCOMPARE(menu->property("itemId").toString(), item.getName());
             QVERIFY(!boardMenu->property("actionColumns").toBool());
-            const QMap<QString, QString> hints{{"renameItemMenuItem", ""},
-                {"editItemTextMenuItem", ""}, {"undoItemEditMenuItem", ""},
+            const QMap<QString, QString> hints{{"renameItemMenuItem", "F2"},
+                {"editItemTextMenuItem", "Ctrl+E"}, {"undoItemEditMenuItem", "Ctrl+Z"},
                 {"expandedPreviewMenuItem", ""}, {"saveItemToFileMenuItem", ""},
                 {"addItemsToPasteStackMenuItem", ""}};
             QQuickWindow *menuWindow = nullptr;
@@ -11173,9 +11193,20 @@ private slots:
             auto *target = window->findChild<QQuickItem *>("addItemToBoardMenuItem:" + targetId);
             QVERIFY(target && target->property("actionColumns").toBool());
             QVERIFY(QMetaObject::invokeMethod(submenu, "close"));
-            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            edit->forceActiveFocus();
+            QTRY_VERIFY(edit->property("highlighted").toBool());
+            QTest::keyClick(menuWindow, Qt::Key_Space);
+            QTRY_COMPARE(triggered.count(), 1);
             QTRY_VERIFY(!menu->property("visible").toBool());
-            QCOMPARE(triggered.count(), 0);
+            auto *editor = window->findChild<QObject *>("itemEditorDialog");
+            auto *editorBody = window->findChild<QQuickItem *>("itemEditorBodyField");
+            QVERIFY(editor && editorBody);
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QCOMPARE(editor->property("operation").toString(), QString("richText"));
+            QCOMPARE(editor->property("sourceBoardId").toString(), QString("history"));
+            QCOMPARE(editor->property("itemId").toString(), item.getName());
+            QTest::keyClick(editorBody->window(), Qt::Key_Escape);
+            QTRY_VERIFY(!editor->property("visible").toBool());
             QCOMPARE(history.resolve(item.getName()).getMimeData()->html(), mime.html());
         }
     }

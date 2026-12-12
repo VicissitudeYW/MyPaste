@@ -654,6 +654,7 @@ ApplicationWindow {
         id: menuItem
         property string menuIcon: subMenu ? "pin" : ""
         property string shortcutHint: ""
+        property string shortcutAction: ""
         readonly property bool actionColumns: menu ? menu.actionColumns : false
         readonly property bool hasShortcutHint: actionColumns && shortcutHint.length > 0
         readonly property bool selectedSurface: enabled && (highlighted || hovered || checked)
@@ -671,6 +672,19 @@ ApplicationWindow {
         spacing: 8
         font.family: tokens.uiFontFamily
         font.pixelSize: tokens.bodySize
+        Shortcut {
+            objectName: "menuItemShortcut"
+            sequence: menuItem.shortcutHint
+            context: Qt.ApplicationShortcut
+            autoRepeat: false
+            enabled: menuItem.visible && menuItem.enabled && menuItem.shortcutAction.length > 0
+                && menuItem.menu && menuItem.menu.visible
+                && menuItem.menu.objectName === "itemContextMenu"
+            onActivated: {
+                if (menuItem.menu && menuItem.menu.triggerEditShortcut)
+                    menuItem.menu.triggerEditShortcut(menuItem.shortcutAction)
+            }
+        }
         indicator: Item {
             x: menuItem.leftPadding
             y: (menuItem.height - height) / 2
@@ -884,6 +898,13 @@ ApplicationWindow {
                     previousFocus.forceActiveFocus()
             })
         }
+        function triggerEditShortcut(action) {
+            if (!visible || !itemId.length) return
+            const target = {boardId: sourceBoardId, itemId: itemId}
+            const previousFocus = returnFocusItem
+            close()
+            root.requestItemEdit(action, target, previousFocus, false)
+        }
         function transformImage(operation) {
             const boardId = sourceBoardId
             const targetItemId = itemId
@@ -914,6 +935,8 @@ ApplicationWindow {
         StyledMenuItem {
             objectName: "renameItemMenuItem"
             menuIcon: "rename"
+            shortcutHint: "F2"
+            shortcutAction: "rename"
             text: qsTranslate("PanelItemEditor", "重命名")
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: root.requestItemEdit("rename", {
@@ -923,6 +946,8 @@ ApplicationWindow {
         StyledMenuItem {
             objectName: "editItemTextMenuItem"
             menuIcon: "edit"
+            shortcutHint: "Ctrl+E"
+            shortcutAction: "text"
             text: qsTranslate("PanelItemEditor", "编辑正文")
             visible: root.textEditAvailable({contentType: itemContextMenu.contentType})
             height: visible ? implicitHeight : 0
@@ -1053,6 +1078,8 @@ ApplicationWindow {
             id: undoItemEditMenuItem
             objectName: "undoItemEditMenuItem"
             menuIcon: "undo"
+            shortcutHint: "Ctrl+Z"
+            shortcutAction: "undo"
             text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑")
                 : itemContextMenu.contentType === 6 ? qsTr("撤销颜色编辑") : qsTr("撤销正文编辑")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2

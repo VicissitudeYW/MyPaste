@@ -1,6 +1,6 @@
 # Qt Quick适配与宿主
 
-P04ar 仅为卡片菜单和加入看板子菜单启用线图标与对齐的操作名列。由于现有快捷键在菜单打开时不执行且仍面向列表键盘目标，本菜单暂不显示快捷键提示，不改变按键消费行为；看板菜单保留原布局。隔离宿主的 `quickItemMenuKeepsIconAndLabelColumns` 读取独立 Popup.Window 抓帧，核对图标、文本、宽度、箭头留位、浅深主题状态及每行图标的实际绘制像素；见[菜单列记录](../docs/verification/p04ar-card-menu-columns.md)。
+P04ar 为卡片菜单和加入看板子菜单启用线图标与对齐的操作名列，已验证基线保留空快捷键提示列。P04as 工作区草稿尝试补充 F2、Ctrl+E、Ctrl+Z 及对应提示，但独立菜单窗按键契约尚未通过；该草稿没有发布到日常 Release，见[未完成交接](../docs/verification/p04as-menu-shortcuts-handoff.md)。看板菜单保留原布局。隔离宿主的 `quickItemMenuKeepsIconAndLabelColumns` 读取独立 Popup.Window 抓帧，核对图标、文本、宽度、箭头留位、浅深主题状态及每行图标的实际绘制像素；已完成的 P04ar 证据见[菜单列记录](../docs/verification/p04ar-card-menu-columns.md)。
 
 卡头优先用条目采集时保存的来源图标。Windows 宿主首次初始化时，从系统目录的 `notepad.exe` 读取真实图标，作为所有无可用来源图标的文本和富文本卡的显示替代。全透明的来源图不会占用图标位；替代图不进入历史、原始 MIME 或来源名称。
 

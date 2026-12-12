@@ -5,10 +5,15 @@
 - [x] P04at｜Quick 主面板常规启动默认停用 Acrylic，不创建独立材质 HWND；保留圆角 QML 表面、原生区域和显隐/重建生命周期，旧材质仅作为显式隔离诊断保留。Windows Quick Debug/Tests 构建通过；私有桌面默认路径及显式诊断各 4/0/0，浅深/窄窗契约通过。未构建 Release 或更新桌面入口，详见 `docs/verification/p04at-default-no-acrylic.md`。
 - [x] P04aq｜富文本编辑气泡工具栏固定为常规 32 DIP/Compact 28 DIP，正文滚动区取得剩余高度；映射到气泡背景的正文起点与正高度断言通过，宿主分别断言常规/短窗头栏 32/28 DIP。Windows Quick Debug/Tests 增量构建 exit 0，源编辑器 11/0/0，浮层宿主契约 3/0/0；合成图与边界见 `docs/verification/p04aq-rich-text-editor-header.md`。L1 `1ae9a1b`。
 - [x] P04ar｜卡片右键菜单按 Paste 参考补足左图标与中间操作名列；保持现有 action 身份、菜单次序和行为，只处理可见样式。快捷键提示列保留空白接口，避免暗示当前 Popup.Window 内尚未实现的行为；4 PASS / 0 FAIL / 0 SKIP，见 `docs/verification/p04ar-card-menu-columns.md`。
-- [ ] P04as｜让卡片右键菜单在独立 Popup.Window 中响应 F2、Ctrl+E、Ctrl+Z，并作用于右键捕获条目；Space 保持菜单原生当前项激活。验证真实菜单窗按键、多选右键目标及焦点恢复后，再显示有效快捷键提示。
+- [ ] P04as｜让卡片右键菜单在独立 Popup.Window 中响应 F2、Ctrl+E、Ctrl+Z，并作用于右键捕获条目；Space 保持菜单原生当前项激活。同点连续三轮未收敛，停止继续改代码；未提交 ApplicationShortcut 草稿和失败契约保留，后续先修持久化夹具并辨别窗口激活/按键路径，见 `docs/verification/p04as-menu-shortcuts-handoff.md`。
 - [ ] P04au｜对齐 Paste 搜索筛选栏：已选类型/来源条件整合到搜索胶囊，筛选入口与紧凑时间浮层统一定位；复用现有查询及筛选行为，优先复刻可见结构。
 
 当前前端优先队列：P04at 默认停用 Acrylic → P04as 菜单快捷键行为（含 Popup.Window 焦点、捕获身份及 Space 原生激活语义）→ P04au 搜索筛选栏；之后复核 P04aa 其余可拆分页面差异及 P14n 动效。背景磨砂效果遵循用户决定，后续只评估非 DWM Acrylic 方案，不继续当前 Acrylic 路线。
+
+### P04as 经验与交接（2026-12-13）
+
+- Quick Debug/Tests 最终构建 exit 0；私有桌面最终沙箱外定向结果 2/2/0，日志 `build/p04ak/run-37ee2a7391294c0c9b8e02cfff869a23/profile/artifacts/application-contracts.txt`。菜单项 Shortcut 已启用且有焦点，F2 后菜单仍可见；后续 Ctrl+E/Ctrl+Z 未到达，不能写成已经验证。WindowShortcut 的不同归属、Keys.BeforeItem 及 ApplicationShortcut 均未通过此处，按三轮上限停止，不直接试第四个方案。
+- 沙箱外 createBoard 前置已通过；Space 已触发并关闭菜单，但夹具只有 appendLoaded、缺少可重读的 mpaste 文件，编辑器实际 text 而非 richText。下一会话先辨别持久化夹具、私有桌面窗口激活与按键派发前提；完整草稿/日志/CSV 保留，README 已撤回完成声明，未更新日常 Release 或桌面入口。
 
 ## Paste 面板圆角材质原型（2026-12-12）
 
