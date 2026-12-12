@@ -3,10 +3,14 @@
 ## Paste 面板圆角材质原型（2026-12-12）
 
 - [x] P04ak｜定位 r4 在透明的 Quick 内容窗上启用整窗 Acrylic；原型改由独立背景 HWND 使用内容窗同一物理圆角区域，并同步几何、显隐、层级与捕获偏好。Quick Debug/Tests 构建通过，原生圆角契约与离屏布局契约分别通过，四条预览样本准备读回成功。L1 `ba9061a`（amend 前）。
-- [ ] P04al｜实机确认独立背景窗圆角内已有磨砂、角外仍有灰块。已从该 HWND 移除全窗 DWM 扩展帧，并为同一合成样例提供无 Acrylic 对照；修正后的隔离原生契约 4/0/0。L1 `12ac3f6`。仍需用户在活动桌面确认角外条纹清晰、角内保留模糊，再决定是否继续调整。
-- [ ] P15y｜先打开合成条纹预览，确认圆角外无灰块且圆角内仍模糊；通过后才更新桌面入口指向的 Quick Release，核对包/安装/入口摘要并保留 r4 回滚；不启动、退出或重启日常实例。
+- [x] P04al｜实机确认独立背景窗圆角内已有磨砂、角外仍有灰块。已从该 HWND 移除全窗 DWM 扩展帧，并为同一合成样例提供无 Acrylic 对照；修正后的隔离原生契约 4/0/0。用户确认 Acrylic 入口有直角灰块、`-WithoutAcrylic` 入口没有；该对照入口会隐藏整个 Acrylic HWND。L1 `12ac3f6`。
+- [x] P04am｜验证 Accent Acrylic 初始化是否覆盖预先设置的 HRGN：仅测试构建在材质初始化后强制重提交相同圆角区域；Quick Debug/Tests 增量构建通过，普通与探针环境的原生区域契约均 4/0/0。用户目视确认重提交后直角块仍在，排除“只需刷新 HRGN”路径。
+- [x] P04an｜验证 DWM System Acrylic 是否尊重背景窗的圆角 HRGN：已新增隔离 `-SystemBackdrop` 预览入口，使用 `DWMSBT_TRANSIENTWINDOW` 且与 Accent 互斥；Quick Debug/Tests 构建成功，系统材质模式下原生区域契约 4/0/0，DWM 初始化成功的隔离契约 4/0/0，三种对照参数互斥检查通过。用户刚才观察到预览仍有直角块，System Acrylic 候选被反驳；未更新日常 Release 或桌面快捷方式。
+- [x] P04ao｜加入保留背景 HWND 的 `-NoBackdrop` 判别对照：保持同一几何、HRGN、层级和捕获设置，只关闭材质后继续显示背景 HWND；Quick Debug/Tests 构建和隔离窗口契约通过，预览已打开。用户决定停止当前 Accent/System Acrylic 路线，因此不等待该对照的视觉结论，也不据此推断灰块来源。L1 `ffacd52`。
 
-P04ak 当前交接：后台不能可靠观察活动桌面 DWM 合成；原生契约验证了区域一致，未证明角外像素已修。用 `tools/windows/preview-panel-material.ps1 -BuildDirectory build/p04ak/repair-build -Theme Dark -ShowNative` 做可见对照。预览须先用 Widgets 离屏准备，`--ui=quick --prepare-manual-profile` 会被模式选择拒绝；捕获服务也须晚于样本准备。桌面入口仍为 r4，图标已验收。详见 [诊断与验证](../docs/verification/p04ak-rounded-material-diagnosis.md)。
+当前交接：用户目视确认 Accent Acrylic、Accent 后重提交同一 HRGN、DWM System Acrylic 都仍有直角块，并决定停止当前 Acrylic 材质探索。`-WithoutAcrylic` 会隐藏整个背景 HWND；`-NoBackdrop` 保留 HWND 的预览虽已运行，但用户未给出结果，且当前不再需要据它判定来源。日常 Release 与桌面入口未更新，仍保持 r4。之后若继续 Paste 磨砂效果，新增 P04ap 评估由应用自绘/合成实现圆角背景，不复开当前 DWM Acrylic 试错，除非用户重新要求。详见 [诊断与验证](../docs/verification/p04ak-rounded-material-diagnosis.md)。
+
+- [ ] P04ap｜后续评估非 DWM Acrylic 的圆角磨砂实现方案，先比较应用自绘/合成的可行性、性能和桌面采样边界，再决定是否制作原型；当前仅登记，不在本轮实施。
 
 P04al 交接：同一入口加 `-WithoutAcrylic` 隐藏独立材质窗，二者都使用临时 profile/TEMP，约十秒自动退出；两次均由用户主动运行以观察合成条纹。修正后的隔离 runner 在 `build/p04ak/run-targeted-windows.py` 中复用 `CreateProcessW` 并设置 `MPASTE_ACRYLIC_TEST_DESKTOP`，避免嵌套 QProcess 管道权限失败。未更新日常快捷方式。
 

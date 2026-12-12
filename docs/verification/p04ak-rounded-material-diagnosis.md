@@ -1,6 +1,6 @@
 # P04ak｜圆角外 Acrylic 直角底层诊断
 
-日期：2026-12-11 至 2026-12-12。状态：圆角 Acrylic 原型已构建并通过定向窗口验证；真实桌面像素待对照，日常入口仍为 r4。
+日期：2026-12-11 至 2026-12-12。状态：圆角 Acrylic 原型已构建并通过定向窗口验证；用户确认 Accent Acrylic、重提交 HRGN 后的 Accent Acrylic、DWM System Acrylic 预览均仍有直角块。用户决定暂停当前 Acrylic 材质路线；NoBackdrop 窗口保留对照已打开但没有视觉结论。日常入口仍为 r4。
 
 用户最新截图确认 r4 圆角面板外仍有浅灰直角区域，图标则已通过用户目视验收。本轮只追踪材质边界，不继续改图标、字体或卡片。
 
@@ -19,6 +19,13 @@
 4. 样例进程均有自动退出时限；未启动、关闭或重启日常 MyPaste。没有读取或改写真实剪贴板和历史。原工作区的 54 个无关未跟踪文件保存在命名 stash，交接时按 blob 字节恢复并保留 stash 安全副本。
 
 上述诊断没有得到可信的角外像素红绿对照。确认了窗口路径后续做了隔离原型，但没有把窗口属性读回当成实机外观验收，也没有切换日常安装。
+
+## 后续用户决定（2026-12-12）
+
+- 用户确认 DWM System Acrylic 预览仍有直角块，并决定不再继续考虑 Accent/System Acrylic 材质；现有 `-WithoutAcrylic` 通过隐藏整个材质 HWND 消除了可见块，但不能据此区分材质与 HWND 本身。
+- `-NoBackdrop` 对照保留相同背景 HWND、圆角 HRGN、层级和捕获策略，仅关闭材质。该预览已经打开并自动关闭，但用户没有确认画面结果；根据用户方向，不再追问或将它写成视觉结论。
+- P04ao Quick Debug/Tests 增量构建成功；项目私有桌面 runner `build/p04ak/run-targeted-windows.py` 运行隔离窗口及布局契约共 4 PASS / 0 FAIL / 0 SKIP，日志位于 `build/p04ak/run-8c9bd270a440443aac772111ecca59da/profile/artifacts/application-contracts.txt`。该结果验证原生窗口区域与生命周期，不代表最终桌面像素裁剪。
+- 暂停当前 DWM Acrylic 调试。若后续继续磨砂观感，先另行评估应用自绘/合成方案的性能和边界；当前日常 Release、快捷方式均未变更。
 
 ## 圆角材质原型
 

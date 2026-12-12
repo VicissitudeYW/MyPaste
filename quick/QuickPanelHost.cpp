@@ -34,6 +34,7 @@
 #include <QUuid>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <dwmapi.h>
 #include <QAbstractNativeEventFilter>
 #include <QPlatformSurfaceEvent>
 #include "utils/WindowCaptureExclusion.h"
@@ -102,14 +103,50 @@ public:
             hide();
             return;
         }
-        if (!accentReady_ || accentDark_ != dark) {
-            accentReady_ = WindowBlurHelper::enableBlurBehindNativeHandle(
-                reinterpret_cast<WId>(hwnd_), dark);
-            accentDark_ = dark;
-        }
-        if (!accentReady_) {
-            hide();
-            return;
+#ifdef MPASTE_BUILD_TESTS
+        const bool noBackdrop = RuntimeProfile::isTest()
+            && !RuntimeProfile::systemClipboardEnabled()
+            && qEnvironmentVariableIntValue("MPASTE_TEST_QUICK_NO_BACKDROP") == 1;
+        const bool useSystemBackdrop = RuntimeProfile::isTest()
+            && !RuntimeProfile::systemClipboardEnabled()
+            && qEnvironmentVariableIntValue("MPASTE_TEST_QUICK_SYSTEM_BACKDROP") == 1;
+        if (noBackdrop) {
+            // Keep the diagnostic HWND visible with the same region and z-order,
+            // while disabling Accent on this fresh test-only window.
+            WindowBlurHelper::disableBlurBehindNativeHandle(reinterpret_cast<WId>(hwnd_));
+        } else if (useSystemBackdrop) {
+            if (!enableSystemBackdropForTest()) {
+                hide();
+                return;
+            }
+        } else
+#endif
+        {
+#ifdef MPASTE_BUILD_TESTS
+            bool acrylicReconfigured = false;
+#endif
+            if (!accentReady_ || accentDark_ != dark) {
+                accentReady_ = WindowBlurHelper::enableBlurBehindNativeHandle(
+                    reinterpret_cast<WId>(hwnd_), dark);
+                accentDark_ = dark;
+#ifdef MPASTE_BUILD_TESTS
+                acrylicReconfigured = accentReady_;
+#endif
+            }
+            if (!accentReady_) {
+                hide();
+                return;
+            }
+#ifdef MPASTE_BUILD_TESTS
+            if (acrylicReconfigured && RuntimeProfile::isTest()
+                && !RuntimeProfile::systemClipboardEnabled()
+                && qEnvironmentVariableIntValue(
+                       "MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION") == 1
+                && !copyPanelRegion(panel, true)) {
+                hide();
+                return;
+            }
+#endif
         }
         UINT flags = SWP_NOACTIVATE;
         const bool visible = IsWindowVisible(panel);
@@ -135,6 +172,10 @@ public:
         if (hwnd_) DestroyWindow(hwnd_);
         hwnd_ = nullptr;
         accentReady_ = false;
+#ifdef MPASTE_BUILD_TESTS
+        systemBackdropAttempted_ = false;
+        systemBackdropReady_ = false;
+#endif
     }
 
     quintptr nativeHandle() const { return reinterpret_cast<quintptr>(hwnd_); }
@@ -197,6 +238,10 @@ private:
             windowClassName(), L"", WS_POPUP, 0, 0, 1, 1,
             nullptr, nullptr, instance, nullptr);
         accentReady_ = false;
+#ifdef MPASTE_BUILD_TESTS
+        systemBackdropAttempted_ = false;
+        systemBackdropReady_ = false;
+#endif
         captureExcluded_ = false;
         captureAffinityApplied_ = true;
         return hwnd_ != nullptr;
@@ -211,7 +256,7 @@ private:
         return !excluded || captureAffinityApplied_;
     }
 
-    bool copyPanelRegion(HWND panelHwnd) {
+    bool copyPanelRegion(HWND panelHwnd, bool forceRefresh = false) {
         HRGN source = CreateRectRgn(0, 0, 0, 0);
         if (!source) return false;
         const int sourceType = GetWindowRgn(panelHwnd, source);
@@ -227,7 +272,7 @@ private:
         const int currentType = GetWindowRgn(hwnd_, current);
         const bool alreadyMatches = currentType != ERROR && EqualRgn(source, current);
         DeleteObject(current);
-        if (alreadyMatches) {
+        if (alreadyMatches && !forceRefresh) {
             DeleteObject(source);
             return true;
         }
@@ -239,12 +284,34 @@ private:
         return true;
     }
 
+#ifdef MPASTE_BUILD_TESTS
+    bool enableSystemBackdropForTest() {
+        if (systemBackdropAttempted_) return systemBackdropReady_;
+        systemBackdropAttempted_ = true;
+        WindowBlurHelper::disableBlurBehindNativeHandle(reinterpret_cast<WId>(hwnd_));
+        // Windows 11 DWMWA_SYSTEMBACKDROP_TYPE / DWMSBT_TRANSIENTWINDOW.
+        // Keep these private numeric values for SDKs whose dwmapi.h predates the API.
+        const DWORD backdropType = 3;
+        const HRESULT result = DwmSetWindowAttribute(hwnd_, 38, &backdropType,
+                                                      sizeof(backdropType));
+        systemBackdropReady_ = SUCCEEDED(result);
+        if (!systemBackdropReady_)
+            qWarning() << "Quick system Acrylic test setup failed, HRESULT="
+                       << Qt::hex << static_cast<quint32>(result);
+        return systemBackdropReady_;
+    }
+#endif
+
     std::function<void()> scheduleUpdate_;
     HWND hwnd_ = nullptr;
     HWND panel_ = nullptr;
     bool ownsWindowClass_ = false;
     bool accentReady_ = false;
     bool accentDark_ = false;
+#ifdef MPASTE_BUILD_TESTS
+    bool systemBackdropAttempted_ = false;
+    bool systemBackdropReady_ = false;
+#endif
     bool captureExcluded_ = false;
     bool captureAffinityApplied_ = true;
 };

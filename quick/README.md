@@ -6,6 +6,12 @@
 
 P04ad 关闭 Quick 内容窗的 DWM 扩展帧，让 QML 负责面板外沿；P04ak 把 Acrylic 移到独立、无 owner、不可激活且非 layered 的原生窗，按 Quick HWND 的实际矩形和 GetWindowRgn 复制裁剪，并放在内容窗之后。内容窗自身关闭 Accent，背景窗随移动、尺寸、屏幕、DPI、显示和隐藏同步。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP；原生 HWND 区域契约不证明最终 DWM 像素外观。
 
+P04am 增加仅供测试构建使用的探针：Accent Acrylic 初始化后重新提交已复制的原生区域。它只在隔离测试 profile 中由 `MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION` 启用；普通构建与启动顺序保持原样。桌面对照入口为 `tools/windows/preview-panel-material.ps1 -ShowNative -ReapplyRegionAfterAcrylic`。
+
+P04an 增加仅供隔离预览的 DWM System Acrylic 对照：`-SystemBackdrop` 使用 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`，先关闭同一 HWND 上的 Accent，且只在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_QUICK_SYSTEM_BACKDROP=1` 时启用。此入口用于验证 DWM 系统材质是否遵从复制的圆角区域，不代表已修复；普通产品构建保持 Accent 路径。
+
+P04ao 增加保留背景 HWND 的无材质诊断对照：`-NoBackdrop` 保持同一几何、HRGN、层级和捕获设置，只关闭 Accent/System Acrylic 后继续显示窗口。它仅在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_QUICK_NO_BACKDROP=1` 时启用，用于区分直角块来自窗口路径还是 DWM 材质像素；不改变普通产品路径。
+
 P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；Windows Acrylic 由独立圆角背景窗承载。离屏结果只能核对 QML token，不能证明桌面上的真实背景模糊效果。
 
 图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。

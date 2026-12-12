@@ -5,10 +5,15 @@ param(
     [string]$BuildDirectory = 'build/p04ak/repair-build',
     [ValidateSet('Light','Dark')][string]$Theme = 'Light',
     [switch]$WithoutAcrylic,
+    [switch]$NoBackdrop,
+    [switch]$ReapplyRegionAfterAcrylic,
+    [switch]$SystemBackdrop,
     [switch]$ShowNative
 )
 $ErrorActionPreference = 'Stop'
-if (!$ShowNative) { Write-Output '用当前源码的 Quick 测试构建加 -ShowNative 预览，约十秒后关闭；可加 -WithoutAcrylic 查看关闭材质的对照。'; return }
+$selectedModes = @($WithoutAcrylic, $NoBackdrop, $ReapplyRegionAfterAcrylic, $SystemBackdrop).Where({ $_ }).Count
+if ($selectedModes -gt 1) { throw 'WithoutAcrylic、NoBackdrop、ReapplyRegionAfterAcrylic 与 SystemBackdrop 只能选择一项。' }
+if (!$ShowNative) { Write-Output '用当前源码的 Quick 测试构建加 -ShowNative 预览，约十秒后关闭；可选 -WithoutAcrylic、-NoBackdrop、-ReapplyRegionAfterAcrylic 或 -SystemBackdrop 对照。'; return }
 $repo = (Get-Item $PSScriptRoot).Parent.Parent.FullName
 $buildRoot = [IO.Path]::GetFullPath($BuildDirectory, $repo)
 if (!$buildRoot.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
@@ -33,6 +38,12 @@ function Start-Sample([string]$mode) {
     $null = $s.Environment.Remove('QT_QUICK_BACKEND')
     if (!$preparing -and $WithoutAcrylic) { $s.Environment['MPASTE_TEST_DISABLE_QUICK_ACRYLIC'] = '1' }
     else { $null = $s.Environment.Remove('MPASTE_TEST_DISABLE_QUICK_ACRYLIC') }
+    if (!$preparing -and $NoBackdrop) { $s.Environment['MPASTE_TEST_QUICK_NO_BACKDROP'] = '1' }
+    else { $null = $s.Environment.Remove('MPASTE_TEST_QUICK_NO_BACKDROP') }
+    if (!$preparing -and $ReapplyRegionAfterAcrylic) { $s.Environment['MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION'] = '1' }
+    else { $null = $s.Environment.Remove('MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION') }
+    if (!$preparing -and $SystemBackdrop) { $s.Environment['MPASTE_TEST_QUICK_SYSTEM_BACKDROP'] = '1' }
+    else { $null = $s.Environment.Remove('MPASTE_TEST_QUICK_SYSTEM_BACKDROP') }
     $s.Environment['TEMP'] = $tempDir; $s.Environment['TMP'] = $tempDir
     $hostMode = if ($preparing) { '--ui=widgets' } else { '--ui=quick' }
     foreach ($a in @($hostMode,'--test-profile',$profile,$mode)) { $s.ArgumentList.Add($a) }
