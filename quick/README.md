@@ -1,5 +1,7 @@
 # Qt Quick适配与宿主
 
+P04ar 仅为卡片菜单和加入看板子菜单启用线图标与对齐的操作名列。由于现有快捷键在菜单打开时不执行且仍面向列表键盘目标，本菜单暂不显示快捷键提示，不改变按键消费行为；看板菜单保留原布局。隔离宿主的 `quickItemMenuKeepsIconAndLabelColumns` 读取独立 Popup.Window 抓帧，核对图标、文本、宽度、箭头留位、浅深主题状态及每行图标的实际绘制像素；见[菜单列记录](../docs/verification/p04ar-card-menu-columns.md)。
+
 卡头优先用条目采集时保存的来源图标。Windows 宿主首次初始化时，从系统目录的 `notepad.exe` 读取真实图标，作为所有无可用来源图标的文本和富文本卡的显示替代。全透明的来源图不会占用图标位；替代图不进入历史、原始 MIME 或来源名称。
 
 普通浅色面板的透色与投影对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。Windows Quick 由独立圆角原生背景窗承载 Acrylic；其他平台保留 QML 外侧投影。

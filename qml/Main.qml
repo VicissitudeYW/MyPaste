@@ -1,5 +1,5 @@
 // input: Safe display roles, a shared text fallback icon and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards, one tinted surface outline, and identity-stable navigation and actions.
+// output: Bottom-panel cards, one tinted surface outline, and identity-stable actions with icon/menu-label columns.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -652,9 +652,17 @@ ApplicationWindow {
     }
     component StyledMenuItem: MenuItem {
         id: menuItem
+        property string menuIcon: subMenu ? "pin" : ""
+        property string shortcutHint: ""
+        readonly property bool actionColumns: menu ? menu.actionColumns : false
+        readonly property bool hasShortcutHint: actionColumns && shortcutHint.length > 0
         readonly property bool selectedSurface: enabled && (highlighted || hovered || checked)
         readonly property color foreground: selectedSurface ? tokens.highlightedText : tokens.ink
-        implicitWidth: Math.max(236, implicitContentWidth + leftPadding + rightPadding)
+        readonly property real textInset: actionColumns ? 28
+            : checkable ? indicator.width + spacing : 0
+        readonly property real arrowInset: subMenu ? arrow.width + spacing : 0
+        implicitWidth: Math.max(actionColumns ? 248 : 236,
+            implicitContentWidth + leftPadding + rightPadding)
         implicitHeight: tokens.menuRowHeight
         leftPadding: 12
         rightPadding: 12
@@ -678,6 +686,7 @@ ApplicationWindow {
             }
         }
         arrow: Text {
+            objectName: "menuActionArrow"
             x: menuItem.width - width - menuItem.rightPadding
             y: (menuItem.height - height) / 2
             width: menuItem.subMenu ? 14 : 0
@@ -691,17 +700,50 @@ ApplicationWindow {
             verticalAlignment: Text.AlignVCenter
             opacity: menuItem.enabled ? 1 : tokens.disabledOpacity
         }
-        contentItem: Text {
-            text: menuItem.text
-            textFormat: Text.PlainText
-            font: menuItem.font
-            color: menuItem.foreground
-            leftPadding: menuItem.checkable ? menuItem.indicator.width + menuItem.spacing : 0
-            rightPadding: menuItem.subMenu ? menuItem.arrow.width + menuItem.spacing : 0
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+        contentItem: Item {
+            implicitWidth: menuItem.textInset + menuLabel.implicitWidth + menuItem.arrowInset
+                + (menuItem.hasShortcutHint ? menuShortcut.implicitWidth + 24 : 0)
+            implicitHeight: Math.max(menuLabel.implicitHeight, 18)
             opacity: menuItem.enabled ? 1 : tokens.disabledOpacity
+            PanelIcon {
+                objectName: "menuActionIcon"
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                visible: menuItem.actionColumns && !menuItem.checkable
+                    && menuItem.menuIcon.length > 0
+                name: menuItem.menuIcon
+                size: 18
+                color: menuItem.foreground
+            }
+            Text {
+                id: menuLabel
+                objectName: "menuActionLabel"
+                anchors.left: parent.left
+                anchors.leftMargin: menuItem.textInset
+                anchors.right: parent.right
+                anchors.rightMargin: menuItem.arrowInset
+                    + (menuItem.hasShortcutHint ? menuShortcut.implicitWidth + 24 : 0)
+                anchors.verticalCenter: parent.verticalCenter
+                text: menuItem.text
+                textFormat: Text.PlainText
+                font: menuItem.font
+                color: menuItem.foreground
+                elide: Text.ElideRight
+            }
+            Text {
+                id: menuShortcut
+                objectName: "menuActionShortcut"
+                anchors.right: parent.right
+                anchors.rightMargin: menuItem.arrowInset
+                anchors.verticalCenter: parent.verticalCenter
+                visible: menuItem.hasShortcutHint
+                text: menuItem.shortcutHint
+                textFormat: Text.PlainText
+                font: menuItem.font
+                color: menuItem.selectedSurface ? tokens.highlightedText : tokens.muted
+                opacity: tokens.highContrast || !menuItem.selectedSurface ? 1 : 0.72
+                horizontalAlignment: Text.AlignRight
+            }
         }
         background: Rectangle {
             radius: tokens.menuRadius - tokens.menuPadding
@@ -723,6 +765,7 @@ ApplicationWindow {
         }
     }
     component StyledMenu: Menu {
+        property bool actionColumns: false
         popupType: Popup.Window
         padding: tokens.menuPadding
         overlap: -2
@@ -804,6 +847,7 @@ ApplicationWindow {
     StyledMenu {
         id: itemContextMenu
         objectName: "itemContextMenu"
+        actionColumns: true
         parent: Overlay.overlay
         property string sourceBoardId: ""
         property string itemId: ""
@@ -869,6 +913,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "renameItemMenuItem"
+            menuIcon: "rename"
             text: qsTranslate("PanelItemEditor", "重命名")
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: root.requestItemEdit("rename", {
@@ -877,6 +922,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "editItemTextMenuItem"
+            menuIcon: "edit"
             text: qsTranslate("PanelItemEditor", "编辑正文")
             visible: root.textEditAvailable({contentType: itemContextMenu.contentType})
             height: visible ? implicitHeight : 0
@@ -887,6 +933,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "polishItemTextMenuItem"
+            menuIcon: "sparkles"
             text: qsTr("本地润色")
             visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
             height: visible ? implicitHeight : 0
@@ -902,6 +949,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "findRelatedItemsMenuItem"
+            menuIcon: "search"
             text: qsTr("查找相关条目")
             visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
             height: visible ? implicitHeight : 0
@@ -917,6 +965,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "editItemColorMenuItem"
+            menuIcon: "swatch"
             text: qsTranslate("PanelColorEditor", "编辑颜色")
             visible: itemContextMenu.contentType === 6
             height: visible ? implicitHeight : 0
@@ -930,6 +979,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "copyCleanLinkMenuItem"
+            menuIcon: "link"
             text: qsTr("复制干净链接")
             visible: itemContextMenu.contentType === 2
             height: visible ? implicitHeight : 0
@@ -938,6 +988,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "copyLinkMarkdownMenuItem"
+            menuIcon: "copy"
             text: qsTr("复制为 Markdown")
             visible: itemContextMenu.contentType === 2
             height: visible ? implicitHeight : 0
@@ -946,6 +997,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "copyLinkTitleMenuItem"
+            menuIcon: "text"
             text: qsTr("复制标题")
             visible: itemContextMenu.contentType === 2
             height: visible ? implicitHeight : 0
@@ -954,6 +1006,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "pasteLinkMarkdownMenuItem"
+            menuIcon: "clipboard"
             text: qsTr("粘贴为 Markdown")
             visible: itemContextMenu.contentType === 2
             height: visible ? implicitHeight : 0
@@ -962,6 +1015,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "rotateImageClockwiseMenuItem"
+            menuIcon: "rotateRight"
             text: qsTr("顺时针旋转 90°")
             visible: itemContextMenu.contentType === 3
             height: visible ? implicitHeight : 0
@@ -970,6 +1024,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "rotateImageCounterclockwiseMenuItem"
+            menuIcon: "rotateLeft"
             text: qsTr("逆时针旋转 90°")
             visible: itemContextMenu.contentType === 3
             height: visible ? implicitHeight : 0
@@ -978,6 +1033,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "flipImageHorizontalMenuItem"
+            menuIcon: "flipHorizontal"
             text: qsTr("水平翻转")
             visible: itemContextMenu.contentType === 3
             height: visible ? implicitHeight : 0
@@ -986,6 +1042,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "flipImageVerticalMenuItem"
+            menuIcon: "flipVertical"
             text: qsTr("垂直翻转")
             visible: itemContextMenu.contentType === 3
             height: visible ? implicitHeight : 0
@@ -995,6 +1052,7 @@ ApplicationWindow {
         StyledMenuItem {
             id: undoItemEditMenuItem
             objectName: "undoItemEditMenuItem"
+            menuIcon: "undo"
             text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑")
                 : itemContextMenu.contentType === 6 ? qsTr("撤销颜色编辑") : qsTr("撤销正文编辑")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
@@ -1008,6 +1066,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "saveItemToFileMenuItem"
+            menuIcon: "save"
             text: qsTr("保存到文件")
             visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 3
                 || itemContextMenu.contentType === 4
@@ -1025,6 +1084,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "recognizeImageTextMenuItem"
+            menuIcon: "scanText"
             text: qsTr("识别图片文字")
             visible: itemContextMenu.contentType === 3
             height: visible ? implicitHeight : 0
@@ -1038,6 +1098,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "expandedPreviewMenuItem"
+            menuIcon: "preview"
             text: qsTr("预览")
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: {
@@ -1051,6 +1112,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "addItemsToPasteStackMenuItem"
+            menuIcon: "stack"
             text: itemContextMenu.itemIds.length > 1
                 ? qsTr("加入 Paste Stack（%1 项）").arg(itemContextMenu.itemIds.length)
                 : qsTr("加入 Paste Stack")
@@ -1062,6 +1124,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "showSearchResultInBoard"
+            menuIcon: "pin"
             text: qsTr("前往来源看板")
             visible: itemContextMenu.globalResult
             height: visible ? implicitHeight : 0
@@ -1072,6 +1135,7 @@ ApplicationWindow {
         }
         StyledMenuItem {
             objectName: "showSearchResultInHistory"
+            menuIcon: "history"
             text: qsTr("前往历史记录")
             visible: root.hasSearchCriteria && panel.navigationBoards.some(function(board) {
                 return board.boardId === itemContextMenu.sourceBoardId
@@ -1092,6 +1156,7 @@ ApplicationWindow {
         StyledMenu {
             id: addItemToBoardMenu
             objectName: "addItemToBoardMenu"
+            actionColumns: true
             title: itemContextMenu.itemIds.length > 1
                 ? qsTr("加入到看板（%1 项）").arg(itemContextMenu.itemIds.length)
                 : qsTr("加入到看板")
@@ -1101,6 +1166,7 @@ ApplicationWindow {
                 delegate: StyledMenuItem {
                     required property var modelData
                     objectName: "addItemToBoardMenuItem:" + modelData.boardId
+                    menuIcon: "pin"
                     text: modelData.title
                     onTriggered: {
                         if (itemContextMenu.itemIds.length > 1)

@@ -11016,6 +11016,155 @@ private slots:
         QVERIFY(!editor->property("visible").toBool());
         window->hide();
     }
+    void quickItemMenuKeepsIconAndLabelColumns() {
+        QTest::failOnWarning(QRegularExpression(".*(Binding loop detected|ReferenceError|TypeError).*"));
+        auto *settings = MPasteSettings::getInst();
+        const auto originalTheme = settings->getThemeMode();
+        const auto restoreTheme = qScopeGuard([&] { settings->setThemeMode(originalTheme); });
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        for (const bool dark : {false, true}) {
+            settings->setThemeMode(dark ? MPasteSettings::ThemeDark : MPasteSettings::ThemeLight);
+            ClipboardBoardSession history("P04ar-menu-" + QUuid::createUuid().toString(QUuid::Id128));
+            QMimeData mime;
+            mime.setText("Synthetic menu sample");
+            mime.setHtml("<p>Synthetic <b>menu</b> sample</p>");
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName("menu-rich-item");
+            QVERIFY(history.appendLoaded(item));
+            QTemporaryDir metadata;
+            QVERIFY(metadata.isValid());
+            ClipboardApplication application({{"history", &history}}, &history, nullptr);
+            QuickPanelHost host(&application, nullptr, metadata.filePath("pinboards.json"));
+            QString error;
+            QVERIFY2(host.initialize(&error), qPrintable(error));
+            QVERIFY(host.createBoard(QStringLiteral("菜单目标看板"), "#8071BD"));
+            const QString targetId = host.navigationBoards().constLast().toMap().value("boardId").toString();
+            host.selectBoard("history");
+            host.showPanel();
+            const auto closePanel = qScopeGuard([&] { host.hidePanel(); });
+            auto *window = host.window();
+            auto *cards = visualItem(window->contentItem(), "clipList");
+            auto *menu = window->findChild<QObject *>("itemContextMenu");
+            auto *boardMenu = window->findChild<QObject *>("boardContextMenu");
+            QVERIFY(cards && menu && boardMenu);
+            QTRY_COMPARE(cards->property("count").toInt(), 1);
+            QQuickItem *card = nullptr;
+            QTRY_VERIFY((card = cards->property("currentItem").value<QQuickItem *>()));
+            clickQuickItem(window, card, Qt::RightButton);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QCOMPARE(menu->property("sourceBoardId").toString(), QString("history"));
+            QCOMPARE(menu->property("itemId").toString(), item.getName());
+            QVERIFY(!boardMenu->property("actionColumns").toBool());
+            const QMap<QString, QString> hints{{"renameItemMenuItem", ""},
+                {"editItemTextMenuItem", ""}, {"undoItemEditMenuItem", ""},
+                {"expandedPreviewMenuItem", ""}, {"saveItemToFileMenuItem", ""},
+                {"addItemsToPasteStackMenuItem", ""}};
+            QQuickWindow *menuWindow = nullptr;
+            QList<QQuickItem *> menuIcons;
+            qreal labelLeft = -1;
+            for (auto it = hints.cbegin(); it != hints.cend(); ++it) {
+                auto *action = window->findChild<QQuickItem *>(it.key());
+                QVERIFY(action && action->isVisible());
+                auto *content = action->property("contentItem").value<QQuickItem *>();
+                QVERIFY(content);
+                auto *icon = visualItem(content, "menuActionIcon");
+                auto *label = visualItem(content, "menuActionLabel");
+                auto *hint = visualItem(content, "menuActionShortcut");
+                QVERIFY(icon && label && hint && icon->isVisible() && label->isVisible());
+                menuIcons.append(icon);
+                menuWindow = action->window();
+                QVERIFY(menuWindow && menuWindow != window);
+                QVERIFY(!icon->property("name").toString().isEmpty());
+                const auto iconRect = icon->mapRectToItem(action, icon->boundingRect());
+                const auto labelRect = label->mapRectToItem(action, label->boundingRect());
+                QVERIFY(iconRect.right() + 8 <= labelRect.left());
+                QVERIFY(labelRect.width() + 0.5 >= label->implicitWidth());
+                if (labelLeft < 0) labelLeft = labelRect.left();
+                QVERIFY(qAbs(labelLeft - labelRect.left()) < 0.5);
+                QCOMPARE(hint->property("text").toString(), it.value());
+                QCOMPARE(hint->isVisible(), !it.value().isEmpty());
+                if (hint->isVisible()) {
+                    const auto hintRect = hint->mapRectToItem(action, hint->boundingRect());
+                    QVERIFY(labelRect.right() + 20 <= hintRect.left());
+                    QVERIFY(qAbs(hintRect.right() - (action->width()
+                        - action->property("rightPadding").toDouble())) < 0.5);
+                }
+            }
+            QImage menuFrame;
+            QString missingIcon;
+            const auto iconsPainted = [&] {
+                menuFrame = menuWindow->grabWindow();
+                if (menuFrame.isNull()) return false;
+                const qreal sx = qreal(menuFrame.width()) / menuWindow->width();
+                const qreal sy = qreal(menuFrame.height()) / menuWindow->height();
+                for (auto *icon : menuIcons) {
+                    const auto rect = icon->mapRectToScene(icon->boundingRect());
+                    const auto pixels = QRectF(rect.x() * sx, rect.y() * sy,
+                        rect.width() * sx, rect.height() * sy).toAlignedRect().intersected(menuFrame.rect());
+                    if (pixels.isEmpty()) return false;
+                    const auto background = menuFrame.pixelColor(pixels.left(), pixels.center().y());
+                    int inkPixels = 0;
+                    for (int y = pixels.top(); y <= pixels.bottom(); ++y)
+                        for (int x = pixels.left(); x <= pixels.right(); ++x) {
+                            const auto pixel = menuFrame.pixelColor(x, y);
+                            if (qAbs(pixel.red() - background.red())
+                                + qAbs(pixel.green() - background.green())
+                                + qAbs(pixel.blue() - background.blue()) > 60) ++inkPixels;
+                        }
+                    if (inkPixels < 10) {
+                        missingIcon = icon->property("name").toString();
+                        return false;
+                    }
+                }
+                return true;
+            };
+            QTRY_VERIFY2(iconsPainted(), qPrintable("Missing painted menu icon: " + missingIcon));
+            auto *edit = window->findChild<QQuickItem *>("editItemTextMenuItem");
+            auto *undo = window->findChild<QQuickItem *>("undoItemEditMenuItem");
+            QVERIFY(edit && undo && !undo->isEnabled());
+            QSignalSpy triggered(edit, SIGNAL(triggered()));
+            QVERIFY(triggered.isValid());
+            edit->forceActiveFocus();
+            QTRY_VERIFY(edit->property("highlighted").toBool());
+            auto *editIcon = visualItem(edit->property("contentItem").value<QQuickItem *>(), "menuActionIcon");
+            auto *tokens = window->property("presentationTokens").value<QObject *>();
+            QVERIFY(tokens && editIcon);
+            QCOMPARE(editIcon->property("color").value<QColor>(), tokens->property("highlightedText").value<QColor>());
+            const QString theme = dark ? "dark" : "light";
+            QTRY_VERIFY(iconsPainted());
+            QVERIFY(menuFrame.save(artifacts.filePath("p04ar-menu-" + theme + ".png")));
+            // The submenu heading is created by the parent menu delegate; inspect it
+            // after resolving the submenu object, then verify its arrow slot.
+            auto *submenu = window->findChild<QObject *>("addItemToBoardMenu");
+            QVERIFY(submenu);
+            QQuickItem *heading = nullptr;
+            for (auto *candidate : window->findChildren<QQuickItem *>()) {
+                const auto candidateSubmenu = candidate->property("subMenu").value<QObject *>();
+                if (candidateSubmenu && (candidateSubmenu == submenu
+                    || candidateSubmenu->objectName() == QStringLiteral("addItemToBoardMenu"))) {
+                    heading = candidate;
+                    break;
+                }
+            }
+            QVERIFY2(heading, "submenu delegate was not created");
+            auto *headingContent = heading->property("contentItem").value<QQuickItem *>();
+            auto *headingLabel = visualItem(headingContent, "menuActionLabel");
+            auto *arrow = heading->property("arrow").value<QQuickItem *>();
+            QVERIFY(headingLabel && arrow && arrow->isVisible());
+            QVERIFY(headingLabel->mapRectToItem(heading, headingLabel->boundingRect()).right()
+                + 7 <= arrow->x());
+            QVERIFY(QMetaObject::invokeMethod(submenu, "open"));
+            QTRY_VERIFY(submenu->property("opened").toBool());
+            auto *target = window->findChild<QQuickItem *>("addItemToBoardMenuItem:" + targetId);
+            QVERIFY(target && target->property("actionColumns").toBool());
+            QVERIFY(QMetaObject::invokeMethod(submenu, "close"));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            QCOMPARE(triggered.count(), 0);
+            QCOMPARE(history.resolve(item.getName()).getMimeData()->html(), mime.html());
+        }
+    }
     void quickFloatingSurfacesFitWorkAreaAndCloseWithPanel() {
         QTest::failOnWarning(QRegularExpression(".*Binding loop detected.*"));
         auto *settings = MPasteSettings::getInst();

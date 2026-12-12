@@ -3,9 +3,10 @@
 ## Paste 前端剩余差异（2026-12-12）
 
 - [x] P04aq｜富文本编辑气泡工具栏固定为常规 32 DIP/Compact 28 DIP，正文滚动区取得剩余高度；映射到气泡背景的正文起点与正高度断言通过，宿主分别断言常规/短窗头栏 32/28 DIP。Windows Quick Debug/Tests 增量构建 exit 0，源编辑器 11/0/0，浮层宿主契约 3/0/0；合成图与边界见 `docs/verification/p04aq-rich-text-editor-header.md`。L1 `1ae9a1b`。
-- [ ] P04ar｜卡片右键菜单按 Paste 参考补足左图标、中间操作名及右快捷键列；保持现有 action 身份、菜单次序和行为，只处理可见样式并覆盖真实 Windows 键位提示。
+- [x] P04ar｜卡片右键菜单按 Paste 参考补足左图标与中间操作名列；保持现有 action 身份、菜单次序和行为，只处理可见样式。快捷键提示列保留空白接口，避免暗示当前 Popup.Window 内尚未实现的行为；4 PASS / 0 FAIL / 0 SKIP，见 `docs/verification/p04ar-card-menu-columns.md`。
+- [ ] P04as｜让卡片右键菜单在独立 Popup.Window 中响应 F2、Ctrl+E、Ctrl+Z，并作用于右键捕获条目；Space 保持菜单原生当前项激活。验证真实菜单窗按键、多选右键目标及焦点恢复后，再显示有效快捷键提示。
 
-当前前端优先队列：P04ar 菜单三列样式；之后复核 P04aa 其余可拆分页面差异及 P14n 动效。背景磨砂效果遵循用户决定，后续只评估非 DWM Acrylic 方案，不继续当前 Acrylic 路线。
+当前前端优先队列：P04as 菜单快捷键行为（含 Popup.Window 焦点、捕获身份及 Space 原生激活语义）；之后复核 P04aa 其余可拆分页面差异及 P14n 动效。背景磨砂效果遵循用户决定，后续只评估非 DWM Acrylic 方案，不继续当前 Acrylic 路线。
 
 ## Paste 面板圆角材质原型（2026-12-12）
 
@@ -136,6 +137,7 @@ P04al 交接：同一入口加 `-WithoutAcrylic` 隐藏独立材质窗，二者�
 - [2026-12-11] P03y/P03z/P04ai/P15w 透明来源图标、实际就绪图标主题色与 Windows 单一圆角外沿，已安装日常 Quick Release → L1 `a8d3282`（交付记录回填 amend 前） | `docs/verification/p03y-p03z-p04ai-visual-feedback.md`；组件5/0/0、私有桌面宿主4/0/0、两组Verifier与干净Skeptic通过；安装哈希 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`，独立入口核对通过；DWM最终观感仍待目视。
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
+- [2026-12-12] P04ar 卡片菜单线图标与操作名列 → L1 `2ced3ef`（本次 amend 前） | `docs/verification/p04ar-card-menu-columns.md`；保留 action 顺序和身份，定向契约 4/0/0。与 Paste 的差异是右侧提示暂空，需 P04as 实现真实菜单窗键位后再显示。
 - [2026-12-11] P04af 普通浅色常规面板 alpha 由约 72% 降到约 62%，保留暖色 RGB 与主题门控 → L1 `c6cc602`（amend 前） | `docs/verification/p04af-acrylic-surface-opacity.md`；构建通过、契约目标断言通过，后续独立几何断言失败且与颜色无关；DWM Acrylic 未实机目视。
 - [2026-12-11] P03u Windows 来源图标从窗口消息/类及 EXE 资源统一取最大像素候选，历史轻载上限 128×128、Quick 按屏幕 DPR 请求 → L1 `cb063cd`（amend 前） | `docs/verification/p03u-source-icon-resolution.md`；最终隔离契约 4/0/0，离屏测试不等同物理 DPI 目视。
 - [2026-12-11] P15u Paste 面板七项样式收敛、Release/Quick 安装并切换桌面入口 → L1 `db82253`（amend 前） | `docs/verification/p15u-paste-panel-refresh.md`；安装 SHA-256 `5169153743FF3ED838267DB7D89675353261A4B2BF182E91E2777DB3950693A2`，旧版保留；DWM、物理 DPI 与真实热键未验收。

@@ -1,6 +1,6 @@
-// input: A toolbar/card icon name, color and DIP size.
-// output: Toolbar and card-type line icons without depending on a font or image file.
-// pos: Quick toolbar presentation; contains no commands or clipboard data.
+// input: A toolbar/card/menu icon name, color and DIP size.
+// output: Scalable toolbar, card-type and menu line icons without a font or image file.
+// pos: Quick presentation; contains no commands or clipboard data.
 // update: Keep qml/README.md in sync.
 import QtQuick
 
@@ -71,6 +71,70 @@ Canvas {
         } else if (name === "clipboard") {
             ctx.roundedRect(3, 3, 12, 13, 2, 2)
             ctx.roundedRect(6, 1, 6, 4, 1, 1)
+        } else if (name === "edit") {
+            ctx.moveTo(3, 15); ctx.lineTo(4, 11); ctx.lineTo(12, 3)
+            ctx.lineTo(15, 6); ctx.lineTo(7, 14); ctx.closePath()
+            ctx.moveTo(10.5, 4.5); ctx.lineTo(13.5, 7.5)
+        } else if (name === "rename") {
+            ctx.moveTo(11, 6); ctx.lineTo(3, 6); ctx.lineTo(3, 14); ctx.lineTo(14, 14)
+            ctx.lineTo(14, 11)
+            ctx.moveTo(10, 2); ctx.lineTo(16, 2)
+            ctx.moveTo(13, 2); ctx.lineTo(13, 10)
+            ctx.moveTo(10, 10); ctx.lineTo(16, 10)
+            ctx.moveTo(6, 10); ctx.lineTo(7, 10)
+        } else if (name === "undo") {
+            ctx.moveTo(6, 4); ctx.lineTo(2, 8); ctx.lineTo(6, 12)
+            ctx.moveTo(2, 8); ctx.lineTo(11, 8)
+            ctx.bezierCurveTo(17, 8, 17, 15, 11, 15)
+        } else if (name === "preview") {
+            ctx.moveTo(1.5, 9)
+            ctx.bezierCurveTo(5, 3, 13, 3, 16.5, 9)
+            ctx.bezierCurveTo(13, 15, 5, 15, 1.5, 9)
+            ctx.closePath()
+            ctx.moveTo(11.5, 9); ctx.arc(9, 9, 2.5, 0, 2 * Math.PI)
+        } else if (name === "copy") {
+            ctx.roundedRect(2, 5, 10, 11, 1.5, 1.5)
+            ctx.moveTo(6, 5); ctx.lineTo(6, 2); ctx.lineTo(15, 2)
+            ctx.lineTo(15, 12); ctx.lineTo(12, 12)
+        } else if (name === "save") {
+            ctx.moveTo(3, 2); ctx.lineTo(12, 2); ctx.lineTo(15, 5)
+            ctx.lineTo(15, 16); ctx.lineTo(3, 16); ctx.closePath()
+            ctx.rect(6, 2, 6, 5)
+            ctx.rect(6, 11, 6, 5)
+        } else if (name === "stack") {
+            ctx.moveTo(2, 6); ctx.lineTo(9, 2); ctx.lineTo(16, 6)
+            ctx.lineTo(9, 10); ctx.closePath()
+            ctx.moveTo(2, 10); ctx.lineTo(9, 14); ctx.lineTo(16, 10)
+            ctx.moveTo(2, 13); ctx.lineTo(9, 17); ctx.lineTo(16, 13)
+        } else if (name === "sparkles") {
+            ctx.moveTo(10, 2); ctx.lineTo(11.5, 6.5); ctx.lineTo(16, 8)
+            ctx.lineTo(11.5, 9.5); ctx.lineTo(10, 14); ctx.lineTo(8.5, 9.5)
+            ctx.lineTo(4, 8); ctx.lineTo(8.5, 6.5); ctx.closePath()
+            ctx.moveTo(3, 12); ctx.lineTo(3, 16)
+            ctx.moveTo(1, 14); ctx.lineTo(5, 14)
+        } else if (name === "scanText") {
+            ctx.moveTo(2, 6); ctx.lineTo(2, 2); ctx.lineTo(6, 2)
+            ctx.moveTo(12, 2); ctx.lineTo(16, 2); ctx.lineTo(16, 6)
+            ctx.moveTo(16, 12); ctx.lineTo(16, 16); ctx.lineTo(12, 16)
+            ctx.moveTo(6, 16); ctx.lineTo(2, 16); ctx.lineTo(2, 12)
+            ctx.moveTo(6, 6); ctx.lineTo(12, 6)
+            ctx.moveTo(9, 6); ctx.lineTo(9, 12)
+            ctx.moveTo(7, 12); ctx.lineTo(11, 12)
+        } else if (name === "rotateRight" || name === "rotateLeft") {
+            if (name === "rotateLeft") {
+                ctx.translate(18, 0)
+                ctx.scale(-1, 1)
+            }
+            ctx.arc(9, 10, 5.5, -Math.PI / 2, Math.PI)
+            ctx.moveTo(9, 1); ctx.lineTo(13, 4.5); ctx.lineTo(9, 8)
+        } else if (name === "flipHorizontal" || name === "flipVertical") {
+            if (name === "flipVertical") {
+                ctx.translate(18, 0)
+                ctx.rotate(Math.PI / 2)
+            }
+            ctx.moveTo(9, 2); ctx.lineTo(9, 16)
+            ctx.moveTo(2, 13); ctx.lineTo(6, 5); ctx.lineTo(6, 13); ctx.closePath()
+            ctx.moveTo(16, 13); ctx.lineTo(12, 5); ctx.lineTo(12, 13); ctx.closePath()
         }
         ctx.stroke()
     }

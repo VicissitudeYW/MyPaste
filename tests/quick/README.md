@@ -1,5 +1,7 @@
 # P02应用与Quick契约
 
+P04ar 的 `quickItemMenuKeepsIconAndLabelColumns` 通过真实合成富文本卡右键打开独立菜单窗，在浅深主题检查图标和文字列对齐；现有键位处理在菜单打开时不运行，所以不呈现看似可用的快捷键提示，也不改变按键派发。契约覆盖文字可见宽度、子菜单箭头留位并保存两张菜单截图。六行图标均需在实际帧中绘出像素，避免只检查 visible/name 而过早抓图。只读取展示与焦点状态，不触发编辑或复制；原有 `quickEditKeysUseStableItemTargets` 继续验证菜单 action 身份与操作行为，详见[菜单列记录](../../docs/verification/p04ar-card-menu-columns.md)。
+
 P04aq 在 `tst_itemEditorFocus.qml` 中核对常规 32 DIP、Compact 28 DIP 的编辑头栏，以及映射到气泡背景后的正文起点和有效滚动区高度；覆盖新建、纯文本、富文本和重命名可见性。宿主 `quickFloatingSurfacesFitWorkAreaAndCloseWithPanel` 同时检查普通及短工作区的头栏数值，继续覆盖分窗焦点与关闭行为，结果与浅深截图见[头栏几何记录](../../docs/verification/p04aq-rich-text-editor-header.md)。
 
 P04ae 从工具栏移除新建文本与 Paste Stack 按钮；看板加号保留。新建文本继续由看板右键菜单提供，Paste Stack 计数与队列管理也移至该菜单；卡片菜单继续负责入队。`tst_toolbarFocus.qml` 和 `tst_toolbarSearchWidth.qml` 覆盖尾部焦点、释放后的搜索/导航宽度及按钮缺席；宿主契约覆盖看板菜单打开队列对话框。
