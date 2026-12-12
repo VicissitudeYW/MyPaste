@@ -32,7 +32,7 @@
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
-- 用户要求尽快收尾并已授权 de-entropy 全局重构；本轮完成 DE01/DE02，旧前端切片保持暂停。重构分支 `codex/de-entropy`，验证根 `C:/Users/ADMIN/.codex/worktrees/mypaste-de-entropy/MyPaste`；下列旧项只作交接，不自动续做。
+- 用户要求尽快收尾并已授权 de-entropy 全局重构；DE01–DE03 已完成，旧前端切片保持暂停。当前 DE03 在 `codex/p01-windows-isolation` 主工作区单独提交；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
 - P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当次版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，当次桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
@@ -89,7 +89,7 @@
 
 - [x] DE01｜共享层单向依赖：模型、checked 看板操作和发布控制器归 app，声音/目录监听归 utils；迁完 Widgets/Quick/测试调用方并删除旧路径，构建时守卫 app 不依赖宿主目录。
 - [x] DE02｜Quick 检索状态所有权：内嵌搜索类提为独立模块，缓存/计时器/取消代次归同一对象；26个方法保持原逻辑，删除旧实现，宿主保留接口别名。
-- [ ] DE03｜构建与测试职责：14755行 ApplicationContracts 单 TU 仍需 MinGW big-obj；先按检索/发布/持久化/UI盘点共享夹具及入口，再拆分并核对注册/结果集合。目标重组及共享状态隔离先评估；本轮时间预算内不启动此片。
+- [x] DE03｜Quick application contracts 按七个责任域拆分实现，保留单个 QTest 类、172 个槽顺序、17 个 `_data` 配对、筛选和单一报告输出；移除不再需要的 MinGW big-obj 设置。Debug/Quick/tests 构建与七分区契约通过，单项 offscreen 设置几何断言仍有环境差异；见 `docs/verification/de-entropy.md`，L1 `9f2ee3d`。
 
 ## 前端复刻原型切片（2026-12-09）
 
@@ -124,6 +124,7 @@
 - P03t（2026-12-10）：系统记事本图通过根属性注入卡片，加载失败/类型图形持续兜底；审查中“未接通 URL”属误报，QuickPanelHost→Main.qml→卡片链已复核。沙箱内宿主契约的 Qt 临时目录无写权限，须走获准隔离执行路径复跑（5/0/0）；离屏截图只证明图标呈现，不证明桌面材质或 DPI。
 - DE01（2026-12-09）：共享模型/checked 操作/发布状态机归 app，声音/目录监听归 utils；构建时直接 include 守卫与14条正反探针防回流。Debug+Quick+tests、CTest3/3、35方法59/0通过，完整36方法与基线同75/2（两条菜单空焦点）；独立审查PASS，详见 `docs/verification/de-entropy.md`。
 - DE02（2026-12-09）：QuickBoardSearchFilter 独占检索条件、缓存、单在途取消状态和 SearchPeriod；宿主类型/常量别名不增加第二套状态。Debug0、35方法59/0、36方法与原基线逐条同75/2、CTest3/3及两组Verifier+干净Skeptic通过；Focused排除完整定位方法，原菜单焦点和DE03未解决，详见同一报告。
+- DE03（2026-12-13）：Quick application contracts 保持单一元对象和运行入口，172 个槽实现分成七个 TU；Debug/Quick/tests 构建通过且不需 big-obj，七分区 9/0/0，定向注册顺序与基线一致。当前 Qt 6.11.2 offscreen 下设置快捷键几何单项仍失败，未证明为拆分回归，详见 `docs/verification/de-entropy.md`；L1 `9f2ee3d`。
 - P04ab（2026-12-09）：Privacy 卡片使用页面专属暖色样式，应用排除仍用原逗号分隔读写和 editingFinished 保存；Quick Debug r2 exit0，两个既有设置契约 4/0/0。浅深原型图在 `build/p04ab/run-a00baa2c0ef54a7b8d7e6da8f5ec51a9/profile/artifacts/p04z-light-settings-page-3.png` 与对应 `p04z-dark-settings-page-3.png`；offscreen/software 只核对布局可见性，不代表真实 DPI 或逐像素验收。
 
 - 测试使用合成数据、独立 profile/TEMP、Hidden/offscreen/software 路径，结束只关闭本轮登记进程。禁止占屏、物理输入、触碰真实剪贴板、清空真实历史/配置，以及启动、退出或覆盖日常应用/根目录已有 `MPaste.exe`。

@@ -23,7 +23,7 @@ Windows parity work is tracked in [the approved design](docs/superpowers/specs/2
 
 Test builds provide `--mcp-sdk-host` with a fresh isolated profile for the official Python MCP SDK check. Setup and the focused client command are documented in [MCP isolated checks](tests/mcp/README.md). The [Windows Quick material preview](tools/windows/README.md) seeds its own synthetic profile before loading the normal window services.
 
-GNU MinGW test builds compile `tests/quick/ApplicationContracts.cpp` with `-Wa,-mbig-obj` so the Debug contract suite can exceed the ordinary PE/COFF section limit.
+GNU MinGW test builds split the Quick application contracts into responsibility-focused translation units while keeping one `ApplicationContracts` QTest registration; the split Debug build no longer needs `-Wa,-mbig-obj`.
 
 Windows readback diagnostics correlate unique synthetic text with each run/round/request, observe key and MIME consumption stages, and keep bounded metadata journals. Negative protocol and local Qt editor tests run in the existing receiver test target without injecting system input; clipboard observation there is metadata only. A controller enqueue result never substitutes for exact receiver text.
 

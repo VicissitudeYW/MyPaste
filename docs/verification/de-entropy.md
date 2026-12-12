@@ -37,6 +37,14 @@ $methods = (Get-Content build/de01-evidence/de01-focused/functions.txt -Raw).Tri
 
 comparison 将列表改为 `baseline/functions.txt` 并使用另一 Label；非零退出保留 `result.json`、`binary.sha256`、独立 profile 下 `artifacts/application-contracts.txt`，需核对实际失败集合。CTest 使用同一工具链与 offscreen/software 环境，仅选择 `^(application_boundary|runtime_profile|windows_paste_focus)$`，不运行 receiver。构建中的 Qt 弃用和窄化告警仍可见，本次没有将警告数量当作验收通过依据。
 
-## 剩余治理范围
+## DE03：Quick application contracts 翻译单元拆分
 
-DE03 保留为下一轮：`tests/quick/ApplicationContracts.cpp` 单翻译单元约14755行，MinGW 仍需 `-Wa,-mbig-obj`。应先按检索、发布、持久化与UI职责盘点夹具共享、测试入口和目标依赖，再拆分并逐方法核对注册/结果集合；新增目标、重编译次数和共享状态隔离需先评估。此次时间预算内闭环 DE01/DE02，不将巨型测试TU或旧原生焦点问题宣称已解决。
+基线为 Dream 提交 `f8b5c0f`。当时 `tests/quick/ApplicationContracts.cpp` 共 15,424 行；逐项盘点实际有 172 个槽，其中 17 个 `_data` 数据提供器。保留唯一 `ApplicationContracts : QObject`、元对象声明顺序、平台宏、一个 `QTest::qExec()`、原逗号筛选和 `application-contracts.txt` 输出，将槽实现按模型/OCR、Widgets/持久化、会话/发布、卡片、Quick 面板、交互/预览、搜索/编辑拆到七个翻译单元。共享 helper 集中于测试专用 `ApplicationContractsSupport.h`；局部历史夹具仍随相关槽使用。CMake 不再对巨型 TU 设置 `-Wa,-mbig-obj`。
+
+Windows Debug + Quick + tests 构建通过，包含 AUTOMOC、七个实现文件编译和最终链接，证明 MinGW 不再需要 big-obj。结构对照脚本临时比对基线和现状：172 个槽名及顺序相同、17 个数据提供器未变，所有实现唯一；脚本未入库。七个跨分区定向契约最终 9 passed / 0 failed / 0 skipped（含 init/cleanup），1,381 ms，结果位于 `build/dev/de03-contract-2990a1cd926c416a88841650343db343/artifacts/application-contracts.txt`。早一轮筛选中，`settingsShortcutTextRemainsFullyVisible` 因 Qt 6.11.2 Windows offscreen 下水平滚动条最大值为 94、而断言期望 0 而失败；替换该借测方法后目标分区全部通过。该单项当前环境差异未归因于本次拆分，也不宣称已有基线复现。仅构建 `application_boundary` 目标，未运行完整 CTest 或日常桌面验收。
+
+复核边界：同一 QTest 元对象使测试名称、发现顺序、精确筛选与结果文件保持原接口；不同 TU 的 helper 为匿名命名空间内联实现，避免跨文件共享可变状态。AUTOMOC 和 MinGW 构建均通过。测试输出仍含预期 offscreen 窗口 mask 警告；构建中有既存项目警告，本轮未扩展处理。
+
+## 后续治理范围
+
+DE01–DE03 已闭环。下一项尚无证据足够的代码边界；大型生产源文件大约 1,000–2,250 行且职责基本清晰，不能单凭长度继续拆分。继续全局降熵时应从依赖/状态所有权或重复实现中找可机械验证的候选，不把 `.superpowers` 中的手工 moc 输出及历史审查材料当成自动清理对象。

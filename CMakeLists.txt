@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 带共享层依赖守卫的 Qt 6 应用、本地 MCP bridge、可选 Quick 宿主、隔离回归与 Windows 便携包。
+# output: 带共享层依赖守卫的 Qt 6 应用、本地 MCP bridge、可选 Quick 宿主、分区隔离回归与 Windows 便携包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -220,15 +220,15 @@ if(MPASTE_BUILD_TESTS)
         "-DFIXTURE_ROOT=${CMAKE_CURRENT_BINARY_DIR}/boundary-fixture"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/architecture/application_boundary.cmake")
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    target_sources(${BIN_NAME} PRIVATE tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h
+    target_sources(${BIN_NAME} PRIVATE
+        tests/windows/FixtureSmoke.cpp tests/windows/FixtureSmoke.h
+        tests/quick/ApplicationContracts.cpp tests/quick/ApplicationContracts.h tests/quick/ApplicationContractsSupport.h
+        tests/quick/ApplicationContractsPersistence.cpp tests/quick/ApplicationContractsSession.cpp
+        tests/quick/ApplicationContractsCards.cpp tests/quick/ApplicationContractsPanel.cpp
+        tests/quick/ApplicationContractsInteraction.cpp tests/quick/ApplicationContractsSearch.cpp
         tests/quick/FixtureApplicationIcon.cpp tests/quick/FixtureApplicationIcon.h
         tests/mcp/LocalMcpContracts.cpp tests/mcp/LocalMcpContracts.h
         tests/writing/LocalWritingContracts.cpp tests/writing/LocalWritingContracts.h)
-    if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        # The Debug contract suite exceeds the ordinary PE/COFF section limit.
-        set_property(SOURCE tests/quick/ApplicationContracts.cpp APPEND PROPERTY
-            COMPILE_OPTIONS "-Wa,-mbig-obj")
-    endif()
     add_test(NAME application_contracts COMMAND ${BIN_NAME} --test-profile "${CMAKE_CURRENT_BINARY_DIR}/p02-contract-profile" --application-contracts)
     set_tests_properties(application_contracts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     target_link_libraries(${BIN_NAME} PRIVATE Qt6::Test)
