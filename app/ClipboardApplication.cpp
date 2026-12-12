@@ -232,8 +232,8 @@ void ClipboardApplication::setupSyncWatcher() {
     }
 
     syncWatcher_->setBoardServices(
-        clipboardWidget_ ? clipboardWidget_->boardServiceRef() : nullptr,
-        staredWidget_ ? staredWidget_->boardServiceRef() : nullptr);
+        clipboardWidget_ ? clipboardWidget_->service() : nullptr,
+        staredWidget_ ? staredWidget_->service() : nullptr);
 
     const QStringList categoryDirs = {
         QDir::cleanPath(rootDir + QDir::separator() + MPasteSettings::CLIPBOARD_CATEGORY_NAME),
@@ -386,7 +386,7 @@ void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId)
         return;
     }
 
-    ClipboardBoardService *service = clipboardWidget_->boardServiceRef();
+    ClipboardBoardService *service = clipboardWidget_->service();
     if (service && !service->isIndexReady() && !indexWaitOver_) {
         // Without the index a copy of something already saved looks new and
         // would be saved twice; hold captures in order until the index is in.
@@ -420,7 +420,7 @@ void ClipboardApplication::clipboardUpdated(const ClipboardItem &nItem, int wId)
         const ContentType ct = nItem.getContentType();
         if ((ct == Image || ct == Office)
             && MPasteSettings::getInst()->isAutoOcr()) {
-            auto *bs = clipboardWidget_->boardServiceRef();
+            auto *bs = clipboardWidget_->service();
             const QString fp = bs ? bs->filePathForName(nItem.getName()) : QString();
             const OcrService::Result cached = OcrService::readSidecar(fp);
             const bool cacheMatches = cached.contentFingerprint.isEmpty()
@@ -448,7 +448,7 @@ void ClipboardApplication::loadFromSaveDir() {
     }
     staredWidget_->loadFromSaveDirDeferred();
 
-    auto *starService = staredWidget_->boardServiceRef();
+    auto *starService = staredWidget_->service();
     if (starService) {
         connect(starService, &ClipboardBoardService::deferredLoadCompleted, this, [this]() {
             clipboardWidget_->setFavoriteFingerprints(staredWidget_->loadAllFingerprints());
@@ -943,7 +943,7 @@ bool ClipboardApplication::handleOcrRequest(ClipboardBoardSession *boardWidget, 
     lastOcrItem_ = item;
     // Check sidecar cache.
     if (!forceRefresh) {
-        auto *bs = boardWidget->boardServiceRef();
+        auto *bs = boardWidget->service();
         if (bs) {
             const QString fp = bs->filePathForName(item.getName());
             const OcrService::Result cached = OcrService::readSidecar(fp);

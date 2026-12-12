@@ -24,7 +24,7 @@ P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
 P12c 的 `ClipboardBoardSession::trimExpiredItemsChecked` 将服务的实际删除、失败、暂缓及 OCR 侧车清理失败结果传给调用者。服务通知可能同步触发 Widgets 分页模型重建，因此 session 在通知完成后重新按稳定条目名称查找并移除成功项。失败和暂缓只记录数量诊断，保留下一次正常采集清理的重试机会。置顶、收藏板与 `retainAfterHistoryExpiry` 继续由共享规则保护，旧 `trimExpiredItems` 返回实际删除路径。普通显式删除和取消收藏的删除失败一致性见上述 P12d 实施说明。
 
 - UiHostSelection：GUI/设置/IPC前校验--ui=widgets|quick，默认Widgets，缺Quick时明确拒绝。
-- ClipboardBoardSession：category的service/model所有者，共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。
+- ClipboardBoardSession：category的service/model所有者，通过 `service()` 暴露其唯一板服务访问器，并负责共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。
 - `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。纯文本编辑直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
 - `renameItem` 先精确命中完整索引并加载最新磁盘轻量元信息，支持尚未分页到模型的条目，保留最新 pinned/时间和原 MIME。checked 元信息 commit 成功后才更新存在的模型行并通知编辑。索引未完成、正在保存或来源变更时允许稍后重试，元信息重写仍沿既有同步磁盘路径。
 - `updateItemRichText` 编辑 Qt 富文本引擎支持的 HTML 语义，包括基础格式、段落、链接和表格。原条目须仅含 UTF-8 的 `text/html` 和可选 `text/plain`，同类格式的多份表示须一致。带私有正文 MIME、资源标签或资源 CSS 的条目返回拒绝原因。`itemEditDetails` 为符合条件的条目增加 `canEditRichText`、Qt 规范化后的 `html` 和十六进制 `editRevision`。提交接口接收原始 32 字节 SHA-256，版本来自磁盘中未经清理的完整 MIME 格式集合与载荷，覆盖样式、空白及 CF_HTML 头尾变化的冲突。当前模型须与磁盘原文或既有显示构造器产生的 CF_HTML 清理结果精确一致，以兼容已经物化的历史条目。

@@ -45,6 +45,12 @@ Windows Debug + Quick + tests 构建通过，包含 AUTOMOC、七个实现文件
 
 复核边界：同一 QTest 元对象使测试名称、发现顺序、精确筛选与结果文件保持原接口；不同 TU 的 helper 为匿名命名空间内联实现，避免跨文件共享可变状态。AUTOMOC 和 MinGW 构建均通过。测试输出仍含预期 offscreen 窗口 mask 警告；构建中有既存项目警告，本轮未扩展处理。
 
+## DE04：ClipboardBoardSession 唯一 service 访问器
+
+基线为 DE03 提交 `44c3a71`。`ClipboardBoardSession::service()` 与旧 `boardServiceRef()` 返回同一 `service_`，全库调用确认旧别名的实际调用方只有 `ClipboardApplication`；将其6处调用迁至 `service()` 后删除会话层别名。`ScrollItemsWidget::boardServiceRef()` 属于仍在使用的 Widgets 适配接口，保留其声明和调用方。`app/README.md` 同步记录会话层唯一访问器。
+
+全库 `rg boardServiceRef(` 复核后仅剩 `ScrollItemsWidget` 的声明及其宿主/测试调用；没有会话层别名引用。Windows Debug + Quick + tests 构建命令 `pwsh -NoProfile -File tools/windows/build.ps1 -WithTests -WithQuick -BuildDirectory build/dev` exit0，`MPaste` 与 `profile_tests` 均完成构建。该切片仅统一访问器名称，没有运行行为测试；`git diff --check` 通过。未运行完整 CTest、桌面验收或 Release 打包。
+
 ## 后续治理范围
 
-DE01–DE03 已闭环。下一项尚无证据足够的代码边界；大型生产源文件大约 1,000–2,250 行且职责基本清晰，不能单凭长度继续拆分。继续全局降熵时应从依赖/状态所有权或重复实现中找可机械验证的候选，不把 `.superpowers` 中的手工 moc 输出及历史审查材料当成自动清理对象。
+DE01–DE04 已闭环。下一候选是复核并移除 `QuickPanelHost` 对 `QuickBoardSearchFilter::SearchPeriod` 的兼容别名与常量转发；实施前重新确认全库调用边界，保留必要的 QML 整数语义。大型生产源文件约 1,000–2,250 行且职责基本清晰，不能单凭长度继续拆分；不把 `.superpowers` 中的手工 moc 输出及历史审查材料当成自动清理对象。

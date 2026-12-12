@@ -26,7 +26,6 @@ public:
     explicit ClipboardBoardSession(const QString &category,QObject *parent=nullptr);
     ClipboardBoardModel *model() const { return model_; }
     ClipboardBoardService *service() const { return service_; }
-    ClipboardBoardService *boardServiceRef() const { return service_; }
     QString getCategory() const { return service_->category(); }
     Q_INVOKABLE QString combinedPlainTextForItems(const QStringList &itemIds) const;
     QString createTextItem(const QString &text, const QString &alias, QString *errorMessage = nullptr);
