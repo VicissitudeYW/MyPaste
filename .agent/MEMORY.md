@@ -2,18 +2,17 @@
 
 ## Paste 前端剩余差异（2026-12-12）
 
-- [x] P04at｜Quick 主面板常规启动默认停用 Acrylic，不创建独立材质 HWND；保留圆角 QML 表面、原生区域和显隐/重建生命周期，旧材质仅作为显式隔离诊断保留。Windows Quick Debug/Tests 构建通过；私有桌面默认路径及显式诊断各 4/0/0，浅深/窄窗契约通过。未构建 Release 或更新桌面入口，详见 `docs/verification/p04at-default-no-acrylic.md`。
-- [x] P04aq｜富文本编辑气泡工具栏固定为常规 32 DIP/Compact 28 DIP，正文滚动区取得剩余高度；映射到气泡背景的正文起点与正高度断言通过，宿主分别断言常规/短窗头栏 32/28 DIP。Windows Quick Debug/Tests 增量构建 exit 0，源编辑器 11/0/0，浮层宿主契约 3/0/0；合成图与边界见 `docs/verification/p04aq-rich-text-editor-header.md`。L1 `1ae9a1b`。
-- [x] P04ar｜卡片右键菜单按 Paste 参考补足左图标与中间操作名列；保持现有 action 身份、菜单次序和行为，只处理可见样式。快捷键提示列保留空白接口，避免暗示当前 Popup.Window 内尚未实现的行为；4 PASS / 0 FAIL / 0 SKIP，见 `docs/verification/p04ar-card-menu-columns.md`。
-- [x] P04as｜卡片右键菜单的 F2、Ctrl+E、Ctrl+Z 作用于右键捕获条目，Space 保持菜单原生当前项激活。Debug/Quick Tests 构建通过，私有桌面两个定向契约 4/0/0；根因是契约把 `Qt::Key_F2` 存为 `int`，QTest 误发字符“1”，并且富文本夹具缺少磁盘持久化。未构建 Release 或更新桌面入口，详见 `docs/verification/p04as-menu-shortcuts-handoff.md`。L1 `9bb707e`。
-- [x] P04au｜对齐 Paste 搜索筛选栏：内容类型、来源和时间条件并入搜索胶囊及统一筛选浮层；窄窗通过真实 Tab 获焦时暂时扩大搜索胶囊，保证标签完整可见并保留输入空间。Windows Debug/Quick Tests 构建通过，窄窗宿主契约 3/0/0、筛选组件 9/0/0，`git diff --check` 通过；未生成 Release 或更新桌面快捷方式，详见 `docs/verification/p04au-search-filters.md`。L1 `b11715f`。
+- [x] P04at｜Quick 默认停用 Acrylic，保留圆角表面与显隐生命周期；Debug 定向契约通过，未更新 Release。详见 `docs/verification/p04at-default-no-acrylic.md`；L1 `29c77b6`。
+- [x] P04aq｜编辑气泡头栏固定为常规/Compact 32/28 DIP，正文区取得剩余高度；编辑器 11/0/0、宿主 3/0/0。详见 `docs/verification/p04aq-rich-text-editor-header.md`；L1 `fbcaf2d`。
+- [x] P04ar｜卡片菜单补齐图标与操作名列，保留动作身份和顺序；定向契约 4/0/0。详见 `docs/verification/p04ar-card-menu-columns.md`；L1 `8102172`。
+- [x] P04as｜菜单快捷键作用于捕获条目，Space 激活当前菜单项；定向契约 4/0/0。详见 `docs/verification/p04as-menu-shortcuts-handoff.md`；L1 `5aa350f`。
+- [x] P04au｜搜索胶囊整合类型、来源和时间筛选，窄窗 Tab 可完整揭示标签；宿主 3/0/0、组件 9/0/0。详见 `docs/verification/p04au-search-filters.md`；L1 `6be69de`。
 
 当前前端优先队列：之后复核 P04aa 其余可拆分页面差异及 P14n 动效。背景磨砂效果遵循用户决定，后续只评估非 DWM Acrylic 方案，不继续当前 Acrylic 路线。
 
 ### P04au 经验与交接（2026-12-13）
 
-- 首次窄窗宿主契约发现来源 chip 宽于 token 视口；仅横向滚动无法让该 chip 完整可见。现按真实 Tab 焦点计算标签宽度，临时扩大搜索胶囊并保留查询空间，再以真实 Tab 遍历验证；契约 3/0/0。
-- Debug/Quick Tests 构建通过；`tst_filterPalette.qml` 9/0/0，`git diff --check` 通过。证据及浅深/宽窄截图位于 `docs/verification/p04au-search-filters.md` 和独立 profile。没有生成 Release、更新桌面快捷方式或进行物理 DPI/原生材质验收。
+- 窄窗真实 Tab 暴露来源标签宽于固定视口的问题；现按焦点标签扩宽搜索胶囊并保留查询空间。宿主 3/0/0、组件 9/0/0；Debug 已验证，未生成 Release 或更新桌面入口。详见 `docs/verification/p04au-search-filters.md`。
 
 ### P04as 经验与交接（2026-12-13）
 
@@ -22,17 +21,11 @@
 
 ## Paste 面板圆角材质原型（2026-12-12）
 
-- [x] P04ak｜定位 r4 在透明的 Quick 内容窗上启用整窗 Acrylic；原型改由独立背景 HWND 使用内容窗同一物理圆角区域，并同步几何、显隐、层级与捕获偏好。Quick Debug/Tests 构建通过，原生圆角契约与离屏布局契约分别通过，四条预览样本准备读回成功。L1 `ba9061a`（amend 前）。
-- [x] P04al｜实机确认独立背景窗圆角内已有磨砂、角外仍有灰块。已从该 HWND 移除全窗 DWM 扩展帧，并为同一合成样例提供无 Acrylic 对照；修正后的隔离原生契约 4/0/0。用户确认 Acrylic 入口有直角灰块、`-WithoutAcrylic` 入口没有；该对照入口会隐藏整个 Acrylic HWND。L1 `12ac3f6`。
-- [x] P04am｜验证 Accent Acrylic 初始化是否覆盖预先设置的 HRGN：仅测试构建在材质初始化后强制重提交相同圆角区域；Quick Debug/Tests 增量构建通过，普通与探针环境的原生区域契约均 4/0/0。用户目视确认重提交后直角块仍在，排除“只需刷新 HRGN”路径。
-- [x] P04an｜验证 DWM System Acrylic 是否尊重背景窗的圆角 HRGN：已新增隔离 `-SystemBackdrop` 预览入口，使用 `DWMSBT_TRANSIENTWINDOW` 且与 Accent 互斥；Quick Debug/Tests 构建成功，系统材质模式下原生区域契约 4/0/0，DWM 初始化成功的隔离契约 4/0/0，三种对照参数互斥检查通过。用户刚才观察到预览仍有直角块，System Acrylic 候选被反驳；未更新日常 Release 或桌面快捷方式。
-- [x] P04ao｜加入保留背景 HWND 的 `-NoBackdrop` 判别对照：保持同一几何、HRGN、层级和捕获设置，只关闭材质后继续显示背景 HWND；Quick Debug/Tests 构建和隔离窗口契约通过，预览已打开。用户决定停止当前 Accent/System Acrylic 路线，因此不等待该对照的视觉结论，也不据此推断灰块来源。L1 `ffacd52`。
+- [x] P04ak–P04ao｜验证独立圆角背景 HWND、扩展帧移除、HRGN 重提交、System Backdrop 与 NoBackdrop 对照。原生契约通过，但用户目视确认 Accent 和 System Acrylic 仍出现直角块，决定停止当前 DWM Acrylic 路线。`-WithoutAcrylic` 会隐藏背景 HWND；`-NoBackdrop` 预览未形成目视结论。日常 Release/桌面入口未更新。完整诊断见 `docs/verification/p04ak-rounded-material-diagnosis.md`。
 
-当前交接：用户目视确认 Accent Acrylic、Accent 后重提交同一 HRGN、DWM System Acrylic 都仍有直角块，并决定停止当前 Acrylic 材质探索。`-WithoutAcrylic` 会隐藏整个背景 HWND；`-NoBackdrop` 保留 HWND 的预览虽已运行，但用户未给出结果，且当前不再需要据它判定来源。日常 Release 与桌面入口未更新，仍保持 r4。之后若继续 Paste 磨砂效果，新增 P04ap 评估由应用自绘/合成实现圆角背景，不复开当前 DWM Acrylic 试错，除非用户重新要求。详见 [诊断与验证](../docs/verification/p04ak-rounded-material-diagnosis.md)。
+后续若继续磨砂效果，仅评估非 DWM Acrylic 的自绘/合成路线，不重开当前 DWM 试错，除非用户重新要求。
 
 - [ ] P04ap｜后续评估非 DWM Acrylic 的圆角磨砂实现方案，先比较应用自绘/合成的可行性、性能和桌面采样边界，再决定是否制作原型；当前仅登记，不在本轮实施。
-
-P04al 交接：同一入口加 `-WithoutAcrylic` 隐藏独立材质窗，二者都使用临时 profile/TEMP，约十秒自动退出；两次均由用户主动运行以观察合成条纹。修正后的隔离 runner 在 `build/p04ak/run-targeted-windows.py` 中复用 `CreateProcessW` 并设置 `MPASTE_ACRYLIC_TEST_DESKTOP`，避免嵌套 QProcess 管道权限失败。未更新日常快捷方式。
 
 > 更新于 2026-12-11（P03y/P03z/P04ai 三项视觉反馈与 P15w 日常 Quick Release 交付）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
@@ -149,9 +142,9 @@ P04al 交接：同一入口加 `-WithoutAcrylic` 隐藏独立材质窗，二者�
 - [2026-12-11] P03y/P03z/P04ai/P15w 透明来源图标、实际就绪图标主题色与 Windows 单一圆角外沿，已安装日常 Quick Release → L1 `a8d3282`（交付记录回填 amend 前） | `docs/verification/p03y-p03z-p04ai-visual-feedback.md`；组件5/0/0、私有桌面宿主4/0/0、两组Verifier与干净Skeptic通过；安装哈希 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`，独立入口核对通过；DWM最终观感仍待目视。
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
-- [2026-12-12] P04ar 卡片菜单线图标与操作名列 → L1 `2ced3ef`（本次 amend 前） | `docs/verification/p04ar-card-menu-columns.md`；保留 action 顺序和身份，定向契约 4/0/0。与 Paste 的差异是右侧提示暂空，需 P04as 实现真实菜单窗键位后再显示。
-- [2026-12-13] P04au Paste 搜索筛选栏整合与窄窗焦点揭示 → L1 `b11715f` | `docs/verification/p04au-search-filters.md`；动态宽度保证焦点标签完整显示，宿主 3/0/0、组件 9/0/0；尚未更新桌面 Release。
-- [2026-12-12] P04at Windows Quick 常规路径停用 Acrylic，并保留显式隔离诊断 → L1 $short | `docs/verification/p04at-default-no-acrylic.md`；未涉及日常 Release 或桌面快捷方式。
+- [2026-12-12] P04ar 卡片菜单线图标与操作名列 → L1 `8102172` | `docs/verification/p04ar-card-menu-columns.md`；保留动作身份和顺序，定向契约 4/0/0。
+- [2026-12-13] P04au Paste 搜索筛选栏整合与窄窗焦点揭示 → L1 `6be69de` | `docs/verification/p04au-search-filters.md`；宿主 3/0/0、组件 9/0/0；尚未更新桌面 Release。
+- [2026-12-12] P04at Windows Quick 常规路径停用 Acrylic → L1 `29c77b6` | `docs/verification/p04at-default-no-acrylic.md`；未涉及日常 Release 或桌面快捷方式。
 - [2026-12-11] P04af 普通浅色常规面板 alpha 由约 72% 降到约 62%，保留暖色 RGB 与主题门控 → L1 `c6cc602`（amend 前） | `docs/verification/p04af-acrylic-surface-opacity.md`；构建通过、契约目标断言通过，后续独立几何断言失败且与颜色无关；DWM Acrylic 未实机目视。
 - [2026-12-11] P03u Windows 来源图标从窗口消息/类及 EXE 资源统一取最大像素候选，历史轻载上限 128×128、Quick 按屏幕 DPR 请求 → L1 `cb063cd`（amend 前） | `docs/verification/p03u-source-icon-resolution.md`；最终隔离契约 4/0/0，离屏测试不等同物理 DPI 目视。
 - [2026-12-11] P15u Paste 面板七项样式收敛、Release/Quick 安装并切换桌面入口 → L1 `db82253`（amend 前） | `docs/verification/p15u-paste-panel-refresh.md`；安装 SHA-256 `5169153743FF3ED838267DB7D89675353261A4B2BF182E91E2777DB3950693A2`，旧版保留；DWM、物理 DPI 与真实热键未验收。
@@ -195,5 +188,5 @@ P04al 交接：同一入口加 `-WithoutAcrylic` 隐藏独立材质窗，二者�
 
 ## 本次整理
 
-- [x] 2026-12-09 Dream：移出重复完成记录及过期“下一片”，刷新近期最终提交指针；保留阻塞、暂停、失败与验收边界，未启动重构。原 423 行完整记忆保留在 commit `b384730`，业务代码、原始报告和证据未改。L1 `915712c`（本次回填 amend 前整理提交）。
+- [x] 2026-12-13 Dream：压缩 P04ak–P04ao 重复诊断，统一 P04aq–P04au 的近期完成记录与最终 L1 指针；保留待验收队列、用户暂停决定和 Release 未交付边界。只读 `git log -n 15 --stat` 并编辑本文件，未改业务代码、报告或证据。
 
