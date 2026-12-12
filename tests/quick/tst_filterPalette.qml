@@ -9,7 +9,7 @@ import "../../qml" as Panel
 Control {
     id: fixture
     width: 640
-    height: 220
+    height: 320
     font.family: "Microsoft YaHei"
     font.pixelSize: 14
     palette.windowText: tokens.ink
@@ -19,7 +19,6 @@ Control {
     palette.button: tokens.control
     palette.highlight: tokens.accent
     palette.highlightedText: tokens.highContrast ? tokens.highlightedText : "#ffffff"
-    // ThemeManager supplies these normal window roles in the full application.
     palette.window: tokens.highContrast ? tokens.surface : tokens.dark ? "#151a22" : "#efefef"
     palette.toolTipBase: tokens.card
     palette.toolTipText: tokens.ink
@@ -32,20 +31,25 @@ Control {
         y: 20
         width: 620
         height: 28
-        controlHeight: 28
+        tokens: tokens
         typeOptions: [{label: "All types", value: 0}, {label: "Text", value: 1}]
         sourceOptions: [{label: "All sources", value: ""}, {label: "ScopeA", value: "ScopeA"}]
-        periodOptions: [{label: "Any time", value: 0}, {label: "Today", value: 1}]
+        periodOptions: [{label: "Any time", value: 0}, {label: "Today", value: 1},
+            {label: "Last 7 days", value: 2}]
         contentType: 0
         sourceApp: ""
         period: 0
         filtersActive: false
+        globalSearchEnabled: false
+        searchText: ""
+        searchFiltersAvailable: true
     }
     SignalSpy { id: changed; target: filters; signalName: "filtersChanged" }
+    SignalSpy { id: cleared; target: filters; signalName: "clearRequested" }
+    SignalSpy { id: globalChanged; target: filters; signalName: "globalSearchRequested" }
     TestCase {
         name: "FilterPaletteStates"
         when: windowShown
-        readonly property var boxNames: ["searchTypeFilter", "searchSourceFilter", "searchPeriodFilter"]
         readonly property var highContrastPalettes: [
             {active: true, window: "#f5e6a8", windowText: "#192e63", highlight: "#8d1839", highlightedText: "#fbf3c9"},
             {active: true, window: "#152a3d", windowText: "#f5e4a2", highlight: "#f1a96b", highlightedText: "#261330"}
@@ -62,31 +66,34 @@ Control {
             ]
         }
         function applyPalette(data) {
+            closePopup()
             tokens.dark = data.dark
             tokens.contrastPalette = data.contrast < 0 ? ({}) : highContrastPalettes[data.contrast]
-            // This guard lets the red contract execute the unmodified component.
-            if (typeof filters.highContrast !== "undefined") filters.highContrast = tokens.highContrast
-            for (let i = 0; i < boxNames.length; ++i) boxAt(i).currentIndex = 0
+            filters.contentType = 0
+            filters.sourceApp = ""
+            filters.period = 0
+            filters.filtersActive = false
+            filters.globalSearchEnabled = false
+            filters.popupPage = "menu"
             mouseMove(fixture, 630, 180)
             wait(30)
         }
-        function boxAt(index) {
-            const box = findChild(filters, boxNames[index])
-            verify(box !== null)
-            return box
-        }
-        function openWithKeyboard(box) {
-            box.forceActiveFocus(Qt.TabFocusReason)
-            tryVerify(function() { return box.activeFocus })
+        function popup() { return filters.popup }
+        function options() { return popup().contentItem }
+        function toggle() { return findChild(filters, "searchFiltersToggle") }
+        function row(index) { return options().itemAtIndex(index) }
+        function openWithKeyboard() {
+            toggle().forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Space)
-            tryCompare(box.popup, "visible", true)
-            box.popup.contentItem.forceLayout()
+            tryCompare(popup(), "visible", true)
+            tryVerify(function() { return options().activeFocus })
+            options().forceLayout()
             wait(20)
         }
-        function closeWithKeyboard(box) {
-            if (box.popup.visible) {
+        function closePopup() {
+            if (popup().visible) {
                 keyClick(Qt.Key_Escape)
-                tryCompare(box.popup, "visible", false)
+                tryCompare(popup(), "visible", false)
             }
         }
         function luminance(color) {
@@ -95,153 +102,168 @@ Control {
             }
             return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
         }
-        function ratio(first, second) {
+        function contrastRatio(first, second) {
             const a = luminance(first)
             const b = luminance(second)
             return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
         }
-        function rowBackground(box, row) {
-            return row.background.visible && row.background.color.a > 0
-                ? row.background.color : box.popup.background.color
-        }
-        function assertPair(box, row, state, highContrast, saveName) {
-            const foreground = row.contentItem.color
-            const background = rowBackground(box, row)
-            const contrast = ratio(foreground, background)
-            console.log("P03g", state, "foreground", foreground, "background", background, "contrast", contrast)
-            verify(contrast >= 4.5, state + " contrast=" + contrast)
-            compare(row.contentItem.textFormat, Text.PlainText)
-            if (row.background.visible) {
-                let frame
-                const point = row.mapToItem(fixture.parent, row.width - 4, row.height / 2)
-                tryVerify(function() {
-                    frame = grabImage(fixture.parent)
-                    return Qt.colorEqual(frame.pixel(Math.round(point.x), Math.round(point.y)), background)
-                }, 1000, state + " actual background frame")
-                const textOrigin = row.contentItem.mapToItem(fixture.parent, 0, 0)
-                let inkPixels = 0
-                for (let y = Math.ceil(textOrigin.y); y < textOrigin.y + row.contentItem.height; ++y) {
-                    for (let x = Math.ceil(textOrigin.x); x < textOrigin.x + row.contentItem.width; ++x) {
-                        const pixel = frame.pixel(x, y)
-                        const inkDistance = Math.pow(pixel.r - foreground.r, 2)
-                            + Math.pow(pixel.g - foreground.g, 2) + Math.pow(pixel.b - foreground.b, 2)
-                        const backgroundDistance = Math.pow(pixel.r - background.r, 2)
-                            + Math.pow(pixel.g - background.g, 2) + Math.pow(pixel.b - background.b, 2)
-                        if (pixel.a > 0.9 && inkDistance < backgroundDistance) ++inkPixels
-                    }
-                }
-                verify(inkPixels >= 2, state + " actual text frame")
-                if (saveName) frame.save(saveName)
+        function textItem(delegate) {
+            const children = delegate.contentItem.children
+            for (let index = 0; index < children.length; ++index) {
+                if (children[index].text !== undefined) return children[index]
             }
+            return null
+        }
+        function rowBackground(delegate) {
+            const surface = popup().background.color
+            const window = fixture.palette.window
+            const base = surface.a === 1 ? surface : Qt.rgba(
+                surface.r * surface.a + window.r * (1 - surface.a),
+                surface.g * surface.a + window.g * (1 - surface.a),
+                surface.b * surface.a + window.b * (1 - surface.a), 1)
+            const foreground = delegate.background.color
+            if (!delegate.background.visible || foreground.a === 0) return base
+            if (foreground.a === 1) return foreground
+            return Qt.rgba(foreground.r * foreground.a + base.r * (1 - foreground.a),
+                foreground.g * foreground.a + base.g * (1 - foreground.a),
+                foreground.b * foreground.a + base.b * (1 - foreground.a), 1)
+        }
+        function assertRow(delegate, state, highContrast) {
+            verify(delegate !== null)
+            const text = textItem(delegate)
+            verify(text !== null)
+            compare(text.textFormat, Text.PlainText)
+            const foreground = text.color
+            const background = rowBackground(delegate)
+            const emphasized = delegate.enabled && (delegate.highlighted || delegate.down || delegate.visualFocus)
             if (highContrast) {
-                const emphasized = row.enabled && (row.highlighted || row.down || row.visualFocus)
                 compare(foreground, emphasized ? tokens.highlightedText : tokens.ink)
                 compare(background, emphasized ? tokens.accent : tokens.card)
             }
+            const ratio = contrastRatio(foreground, background)
+            verify(ratio >= 4.5, state + " contrast=" + ratio)
+            const point = delegate.mapToItem(fixture.parent, delegate.width - 4, delegate.height / 2)
+            let frame
+            tryVerify(function() {
+                frame = grabImage(fixture.parent)
+                const pixel = frame.pixel(Math.round(point.x), Math.round(point.y))
+                return Math.abs(pixel.r - background.r) < 0.02
+                    && Math.abs(pixel.g - background.g) < 0.02
+                    && Math.abs(pixel.b - background.b) < 0.02
+            }, 1000, state + " rendered background")
+            const textOrigin = text.mapToItem(fixture.parent, 0, 0)
+            let inkPixels = 0
+            for (let y = Math.ceil(textOrigin.y); y < textOrigin.y + text.height; ++y) {
+                for (let x = Math.ceil(textOrigin.x); x < textOrigin.x + text.width; ++x) {
+                    const pixel = frame.pixel(x, y)
+                    const inkDistance = Math.pow(pixel.r - foreground.r, 2)
+                        + Math.pow(pixel.g - foreground.g, 2) + Math.pow(pixel.b - foreground.b, 2)
+                    const backgroundDistance = Math.pow(pixel.r - background.r, 2)
+                        + Math.pow(pixel.g - background.g, 2) + Math.pow(pixel.b - background.b, 2)
+                    if (pixel.a > 0.9 && inkDistance < backgroundDistance) ++inkPixels
+                }
+            }
+            verify(inkPixels >= 2, state + " rendered text")
         }
         function cleanup() {
-            for (let i = 0; i < boxNames.length; ++i) {
-                const box = boxAt(i)
-                box.enabled = true
-                const list = box.popup.contentItem
-                for (let row = 0; row < list.count; ++row) {
-                    const item = list.itemAtIndex(row)
-                    if (item) item.enabled = true
-                }
-                box.popup.close()
-            }
+            closePopup()
             tokens.contrastPalette = ({})
-            if (typeof filters.highContrast !== "undefined") filters.highContrast = false
+            filters.contentType = 0
+            filters.sourceApp = ""
+            filters.period = 0
+            filters.filtersActive = false
+            filters.globalSearchEnabled = false
             changed.clear()
+            cleared.clear()
+            globalChanged.clear()
         }
-        function test_highlightedContrast_data() { return rows() }
-        function test_highlightedContrast(data) {
+        function test_filterMenuRowsUseReadableSystemColors_data() { return rows() }
+        function test_filterMenuRowsUseReadableSystemColors(data) {
             applyPalette(data)
-            for (let i = 0; i < boxNames.length; ++i) {
-                const box = boxAt(i)
-                openWithKeyboard(box)
-                const row = box.popup.contentItem.itemAtIndex(0)
-                verify(row !== null)
-                verify(row.highlighted)
-                assertPair(box, row, "highlighted", tokens.highContrast,
-                    "p03g-" + data.tag + "-filter-" + i + ".png")
-                closeWithKeyboard(box)
-            }
+            const highContrast = tokens.highContrast
+            openWithKeyboard()
+            compare(options().count, 7)
+            compare(row(0).objectName, "searchFilterOption:period:0")
+            compare(row(1).objectName, "searchFilterOption:period:1")
+            compare(row(5).objectName, "globalSearchToggle")
+            verify(!row(6).enabled)
+            for (let index = 0; index < options().count; ++index)
+                assertRow(row(index), data.tag + " menu option " + index, highContrast)
+
+            compare(options().currentIndex, 0)
+            keyClick(Qt.Key_Down)
+            tryCompare(options(), "currentIndex", 1)
+            assertRow(row(1), data.tag + " highlighted", highContrast)
+            keyClick(Qt.Key_Return)
+            tryCompare(popup(), "visible", false)
+            tryCompare(changed, "count", 1)
+            compare(changed.signalArguments[0][2], 1)
+            compare(filters.period, 0)
+
+            openWithKeyboard()
+            const typePage = row(3)
+            compare(typePage.objectName, "searchFilterOption:typePage:3")
+            verify(typePage !== null)
+            mousePress(typePage, typePage.width / 2, typePage.height / 2)
+            tryCompare(typePage, "down", true)
+            assertRow(typePage, data.tag + " pressed", highContrast)
+            mouseRelease(typePage, typePage.width / 2, typePage.height / 2)
+            tryCompare(filters, "popupPage", "type")
+            const textOption = row(2)
+            compare(textOption.objectName, "searchFilterOption:type:2")
+            mouseClick(textOption, textOption.width / 2, textOption.height / 2)
+            tryCompare(popup(), "visible", false)
+            tryCompare(changed, "count", 2)
+            compare(changed.signalArguments[1][0], 1)
+
+            filters.filtersActive = true
+            openWithKeyboard()
+            const clearOption = row(6)
+            compare(clearOption.objectName, "searchFilterOption:clearFilters:6")
+            verify(clearOption !== null && clearOption.enabled)
+            mouseClick(clearOption, clearOption.width / 2, clearOption.height / 2)
+            tryCompare(popup(), "visible", false)
+            tryCompare(cleared, "count", 1)
+            filters.filtersActive = false
+            openWithKeyboard()
+            const disabledClear = row(6)
+            compare(disabledClear.objectName, "searchFilterOption:clearFilters:6")
+            verify(disabledClear !== null && !disabledClear.enabled)
+            assertRow(disabledClear, data.tag + " disabled", highContrast)
+            const previousClearCount = cleared.count
+            mouseClick(disabledClear, disabledClear.width / 2, disabledClear.height / 2)
+            compare(cleared.count, previousClearCount)
+
+            const globalOption = row(5)
+            verify(globalOption !== null)
+            mouseClick(globalOption, globalOption.width / 2, globalOption.height / 2)
+            tryCompare(globalChanged, "count", 1)
+            compare(globalChanged.signalArguments[0][0], true)
         }
-        function test_normalPressedAndDisabled_data() { return rows() }
-        function test_normalPressedAndDisabled(data) {
-            applyPalette(data)
-            for (let i = 0; i < boxNames.length; ++i) {
-                const box = boxAt(i)
-                changed.clear()
-                mousePress(box, box.width / 2, box.height / 2)
-                tryCompare(box, "down", true)
-                if (tokens.highContrast) {
-                    compare(box.contentItem.color, tokens.highlightedText)
-                    compare(box.background.color, tokens.accent)
-                    compare(box.indicator.color, tokens.highlightedText)
-                    verify(ratio(box.contentItem.color, box.background.color) >= 4.5)
-                }
-                mouseRelease(box, box.width / 2, box.height / 2)
-                closeWithKeyboard(box)
-                mouseMove(fixture, 630, 180)
-                openWithKeyboard(box)
-                const list = box.popup.contentItem
-                const first = list.itemAtIndex(0)
-                const second = list.itemAtIndex(1)
-                verify(first !== null && second !== null)
-                verify(!second.highlighted)
-                assertPair(box, second, "ordinary", tokens.highContrast)
-                keyClick(Qt.Key_Down)
-                tryCompare(box, "highlightedIndex", 1)
-                mousePress(second, second.width / 2, second.height / 2)
-                tryCompare(second, "down", true)
-                assertPair(box, second, "pressed", tokens.highContrast)
-                mouseRelease(second, second.width / 2, second.height / 2)
-                tryCompare(changed, "count", 1)
-                tryCompare(box.popup, "visible", false)
-                openWithKeyboard(box)
-                const disabled = box.popup.contentItem.itemAtIndex(box.highlightedIndex)
-                verify(disabled !== null)
-                disabled.enabled = false
-                assertPair(box, disabled, "disabled-option", tokens.highContrast)
-                const previousCount = changed.count
-                mouseClick(disabled, disabled.width / 2, disabled.height / 2)
-                compare(changed.count, previousCount)
-                disabled.enabled = true
-                closeWithKeyboard(box)
-                box.enabled = false
-                mouseClick(box, box.width / 2, box.height / 2)
-                compare(box.popup.visible, false)
-                compare(changed.count, previousCount)
-                if (tokens.highContrast) {
-                    compare(box.contentItem.color, tokens.ink)
-                    compare(box.background.color, tokens.control)
-                    verify(ratio(box.contentItem.color, box.background.color) >= 4.5)
-                }
-                box.enabled = true
-            }
-        }
-        function test_contrastToggleRestoresBasicDefaults_data() {
-            return rows().filter(function(data) { return data.contrast >= 0 })
-        }
-        function test_contrastToggleRestoresBasicDefaults(data) {
-            applyPalette({dark: data.dark, contrast: -1})
-            const originals = []
-            for (let i = 0; i < boxNames.length; ++i) {
-                const box = boxAt(i)
-                originals.push({background: box.background.color, borderColor: box.background.border.color,
-                    borderWidth: box.background.border.width, indicator: box.indicator.color})
-            }
-            applyPalette(data)
-            applyPalette({dark: data.dark, contrast: -1})
-            for (let i = 0; i < boxNames.length; ++i) {
-                const box = boxAt(i)
-                compare(box.background.color, originals[i].background)
-                compare(box.background.border.color, originals[i].borderColor)
-                compare(box.background.border.width, originals[i].borderWidth)
-                compare(box.indicator.color, originals[i].indicator)
-            }
+        function test_selectedOptionsExposeAccessibleCheckedState() {
+            filters.period = 1
+            openWithKeyboard()
+            const selectedPeriod = row(1)
+            verify(selectedPeriod.checkable)
+            verify(selectedPeriod.checked)
+            compare(selectedPeriod.Accessible.selected, true)
+            closePopup()
+
+            filters.inputPending = true
+            const filterButton = findChild(filters, "searchFiltersToggle")
+            verify(filterButton !== null)
+            verify(!filterButton.enabled)
+            filters.contentType = 1
+            const typeChip = findChild(filters, "searchTypeFilter")
+            verify(typeChip !== null)
+            verify(!typeChip.enabled)
+            mouseClick(filterButton, filterButton.width / 2, filterButton.height / 2)
+            compare(popup().visible, false)
+            verify(!filters.openPopup("menu"))
+            compare(popup().visible, false)
+            filters.inputPending = false
+            filters.contentType = 0
+            filters.period = 0
         }
     }
 }

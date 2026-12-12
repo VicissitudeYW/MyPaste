@@ -13,10 +13,22 @@ Item {
     required property var tokens
     property bool searchRequested: false
     readonly property bool searchExpanded: searchRequested || search.text.length > 0
-        || search.preeditText.length > 0 || search.inputMethodComposing
+        || search.preeditText.length > 0 || search.inputMethodComposing || filters.filtersActive
+        || filters.globalSearchEnabled
     readonly property bool inputMethodComposing: search.inputMethodComposing
     readonly property bool selectionInputPending: search.inputMethodComposing || search.preeditText.length > 0
     readonly property string searchText: search.text
+    readonly property bool searchFiltersPopupOpen: filters.popupOpen
+    readonly property var activeSourceOptions: sourceOptions
+    property bool searchFiltersAvailable: false
+    property var typeOptions: []
+    property var sourceOptions: []
+    property var periodOptions: []
+    property int contentType: 0
+    property string sourceApp: ""
+    property int period: 0
+    property bool filtersActive: false
+    property bool globalSearchEnabled: false
     readonly property string selectedBoardTitle: {
         for (let i = 0; i < navigationBoards.length; ++i)
             if (navigationBoards[i].boardId === selectedBoard) return navigationBoards[i].title
@@ -39,9 +51,12 @@ Item {
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
         + (selectedBoardKind === "history" ? toolbar.iconSize : boardDotSize) + 2
-    readonly property real searchMinimumWidth: search.text.length > 0
-        || search.preeditText.length > 0 || search.inputMethodComposing
-        ? search.leftPadding + search.rightPadding + toolbar.tokens.toolbarIconSize
+    readonly property real searchMinimumWidth: searchExpanded
+        ? Math.min(tokens.searchMaximumWidth, Math.max(toolbar.pillHeight,
+            toolbar.pillHeight + filters.trailingInset + 32
+                + (filters.activeTokenCount > 0 ? 34 : 0),
+            filters.tokenStart + filters.focusedTokenWidth
+                + filters.trailingInset + filters.minimumQuerySpace))
         : toolbar.pillHeight
     readonly property real searchWidth: searchExpanded
         ? Math.max(searchMinimumWidth, Math.min(tokens.searchMaximumWidth, width * 0.43,
@@ -54,6 +69,11 @@ Item {
     signal boardSelected(string boardId)
     signal searchCommitted(string text)
     signal searchReturnRequested(string text)
+    signal filtersChanged(int contentType, string sourceApp, int period)
+    signal clearSearchFiltersRequested()
+    signal sourceOptionsRequested()
+    signal globalSearchRequested(bool enabled)
+    signal searchExpansionRequested()
     signal pasteRequested(bool plainText)
     signal moveToCards()
     signal createBoardRequested()
@@ -63,6 +83,7 @@ Item {
 
     function forceSearchFocus() { search.forceActiveFocus() }
     function clearSearch() { search.clear(); searchCommitted(""); search.forceActiveFocus() }
+    function refreshSourceOptions() { sourceOptionsRequested() }
     function revealCurrentBoard() {
         // Deferred layout changes must not scroll back away from Tab focus.
         for (let i = 0; i < navigationBoards.length; ++i) {
@@ -108,8 +129,8 @@ Item {
             placeholderTextColor: toolbar.tokens.muted
             selectByMouse: true
             focus: true
-            leftPadding: toolbar.pillHeight
-            rightPadding: clearSearch.visible ? clearSearch.width + 4 : 8
+            leftPadding: filters.textInputInset
+            rightPadding: filters.trailingInset + 2
             topPadding: 0
             bottomPadding: 0
             cursorVisible: activeFocus && toolbar.searchExpanded
@@ -132,6 +153,32 @@ Item {
                 size: toolbar.iconSize
                 color: toolbar.tokens.ink
                 name: "search"
+            }
+            PanelSearchFilters {
+                id: filters
+                objectName: "searchFilters"
+                anchors.fill: parent
+                tokens: toolbar.tokens
+                typeOptions: toolbar.typeOptions
+                sourceOptions: toolbar.sourceOptions
+                periodOptions: toolbar.periodOptions
+                contentType: toolbar.contentType
+                sourceApp: toolbar.sourceApp
+                period: toolbar.period
+                filtersActive: toolbar.filtersActive
+                globalSearchEnabled: toolbar.globalSearchEnabled
+                searchFiltersAvailable: toolbar.searchFiltersAvailable
+                inputPending: toolbar.selectionInputPending
+                expanded: toolbar.searchExpanded
+                searchText: search.text
+                onFiltersChanged: function(type, app, periodValue) {
+                    toolbar.filtersChanged(type, app, periodValue)
+                }
+                onClearRequested: toolbar.clearSearchFiltersRequested()
+                onClearSearchRequested: toolbar.clearSearch()
+                onSourceOptionsRequested: toolbar.sourceOptionsRequested()
+                onGlobalSearchRequested: function(enabled) { toolbar.globalSearchRequested(enabled) }
+                onSearchExpansionRequested: toolbar.searchExpansionRequested()
             }
             TapHandler {
                 onTapped: { toolbar.searchRequested = true; toolbar.forceSearchFocus() }
@@ -160,11 +207,11 @@ Item {
                 id: clearSearch
                 objectName: "clearSearchButton"
                 anchors.right: parent.right
-                anchors.rightMargin: 2
+                anchors.rightMargin: filters.actionSize + 4
                 anchors.verticalCenter: parent.verticalCenter
                 width: 28
                 height: 28
-                visible: search.text.length > 0
+                visible: search.text.length > 0 && toolbar.searchExpanded
                 enabled: !search.inputMethodComposing
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true

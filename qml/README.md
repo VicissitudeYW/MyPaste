@@ -96,9 +96,9 @@ P03d 使用 `PanelTokens.disabledOpacity` 将搜索组词期间已禁用的清�
 
 P14j 的 `ClipboardCard` 为选中边框宽度、选中边框颜色和悬停遮罩颜色使用独立可控动画。`motionEnabled` 关闭时，各动画先 `stop()` 再立即写入当前终态。开启时先同步目标值再启动，三处均沿用 100 ms。选中、多选、悬停及主题仍由原状态计算目标，初始化直接呈现终态。独立契约覆盖与运行方式见 [P14j 验证](../docs/verification/p14j-card-motion-preference.md)。
 
-PanelScrollBar.qml 与 PanelScrollIndicator.qml 继承 Basic 的内容项、palette、高对比背景和输入处理，替换内容项的透明度状态管理。motionEnabled 默认关闭，关闭时立即达到当前显隐终态，开启动效时沿用 450 ms 暂停及 200 ms 淡出。偏好在暂停或淡出期间关闭会停止独立动画组，后续 active、AlwaysOn 和 size 变化继续重新计算透明度。卡片纵向滚动、主列表横向滚动与正文五处 PanelScrollView 共享 PanelTokens.motionEnabled。PanelScrollView 保留 Basic 附加滚动条的定位、联动和水平禁用策略。筛选组件接收 Main 的偏好，横向筛选视口与三个 ComboBox 弹出列表分别复用水平和纵向 PanelScrollIndicator。
+PanelScrollBar.qml 与 PanelScrollIndicator.qml 继承 Basic 的内容项、palette、高对比背景和输入处理，替换内容项的透明度状态管理。motionEnabled 默认关闭，关闭时立即达到当前显隐终态，开启动效时沿用 450 ms 暂停及 200 ms 淡出。偏好在暂停或淡出期间关闭会停止独立动画组，后续 active、AlwaysOn 和 size 变化继续重新计算透明度。卡片纵向滚动、主列表横向滚动与正文五处 PanelScrollView 共享 PanelTokens.motionEnabled。PanelScrollView 保留 Basic 附加滚动条的定位、联动和水平禁用策略。搜索条件标签的横向视口与统一筛选弹出列表分别复用 PanelScrollIndicator。
 
-P03e 的 PanelSearchFilters 在既有 controlHeight 内使用单行横向 Flickable，三个筛选框以原有 120 DIP 首选宽度作为最低宽度，宽窗口继续限制每框最多 170 DIP，清除筛选保留按钮隐式宽度。Tab 与反向 Tab 进入控件时只滚动到完整可见的位置，视口或内容宽度变化后继续揭示当前焦点。弹出列表按滚动后的视口位置约束左右边界，宽度沿用视口宽度与至少 170 DIP 期望宽度的较小值。框内文字由 Control 分配已有内边距，Text 保留 PlainText 与右侧省略。
+P04au 将内容类型、来源应用和时间范围条件统一收进搜索胶囊：已选条件显示为可横向滚动的短标签，查询文本保留最小输入宽度；右侧筛选按钮打开同一个轻量浮层。浮层首层列出时间范围、类型/来源子页、跨看板搜索及清除筛选，类型和来源选择后回到卡片列表，不再占用独立整行。查询、结果筛选与跨看板逻辑仍由宿主现有属性和方法负责，组件只提交筛选意图；弹出列表边界约束在面板内，键盘 Escape 关闭并把焦点交还筛选按钮。
 
 面板取消旧320×300最小尺寸，小工作区由宿主约束。P02f曾采用全宽端点布局；按P02f2截图反馈，工具栏当前恢复整组居中，并在名称宽度超过窄屏余量时保留导航滚动。268×168搜索展开后的末项仍由真实窗口滚轮及点击保证可达，详见[P02f2验证](../docs/verification/p02f2-toolbar-centered-labels.md)。卡片保留横向列表，卡片内容使用纵向Flickable；短高度时缩减内边距和底部预留，正文/预览可滚入视口，类型和相对时间固定在头部；正常高度仍填满卡片。QWindow尺寸与Quick内容布局异步更新，合成截图等待实际surface边界后保存。
 
@@ -124,7 +124,7 @@ P14i 在图片就绪且原图读取结束后启用缩放与拖动。原图读取
 
 收藏或 Pinboard 的匹配结果还提供“前往历史记录”。宿主先核对同 ID 历史条目的内容指纹，再按指纹寻找实际历史 ID。成功后清除查询、筛选和多选，切到历史并定位卡片。历史仍在后台载入时可稍后重试，缺失或只有同名不同内容时显示状态并保留当前搜索与选择。
 
-展开搜索区后，可通过“筛选”组合内容类型、来源应用和复制日期。来源应用取自当前搜索范围已加载的条目。近七天按本地日历计算，包含今天及此前六天。
+展开搜索区后，筛选按钮可组合内容类型、来源应用和复制日期；来源应用取自当前搜索范围已加载的条目。近七天按本地日历计算，包含今天及此前六天。
 
 卡片ListView持有键盘焦点时，Alt+1至Alt+9按当前过滤结果顺序读取条目稳定ID并复用QuickPanelHost粘贴命令；Alt+Shift+1至Alt+Shift+9请求纯文本。搜索框输入、IME预编辑、模态对话框或上下文菜单期间不触发数字粘贴，快捷序号超出过滤结果时无操作。
 

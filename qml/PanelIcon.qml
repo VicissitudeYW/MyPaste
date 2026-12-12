@@ -28,6 +28,10 @@ Canvas {
         if (name === "search") {
             ctx.arc(7.5, 7.5, 5.25, 0, 2 * Math.PI)
             ctx.moveTo(11.4, 11.4); ctx.lineTo(16, 16)
+        } else if (name === "filter") {
+            ctx.moveTo(2.5, 3.5); ctx.lineTo(15.5, 3.5)
+            ctx.lineTo(10.5, 9); ctx.lineTo(10.5, 14.5); ctx.lineTo(7.5, 16)
+            ctx.lineTo(7.5, 9); ctx.closePath()
         } else if (name === "history") {
             ctx.arc(9, 9, 6, -2.7, 2.9)
             ctx.moveTo(2.3, 3.3); ctx.lineTo(2.3, 6.8); ctx.lineTo(5.6, 6.8)

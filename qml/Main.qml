@@ -26,7 +26,7 @@ ApplicationWindow {
     property bool motionEnabled: !tokens.highContrast && panel.animationsEnabled
         && GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool shortPanel: height < 240
-    readonly property bool compactContentLayout: shortPanel || (filterToggle.checked && height < 360)
+    readonly property bool compactContentLayout: shortPanel
     readonly property bool presentationVisible: panel.presentationVisible
     readonly property rect localAvailableWorkArea: {
         const area = !panel || typeof panel.availableWorkArea === "undefined"
@@ -46,7 +46,7 @@ ApplicationWindow {
         || boardContextMenu.visible || pasteStackDialog.visible
         || expandedPreviewDialog.visible || itemEditorDialog.visible || colorEditorDialog.visible
         || ocrResultDialog.visible || writingResultDialog.visible || relatedItemsDialog.visible
-        || filters.popupOpen
+        || toolbar.searchFiltersPopupOpen
     property var selectedItemIds: []
     property var selectionAnchor: null
     property var selectionLead: null
@@ -68,7 +68,7 @@ ApplicationWindow {
         const identity = selectionIdentity(panel.selectionEntries()[row])
         if (!identity) return
         clearSelectedItems()
-        filterToggle.checked = false
+        toolbar.searchRequested = false
         toolbar.clearSearch()
         const generation = locatedItemGeneration
         Qt.callLater(function() {
@@ -1774,21 +1774,21 @@ ApplicationWindow {
             if (relatedItemsDialog.visible && !relatedItemsDialog.navigationInProgress)
                 relatedItemsDialog.close()
             root.clearSelectedItems()
-            filters.refreshSourceOptions()
+            toolbar.refreshSourceOptions()
         }
         function onSearchChanged() { root.clearSelectedItems() }
         function onSearchFiltersChanged() {
             root.clearSelectedItems()
-            if (!filters.sourceOptions.some(option => option.value === panel.searchSourceApp))
-                filters.refreshSourceOptions()
+            if (!toolbar.activeSourceOptions.some(option => option.value === panel.searchSourceApp))
+                toolbar.refreshSourceOptions()
         }
         function onGlobalSearchEnabledChanged() {
             root.clearSelectedItems()
-            filters.refreshSourceOptions()
+            toolbar.refreshSourceOptions()
         }
         function onNavigationBoardsChanged() {
             if (root.showingGlobalResults) root.clearSelectedItems()
-            filters.refreshSourceOptions()
+            toolbar.refreshSourceOptions()
         }
         function onPresentationVisibilityChanged() {
             if (!panel.presentationVisible) {
@@ -1911,6 +1911,14 @@ ApplicationWindow {
             tokens: root.presentationTokens
             navigationBoards: panel.navigationBoards
             selectedBoard: panel.selectedBoard
+            searchFiltersAvailable: root.searchFiltersAvailable
+            typeOptions: panel.searchTypeOptions || []
+            periodOptions: panel.searchPeriodOptions || []
+            contentType: panel.searchType || 0
+            sourceApp: panel.searchSourceApp || ""
+            period: panel.searchPeriod || 0
+            filtersActive: !!panel.searchFiltersActive
+            globalSearchEnabled: !!panel.globalSearchEnabled
             onSearchTextChanged: ++root.locatedItemGeneration
             onSelectionInputPendingChanged: ++root.locatedItemGeneration
             onBoardSelected: function(boardId) {
@@ -1919,6 +1927,11 @@ ApplicationWindow {
                 panel.selectBoard(boardId)
             }
             onSearchCommitted: function(text) { panel.setSearch(text) }
+            onFiltersChanged: function(type, app, period) { panel.setSearchFilters(type, app, period) }
+            onClearSearchFiltersRequested: panel.clearSearchFilters()
+            onSourceOptionsRequested: function() { toolbar.sourceOptions = panel.searchSourceOptions() }
+            onGlobalSearchRequested: function(enabled) { panel.setGlobalSearchEnabled(enabled) }
+            onSearchExpansionRequested: toolbar.searchRequested = true
             onSearchReturnRequested: function(text) {
                 // An IME commit can reach the field before its deferred search update.
                 if (text !== panel.searchQuery) panel.setSearch(text)
@@ -1945,53 +1958,6 @@ ApplicationWindow {
             onItemDropped: function(sourceBoardId,itemId,targetBoardId) {
                 panel.addItemToBoard(sourceBoardId,itemId,targetBoardId)
             }
-        }
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
-            visible: root.hasSearchCriteria || (root.searchFiltersAvailable && (toolbar.searchExpanded || filterToggle.checked))
-            Button {
-                id: filterToggle
-                objectName: "searchFiltersToggle"
-                visible: root.searchFiltersAvailable
-                Layout.preferredHeight: root.compactContentLayout ? 24 : 28
-                checkable: true
-                text: panel.searchFiltersActive ? qsTr("已筛选") : qsTr("筛选")
-                Accessible.name: qsTr("搜索筛选")
-                onCheckedChanged: if (checked) filters.refreshSourceOptions()
-            }
-            Button {
-                objectName: "globalSearchToggle"
-                visible: root.hasSearchCriteria || filterToggle.checked
-                Layout.preferredHeight: root.compactContentLayout ? 24 : 28
-                checkable: true
-                checked: !!panel.globalSearchEnabled
-                text: qsTr("搜索所有看板")
-                onClicked: panel.setGlobalSearchEnabled(checked)
-            }
-        }
-        PanelSearchFilters {
-            id: filters
-            objectName: "searchFilters"
-            motionEnabled: tokens.motionEnabled
-            highContrast: tokens.highContrast
-            Layout.fillWidth: true
-            Layout.maximumWidth: 620
-            Layout.alignment: Qt.AlignRight
-            visible: filterToggle.checked
-            controlHeight: root.compactContentLayout ? 24 : 28
-            typeOptions: panel.searchTypeOptions || []
-            sourceOptions: []
-            periodOptions: panel.searchPeriodOptions || []
-            contentType: panel.searchType || 0
-            sourceApp: panel.searchSourceApp || ""
-            period: panel.searchPeriod || 0
-            filtersActive: !!panel.searchFiltersActive
-            function refreshSourceOptions() {
-                if (filterToggle.checked) sourceOptions = panel.searchSourceOptions()
-            }
-            onSourceOptionsRequested: refreshSourceOptions()
-            onFiltersChanged: function(type, app, period) { panel.setSearchFilters(type, app, period) }
-            onClearRequested: panel.clearSearchFilters()
         }
         Item {
             id: cardListSlot
@@ -2151,7 +2117,7 @@ ApplicationWindow {
                         loading: panel.loading
                         onClearSearch: {
                             if (root.searchFiltersAvailable) panel.clearSearchCriteria()
-                            filterToggle.checked = false
+                            toolbar.searchRequested = false
                             toolbar.clearSearch()
                         }
                     }
