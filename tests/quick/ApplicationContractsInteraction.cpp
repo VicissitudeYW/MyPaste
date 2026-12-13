@@ -1313,7 +1313,16 @@
                 .arg(window->isActive()).arg(window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString())
                 .arg(window->property("popupOpen").toBool()).arg(cards->property("currentIndex").toInt())));
             auto *previewBody = preview->findChild<QQuickItem *>("expandedPreviewBody");
-            QVERIFY(previewBody && previewBody->window() && previewBody->window() != window);
+            auto *previewSurface = preview->findChild<QQuickItem *>("expandedPreviewSurface");
+            auto *previewBodySurface = preview->findChild<QQuickItem *>("expandedPreviewBodySurface");
+            auto *tokens = window->property("presentationTokens").value<QObject *>();
+            QVERIFY(previewBody && previewSurface && previewBodySurface && tokens
+                && previewBody->window() && previewBody->window() != window);
+            QTRY_VERIFY(preview->property("pasteReferenceStyle").toBool() == !dark);
+            QCOMPARE(previewSurface->property("color").value<QColor>(),
+                tokens->property(dark ? "floatingSurface" : "expandedPreviewSurface").value<QColor>());
+            QCOMPARE(previewBodySurface->property("color").value<QColor>(),
+                tokens->property(dark ? "card" : "expandedPreviewBody").value<QColor>());
             QPointer<QQuickWindow> ownedPreviewWindow(previewBody->window());
             QTRY_VERIFY(host.availableWorkArea().adjusted(7, 7, -7, -7).contains(ownedPreviewWindow->geometry()));
             QVERIFY(ownedPreviewWindow->grabWindow().save(artifacts.filePath("p04z-preview-" + theme + ".png")));

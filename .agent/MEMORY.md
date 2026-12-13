@@ -2,6 +2,7 @@
 
 ## Paste 前端剩余差异（2026-12-12）
 
+- [x] P04av｜接续 P04aa，定向核对大预览的整屏余差，先固定浅色、深色及短工作区合成截图，再收敛有证据的头栏/正文布局差异；保留原图懒加载、只读选择、焦点恢复与工作区夹限。普通浅色、非 Compact 预览已复用编辑气泡暖色外壳/暖白正文语义 token；Debug/Quick/Tests 构建与预览相关契约 6/0/0，见 `docs/verification/p04av-expanded-preview-surface.md`；L1 `7a977cb`。P14n 动效及 P04ap 非 DWM 材质继续后排。
 - [x] P04at｜Quick 默认停用 Acrylic，保留圆角表面与显隐生命周期；Debug 定向契约通过，未更新 Release。详见 `docs/verification/p04at-default-no-acrylic.md`；L1 `29c77b6`。
 - [x] P04aq｜编辑气泡头栏固定为常规/Compact 32/28 DIP，正文区取得剩余高度；编辑器 11/0/0、宿主 3/0/0。详见 `docs/verification/p04aq-rich-text-editor-header.md`；L1 `fbcaf2d`。
 - [x] P04ar｜卡片菜单补齐图标与操作名列，保留动作身份和顺序；定向契约 4/0/0。详见 `docs/verification/p04ar-card-menu-columns.md`；L1 `8102172`。
@@ -160,6 +161,7 @@
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
 - [2026-12-12] P04ar 卡片菜单线图标与操作名列 → L1 `8102172` | `docs/verification/p04ar-card-menu-columns.md`；保留动作身份和顺序，定向契约 4/0/0。
 - [2026-12-13] P04au Paste 搜索筛选栏整合与窄窗焦点揭示 → L1 `6be69de` | `docs/verification/p04au-search-filters.md`；宿主 3/0/0、组件 9/0/0；已随 P15y 安装桌面 Release，目视验收待进行。
+- [2026-12-13] P04av 展开预览普通浅色表面与编辑气泡暖色一致 → L1 `7a977cb` | `docs/verification/p04av-expanded-preview-surface.md`；预览相关契约 6/0/0，深色/Compact 回退保持，真实桌面与物理 DPI 未验收。
 - [2026-12-12] P04at Windows Quick 常规路径停用 Acrylic → L1 `29c77b6` | `docs/verification/p04at-default-no-acrylic.md`；已随 P15y 安装桌面 Release，原生桌面观感待目视确认。
 - [2026-12-11] P04af 普通浅色常规面板 alpha 由约 72% 降到约 62%，保留暖色 RGB 与主题门控 → L1 `c6cc602`（amend 前） | `docs/verification/p04af-acrylic-surface-opacity.md`；构建通过、契约目标断言通过，后续独立几何断言失败且与颜色无关；DWM Acrylic 未实机目视。
 - [2026-12-11] P03u Windows 来源图标从窗口消息/类及 EXE 资源统一取最大像素候选，历史轻载上限 128×128、Quick 按屏幕 DPR 请求 → L1 `cb063cd`（amend 前） | `docs/verification/p03u-source-icon-resolution.md`；最终隔离契约 4/0/0，离屏测试不等同物理 DPI 目视。

@@ -1218,6 +1218,7 @@ ApplicationWindow {
         readonly property real edgeMargin: Math.min(tokens.floatingMargin,
             Math.max(0, (workArea.width - 1) / 2), Math.max(0, (workArea.height - 1) / 2))
         readonly property bool compact: height < 340 || width < 360
+        readonly property bool pasteReferenceStyle: tokens.lightReferenceLayout && !compact
         property point anchorPoint: Qt.point(0, 0)
         implicitWidth: 820
         implicitHeight: 560
@@ -1269,10 +1270,13 @@ ApplicationWindow {
             restoreFocus()
         }
         background: Rectangle {
+            objectName: "expandedPreviewSurface"
             radius: tokens.floatingRadius
-            color: tokens.floatingSurface
+            color: expandedPreviewDialog.pasteReferenceStyle
+                ? tokens.expandedPreviewSurface : tokens.floatingSurface
             border.width: 1
-            border.color: tokens.floatingBorder
+            border.color: expandedPreviewDialog.pasteReferenceStyle
+                ? tokens.expandedPreviewBorder : tokens.floatingBorder
         }
 
         contentItem: ColumnLayout {
@@ -1358,6 +1362,7 @@ ApplicationWindow {
                 imageHeight: expandedPreviewDialog.details.imageHeight || 0
             }
             Rectangle {
+                objectName: "expandedPreviewBodySurface"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredHeight: expandedPreviewDialog.availableHeight
@@ -1365,9 +1370,11 @@ ApplicationWindow {
                 Layout.minimumHeight: 0
                 visible: !expandedPreviewDialog.hasImage || expandedPreviewDialog.hasBody
                 radius: tokens.floatingInnerRadius
-                color: tokens.card
-                border.width: tokens.highContrast ? 1 : 0
-                border.color: tokens.cardBorder
+                color: expandedPreviewDialog.pasteReferenceStyle
+                    ? tokens.expandedPreviewBody : tokens.card
+                border.width: expandedPreviewDialog.pasteReferenceStyle || tokens.highContrast ? 1 : 0
+                border.color: expandedPreviewDialog.pasteReferenceStyle
+                    ? tokens.expandedPreviewBodyBorder : tokens.cardBorder
                 PanelScrollView {
                     objectName: "expandedPreviewScrollView"
                     anchors.fill: parent

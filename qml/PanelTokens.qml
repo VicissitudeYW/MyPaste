@@ -73,6 +73,10 @@ QtObject {
         : lightReferenceLayout ? "#fffdf9" : card
     readonly property color richTextEditorBodyBorder: highContrast ? contrastPalette.windowText
         : lightReferenceLayout ? mainPanelCardBorder : cardBorder
+    readonly property color expandedPreviewSurface: richTextEditorBubble
+    readonly property color expandedPreviewBorder: richTextEditorBubbleBorder
+    readonly property color expandedPreviewBody: richTextEditorBody
+    readonly property color expandedPreviewBodyBorder: richTextEditorBodyBorder
     readonly property color card: highContrast ? contrastPalette.window : dark ? "#35353b" : "#ffffff"
     readonly property color cardBorder: highContrast ? contrastPalette.windowText : dark ? "#5c5c65" : "#d7d7dd"
     readonly property color mainPanelSurface: lightReferenceLayout ? "#9ef2e6d5" : surface

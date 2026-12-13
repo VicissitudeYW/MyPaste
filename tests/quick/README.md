@@ -67,6 +67,8 @@ P03m 两处夹具修正最终在同一r5二进制的视觉组11/0/0通过，输�
 
 P04z 的浮层契约 quickFloatingSurfacesFitWorkAreaAndCloseWithPanel 使用真实 Main 和独立合成历史检查正文与预览的 Popup.Window、工作区夹限、双向 Tab、实际富文本四种格式、IME 禁用和隐藏清理。短工作区取真实屏内 720×220 子矩形再换算为父项局部负原点，避免独立窗口被 Qt 重新夹限到真实屏幕。既有 tst_itemEditorFocus.qml 补普通 Up/Down 的正文焦点、光标移动及草稿保持断言。通用指针助手与相关按键改派发至 item.window，覆盖分窗后的正常输入入口。设置既有焦点、短屏和快捷键方法继续复用，截图均写入隔离 profile/artifacts。
 
+P04av 让普通浅色、非 Compact 的展开预览复用编辑气泡的暖色外壳与暖白正文 token；深色、高对比、窄窗和预览自身 Compact 路径继续使用原浮层/卡片色。该切片只改变语义颜色与测试对象名，不改变头栏、元信息、原图懒加载、只读选择、焦点恢复或工作区夹限。quickFloatingSurfacesFitWorkAreaAndCloseWithPanel 增加浅深颜色门控断言，并继续保存预览截图。离屏截图不能替代真实桌面和物理 DPI 验收。
+
 P03j 适配现有视觉契约。普通卡使用双行彩色类型/时间头和右侧大来源图标，compact 卡保留同行基线。普通来源页脚与分隔线隐藏，来源信息继续保留在展示角色中，跨看板来源按现有入口呈现。图片保持 PreserveAspectFit、按实际宽度与缓存图比例得到自然高度，严格 RGB 四边采样和短卡正文滚动可达检查继续执行。高对比检查普通卡头的 highlight/highlightedText 配对、正文系统色以及关闭后的恢复，微信普通来源彩色头与 compact 底色分别断言。
 
 `cardsUseTypeSpecificLayoutsAndLiteralTitles` 同方法保留 1440×360 的 `p02c-types-light.png`、`p02c-types-dark.png`，增加 1440×300 的 `p03j-types-compact-light.png`、`p03j-types-compact-dark.png`。P03j after 精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=cardsUseTypeSpecificLayoutsAndLiteralTitles,shortCardsKeepHeaderTimeAndBodyVisible,photoCardsKeepThumbnailEdgesAtDifferentHeights,quickHighContrastPaletteMapsAndRestores,toolbarSelectedBoardTitlesStayReadableInCompactSearchLayout,quickNarrowSearchFiltersRemainReadableAndKeyboardReachable`。本轮构建与 Hidden/offscreen/software 隔离运行结果由主流程登记，以下 P04s 等段落保留对应历史时点的几何与执行记录。
