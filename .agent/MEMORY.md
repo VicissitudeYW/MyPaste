@@ -7,6 +7,7 @@
 - [x] P04ar｜卡片菜单补齐图标与操作名列，保留动作身份和顺序；定向契约 4/0/0。详见 `docs/verification/p04ar-card-menu-columns.md`；L1 `8102172`。
 - [x] P04as｜菜单快捷键作用于捕获条目，Space 激活当前菜单项；定向契约 4/0/0。详见 `docs/verification/p04as-menu-shortcuts-handoff.md`；L1 `5aa350f`。
 - [x] P04au｜搜索胶囊整合类型、来源和时间筛选，窄窗 Tab 可完整揭示标签；宿主 3/0/0、组件 9/0/0。详见 `docs/verification/p04au-search-filters.md`；L1 `6be69de`。
+- [x] P15y｜将 P04at/P04aq/P04ar/P04as/P04au 打包并安装为日常 Quick Release；桌面快捷方式与 `current.json`、安装 EXE、包内 EXE 摘要一致，旧 r4 保留。桌面视觉验收未运行，详见 `docs/verification/p15y-desktop-release-2026-12-13.md`；L1 `4f9d5b7`（amend 前）。
 
 当前前端优先队列：之后复核 P04aa 其余可拆分页面差异及 P14n 动效。背景磨砂效果遵循用户决定，后续只评估非 DWM Acrylic 方案，不继续当前 Acrylic 路线。
 
@@ -36,7 +37,7 @@
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
 - P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当次版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，当次桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
-- 本地日常 Windows Quick Release 已更新至 P15w/P03y/P03z/P04ai：版本 `20261211-081532-023cb1c3ed47-a4fe1743afce4d468b0e6e0302df9ee9`，SHA-256 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`；桌面入口参数 `--ui=quick --show`，快捷方式、current.json、安装 EXE 与包内 EXE 已读回对齐。前版 P15v `20261211-050912-65403d2fb351-e418b77e8acf4176af2b671e5f4216f9` 保留回滚且哈希匹配。最终只读查询无运行中的 MPaste，下一次桌面打开即为新版本；未启动或关闭日常实例。隔离 Release 8 秒启动检查通过，19 个 Qt 模块均来自包内；DWM 目视验收仍为 not_run，详见 `docs/verification/p03y-p03z-p04ai-visual-feedback.md`。
+- 本地日常 Windows Quick Release 当前为 P15y：版本 `20261213-031739-303b1d895837-021da53010b744deb8d8bf483cfb298a`，源码 HEAD `3415ab0`，SHA-256 `303B1D895837D81CC81BB0F0B5711391D437E7BDCE040CCC7AB0894E840E286C`；桌面入口、current.json、安装 EXE 与包内 EXE 已核对一致，参数为 `--ui=quick --show`，上一版 r4 保留。安装时无运行中的日常进程，未启动、退出或重启应用；首次打开、真实 DPI 和视觉验收仍待用户完成。交付记录见 `docs/verification/p15y-desktop-release-2026-12-13.md`；许可材料状态 partial。
 - P15x/P04aj/P03aa/P03ab 最终已安装 Release r4：版本 `20261211-130255-fd7c4060ea3c-a356a67605eb469d91d288a6a93aaab1`，SHA-256 `FD7C4060EA3C7BFBF766A2652DDA9EB74D8E487001C16A7000F868B8E0EAED7C`；当前入口 `--ui=quick --show` 已逐字节读回对齐。版本链保留已安装 r2、P15w 与 P15v 回滚。r2 项目源码 ZIP 有一行旧字体策略文案，r4 从提交快照重打包后已更正。私有桌面 8 秒 smoke 中 19 个 Qt 模块全来自包内，测试结束仅终止本轮 PID 15276；日常实例未运行或操作。许可材料仍 partial，DWM 桌面目视仍 not_run，详见 `docs/verification/p04aj-p03aa-p03ab-feedback.md`。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
@@ -158,8 +159,8 @@
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
 - [2026-12-11] P04ad Quick 单一外沿和外置横向滚动条 → commit `ac63931` | `docs/verification/p04ad-panel-outline-scrollbar.md`；窄窗布局契约 3/0/0，DWM 实机验收未执行。
 - [2026-12-12] P04ar 卡片菜单线图标与操作名列 → L1 `8102172` | `docs/verification/p04ar-card-menu-columns.md`；保留动作身份和顺序，定向契约 4/0/0。
-- [2026-12-13] P04au Paste 搜索筛选栏整合与窄窗焦点揭示 → L1 `6be69de` | `docs/verification/p04au-search-filters.md`；宿主 3/0/0、组件 9/0/0；尚未更新桌面 Release。
-- [2026-12-12] P04at Windows Quick 常规路径停用 Acrylic → L1 `29c77b6` | `docs/verification/p04at-default-no-acrylic.md`；未涉及日常 Release 或桌面快捷方式。
+- [2026-12-13] P04au Paste 搜索筛选栏整合与窄窗焦点揭示 → L1 `6be69de` | `docs/verification/p04au-search-filters.md`；宿主 3/0/0、组件 9/0/0；已随 P15y 安装桌面 Release，目视验收待进行。
+- [2026-12-12] P04at Windows Quick 常规路径停用 Acrylic → L1 `29c77b6` | `docs/verification/p04at-default-no-acrylic.md`；已随 P15y 安装桌面 Release，原生桌面观感待目视确认。
 - [2026-12-11] P04af 普通浅色常规面板 alpha 由约 72% 降到约 62%，保留暖色 RGB 与主题门控 → L1 `c6cc602`（amend 前） | `docs/verification/p04af-acrylic-surface-opacity.md`；构建通过、契约目标断言通过，后续独立几何断言失败且与颜色无关；DWM Acrylic 未实机目视。
 - [2026-12-11] P03u Windows 来源图标从窗口消息/类及 EXE 资源统一取最大像素候选，历史轻载上限 128×128、Quick 按屏幕 DPR 请求 → L1 `cb063cd`（amend 前） | `docs/verification/p03u-source-icon-resolution.md`；最终隔离契约 4/0/0，离屏测试不等同物理 DPI 目视。
 - [2026-12-11] P15u Paste 面板七项样式收敛、Release/Quick 安装并切换桌面入口 → L1 `db82253`（amend 前） | `docs/verification/p15u-paste-panel-refresh.md`；安装 SHA-256 `5169153743FF3ED838267DB7D89675353261A4B2BF182E91E2777DB3950693A2`，旧版保留；DWM、物理 DPI 与真实热键未验收。
