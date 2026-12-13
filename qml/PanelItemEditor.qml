@@ -84,6 +84,7 @@ Dialog {
     padding: contentInset
     bottomPadding: contentInset + arrowHeight
     modal: true
+    dim: !(richTextEditing && pasteReferenceStyle)
     focus: true
     closePolicy: inputMethodComposing ? Popup.NoAutoClose : Popup.CloseOnEscape
 

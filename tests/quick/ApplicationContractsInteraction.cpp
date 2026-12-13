@@ -1232,6 +1232,9 @@
             QVERIFY(editorWindow->y() < window->y());
             QCOMPARE(editor->property("sourceBoardId").toString(), QString("history"));
             QCOMPARE(editor->property("itemId").toString(), item.getName());
+            QTRY_COMPARE(editor->property("richTextEditing").toBool(), true);
+            QTRY_COMPARE(editor->property("pasteReferenceStyle").toBool(), !dark);
+            QCOMPARE(editor->property("dim").toBool(), dark);
             const QString revision = editor->property("editRevision").toString();
             QVERIFY(!revision.isEmpty());
             QTRY_VERIFY(body->hasActiveFocus());
@@ -1292,6 +1295,9 @@
             QVERIFY(editor->setProperty("availableWorkArea", shortArea));
             QTRY_VERIFY(shortGlobal.adjusted(7, 7, -7, -7).contains(QRectF(editorWindow->geometry())));
             QTRY_VERIFY(qAbs(editorHeader->height() - 28.0) < 0.5);
+            QTRY_VERIFY(editor->property("compact").toBool());
+            QCOMPARE(editor->property("pasteReferenceStyle").toBool(), false);
+            QCOMPARE(editor->property("dim").toBool(), true);
             QTRY_VERIFY(visibleSceneRect(body).height() >= 12);
             QTRY_VERIFY(visibleSceneRect(cancel).height() >= 20);
             QTRY_VERIFY(visibleSceneRect(save).height() >= 20);
