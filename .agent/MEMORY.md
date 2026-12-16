@@ -1,5 +1,194 @@
 # Active Tasks
 
+- [x] FOLDER-20｜已删除 FOLDER-19 后唯一确认为空的 `build/goal-verify-20261216/startup/__pycache__/` 目录；其它验证夹具、失败现场、交付包、源码与用户数据保持不变。详见 `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-20`。
+
+
+- [x] FOLDER-18｜按用户本轮优先整理文件夹：已归档并删除根 `.codex-efficient-workflow/`（2 个文件、2,681 字节，逐项 SHA-256 一致）；历史 EXE/桥接器/Qt DLL、P02f3 重部署副本及未提交产品改动均因引用或角色不明保留。详见 `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-18` 与 `build/cleanup-20261216/folder-18/`。
+
+- [2026-12-16] 根状态归档与生成物复核 -> `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-18`；没有把“哈希相同”直接当成可删除依据，保留交付/恢复/失败证据。
+
+- [x] P15AF-VERIFY-1｜复核既有三项界面契约失败的屏幕/工作目录条件，以及当前安装版私有桌面启动与图标；独立 profile，不改业务代码、标准 CTest 或日常数据。字体目录单变量复核后，三项仍失败：两个设置契约水平滚动最大值 94，高对比末卡可见宽度 0；安装版用精确标题/尺寸规则识别同一面板 HWND，显示→隐藏→重显、两个 `--toggle` 进程和主进程均通过，四项安装摘要匹配。原失败、离屏与私有桌面边界保留。详见 `docs/verification/p15af-quick-desktop-2026-12-16.md`、`build/goal-verify-20261216/contracts/fontdir-rerun-summary-20261216.md`、`build/goal-verify-20261216/startup-native-window-identity/result.json`。
+
+- [x] FOLDER-17｜从 79 个历史合成验证目录中只移除 6,130 个空 history/logs/Stared 目录，258 个其它/仍含保留子目录的候选与 4 个重解析点保留；清理前后 27,731 个文件路径/长度/SHA-256 不变。源码、失败证据、P02 手测 profile、当前与回滚交付、桌面入口未变；补齐导航，见 `docs/verification/project-folder-cleanup-2026-12-16.md` 的 FOLDER-17 与 `build/cleanup-20261216/folder-17/`。
+
+[2026-12-16] 历史合成测试空目录整理 -> `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-17`；路径校验首次在删除前拒绝，修正原生分隔后仅清理三种自动目录，保留故障夹具，不将“空”直接等同于“垃圾”。
+
+- [x] FOLDER-15｜清理 10 个旧 Release 源码快照中逐项匹配外层交付 ZIP 的重复包和 ZIP，并去重两份无路径引用的 JSON 索引。共删 3,059 个文件（1,042,404,872 字节）与 1,353 个空目录；3,774 个受保护文件哈希不变，桌面 P15ae/回滚 P15ad 与快捷方式未变。材料和范围见 `docs/verification/project-folder-cleanup-2026-12-15.md`、`build/cleanup-20261215/folder-15/`。
+
+- [x] FOLDER-16｜按逐项 SHA-256 归档 workflow 状态并清理 P15af 源快照内与外层完全重复的 308 文件包和 ZIP，共 309 项/136,510,264 字节。保留 520 项/650,738,148 字节实际构建/部署树及失败现场：包内 EXE 和 3 个 MinGW DLL 经 strip 后与树内版本不同，不逐项强删；根 IDE 配置与 Qt DLL 角色不确定，保留。补齐 P15af 交付/整理报告；静态核对桌面入口指向 P15af，真实桌面接受未运行；开发 CTest 4/5，其中 ApplicationContracts 288/3/7，失败归因未完成。详见两份 2026-12-16 整理/交付报告和 `build/cleanup-20261216/folder-16/`。
+
+- [x] FOLDER-13｜只归档仓库根临时工作流状态与未完成滚动补丁；保留未提交产品改动、未完成清单、失败现场及 P15ae/P15ad 安装/回滚。不动业务源码、stash 或桌面入口。821 项基线中 819 项路径/大小/SHA-256 不变；另 2 项为本轮移出的补丁和更新位置备注的未完成清单。未启动应用、运行测试或读取日常数据。清单 `build/cleanup-20261215/folder-13/`，补丁 `build/motion-boundaries-20261215/quick-locate-motion.patch`。
+
+- [x] FOLDER-14｜删除上轮留下且确认为空的 `build/motion-boundaries-20261215/highlight-scroll-probe/`。根目录未发现临时文件，源码目录未发现工具缓存；其余历史构建/验证材料没有充分逐项去重与引用证据，按现有边界保留。复核 FOLDER-13 保护基线无额外差异；未改源码、安装入口或用户数据，未运行构建、测试或应用。详见 `docs/verification/project-folder-cleanup-2026-12-15.md`。
+
+- [ ] QUICK-LOCATE-MOTION-1｜程序化键盘/搜索定位到视口外卡片时，ListView 当前实现会立即跳位；需要只给该路径增加可中断滚动过渡，并在关闭动效时立即落到终态。手动拖动、选择顺序、粘贴消费与数据模型不变。
+
+- [ ] CLIPBOARD-SCOPE-VERIFY-1｜验证当前工作区已移除 MCP/本地写作入口的完整构建与打包闭环；保留旧配置/凭据及拒绝旧参数/旧桥接产物的防护，不触碰用户数据。相关删除是现存未提交改动，禁止 reset/restore。
+
+定位动效只读复核（2026-12-16）｜`qml/Main.qml:setSelectionCurrent` 与搜索 Return 仍直接调用 `positionViewAtIndex(..., ListView.Contain)`；归档补丁尚未进入生产，`tst_mainMotion.qml` 的空 `selectionEntries()` 也不能证明真实身份定位。`main-locate-matrix-final-07.txt` 的 19/0/0 使用探针自己的动画和预览计数 mock，部分接管用例只回放终点附近一屏，不能作为生产完整远跳、真实预览 I/O 或目标插入/删除/重排/reset 的验收。Context7 未覆盖精确 Qt 6.11.2；当前官方文档要求让 ListView 解析索引位置，不能用固定 stride 推算 contentX。当前切片等待明确 Plan Gate 批准；保留完整远跳与人工接管目标，不把一屏回放当成实现替代。
+功能减法审计（2026-12-16）｜当前工作区移除了 MCP/本地写作服务、设置/结果页面、构建接线、测试源和资源入口；`rg` 在运行时 UI、Quick/Widgets 及当前说明中未发现残留。旧参数被明确拒绝、打包拒带旧桥接、安装验证检查旧产物、未知 QSettings 键和旧凭据/历史均保留。相关源码是未提交工作区改动，尚未以本轮构建/打包证明闭环；后续由 `CLIPBOARD-SCOPE-VERIFY-1` 验证。
+现有显隐/卡片转场基线（2026-12-16）｜使用 Qt 6.11.2 的 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml`，Hidden/offscreen/software，实际执行 26 个测试用例（含初始化/清理共 28 项），26 通过、0 失败、0 跳过。`build/motion-boundaries-20261215/main-motion-baseline-20261216.txt` 有一条 `DelegateModel::cancel: index out range 3 0` 非失败警告，发生在 `test_closeMotionDuringDismissalCompletesHide`；须另评估，不扩写为无警告。该基线未覆盖生产定位过渡。
+
+- [x] QUICK-FONT-1｜原生调用栈定位到初次挂入滚动内容时，下拉框的 Windows 样式用像素字体的无效 pointSize 测量。将已有样式应用提前一行后，定向 3/0/0、原生整组 34/0/0、离屏全套 291/0/7、短屏 5/0/0，字号警告均为零，七张截图与修前摘要一致，基础 CTest 4/4。此修复仅在开发版，P15ae 安装版未变。
+
+字号核查交接（2026-12-15）｜GDB 下单次 Space 开窗超时的现场保留，独立审查未发现稳定复现的焦点竞争，不据此修改按键或增加延时。诊断启动器已恢复，栈、红测和最终摘要见 `build/cleanup-20261215/p15ae/font-closeout-verified.json`；日常键盘与桌面体验仍待验收。
+
+- [x] FOLDER-10｜将构建顶层另 44 份工作稿按阶段归档，原件与补充索引逐份核对，顶层文件从 472 份减至 428 份。788 条受保护路径和本机导航的 7 个链接均通过校验，三份含相对链接的评审包留在原位，见 `docs/verification/project-folder-cleanup-2026-12-14.md`。
+
+- [x] QUICK-RETENTION-1｜历史保留设置与托盘复用独立圆角窗口，支持主题、焦点、短屏滚动和原有缩短确认。`build/contracts-20261215/retention-window/entry-keyboard/` 组件 11/0/0，常规与短屏定向各 5/0/0，全套离屏 291/0/7，私有桌面 34/0/0，基础 CTest 4/4。
+
+保留期复核（2026-12-15）｜初始红测、测量及一次无效的 Caption 修复曾被误计为三轮修复。`geometry-check/` 证实 OCR 长按钮使 184 DIP 的选项列最小宽达到 215，窄窗分行后入口与 OCR 按钮都能完整显示。`viewport-before/` 另复现保存区少 3～6 DIP，已按样式生效后的内容高度适配，并在 84 DIP 视口测试 Tab 滚动。保留原失败记录，未改变历史清理策略。
+
+- [x] P15ae｜桌面 `MyPaste.lnk` 已更新至包含保留期窗口的 Release/Quick，EXE SHA-256 `D21E8C8B8DDE2AF205F26A8F52BEBF5717E46DEA837307330624EA3F778C9A02`。候选包和安装版私有桌面显隐通过，九档图标、当前与 P15ad 回滚各 307 个文件已核对。清理 1,585 个过程文件后复核 315 个交付文件和 748 个源码输入。详见 `docs/verification/p15ae-quick-desktop-2026-12-15.md`。日常桌面与跨应用接收仍待验收。
+桌面入口复核（2026-12-16）｜只读解析 `C:\Users\ADMIN\Desktop\MyPaste.lnk`：目标为 `C:\Users\ADMIN\AppData\Local\Programs\MyPaste\versions\20261215-093111-d21e8c8b8dde-04040611642a49bbb99e1b302e7702fb\MPaste.exe`，参数 `--ui=quick --show`，图标索引 0；目标文件 SHA-256 `D21E8C8B8DDE2AF205F26A8F52BEBF5717E46DEA837307330624EA3F778C9A02`，与 `build/p15ae-release-20261215-retention/package/MPaste/MPaste.exe` 完全一致。快捷方式和应用均未启动或改写；当前已是 Apple 风格图标的 P15ae，不需重复安装，后续代码收口后再统一发布新包。
+
+- [x] FOLDER-9｜把 `build/` 顶层 37 份旧工作稿分阶段归档，保留路径和 SHA-256 索引。归档与其它 472 份顶层文件均已核对，随后更新本机导航。反查 `.diff` 才发现 P04 两份稿件仍被引用，继续保留。详见 `docs/verification/project-folder-cleanup-2026-12-14.md`。
+
+- [x] FOLDER-8｜清理 P15t 历史源码快照中被根交付件逐字节覆盖的 305 文件 Windows 包和一份便携 ZIP，共 306 项、104,175,260 字节；将活动提示验证目录的 5 个工作流状态文件摘要核对后归档。Qt 源码材料与摘要不同的同名 ZIP 保留；测试证据、未完成源码、当前 Release 与回滚均未动。
+
+- [x] QUICK-PROBE-1｜调整模拟宿主与 QML 引擎的销毁顺序，提供完整配色。`hints-20261215/probe-fixed` 两项选择和编辑契约含初始化、清理共 4/0/0，QML 错误归零。完整日志在 P15ad 全量复核。
+- [x] QUICK-HINTS-1｜统一看板、队列、拖柄、来源和富文本提示。以实际透明度断言复现了中途禁用时部分透明的问题，共用 `Amount` 后支持反转和即时停用。四组组件合计 104/0/0，窄窗换行、延时取消、焦点和草稿均通过，原始失败现场保留。
+- [x] QUICK-PREVIEW-1｜短文本与富文本预览按换行后的正文高度收缩，纯图片和链接保留原尺寸策略。独立窗口切换长文时会取首选高度，首选尺寸和实际尺寸均受工作区约束后，主面板 28/0/0、宿主定向 8/0/0，含滚至末尾与 Esc 回焦。
+- [x] QUICK-READY-1｜原生组合复现多选探针窗口未激活，等待原窗口收起并显式激活探针后，真实按键检查两项和三项的选择与粘贴顺序。重排看板后等待按钮重建再开菜单，原生组合 21/0/0，离屏全套 287/0/7，四行 OCR 均已单独通过。
+- [x] QUICK-LOCATE-1｜补齐面板内 Ctrl+G 回跳，覆盖当前看板、跨看板、重名条目、菜单及搜索框焦点。保留多选、输入法和编辑保护，沿用现有双键定位。最终开发版离屏全套 291/0/7、原生 32/0/0、组件定向 117/0/0、基础 CTest 4/4，QML 错误为零；不新增全局快捷键。
+- [x] P15ad｜Release/Quick 已安装为当前桌面入口，EXE SHA-256 `7AA337CC5D71FDC503C3F89318C438E5765A99848FCCF6BA02258A77781410AC`；P15ac 回滚保留，当前/回滚各 307 个文件逐项核对。私有桌面同一 HWND 显示、隐藏、重显均通过；九档图标帧与包/安装 EXE 匹配。交付与交互复核：`docs/verification/p15ad-quick-desktop-2026-12-15.md`；随后完成隔离 profile 清理但保留 5 份启动回执和日志，详见 `docs/verification/project-folder-cleanup-2026-12-14.md`。日常实例未启动，桌面视觉验收和完整许可状态仍未完成。
+
+- [x] P15ac｜桌面 `MyPaste.lnk` 指向 Release Quick 第二个候选，SHA-256 `46B16510CB8A227E5B0D621B19CCD33DAFB721D52FBA136035C7F952EF3A97D0`。已核对九帧图标、当前/P15ab 回滚各 307 个文件。实际安装版在私有桌面以同一 HWND 显示、收起、重开，三个测试进程正常退出。清理 6,191 个过程文件，保留归档和失败现场，见 `docs/verification/p15ac-quick-desktop-2026-12-15.md`。日常桌面验收继续保留。
+
+- [x] QUICK-TOOLTIPS-1｜P15ab 与 P15ac 首包启动时共享提示的动态导入失败。队列入口、拖柄及富文本格式改用独立 Basic 提示，r2 离屏和安装版原生启动告警均从六条降至零。主面板两轮各 27/0/0，编辑器 19/0/0，浮窗 8/0/0，私有桌面 14/0/0，全量离屏 287/0/7，基础 CTest 4/4。卡片测试要等显示变换和布局坐标一起到达终点。
+
+- [x] SETTINGS-VISUAL-1｜五处窗口共用矢量关闭键，清除确认采用圆角和按压反馈，保留取消焦点与清除规则。显式声明设置首选宽度，消除绑定循环。离屏全量 287/0/7，私有桌面 12/0/0，窄窗四种配色及短屏各 6/0/0，基础测试 4/4。离屏要实际加载中文字体并等布局完成，详见 `docs/verification/motion-desktop-release-2026-12-13.md`。
+
+- [x] STACK-VERIFY-1｜私有桌面和软件离屏各 7/0/0，全套离屏 287/0/7，基础 CTest 4/4。已验证 Stack 原生不激活样式、同线程输入焦点和内存发布的成功、拒绝、目标变化与发送受阻。截图须等 Overlay 布局就绪。真实跨应用接收仍待验，详见 `docs/verification/paste-stack-focus-2026-12-14.md`。
+
+- [x] P15ab｜已更新 `MyPaste.lnk`，Quick EXE SHA-256 为 `C505A72F618F62048BC57E39A155CE2F60D179F06C0845C62CC7C69ACD69B446`。307 个文件、九帧图标、P15aa 回滚和隔离启动已验证。清理 737,720,994 字节打包中间文件后复核 315 个保留文件。未启动日常应用，桌面目视待验。见 `docs/verification/p15ab-quick-desktop-2026-12-15.md`。
+
+- [x] FOLDER-7｜完成目录整理收尾：复核 Python 缓存清理凭据与保留边界；归档并移除本轮技能状态四个临时文件，补全 build/README.md 的 Quick 交互清单导航。784 个受保护项目路径核对零差异；本轮随后的 Quick 交互与 Overlay 字体清单已完成并移除，P02 桌面验收继续保留；没有更新桌面版。记录：`docs/verification/project-folder-cleanup-2026-12-14.md`。
+
+- [x] FOLDER-6｜删除历史隔离环境中 1,189 个有对应源码的 Python 字节码缓存（14,988,398 字节）及 180 个空缓存目录。1,778 个保留文件的大小与 SHA-256 均一致。四个无源码测试夹具、未完成清单、交付与失败证据保持原位。见 `docs/verification/project-folder-cleanup-2026-12-14.md`。
+
+- [x] CONTRACT-FOCUS-1｜按现有独立窗口和菜单交互验证 Space、搜索结果定位和跨看板多选。四项定向原生契约合计 6/0/0（含初始化和清理），保留真实按键、目标身份和消费结果断言；不代表真实目标应用的焦点交接已验收。
+- [x] CONTRACT-VISUAL-1｜修正窄窗内建看板标题被图标挤压的布局，并核对工具栏焦点、隐藏手柄与无标题链接的可见性断言；组件 46/0/0、基础 CTest 4/4。独立弹层桌面验证已分类，不将专项通过扩写成全局通过。详情见 `docs/verification/motion-desktop-release-2026-12-13.md`。
+- [x] CONTRACT-MENU-1｜两次鼠标都命中同一编辑项，第二次出现取消信号。当时首次表单尚未完成显示就已提交。等首次表单完全显示后再填写，保留两次真实触发及持久化断言。D3D11/basic、关闭垂直同步的单方法复核 3/0/0，见 `build/contracts-20261215/native-focus-15604c8b596c4adcbd22029dc368973a/`。
+- [x] CONTRACT-RENDER-1｜D3D11 组合卡片截图的 4198 个区外变化像素都来自首尾卡片的描边。等待五张卡片描边宽度与颜色达到目标状态后，两组均为区外 0、区内 4172。原生 basic/no-vsync 37/0/0 和 8/0/0。默认渲染私有桌面的两项动画超时另记，不改变应用设置。
+- [x] CONTRACT-OFFSCREEN-1｜离屏插件会把焦点留给刚关闭的子菜单。仅在该条件下请求激活其可见父窗，待父菜单取得焦点后发送一次 Space。两个搜索回跳均检查卡片活动焦点。1200×1000 全套 286/0/7，私有桌面原顺序两组 37/0/0 和 8/0/0，四项基础 CTest 通过。四个 OCR 跳过行已另按要求独立跑通。详见 `docs/verification/motion-desktop-release-2026-12-13.md`。
+
+当前切片的核查结果与实施范围（2026-12-15）
+
+- 原生 240×200 DIP 空搜索、筛选可用时，内建看板“剪贴板”需要 42 DIP，实际仅 34 DIP，已经复现真实截断。允许修改 `qml/PanelToolbar.qml` 和现有工具栏、卡片及面板测试，同步两层 README 和验证记录。
+- 窄窗内建按钮在容纳不下图标和文字时保留文字与点击区。自定义看板色点、普通宽度、搜索输入空间、数据和设置保持原样。
+- 手柄校验透明度终态及实际像素，筛选按钮参与 Tab。无标题链接首匹配隐藏 `cardImage` 说明已获运行实证，改为检查可见链接和域名。
+- 私有桌面默认渲染循环曾出现焦点描边、手柄和横滚动画停在起点。基础循环并关闭垂直同步时三项通过。保留真实滚轮、停止、完整揭示和点击断言，不改日常程序渲染设置。
+- 使用独立 profile、合成数据、开发构建与组件测试复验，保留默认渲染路径差异。已保存九份修改前校验副本于 `build/contracts-20261215/source-snapshots/visual-preserved/`，不重置或批量暂存现有改动。
+
+交接：文件夹整理已完成；2026-12-15 收尾再次按既有摘要核对 784 个受保护路径，零差异。未完成清单、已有源码改动和红测证据保留，不继续扩大清理范围。
+- 原始独立弹层与菜单基线 5/8/0 保留在 `build/contracts-20261215/focus-baseline-09dddabd2c4b4a76b5a1e400dbcb2c10/`。四项菜单/搜索定位/跨看板多选定向原生契约 6/0/0，见 `build/contracts-20261215/native-focus-716897ac9e0b45319ee7cce3de6bcc5e/`；同筛选沙箱内曾因创建看板拒绝访问而失败，不能据此把其余失败都归为环境问题。
+- 工具栏焦点、搜索宽度、链接预览三组 QML 最初分别为 30/0/0、42/0/0、4/0/0；最新四主题搜索宽度为 46/0/0，日志在 `build/contracts-20261215/visual-contracts-20261215/` 和最新原生契约目录。
+- 最新 240×200 DIP 窄窗修复使内建看板隐藏挤压标题的图标/标记；自定义看板色点保持显示。离屏定向菜单/清理/字体/卡片组合 6/0/0；边界脚本与四项基础 CTest 均通过。更新证据见 `docs/verification/motion-desktop-release-2026-12-13.md`。
+- 原始 36/1/0 的卡片用例在另一组六项中位于首位时通过，该组为 7/1/0。复核后两组区内变化依次为 4172、4170，区外均为 0。原始日志 `build/contracts-20261215/native-focus-62251c13ce5047f0b46c1743fc59730d/`、`native-focus-df8b5b14d96a4d0382f3ec8dbcb1e7a6/` 与复核证据均保留。
+- 早期工具栏和链接失败记录保留在 `build/contracts-20261215/native-focus-265bdcb1c37e4e8593237a827198142b/` 和 `native-focus-5d92bc0f180243829777b811674bfd84/`。工具栏、手柄和可见链接已纳入新的原生组合。私有桌面默认 D3D11 与垂直同步下的动画超时、动画未完成立即提交重开和日常桌面体验均不能由上述结果推断。
+- 前序诊断发现窄窗内建中文标题的真实宿主截断，已由 `qml/PanelToolbar.qml` 和工具栏测试中的条件标记隐藏行为收敛。最新 `tst_toolbarSearchWidth.qml` 在浅/深/高对比主题合计 46/0/0；不更改过滤逻辑、搜索空间、焦点或自定义看板色点。桌面版未更新。
+
+- [x] FOLDER-5｜清理三份历史 Release 源码副本中的 627 个编译对象/依赖文件（1,298,110,856 字节），保留源码快照、发行包、回滚和其余材料；核对 5,244 个非候选文件元数据无变化，详见 `docs/verification/project-folder-cleanup-2026-12-14.md` 与 `build/cleanup-20261215/`。根层没有新的明确安全删除项；未改功能或更新桌面版。
+
+- [x] CONTRACT-GEOMETRY-1｜收敛五项卡片/主题契约到当前有意布局。保留卡片方形、独立滚动条预留、选中边框不遮挡、主题角色和高对比完整可见性；不放宽视觉断言，不改 QML。五项定向宿主契约 7/0/0，边界检查及四项短 CTest 全过。证据 `build/contracts-20261215/geometry-verified-0e0b20d38b0a4040ab654b8812beea28/`。
+
+- [x] CONTRACT-ISOLATION-1｜修复清空历史与编辑保存契约的跨轮 profile 残留。清空测试仅清理其专属内建看板目录，编辑测试使用唯一类别后缀；保留真实产品门禁与删除失败断言。新 profile 连续两轮均为 4/0/0，证据 `build/contracts-20261215/isolation-ecac69cf175b4fd4934119840dcd805e/`。
+
+- [x] FOLDER-4｜清理 `build/p04ad`、`build/p04ak/repair-build`、`build/p04aa-editor-header` 中 765 个旧编译中间文件，共 1,840,162,935 字节。三处保留的 1,253 个文件大小和摘要均未改变，历史 EXE、诊断入口、配置、测试证据、当前开发构建和交付材料均保留。02:02 复算 `build/` 约 22.71 GiB，跳过 5 个重解析点。详见 `docs/verification/project-folder-cleanup-2026-12-14.md`。
+
+## 退役构建残留清理（2026-12-15）
+
+- [x] FOLDER-3｜精确删除 `build/dev` 内已退役 MCP/写作目标的桥接 EXE、专属生成目录与过期对象，共 31 个目标、69 个文件、38,792,032 字节；当前生成配置引用为 0，删除前保存逐文件摘要，删除后 10 个受保护构建/测试路径摘要无变化。当前 MPaste、共享 autogen、失败证据、历史发布包和未完成清单均保留，未提交或更新桌面版。
+
+## 动效边界收敛（2026-12-15）
+
+- [x] MOTION-BOUND-1｜卡片布局与显示过渡分离，保留滚动原点。离屏缓存卡片在二次插入后透明度卡在约 0.21 的问题已复现并修复。主面板源 QML 26/0/0，独立复核通过，开发版已重建。
+- [x] MOTION-BOUND-2｜浮动 Stack 在进退场中关闭动效时立即归终态，反转、隐藏保留、关闭清空及清空后淡出中关闭动效均通过隔离组件验证 8/0/0；保留不可激活窗口标志，真实 Windows opacity 合成与焦点仍待桌面验收。
+
+方案：
+1. 允许修改 `qml/Main.qml`、`qml/FloatingPasteStack.qml` 与对应 Quick 测试；同步两层 README 和验证记录。
+2. 允许新建浮动 Stack 动效测试及本轮 CSV；不触碰数据、配置格式、安装器、真实历史和日常进程。
+3. 卡片真实布局坐标由 ListView 管理，过渡只作用于私有显示变换；默认保持 18 DIP 与现有时长。
+4. 浮窗关闭动效时停止 opacity 动画，显示态归 1，退场态归 0 并隐藏；不延迟队列清空。
+5. 保留淡入反转、独立窗口和不抢焦点标志；不增加设置项或改变消费逻辑。
+6. 当前文件已有未提交改动；本轮定点补丁前保存逐文件快照到 `build/motion-boundaries-20261215/`，保留原暂存状态。
+7. 先运行真实组件红契约，再修实现并运行相邻 QML/宿主契约、边界检查与独立复核。
+8. 真实桌面合成、物理 DPI 和目标应用焦点仍单列；未通过新版本门禁前不替换桌面安装版。
+
+交接：项目文件夹整理后完成了离屏缓存卡片回归，主面板、浮动 Stack 和卡片反馈分别通过 26、8、22 项。重建开发版后两项宿主契约含初始化和清理 4/0/0，四项短 CTest 通过。测试日志需写在新建空 profile 外层。全量应用契约未重跑，桌面版未替换，见 `docs/verification/motion-desktop-release-2026-12-13.md`。
+
+## 项目文件夹整理收尾（2026-12-15）
+
+- [x] FOLDER-8｜已盘点新增过程残留并清理 P15t 历史源码快照中 305 个重复包文件及一份等同便携 ZIP，共 306 项、104,175,260 字节。将活动提示验证目录的 5 个工作流状态文件摘要核对后归档；更新本机 build 导航和整理记录；失败现场与未完成前端改动保留，没有继续改动前端或打包。
+
+- [x] FOLDER-2｜删除根层 5 个旧 Qt 插件目录（9 文件、2,798,248 字节）、全 DONE 动效清单与临时技能状态；修正旧生成树数量和统计。779 个受保护路径核对无变化，当前开发构建、失败测试日志、交付/回滚、Qt 供应链和未完成任务均保留；桌面入口/摘要核对一致，未启动日常应用。
+
+交接：根层插件与包内同名插件目录用途不同；`screenshot/` 属受 Git 跟踪项目材料，根 Qt DLL 属供应链输入，均保留。文件摘要和只读审计凭据见 `build/cleanup-20261215/`，正式清理范围见 `docs/verification/project-folder-cleanup-2026-12-14.md`；保留工作区现有未提交工作，未提交或推送。
+
+## 项目文件夹整理与纯剪贴板交付（2026-12-14）
+
+- [x] FOLDER-1｜完成 P15aa 纯剪贴板 Release/Quick 的桌面入口核验与交付目录瘦身；删除已核对的源码快照和嵌套编译树，保留归档、清单、许可证/Qt 材料、包目录和可回滚安装状态。未启动或关闭日常实例、未动真实剪贴板/历史/配置。报告：`docs/verification/project-folder-cleanup-2026-12-14.md`、`docs/verification/p15aa-pure-clipboard-release-2026-12-14.md`。
+
+交接：桌面快捷方式当前目标 SHA-256 `7F55488849EA347C4C0BC184F02B991A13B10A9A2B362D8CA439F687B105641D`，参数 `--ui=quick --show`；包与安装树 307/307 项一致，9 档 ICO 与 EXE 内资源匹配。桌面目视验收仍未运行，许可材料状态仍为 `partial`。
+
+## Paste 面板视觉断层（2026-12-14）
+
+- [x] VISUAL-1｜统一 transient 表面语义与 Stack 双宿主外壳。将设置/表单/Stack 的背景、边线、圆角和字体通过 `PanelTokens` 表达；主 Stack 与浮动 Stack 共用表面/圆角/内边距，保留各自内容密度；预览与富文本编辑继续使用独立的大气泡层级。
+
+方案：
+1. 范围限于 `PanelTokens.qml`、Quick 主面板/浮动 Stack、颜色/OCR 表单和 `qml/README.md`。
+2. 添加 form surface/radius/padding 与 Stack surface/radius/padding token，避免复制魔数。
+3. 主 Stack、浮动 Stack 共用暖色/主题卡片表面、边线和 18 DIP 圆角。
+4. 表单弹层迁移到统一的 form surface，保留紧凑尺寸和当前内容布局。
+5. Stack 行高按两种宿主的信息密度保留差异，统一行圆角、字体族与标题字重。
+6. 不改变预览/富文本专属暖色气泡、不改变交互焦点、队列消费或模态策略。
+7. 验证 QML 相关定向契约、`git diff --check`，并报告未执行的桌面目视验收。
+
+交接：独立复核 PASS；剪贴板设置、清理确认、动效设置、颜色/OCR/归档看板和主/浮动 Stack 均使用角色化表面与圆角。剪贴板、动效和颜色弹层的根/说明/选项字体显式绑定 `uiFontFamily` 与字号 token，避免 Popup 默认字体传播差异。表面边线颜色和真实桌面材质仍需用户重开后目视确认。
+
+## Paste Stack 焦点与历史清理（2026-12-14）
+
+- [x] STACK-1｜按用户决定不实现“清空历史撤销”；保留清空前保护与 Stack 最近消费撤销。隔离契约验证浮窗不接收焦点、连续收集与消费撤销；真实 Windows 前台/焦点交接仍只能由用户桌面重开后验收，不能把 Qt activeFocus 当作 Win32 结论。
+- [x] CLEAN-1｜只删除已核对的空临时目录、失败打包结果和过期过程输出；保留所有源码改动、报告引用的构建证据、回滚包、工具链与用户数据。
+
+交接：Paste 官方清空历史不可撤销；Stack 的撤销只针对最近消费，二者不混同。`quickClipboardPreferencesAndFloatingQueue` 隔离运行 3/0/0，三个 Stack session 契约合计 5/0/0（offscreen，合成条目，未访问日常剪贴板）；`build/dev` 增量构建成功，清空保护契约 3/0/0；详细证据见 `docs/verification/paste-stack-focus-2026-12-14.md`。已删除两个空 `build/p04au` 临时目录、两个仅含受限环境失败 JSON 的旧打包目录、根目录 8 张未引用截图、已完成 `P02f4 Alt V TO DO list.csv`，以及 7 个旧 `dec04` 隔离构建目录和 9 个日志。设置页入口已修正为“图片与 Office 图像”；本轮未重新打包或改桌面快捷方式。
+
+## Paste 三项体验收敛（2026-12-13）
+
+- [x] PASTE-CLEAR｜剪贴板设置提供二次确认清理；历史/收藏未就绪、条目仍加载或保存、收藏指纹不确定时拒绝执行。固定项、收藏与自定义看板保留，反馈逐项删除结果。
+- [x] PASTE-SEARCH｜搜索即时筛选，筛选建议只应用现有类型/来源/日期/看板条件；`Ctrl+F` 聚焦，Escape 先清词保留条件、再收起。未加入设备筛选。
+- [x] PASTE-OCR｜说明本机自动识别新图片与 Office 项图像、历史补识别、全文搜索及定位关系；单张手动识别仍沿用原后端设置。
+
+三项定向验证通过：三组 QML 81 项、宿主契约 9 项、清理契约 3 项、CTest 4 项。Release/Quick 已安装并核对 307 个文件、快捷方式参数与哈希；没有启动、关闭或重启日常实例。多屏按用户决定暂缓，桌面目视验收未执行。报告：`docs/verification/triad-experience-convergence-2026-12-14.md` 与 `docs/verification/paste-mac-parity-2026-12-13.md`。
+
+## 本地剪贴板八项增强（2026-12-13）
+
+- [x] CLIP-1｜定时暂停采集及倒计时、默认纯文本与临时反转、数字快捷键修饰键及按住提示。恢复后重启仍跳过旧剪贴板。
+- [x] CLIP-2｜指定看板和自定义日期组合筛选，提供常用时段，接入现有搜索标签与清空操作。日期按本地日历处理。
+- [x] CLIP-3｜截图拖出为 PNG 文件，取消时回收。链接使用已有元数据增强预览和复制操作，不内置浏览器。
+- [x] CLIP-4｜本地自动 OCR 与可选历史补识别、查找和命中高亮，保持已有远端选项的隐私边界。跨进程缓存契约通过。
+- [x] CLIP-5｜独立浮动队列、连续收集及逐项快捷键、消费反馈和队列纯文本，保留排序撤销和拖放。
+- [x] CLIP-6｜八项增强通过隔离回归与独立复核，Release Quick 已安装并逐文件对比；桌面入口/哈希核验通过，保留旧版回滚并清理本轮临时目录。日常旧实例未触碰，桌面目视验收仍待用户重开确认。详见 `docs/verification/clipboard-enhancements-2026-12-13.md`。
+
+## 面板动效、品牌与功能对照（2026-12-13）
+
+- [x] MOTION-1｜显隐使用同一条可反转的透明度曲线，轻滑只移动内容，缩放以底边为轴。首轮组件 13/0、宿主 11/0，实机焦点仍需验收。
+- [x] MOTION-2｜面板支持关闭、淡入淡出、轻滑和缩放，三档时长、模拟预览与控件反馈开关随改随存。弹层只淡入，关闭与焦点交接同步。九组 QML 182 项及四项 CTest 通过，Space 菜单激活依赖原生窗口环境，独立 Win32/D3D11 契约通过。
+- [x] BRAND-2｜暖橙夹板图标已进入 Release Quick，桌面 EXE 摘要前缀 `978BEA569015`。九档图标与 ICO 逐帧一致，安装与回滚各 307 个文件已核对，旧进程未重启。
+- [x] PARITY｜按官方帮助与当前源码区分已具备、部分具备、建议补齐、范围外和待验收。优先考虑定时暂停、看板和日期范围筛选、默认纯文本。见 `docs/verification/paste-mac-parity-2026-12-13.md`。
+
+交接见 `docs/verification/motion-desktop-release-2026-12-13.md`。Space 激活须在原生菜单窗口验证，重复编辑测试要等窗口重新激活。已清除本轮临时文件，按用户要求保留工作区改动，未提交或推送。
+
+## Paste 产品收缩与前端继续收敛（2026-12-13）
+
+- [x] PASTE-REDUCE｜移除本地写作、相关查找与 MCP 入口、服务、bridge、专用测试及打包依赖。旧功能配置和凭据不读取、不删除；普通搜索、历史和编辑撤销保留。
+- [x] PASTE-ICON｜采用原创蓝紫叠页剪贴板图标，同步 SVG、PNG、ICO。打包及安装 EXE 的九档图标资源与 ICO 逐帧一致。
+- [x] PASTE-FRONTEND｜P04ax/ay 收敛普通浅色编辑区底色、边框、选区和光标；编辑器 18 项、动效 9 项通过。整屏差异与实机验收仍开放。
+- [x] PASTE-DELIVERY｜Release/Quick 已安装，桌面快捷方式、图标、摘要与包内 307 个文件核对通过。保留 P15z 和旧 r4，已清理 4,817 个过程文件。
+
+交接：退役参数须在单实例转发前拒绝，打包时拒绝残留 bridge；这不影响保留旧安装回滚。安装与进程切换是两件事，详见 `docs/verification/paste-clipboard-desktop-release-2026-12-13.md`。
+
 ## Paste 前端剩余差异（2026-12-12）
 
 - [x] P04av｜接续 P04aa，定向核对大预览的整屏余差，先固定浅色、深色及短工作区合成截图，再收敛有证据的头栏/正文布局差异；保留原图懒加载、只读选择、焦点恢复与工作区夹限。普通浅色、非 Compact 预览已复用编辑气泡暖色外壳/暖白正文语义 token；Debug/Quick/Tests 构建与预览相关契约 6/0/0，见 `docs/verification/p04av-expanded-preview-surface.md`；L1 `7a977cb`。P14n 动效及 P04ap 非 DWM 材质继续后排。
@@ -30,16 +219,24 @@
 
 - [ ] P04ap｜后续评估非 DWM Acrylic 的圆角磨砂实现方案，先比较应用自绘/合成的可行性、性能和桌面采样边界，再决定是否制作原型；当前仅登记，不在本轮实施。
 
-> 更新于 2026-12-13（P15z 日常 Quick Release 更新与过程文件清理）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
+> 更新于 2026-12-15（项目文件夹过程文件复核与清理）。长期架构见 `.agent/patterns.md`；历史切片总表见 `docs/superpowers/plans/2026-12-06-paste-remaining-slices.md`。本文件仅放当前交接与 L1 索引，历史切片细节回正式报告、提交和原始日志核对。
 
 ## 当前工作区与用户决定
 
 - 实施根 `D:/Projects/Cpp/MyPaste`，分支 `codex/p01-windows-isolation`；旧 C 盘 P05g 隔离树按原状态保留，以 D 盘主工作区为准。
+- 2026-12-14 过程清理追加删除 `build/` 内 92 个已核对无引用的合成/可重建条目（3,708 文件、149,031,482 字节）：`p01-run-*`/`p01-manual-*` profile、旧测试 EXE、旧日志和 Qt 文档 HTML。`build/dev`、发布/回滚、Qt 供应链、`p03m`、`p17-runtime`、`*before*`/`*merge-resolved*`/冲突快照均保留；详见 `docs/verification/project-folder-cleanup-2026-12-14.md`。
+- 2026-12-14 过程清理再删除 `build/` 根目录 61 个未引用的 `*build*.txt`/`*.diff` 文件（2,483,836 字节）。严格排除了 `before`、`merge-resolved`、`conflict`、`premerge` 快照和文档/源码引用；`p17-runtime`、`p03m`、`p04ad`、`p04ak` 等大目录仍待逐项证据审计，未盲删。详见 `docs/verification/project-folder-cleanup-2026-12-14.md`。
+- 2026-12-14 过程清理再删除 `build/` 根目录旧 CMake/Qt 生成树 10 个目录（811,109,386 字节）：`CMakeFiles`、已失效目标的 `*_autogen`、`Testing`、`.qt`、生成的 `translations`。当前 `build/dev`、发布/回滚包和报告引用的历史二进制均保留；删除后 10 个路径核对不存在，未运行 `MPaste`、CTest 或构建进程。
+
+- 2026-12-14–15 动效切片：`qml/Main.qml` 主卡片 `ListView` 新增受 `tokens.motionEnabled` 与 `panel.motionDuration` 控制的 add/remove/displaced 过渡；`qml/FloatingPasteStack.qml` 新增可反转淡入/淡出，区分隐藏保留队列与关闭清空队列。私有工具链实际存在于 `%LOCALAPPDATA%/MyPasteDev/toolchains`，Qt 6.11.2 / MinGW 13.1 / CMake 3.31.6 的 `build/dev` Quick+Tests 构建通过；QML 动效 15/0/0，浮动队列与工作区几何宿主各 3/0/0。offscreen 不执行真实窗口 opacity 合成，不能据此认定桌面动画曲线已验收；新卡片位移及运行中减少动画的边界仍随 P14n 追踪，未重新打包安装。详见 `docs/verification/motion-desktop-release-2026-12-13.md`。
+- 2026-12-15 较早完整 CTest 曾有三项失败，随后同一工具链复跑为 4/5 通过，仅全量应用契约失败（269 通过、17 失败、7 跳过）。其中两个设置方法在既定短屏配置下定向复跑 4/0/0，不能据此改写全量结果。较早的全量日志见 `build/motion-boundaries-20261215/ctest-all.log` 和 `application-contracts-full.txt`。最新开发版的四项短测试均通过。
+- 2026-12-15 卡片几何、主题与高对比五项宿主契约收敛。横向滚动条使用固定 8 DIP、上方 gap 4 DIP 和 bottom margin 12 DIP，测试现在验证 viewport/list 差值与 selectionOutset 联动、surface/list 底距包括滚动条保留区、卡片方形和紧凑尺寸按实际列表高度；表面比较主面板 token，恢复角色包含主面板表面系列。高对比恢复前等待异步 fallback icon Ready，保持卡片标题色完整恢复断言。五项合计 7/0/0；四项短 CTest 与边界检查通过，未改 QML。
+- 2026-12-15 清空历史与编辑保存契约的第二轮失败已证实为固定 test profile 残留。清空测试现在只清理 `RuntimeProfile::dataDir()` 下的 `Clipboard`、`Stared` 目录，编辑测试使用唯一类别后缀；同一新 profile 连跑两轮均 4/0/0。增量构建、边界检查和四项短 CTest 均通过。产品清空/编辑逻辑未改。
 - 用户要求尽快收尾并已授权 de-entropy 全局重构；DE01–DE05 已完成，旧前端切片保持暂停。当前切片在 `codex/p01-windows-isolation` 主工作区独立提交；下列旧项只作交接，不自动续做。
 - 最近前端收尾：P03l/P03o/P03p/P03m 已完成各自批准范围，P03j/P03k/P04z 为前序基线；这些完成状态不代表官方逐像素等价或整体验收。
 - P04ac 非 Compact 普通浅色富文本编辑气泡已完成定向原型并部署到日常 Quick Release：当次版本 `20261210-160004-e4a322e00b80-a5eebd12498e405e9ec8ba17a198495f`，SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，当次桌面快捷方式已核对指向此版本并传入 `--ui=quick --show`。上一版本保留；隔离 Release 启动 19 个 Qt 模块均来自包内。原型截图和部署记录见 `docs/verification/p04ac-rich-text-editor-bubble.md`；日常实例未启动，DWM Acrylic、GPU 阴影及物理 DPI 仍未验收。
 - 历史 Quick Debug 基线 P03m r5：exit0、252768ms、有效 x64 MZ/PE；组件 37/0、6/0、22/0，宿主视觉 11/0、输入 9/0，普通浅色同前序截图 0 变化像素。696 源码冻结与六项保护保持，登记进程退出，独立审查 PASS；证据 `build/p03m/approved-20261208/`。当前主面板 Debug 见下方 P03s，未发 Release。
-- 本地日常 Windows Quick Release 当前为 P15z：版本 `20261213-064705-97e9fcb6dd6f-be2755e4b2234988a009c617b456849a`，源码 HEAD `f231e13`，SHA-256 `97E9FCB6DD6F1440A72F17728E90FDFE7D3DF305BA4985AFD44CA0144569C00C`；桌面入口、current.json、安装 EXE 与包内 EXE 已核对一致，参数为 `--ui=quick --show`，旧 r4 保留。安装时 PID `29556` 仍运行旧版本，未启动、退出或重启日常实例；用户正常退出后下次点击桌面快捷方式将载入新版本，真实 DPI 和视觉验收仍待完成。交付记录见 `docs/verification/p15z-desktop-release-2026-12-13.md`；许可材料状态 partial。
+- 本地 Windows Quick Release 当前安装为纯剪贴板精简版 `20261214-121254-7f55488849ea-1c71b8cf78ce4ab2ba7df4c61ea8ad49`，SHA-256 `7F55488849EA347C4C0BC184F02B991A13B10A9A2B362D8CA439F687B105641D`，桌面参数 `--ui=quick --show`。安装切换已读回核验；不主动切换或关闭运行中的日常实例，桌面视觉与 DPI 待验，许可材料 `partial`。上一版 `303B1D...` 及更早版本由安装器状态链保留回滚。详见 `docs/verification/p15aa-pure-clipboard-release-2026-12-14.md`。
 - P15x/P04aj/P03aa/P03ab 最终已安装 Release r4：版本 `20261211-130255-fd7c4060ea3c-a356a67605eb469d91d288a6a93aaab1`，SHA-256 `FD7C4060EA3C7BFBF766A2652DDA9EB74D8E487001C16A7000F868B8E0EAED7C`；当前入口 `--ui=quick --show` 已逐字节读回对齐。版本链保留已安装 r2、P15w 与 P15v 回滚。r2 项目源码 ZIP 有一行旧字体策略文案，r4 从提交快照重打包后已更正。私有桌面 8 秒 smoke 中 19 个 Qt 模块全来自包内，测试结束仅终止本轮 PID 15276；日常实例未运行或操作。许可材料仍 partial，DWM 桌面目视仍 not_run，详见 `docs/verification/p04aj-p03aa-p03ab-feedback.md`。
 - P18 同步、共享、配对及后续加密/撤权范围已于 2026-12-06 取消，专用源码/入口/设置/契约已移除；旧报告只供历史追溯。
 
@@ -123,13 +320,13 @@
 - [ ] P04aa｜预览、编辑、菜单与设置的整屏样式剩余差异；P04z 已完成其批准范围，总项 P04 仍开放。
 - [ ] P14n｜整体显隐、选择、滚动动效视觉收敛；P14 总项的固定机器综合性能矩阵与真实交互仍待验收。
 - [ ] P02｜EmEditor 焦点跳至菜单栏、关闭后不恢复，用户要求暂不复测；原生等待取消短锁诊断三轮未收敛。当前配置快捷键 `Ctrl+Win+Shift+V`，物理按键未确认；见 `docs/verification/p02-qml-adapter.md`。
-- [ ] P17c｜当前文本框查找的窄窗焦点/可见性三轮未收敛，禁止无新方案第四轮。未提交业务源码、24 路径快照及最终证据留在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`；最终 Debug exit0，context 2/1/0、19166ms，`LocalWritingContracts.cpp:453` 失败，UI-01 未关闭；见 `docs/verification/p17c-current-application-context.md`。
+- P17c｜随本地写作移除退出产品范围，不重试。原窄窗焦点/可见性三轮未收敛，UI-01 未通过；未提交源码、24 路径快照及证据保留在 `C:/Users/ADMIN/.codex/worktrees/p17c-handoff/MyPaste`，见 `docs/verification/p17c-current-application-context.md`。
 - [ ] P15p｜Actions 工作流登记阻塞：已非强制推送 `03ff112455f2b6cc2405812707961c039ec7b724` 至 origin 同名开发分支并读回；dispatch 404、单工作流 enable 404、仓库 enabled=true 重设 204 后仍零工作流/零运行，三种有限恢复已停止。
   - master 有合法 `workflow_dispatch` 文件；owner 已登录页面的首次启用门禁待核。根目录 `P15p 实际Actions联验 TO DO list.csv` 第二步保持 IN_PROGRESS；恢复登记后才可派发及核验真实 run、Windows/Ubuntu job 与下载产物，独立审查 PASS 只覆盖阻塞交接。见 `docs/verification/p15p-github-actions-registration.md`。
-- P15 总项：日常安装切换、真实 Actions、完整许可/资源出处/对应源码义务与原生桌面体验仍开放，材料状态 `partial`；既有本地打包与源码核对通过不能升级为上述完成结论。
+- P15 总项：P15ae 日常安装切换已完成。真实 Actions、完整许可/资源出处/对应源码义务与用户桌面体验仍开放，材料状态 `partial`。本地打包与隔离私有桌面验证不能升级为日常视觉验收或完整公开发行结论。
 - P05/P07/P09：系统拖放接收、取消后重拖及 Paste Stack 接收顺序待桌面验收；P06/P08/P10：真实搜索交互、目标程序接收、编辑格式与资源边界仍按各报告保留。
 - P11：英文单图、固定清晰中文/混合图片与倾斜词框保存恢复已有定向通过；其他语言、复杂图片、原生选择器、焦点恢复及真实桌面质量待验。
-- P13：GNOME Shell 51、Windows 捕获排除与屏幕共享程序联验待验。P16：官方 SDK 与正式包普通入口已有受控通过，其他第三方产品、跨用户端点及 Unix 权限待验。P17：固定中英文相关推荐通过，广泛质量、资源与屏幕上下文仍未全面验收。
+- P13：GNOME Shell 51、Windows 捕获排除与屏幕共享程序联验待验。P16 MCP 和 P17 写作相关验证已随功能移除转为历史记录，不再作为当前版本验收项。
 
 ## 经验与交接边界
 
@@ -161,6 +358,10 @@
 
 > 近期条目使用最近 15 次日志中的最终提交；更早细节统一锚定已提交的完整记忆 `b384730:.agent/MEMORY.md`，其中旧 amend 前哈希只作历史线索。按需回 L2，不复制整段日志。
 
+- [2026-12-16] FOLDER-20 收尾唯一遗留的空 `__pycache__` 目录；验证夹具、失败证据、交付包和源码不变 → `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-20`。
+- [2026-12-16] P15AF-VERIFY-1 字体目录单变量与安装版私有桌面复核收口：三项原契约失败仍保留；精确面板身份下同一 HWND 显隐重显通过，四项安装摘要匹配 → `docs/verification/p15af-quick-desktop-2026-12-16.md`、`build/goal-verify-20261216/`。
+- [2026-12-16] FOLDER-15 旧 Release 快照去重：外层交付及当前/回滚安装均保持原样 → `docs/verification/project-folder-cleanup-2026-12-15.md`、`build/cleanup-20261215/folder-15/`（当前工作区未提交）。
+- [2026-12-15] FOLDER-14 项目文件夹收尾：仅移除一个经确认的空探针目录，其余历史构建与验证材料缺乏充分删除证据而保留 → `.agent/MEMORY.md:5`、`docs/verification/project-folder-cleanup-2026-12-15.md:33`。
 - [2026-12-11] C02 过程文件及旧版本清理：移除无引用版本、完成的 smoke profile 和旧构建中间产物，归档 225 份诊断记录 → L1 `67f4f48`（回填 amend 前） | `docs/verification/c02-artifact-cleanup-2026-12-11.md`；净减少约 14.1 GiB，保留 5 个受管版本及回滚版。
 - [2026-12-11] P03y/P03z/P04ai/P15w 透明来源图标、实际就绪图标主题色与 Windows 单一圆角外沿，已安装日常 Quick Release → L1 `a8d3282`（交付记录回填 amend 前） | `docs/verification/p03y-p03z-p04ai-visual-feedback.md`；组件5/0/0、私有桌面宿主4/0/0、两组Verifier与干净Skeptic通过；安装哈希 `023CB1C3ED47B59674E6C42F664772EF379C05FC381DB6FD4B2A8BF8BAF2CB10`，独立入口核对通过；DWM最终观感仍待目视。
 - [2026-12-11] P04ac 本地 Quick Release 安装到日常版本目录、切换桌面快捷方式并清理临时测试构建 → commit `3887a34`（本次 amend 前） | `docs/verification/p04ac-rich-text-editor-bubble.md`；SHA-256 `E4A322E00B80FBB228DBD91312573907742256F3FD1A8FB60729DBC792EB7E34`，旧版本仍保留，日常实例未启动。
@@ -213,6 +414,15 @@
 - 全部早期完成切片、旧 P18 历史与原 amend 前索引 → commit `b384730` | `.agent/MEMORY.md:280`；更早 P01/P10/P11/P14/P16/P17 的入口见同文件 `:416`，不将当次构建/CTest 扩写为当前验收。
 
 ## 本次整理
+- [x] 2026-12-16 P15AF-VERIFY-1：系统字体目录单变量复核三项原失败不变；安装版精确窗口身份显隐重显通过；纠正完整性回执布尔汇总并按 821 项保护基线复核，无新过程文件可安全删除 → `docs/verification/p15af-quick-desktop-2026-12-16.md`、`docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-21`。
+- [x] 2026-12-16 FOLDER-21：将本轮代理生成且无产品引用的 `goal-verify-20261216/contracts/workflow-state-current-20261216/` 三个状态文件逐项校验后归档至 `build/cleanup-20261216/folder-21/workflow-state-current-20261216/`，移除原目录；其余失败证据和未完成动效夹具保留 → `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-21`。
+- [x] 2026-12-16 FOLDER-20：删除 FOLDER-19 后唯一确认为空的 `goal-verify-20261216/startup/__pycache__/`；失败现场及其它验证夹具保留 → `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-20`、`build/cleanup-20261216/folder-20/empty-directory-removal.json`。
+- [x] 2026-12-16 FOLDER-19：清理 5 个可再生成 Python 字节码缓存（28,210 字节），并将本轮 `codex-efficient-workflow` 状态归档至 `build/cleanup-20261216/folder-19/workflow-state-current/`；保留 `goal-verify-20261216/` 全部验证证据、源码、交付/回滚包、用户数据和未完成清单。详见 `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-19`。
+- [x] 2026-12-16 FOLDER-16：完成 P15af 过程文件归档/去重和交付记录，逐文件保留 620 MiB 构建诊断树与失败现场；不清理活动安装、测试用户数据或其它任务清单。`docs/verification/project-folder-cleanup-2026-12-16.md`、`docs/verification/p15af-quick-desktop-2026-12-16.md`、`build/cleanup-20261216/folder-16/`。
+- [x] 2026-12-15 FOLDER-13：把工作流临时状态及 Quick 滚动未完成补丁移出根目录，保留摘要并更新 `build/README.md` 导航；821 个保护路径无改动，未调整已安装版本或产品源码。
+- [x] 2026-12-15 FOLDER-12：按相对路径、大小和 SHA-256 确认 P15aa/P15ab/P15ac-r2 的解包副本与便携 ZIP 完全一致后清理 921 个文件（220,429,284 字节）；本轮 .codex-efficient-workflow 状态另行核验归档并移出项目根目录。保留 ZIP、当前 P15ae、回滚 P15ad、失败证据和旧工作稿；快捷方式参数与两版 EXE 哈希复核不变，stash 已恢复且保留。
+
+- [x] 2026-12-15 FOLDER-11：仅将本轮初始化的 .codex-efficient-workflow 状态归档至 build/cleanup-20261215/workflow-current-state-20261215/ 后移除。旧根 MPasteMcpBridge.exe 与生成 Makefile 仍包含退役目标引用，但按既有历史 EXE/元数据保留边界留存并标注为不可运行输入；失败现场、未完成清单、桌面入口均未改变。未启动应用或触碰真实数据。
 
 - [x] 2026-12-13 Dream：压缩 P04ak–P04ao 重复诊断，统一 P04aq–P04au 的近期完成记录与最终 L1 指针；保留待验收队列、用户暂停决定和 Release 未交付边界。只读 `git log -n 15 --stat` 并编辑本文件，未改业务代码、报告或证据。
 
