@@ -9,3 +9,9 @@
 - 首次归档前的文件名校验表达式误判并立即中止，未移动或删除文件；修正校验后重新执行且归档摘要匹配。
 
 检查记录：`build/cleanup-20261217/folder-22/manifest.json`。
+
+## FOLDER-23：De-Entropy 后工作流状态归档
+
+- `codex-efficient-workflow` 本轮状态仅含 `config.json`（2,442 字节）和 `state.json`（256 字节）。两文件先复制到 `build/cleanup-20261217/folder-23/workflow-state-current/`，源文件与归档文件 SHA-256 分别为 `196EF7B32F843C805CD87C352E73F6AACD77F916ACDF19340E0E1482F50E1376` 与 `844BD23A31F9C1FE979DC64E97470FD863F549112B0AB273A68584332F1E4A78`，逐项一致；根 `.codex-efficient-workflow/` 随后移除。
+- 本轮仅清理该代理生成的过程状态和已完成的 `桌面 Quick 发布与收口 TO DO list.csv`；P15ag 交付包、P15af 回滚、失败证据、源码改动、用户数据和 `P02 桌面验收 TO DO list.csv` 保留。
+- De-Entropy DE06 的定向 `build/dev/profile_tests.exe` 已 exit 0；完整 CMake/CTest 因本会话 `cmake` 不在 PATH 未执行，不能把这次清理记录扩写为全量构建通过。

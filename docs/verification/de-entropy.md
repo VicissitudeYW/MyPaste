@@ -60,3 +60,17 @@ Windows Debug + Quick + tests 构建通过，包含 AUTOMOC、七个实现文件
 ## 后续治理范围
 
 DE01–DE05 已闭环。下一处观察到的差异是 Paste Stack 只将十六进制文本识别为颜色，而普通卡片的 `ColorCardBody` 还接受 `rgb()/rgba()`；统一展示解析会改变 Stack 对这类文本的显示，需要产品决定后再动。`ContentClassifier` 的持久化/类型分类语义不同，保持独立。大型生产源文件约 1,000–2,250 行且职责基本清晰，不能单凭长度继续拆分；不把 `.superpowers` 中的手工 moc 输出及历史审查材料当成自动清理对象。
+
+## DE06：退役 MCP/本地写作入口的单一拒绝边界
+
+基线为当前工作区功能减法改动（源码快照 `sourceHead=f3e954d8e8a6601a146ebb3442853a9950cab64a`，`sourceDirty=true`）。生产代码、CMake/CPack 接线、Quick/Widgets 运行时界面和测试入口已删除 `LocalMcp*`、`LocalWriting*`、结果面板及 `MPasteMcpBridge` 目标；旧配置键和安装升级检查仍作为兼容/回滚边界保留。
+
+唯一保留的旧模式行为是启动参数拒绝：`utils/RuntimeProfile.cpp:RuntimeProfile::configure` 在创建 profile、初始化日志或选择宿主前拒绝 `--writing-contracts`、`--mcp-contracts`、`--mcp-contract-host`、`--mcp-sdk-host`，错误包含具体参数。`tests/windows/profile_tests.cpp:retiredModesNeverStartAHost` 覆盖无 `--test-profile` 和带独立 profile 两条路径，并确认目录不会被创建。旧 bridge 字符串仅出现在 `tools/windows` 的升级防回归夹具中，不是生产入口。
+
+迁移/删除后的静态复审：限定源码和构建路径未发现旧服务、结果面板或生产 bridge 引用；`git diff --check` 通过。定向 `build/dev/profile_tests.exe` 使用匹配 Qt/MinGW PATH 执行并 exit 0。当前命令环境没有 `cmake`，未重复运行完整 CMake/CTest；本轮不把定向回归扩写为完整构建通过。P15ag Release/Quick 包已独立证明 `package-result.json` 与 `release-delivery.json` 通过，包和 ZIP 均不含 `MPasteMcpBridge.exe`。
+
+本轮没有继续拆分 Stack 颜色识别、视觉动效或其它产品决策切面；这些仍留在后续范围盘点。
+
+## DE06 收尾
+
+本轮审查、验证与记录已完成：`profile_tests.exe` 定向 exit 0；完整 CMake/CTest 因本会话 `cmake` 不在 `PATH` 而未运行。受限业务切片无需再改代码；交付包和安装记录见 `p15ag-quick-desktop-2026-12-17.md`。
