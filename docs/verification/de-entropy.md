@@ -67,7 +67,7 @@ DE01–DE05 已闭环。下一处观察到的差异是 Paste Stack 只将十六�
 
 唯一保留的旧模式行为是启动参数拒绝：`utils/RuntimeProfile.cpp:RuntimeProfile::configure` 在创建 profile、初始化日志或选择宿主前拒绝 `--writing-contracts`、`--mcp-contracts`、`--mcp-contract-host`、`--mcp-sdk-host`，错误包含具体参数。`tests/windows/profile_tests.cpp:retiredModesNeverStartAHost` 覆盖无 `--test-profile` 和带独立 profile 两条路径，并确认目录不会被创建。旧 bridge 字符串仅出现在 `tools/windows` 的升级防回归夹具中，不是生产入口。
 
-迁移/删除后的静态复审：限定源码和构建路径未发现旧服务、结果面板或生产 bridge 引用；`git diff --check` 通过。定向 `build/dev/profile_tests.exe` 使用匹配 Qt/MinGW PATH 执行并 exit 0。当前命令环境没有 `cmake`，未重复运行完整 CMake/CTest；本轮不把定向回归扩写为完整构建通过。P15ag Release/Quick 包已独立证明 `package-result.json` 与 `release-delivery.json` 通过，包和 ZIP 均不含 `MPasteMcpBridge.exe`。
+迁移/删除后的静态复审：限定源码和构建路径未发现旧服务、结果面板或生产 bridge 引用；`git diff --check` 通过。定向 `build/dev/profile_tests.exe` 使用匹配 Qt/MinGW PATH 执行并 exit 0；切片提交为 `4795020`。当前命令环境没有 `cmake`，未重复运行完整 CMake/CTest；本轮不把定向回归扩写为完整构建通过。P15ag Release/Quick 包已独立证明 `package-result.json` 与 `release-delivery.json` 通过，包和 ZIP 均不含 `MPasteMcpBridge.exe`。
 
 本轮没有继续拆分 Stack 颜色识别、视觉动效或其它产品决策切面；这些仍留在后续范围盘点。
 
