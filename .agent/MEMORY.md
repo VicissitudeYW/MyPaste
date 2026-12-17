@@ -25,12 +25,13 @@
 
 - [x] FOLDER-22｜从两个 P15k 基线快照删除已确认为空的 `tools/__pycache__/` 目录；将本轮工作流状态逐项哈希归档并移除根临时目录；未删除快照文件，未修改产品、交付、失败证据或用户数据。详见 `docs/verification/project-folder-cleanup-2026-12-17.md:FOLDER-22` 与 `build/cleanup-20261217/folder-22/manifest.json`。
 
-- [ ] QUICK-LOCATE-MOTION-1｜程序化键盘/搜索定位到视口外卡片时，ListView 当前实现会立即跳位；需要只给该路径增加可中断滚动过渡，并在关闭动效时立即落到终态。手动拖动、选择顺序、粘贴消费与数据模型不变。
+- [x] QUICK-LOCATE-MOTION-1｜稳定双键程序化定位过渡已进入 Quick：ListView 实测 Contain 位置，仅动画 contentX；Ctrl+G、搜索回车和 Shift 范围选择覆盖完整远跳，插删移动/reset 保持或取消身份，用户滚动/键盘/拖动可接管，关闭动效同步落终态。QML 40/0/0、宿主定位契约 24/0/0、基础 CTest 4/4；已随 P15ag Release/Quick 更新桌面版，真实视觉验收待后续收口。详见 `docs/verification/quick-locate-motion-2026-12-17.md`、`build/quick-locate-motion-20261217/final-verified/results.txt` 与 `docs/verification/p15ag-quick-desktop-2026-12-17.md`。
 
-- [ ] CLIPBOARD-SCOPE-VERIFY-1｜验证当前工作区已移除 MCP/本地写作入口的完整构建与打包闭环；保留旧配置/凭据及拒绝旧参数/旧桥接产物的防护，不触碰用户数据。相关删除是现存未提交改动，禁止 reset/restore。
+- [x] CLIPBOARD-SCOPE-VERIFY-1｜当前工作区移除 MCP/本地写作入口已进入 Release/Quick 打包闭环；运行时界面、构建接线和测试源无旧入口，包与 ZIP 均不含 `MPasteMcpBridge.exe`，旧配置/凭据/历史兼容边界保留，旧参数拒绝防护仍在。源码与交付记录保留 dirty 状态，未触碰用户数据。详见 `docs/verification/p15ag-quick-desktop-2026-12-17.md` 与 `build/p15ag-release-20261217-quick/package-result.json`。
 
-定位动效只读复核（2026-12-16）｜`qml/Main.qml:setSelectionCurrent` 与搜索 Return 仍直接调用 `positionViewAtIndex(..., ListView.Contain)`；归档补丁尚未进入生产，`tst_mainMotion.qml` 的空 `selectionEntries()` 也不能证明真实身份定位。`main-locate-matrix-final-07.txt` 的 19/0/0 使用探针自己的动画和预览计数 mock，部分接管用例只回放终点附近一屏，不能作为生产完整远跳、真实预览 I/O 或目标插入/删除/重排/reset 的验收。Context7 未覆盖精确 Qt 6.11.2；当前官方文档要求让 ListView 解析索引位置，不能用固定 stride 推算 contentX。当前切片等待明确 Plan Gate 批准；保留完整远跳与人工接管目标，不把一屏回放当成实现替代。
-功能减法审计（2026-12-16）｜当前工作区移除了 MCP/本地写作服务、设置/结果页面、构建接线、测试源和资源入口；`rg` 在运行时 UI、Quick/Widgets 及当前说明中未发现残留。旧参数被明确拒绝、打包拒带旧桥接、安装验证检查旧产物、未知 QSettings 键和旧凭据/历史均保留。相关源码是未提交工作区改动，尚未以本轮构建/打包证明闭环；后续由 `CLIPBOARD-SCOPE-VERIFY-1` 验证。
+定位动效历史只读复核（2026-12-16；由 QUICK-LOCATE-MOTION-1 于 2026-12-17 收口）｜当时的即时定位和空 `selectionEntries()` 夹具已替换为稳定双键身份与真实 ListView contentX 过渡；`main-locate-matrix-final-07.txt` 仍只是历史探针，不再作为实现验收。由于当前环境未提供 Context7 查询工具，没有新增 Qt API 文档结论；实现依赖实际 ListView 布局测量，不用固定 stride。
+QUICK-LOCATE-MOTION-1 收口交接（2026-12-17）｜`qml/Main.qml:requestProgrammaticLocation` 与 `selectRangeItem` 处理双向远跳及鼠标 Shift 点击；复合身份模拟包含跨板重复 itemId。最终 Hidden/offscreen/software QML 为 40/0/0（保留一个异步委托创建生命周期警告），Quick 宿主定位契约 24/0/0，基础 CTest 4/4；P15ag Release/Quick 已安装，EXE `858F8FB1851BD5B2E1C1368775815F6ABB289C9D042FCE008329F7910DE8BC6D`。真实 DWM/物理 DPI 目视留给后续验收。
+功能减法审计（2026-12-16；由 CLIPBOARD-SCOPE-VERIFY-1 于 2026-12-17 收口）｜当前工作区移除了 MCP/本地写作服务、设置/结果页面、构建接线、测试源和资源入口；`rg` 在运行时 UI、Quick/Widgets 及当前说明中未发现残留。旧参数被明确拒绝、打包拒带旧桥接、安装验证检查旧产物、未知 QSettings 键和旧凭据/历史均保留。P15ag Release/Quick `package-result.json` 与 `release-delivery.json` 均通过，安装 EXE 与包内 EXE 逐文件 308/308 一致；源码仍为 dirty 快照，真实桌面验收未运行。
 现有显隐/卡片转场基线（2026-12-16）｜使用 Qt 6.11.2 的 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml`，Hidden/offscreen/software，实际执行 26 个测试用例（含初始化/清理共 28 项），26 通过、0 失败、0 跳过。`build/motion-boundaries-20261215/main-motion-baseline-20261216.txt` 有一条 `DelegateModel::cancel: index out range 3 0` 非失败警告，发生在 `test_closeMotionDuringDismissalCompletesHide`；须另评估，不扩写为无警告。该基线未覆盖生产定位过渡。
 
 - [x] QUICK-FONT-1｜原生调用栈定位到初次挂入滚动内容时，下拉框的 Windows 样式用像素字体的无效 pointSize 测量。将已有样式应用提前一行后，定向 3/0/0、原生整组 34/0/0、离屏全套 291/0/7、短屏 5/0/0，字号警告均为零，七张截图与修前摘要一致，基础 CTest 4/4。此修复仅在开发版，P15ae 安装版未变。
@@ -419,6 +420,9 @@
 
 ## 本次整理
 - [x] 2026-12-17 FOLDER-22：清理两个 P15k 快照内已验证为空的 Python 缓存目录，归档并逐项核对本轮工作流 `config.json` / `state.json`；同步整理报告和 build 导航，仅涉及目录和工作流状态，不扩大至其它过程材料 → `docs/verification/project-folder-cleanup-2026-12-17.md:FOLDER-22`。
+- [x] 2026-12-17 P15ag/CLIPBOARD-SCOPE-VERIFY-1：Release/Quick 包与安装入口收口，MCP/本地写作减法进入交付包；包/安装 EXE `858F8FB1851BD5B2E1C1368775815F6ABB289C9D042FCE008329F7910DE8BC6D`，旧回滚 `0BC056507248EF41A2B74FA74D1EE1A8C470498697720240E12E06375E50A8B2` 保留，逐文件 308/308 一致；桌面视觉 `not_run` → `docs/verification/p15ag-quick-desktop-2026-12-17.md`。
+- [x] 2026-12-17 Dream：核对最近 15 次提交统计、当前任务与发布证据；将 QUICK-LOCATE-MOTION-1、CLIPBOARD-SCOPE-VERIFY-1 和 P15ag 安装状态压缩为可回指 L1，保留真实桌面验收未运行边界 → `.agent/MEMORY.md`、`docs/verification/p15ag-quick-desktop-2026-12-17.md`。
+- [x] 2026-12-17 DE06/FOLDER-23：退役 MCP/本地写作参数统一由 `RuntimeProfile::configure` 在 profile/宿主初始化前拒绝，`profile_tests.exe` 定向 exit 0；工作流状态已按 SHA-256 归档并移除根目录 → `docs/verification/de-entropy.md:DE06`、`docs/verification/project-folder-cleanup-2026-12-17.md:FOLDER-23`。完整 CMake/CTest 因环境缺 `cmake` 未运行。
 - [2026-12-16] FOLDER-21 收尾记录更正：821 项临时基线未执行前后逐项复核，撤销零差异表述；清单已移除，两份未完成清单保留，归档/安装入口摘要单独复验 → `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-21`。
 - [x] 2026-12-16 P15AF-VERIFY-1：系统字体目录单变量复核三项原失败不变；安装版私有桌面精确窗口身份显隐重显通过，四项安装摘要匹配。821 项临时保护基线只建立过，未执行逐项 after 比对便已删除，不得宣称零差异；本片仅归档三份状态原文件，失败证据保留 → `docs/verification/p15af-quick-desktop-2026-12-16.md`、`docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-21`。
 - [x] 2026-12-16 FOLDER-21-RECEIPT-1：据归档和安装回执更正整理记录中两处不实表述；三份归档原文件摘要、安装 EXE/包 EXE/`current.json`/桌面快捷方式四项摘要及 P15ae 回滚 EXE 摘要复核匹配。821 项前后比对证据缺失明确记录，未重建冒充。只改记忆及验证文档，不触碰产品源码、安装入口或用户数据。
