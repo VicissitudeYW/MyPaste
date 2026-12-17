@@ -23,6 +23,8 @@
 
 - [x] FOLDER-14｜删除上轮留下且确认为空的 `build/motion-boundaries-20261215/highlight-scroll-probe/`。根目录未发现临时文件，源码目录未发现工具缓存；其余历史构建/验证材料没有充分逐项去重与引用证据，按现有边界保留。复核 FOLDER-13 保护基线无额外差异；未改源码、安装入口或用户数据，未运行构建、测试或应用。详见 `docs/verification/project-folder-cleanup-2026-12-15.md`。
 
+- [x] FOLDER-22｜从两个 P15k 基线快照删除已确认为空的 `tools/__pycache__/` 目录；将本轮工作流状态逐项哈希归档并移除根临时目录；未删除快照文件，未修改产品、交付、失败证据或用户数据。详见 `docs/verification/project-folder-cleanup-2026-12-17.md:FOLDER-22` 与 `build/cleanup-20261217/folder-22/manifest.json`。
+
 - [ ] QUICK-LOCATE-MOTION-1｜程序化键盘/搜索定位到视口外卡片时，ListView 当前实现会立即跳位；需要只给该路径增加可中断滚动过渡，并在关闭动效时立即落到终态。手动拖动、选择顺序、粘贴消费与数据模型不变。
 
 - [ ] CLIPBOARD-SCOPE-VERIFY-1｜验证当前工作区已移除 MCP/本地写作入口的完整构建与打包闭环；保留旧配置/凭据及拒绝旧参数/旧桥接产物的防护，不触碰用户数据。相关删除是现存未提交改动，禁止 reset/restore。
@@ -416,6 +418,7 @@
 - 全部早期完成切片、旧 P18 历史与原 amend 前索引 → commit `b384730` | `.agent/MEMORY.md:280`；更早 P01/P10/P11/P14/P16/P17 的入口见同文件 `:416`，不将当次构建/CTest 扩写为当前验收。
 
 ## 本次整理
+- [x] 2026-12-17 FOLDER-22：清理两个 P15k 快照内已验证为空的 Python 缓存目录，归档并逐项核对本轮工作流 `config.json` / `state.json`；同步整理报告和 build 导航，仅涉及目录和工作流状态，不扩大至其它过程材料 → `docs/verification/project-folder-cleanup-2026-12-17.md:FOLDER-22`。
 - [2026-12-16] FOLDER-21 收尾记录更正：821 项临时基线未执行前后逐项复核，撤销零差异表述；清单已移除，两份未完成清单保留，归档/安装入口摘要单独复验 → `docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-21`。
 - [x] 2026-12-16 P15AF-VERIFY-1：系统字体目录单变量复核三项原失败不变；安装版私有桌面精确窗口身份显隐重显通过，四项安装摘要匹配。821 项临时保护基线只建立过，未执行逐项 after 比对便已删除，不得宣称零差异；本片仅归档三份状态原文件，失败证据保留 → `docs/verification/p15af-quick-desktop-2026-12-16.md`、`docs/verification/project-folder-cleanup-2026-12-16.md:FOLDER-21`。
 - [x] 2026-12-16 FOLDER-21-RECEIPT-1：据归档和安装回执更正整理记录中两处不实表述；三份归档原文件摘要、安装 EXE/包 EXE/`current.json`/桌面快捷方式四项摘要及 P15ae 回滚 EXE 摘要复核匹配。821 项前后比对证据缺失明确记录，未重建冒充。只改记忆及验证文档，不触碰产品源码、安装入口或用户数据。
