@@ -1,5 +1,5 @@
 // input: RuntimeProfile, real settings INI files, actual IPC and child processes.
-// output: Settings/IPC isolation, retention JSON probes and safe profile preparation refusal.
+// output: Settings/IPC isolation, retired mode rejection, legacy key preservation and retention probes.
 // pos: Windows-capable app-less Qt Test entry point for P01 profile behavior.
 // update: Keep tests/windows/README and the P01 verification record in sync.
 #include <QtTest>
@@ -135,6 +135,20 @@ private slots:
         QString error;
         QVERIFY(!RuntimeProfile::configure(arguments, &error));
         QVERIFY(!error.isEmpty());
+    }
+
+    void retiredModesNeverStartAHost() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const QString path = temporary.filePath("unused");
+        for (const auto &option : QStringList{"--writing-contracts", "--mcp-contracts", "--mcp-contract-host", "--mcp-sdk-host"}) {
+            QString error;
+            QVERIFY(!RuntimeProfile::configure({"app", option}, &error));
+            QVERIFY(error.contains(option));
+            QVERIFY(!RuntimeProfile::configure(profileArgs(path) << option, &error));
+            QVERIFY(error.contains(option));
+            QVERIFY(!QFileInfo::exists(path));
+        }
     }
 
     void explicitInteractiveProfileKeepsDataIsolation() {
@@ -300,6 +314,10 @@ private slots:
         {
             QSettings ini(QDir(profile).filePath("settings.ini"), QSettings::IniFormat);
             ini.setValue("main/saveDir", QDir::homePath());
+            ini.setValue("localWriting/enabled", true);
+            ini.setValue("localWriting/relatedEnabled", true);
+            ini.setValue("localWriting/enginePath", QStringLiteral("synthetic-engine"));
+            ini.setValue("localWriting/modelPath", QStringLiteral("synthetic-model"));
             ini.sync();
             QCOMPARE(ini.status(), QSettings::NoError);
         }
@@ -313,6 +331,10 @@ private slots:
         QSettings ini(QDir(profile).filePath("settings.ini"), QSettings::IniFormat);
         QCOMPARE(ini.value("main/itemScale").toInt(), 137);
         QCOMPARE(ini.value("main/saveDir").toString(), QDir(profile).filePath("history"));
+        QVERIFY(ini.value("localWriting/enabled").toBool());
+        QVERIFY(ini.value("localWriting/relatedEnabled").toBool());
+        QCOMPARE(ini.value("localWriting/enginePath").toString(), QStringLiteral("synthetic-engine"));
+        QCOMPARE(ini.value("localWriting/modelPath").toString(), QStringLiteral("synthetic-model"));
     }
 
     void windowsShortcutDefaultMigratesOnlyLegacyDefault() {

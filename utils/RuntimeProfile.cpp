@@ -1,5 +1,5 @@
 // input: RuntimeProfile.h and explicit startup arguments.
-// output: Validated profile paths, explicit test-only interactive permission and IPC identity.
+// output: Validated profile paths, retired test mode rejection, desktop permissions and IPC identity.
 // pos: QtCore startup boundary; no clipboard, registry or GUI access.
 // update: Keep utils/README.md and profile regression coverage in sync.
 #include "RuntimeProfile.h"
@@ -163,6 +163,9 @@ bool configure(const QStringList &arguments, QString *error) {
 #else
             return fail(error, QStringLiteral("Interactive profiles require a Windows test build"));
 #endif
+        } else if (argument == QStringLiteral("--writing-contracts") || argument == QStringLiteral("--mcp-contracts")
+                   || argument == QStringLiteral("--mcp-contract-host") || argument == QStringLiteral("--mcp-sdk-host")) {
+            return fail(error, QStringLiteral("Retired test option: %1").arg(argument));
         } else if (argument.startsWith(QStringLiteral("--test-"))) {
             return fail(error, QStringLiteral("Unknown test option: %1; use --test-profile <absolute-directory>").arg(argument));
         }
