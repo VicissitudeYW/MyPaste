@@ -1,7 +1,7 @@
 # Active Tasks
 
 - [x] AGENT-WORKFLOW-UPGRADE-1｜按最新版切片循环协议落盘一屏 `AGENTS`、项目审查门禁与记忆结构；仅改治理文件，不触碰业务代码。文档差异检查通过，构建/测试未运行。
-- [ ] QUICK-INTERACTION-TRAY-1｜在隔离 profile 判明并修复托盘右键/子菜单悬停与面板动效路径的真实退出或异常隐藏；当前只复现了菜单关闭后的失焦收口，Explorer 物理悬停/点击和进程崩溃仍未复现。
+- [ ] QUICK-INTERACTION-TRAY-1｜在隔离 profile 判明并修复托盘右键/子菜单悬停与面板动效路径的真实退出或异常隐藏。12-19 已通过默认 Windows 托盘回调和菜单键盘导航复现 `0xc000041d`，同 EXE 的 Widgets 菜单对照三轮保存动效并正常退出。修复方案待 Plan Gate，Explorer 物理输入仍待验收。
 - [ ] QUICK-INTERACTION-FOCUS-1｜统一 `--show --ui=quick`、快捷键与托盘显示后的点击外部收起，并为卡片列表建立明确方向键焦点入口；依赖托盘切片。
 - [ ] QUICK-INTERACTION-CARD-1｜核对单击选择反馈与拖拽可发现性；保留双击粘贴、卡头拖出到外部应用，以及仅自定义看板内左右排序的边界。
 
@@ -9,8 +9,12 @@
 
 ## Dead Ends
 
+- [2026-12-19] 初版探针只识别 `#32768`，Debug 基线未观测到该窗口而超时，不能据此判断回调未到达或 Shell 初始化失败。后续同时识别 Qt Popup 与原生菜单，Release 默认路径复现真实崩溃。证据见 `docs/verification/quick-tray-menu-2026-12-18.md` 的 12-19 节。
+- [2026-12-19] 托盘探针复测已统一等待可见 Quick 面板，并拒绝 `GetMenuState == UINT_MAX`；Widgets 对照是同一进程内 3 个连续 cycle，不是 3 次冷启动。native 退出仍真实，但具体崩溃发生在动效项的哪一步和根因仍未定论。
 - [2026-12-18] 托盘菜单红测只见“菜单关闭后面板仍可见”，修复 `QMenu::aboutToHide` 后 offscreen 与原生 Windows 契约均为 3/0/0；没有进程崩溃证据，不能把该结果扩写为物理托盘悬停已修复。
 - [2026-12-18] 旧失焦计时器在调度时捕获 `applicationActive`，尚未证明它导致进程退出；先用隔离事件序列验证，不按猜测改对象所有权。
+- [2026-12-18] 原生托盘菜单收口复测连续两轮仍失败：新 show 周期被隐藏 (`presentationVisible=false`)，父菜单关闭但子菜单显示时窗口也消失；仅 hover 样例通过。按 §3 停止猜测修补；没有进程崩溃证据。日志见 `docs/verification/quick-tray-menu-2026-12-18.md`，源码接缝 `quick/QuickPanelHost.cpp:1185-1220,1295-1325`。
+- [2026-12-18] 聚合 CTest 首轮缺少 Qt/MinGW DLL（`0xc0000135`）；注入 manifest PATH 后 4/5 测试通过，application 契约 291/4/7。三个设置/高对比失败与既有记录一致，另有 `normalPhotoCaptionAndSwatchesRemainReadable:edgeRendered(true)` 失败，未证明为本轮回归；禁止改弱旧断言换绿。
 
 ## 当前交接
 
@@ -19,7 +23,7 @@
 - **撤销边界**：官方清空历史没有撤销，不实现；Paste Stack 只保留最近一次消费撤销（`Qt::CopyAction` 成功消费后恢复原位置），不把它扩成清空历史撤销。
 - **材质决定**：Windows DWM Acrylic 默认关闭；非 DWM 自绘/合成磨砂只登记为后续评估，不重开旧 Acrylic 试错。
 - **当前桌面交付**：P15ag Quick Release 已安装，EXE SHA-256 `858F8FB1851BD5B2E1C1368775815F6ABB289C9D042FCE008329F7910DE8BC6D`；回滚 `0BC056507248EF41A2B74FA74D1EE1A8C470498697720240E12E06375E50A8B2`；快捷方式参数 `--ui=quick --show`。未启动或关闭日常实例，桌面视觉、物理输入、跨应用拖放、托盘崩溃与动画观感仍未验收，详见 `docs/verification/p15ag-quick-desktop-2026-12-17.md`。
-- **隔离托盘证据**：`docs/verification/quick-tray-menu-2026-12-18.md` 只覆盖宿主创建的 QSystemTrayIcon/QMenu；测试关闭了实际动效并程序化 popup/trigger，未覆盖 Explorer 物理悬停命中。
+- **隔离托盘证据**：12-19 用诊断 Release 在私有 Win32 桌面重放 `WM_APP+101 / WM_CONTEXTMENU` 与菜单导航，统一等到可见 Quick 面板后，默认 `windows` 和 `windows:menus=native` 均在动效项导航序列中退出 `0xc000041d`。同一 EXE 的 `windows:menus=none` 在单进程内连续 3 个 cycle 成功保存样式 2/3/0，实际加载的 `qwindows.dll` 与 P15ag 同哈希；该 QPA 对照不等同于候选手动 popup 修复。详见 `docs/verification/quick-tray-menu-2026-12-18.md`，应用源码修复与 Explorer 物理输入验收仍开放。
 - **前端待收口**：`P04aa` 预览/编辑/菜单/设置整屏余差，`P14n` 显隐/选择/滚动动效；设置三项全量契约旧失败仍保留（两个水平滚动最大值 94、高对比末卡可见宽度 0）。
 - **暂停/阻塞**：P02 EmEditor 焦点/短锁按用户要求不重试；P15p Actions 登记阻塞且不盲目重试；P05–P13 的真实接收、复杂 OCR、系统拖放、桌面与 GNOME 验收继续开放。P16/P17 因功能减法转为历史，不列当前验收。
 
@@ -50,6 +54,7 @@
 > L1 只保留关键词与可回指入口；完整契约、日志和旧版记忆仍在 Git/L2。
 
 - [2026-12-18] 托盘失焦复查与验证缺口 → `quick/QuickPanelHost.cpp:1185-1282,1610-1630`；`docs/verification/quick-tray-menu-2026-12-18.md`。
+- [2026-12-19] 默认原生托盘崩溃与 Widgets 对照 → `quick/QuickPanelHost.cpp:initialize`；`docs/verification/quick-tray-menu-2026-12-18.md` 的 12-19 节。
 - [2026-12-17] DE06 退役模式在 profile/宿主初始化前拒绝 → `utils/RuntimeProfile.cpp:RuntimeProfile::configure`、`tests/windows/profile_tests.cpp:retiredModesNeverStartAHost`；commit `4795020` / `0940989`。
 - [2026-12-17] P15ag Release/Quick 安装、回滚和快捷方式逐项一致 → `docs/verification/p15ag-quick-desktop-2026-12-17.md`；真实桌面 `not_run`。
 - [2026-12-17] Quick 定位过渡按稳定双键和 ListView contentX 收口 → `qml/Main.qml:requestProgrammaticLocation`、`qml/Main.qml:selectRangeItem`；`docs/verification/quick-locate-motion-2026-12-17.md`。
@@ -66,6 +71,7 @@
 ## 本次整理
 
 - [x] 2026-12-18 Dream：恢复误删的 `.agent/MEMORY.md`（453 行/86,106 字节，保留 +14 行未提交增量），核对近期提交与 L1 断链，压缩完成切片为当前交接与索引；未修改业务代码、报告、安装入口或用户数据。
+- [x] 2026-12-19 Dream：核对最近 15 个提交、当前 `AGENTS.md` 与托盘诊断证据；补充可见面板就绪、同进程 cycle 与 `GetMenuState` 误判边界，未修改业务代码、报告、安装入口或用户数据。
 - [x] 2026-12-18 AGENT-WORKFLOW-UPGRADE-1：`AGENTS.md` 收敛为一屏地图，新建 `.agent/REVIEW.md`，补齐 Dead Ends/并行语法/交接指针；文档差异检查通过，构建/测试未运行。
 - [x] 2026-12-17 P15ag/CLIPBOARD-SCOPE-VERIFY-1：纯剪贴板 Release/Quick 包与安装入口收口；MCP/本地写作移除，旧配置/凭据/历史兼容边界保留；包内 EXE 与安装 EXE SHA-256 对齐。
 - [x] 2026-12-17 QUICK-LOCATE-MOTION-1：稳定定位过渡进入 Quick；真实 DWM/物理 DPI 视觉验收仍开放。
