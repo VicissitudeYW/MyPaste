@@ -1,19 +1,22 @@
 # Active Tasks
 
 - [x] AGENT-WORKFLOW-UPGRADE-1｜按最新版切片循环协议落盘一屏 `AGENTS`、项目审查门禁与记忆结构；仅改治理文件，不触碰业务代码。文档差异检查通过，构建/测试未运行。
-- [ ] QUICK-INTERACTION-TRAY-1｜在隔离 profile 判明并修复托盘右键/子菜单悬停与面板动效路径的真实退出或异常隐藏。12-19 已通过默认 Windows 托盘回调和菜单键盘导航复现 `0xc000041d`，同 EXE 的 Widgets 菜单对照三轮保存动效并正常退出。修复方案待 Plan Gate，Explorer 物理输入仍待验收。
-- [ ] QUICK-INTERACTION-FOCUS-1｜统一 `--show --ui=quick`、快捷键与托盘显示后的点击外部收起，并为卡片列表建立明确方向键焦点入口；依赖托盘切片。
+- [x] QUICK-INTERACTION-TRAY-1｜Windows 改用手动 Widgets popup 避开 native tray menu；三项托盘定向契约通过，当前 Release 在私有 Win32 desktop 三轮实际打开动效子菜单并保存样式 2/3/0、正常退出。完整 CTest 仍有四项既有视觉失败；Explorer 物理鼠标/日常桌面验收与快捷方式更新另待完成。证据见 `docs/verification/quick-tray-menu-2026-12-18.md`。
+- [ ] QUICK-INTERACTION-FOCUS-1｜done_when：隔离 Win32 desktop 的独立外部进程点击使 `--ui=quick --show` 面板在 1 秒内收起，并以热键/托盘唤起对照确认无入口回归；再验证方向键卡片选择契约。当前只确认源码入口共用 `showPanel()`，真实事件链尚无红灯。
 - [ ] QUICK-INTERACTION-CARD-1｜核对单击选择反馈与拖拽可发现性；保留双击粘贴、卡头拖出到外部应用，以及仅自定义看板内左右排序的边界。
 
 - 并行语法：`- [ ] T2 标题 | depends_on: T1 | parallel: worktree | branch: codex/<name> | status: running`；只用于无依赖且文件互斥的切片，扇出/回收遵循 `PROTOCOL §6`。
 
 ## Dead Ends
 
+- [2026-12-19] 当前 Release `CC7000D8…F89379` 的私有 Win32 probe 已三轮通过，但这只验证替代 Widgets popup 路径；旧 native-menu 崩溃仍没有转储/调用栈，根因未知。不要继续猜测修补；Explorer 物理鼠标与日常桌面验收另列。证据见 `docs/verification/quick-tray-menu-2026-12-18.md`。
+
 - [2026-12-19] 初版探针只识别 `#32768`，Debug 基线未观测到该窗口而超时，不能据此判断回调未到达或 Shell 初始化失败。后续同时识别 Qt Popup 与原生菜单，Release 默认路径复现真实崩溃。证据见 `docs/verification/quick-tray-menu-2026-12-18.md` 的 12-19 节。
 - [2026-12-19] 托盘探针复测已统一等待可见 Quick 面板，并拒绝 `GetMenuState == UINT_MAX`；Widgets 对照是同一进程内 3 个连续 cycle，不是 3 次冷启动。native 退出仍真实，但具体崩溃发生在动效项的哪一步和根因仍未定论。
 - [2026-12-18] 托盘菜单红测只见“菜单关闭后面板仍可见”，修复 `QMenu::aboutToHide` 后 offscreen 与原生 Windows 契约均为 3/0/0；没有进程崩溃证据，不能把该结果扩写为物理托盘悬停已修复。
 - [2026-12-18] 旧失焦计时器在调度时捕获 `applicationActive`，尚未证明它导致进程退出；先用隔离事件序列验证，不按猜测改对象所有权。
 - [2026-12-18] 原生托盘菜单收口复测连续两轮仍失败：新 show 周期被隐藏 (`presentationVisible=false`)，父菜单关闭但子菜单显示时窗口也消失；仅 hover 样例通过。按 §3 停止猜测修补；没有进程崩溃证据。日志见 `docs/verification/quick-tray-menu-2026-12-18.md`，源码接缝 `quick/QuickPanelHost.cpp:1185-1220,1295-1325`。
+- [2026-12-19] QUICK-INTERACTION-FOCUS-1 的未批准焦点探针重复得到 `cards->hasActiveFocus() == false`；试过搜索框横向按键路由及多个 TapHandler 位置后曾有局部候选通过，但最终未保留改动，且点击/键盘焦点语义没有完成独立红绿复验。已撤回试验，后续须按独立 Plan Gate 和单一接缝重做，不能把该候选算作产品修复。
 - [2026-12-18] 聚合 CTest 首轮缺少 Qt/MinGW DLL（`0xc0000135`）；注入 manifest PATH 后 4/5 测试通过，application 契约 291/4/7。三个设置/高对比失败与既有记录一致，另有 `normalPhotoCaptionAndSwatchesRemainReadable:edgeRendered(true)` 失败，未证明为本轮回归；禁止改弱旧断言换绿。
 
 ## 当前交接
@@ -23,7 +26,7 @@
 - **撤销边界**：官方清空历史没有撤销，不实现；Paste Stack 只保留最近一次消费撤销（`Qt::CopyAction` 成功消费后恢复原位置），不把它扩成清空历史撤销。
 - **材质决定**：Windows DWM Acrylic 默认关闭；非 DWM 自绘/合成磨砂只登记为后续评估，不重开旧 Acrylic 试错。
 - **当前桌面交付**：P15ag Quick Release 已安装，EXE SHA-256 `858F8FB1851BD5B2E1C1368775815F6ABB289C9D042FCE008329F7910DE8BC6D`；回滚 `0BC056507248EF41A2B74FA74D1EE1A8C470498697720240E12E06375E50A8B2`；快捷方式参数 `--ui=quick --show`。未启动或关闭日常实例，桌面视觉、物理输入、跨应用拖放、托盘崩溃与动画观感仍未验收，详见 `docs/verification/p15ag-quick-desktop-2026-12-17.md`。
-- **隔离托盘证据**：12-19 用诊断 Release 在私有 Win32 桌面重放 `WM_APP+101 / WM_CONTEXTMENU` 与菜单导航，统一等到可见 Quick 面板后，默认 `windows` 和 `windows:menus=native` 均在动效项导航序列中退出 `0xc000041d`。同一 EXE 的 `windows:menus=none` 在单进程内连续 3 个 cycle 成功保存样式 2/3/0，实际加载的 `qwindows.dll` 与 P15ag 同哈希；该 QPA 对照不等同于候选手动 popup 修复。详见 `docs/verification/quick-tray-menu-2026-12-18.md`，应用源码修复与 Explorer 物理输入验收仍开放。
+- **隔离托盘证据**：旧诊断 EXE 在默认/native 路径退出 `0xc000041d`，无转储或调用栈；当前 `CC7000D8…F89379` 在唯一私有 Win32 desktop 通过三轮 Widgets popup 菜单/子菜单操作，分别持久化样式 2/3/0 并正常退出。QPA 与新路径不是同一根因证据；Explorer 物理输入与日常桌面仍待验收。详见 `docs/verification/quick-tray-menu-2026-12-18.md`。
 - **前端待收口**：`P04aa` 预览/编辑/菜单/设置整屏余差，`P14n` 显隐/选择/滚动动效；设置三项全量契约旧失败仍保留（两个水平滚动最大值 94、高对比末卡可见宽度 0）。
 - **暂停/阻塞**：P02 EmEditor 焦点/短锁按用户要求不重试；P15p Actions 登记阻塞且不盲目重试；P05–P13 的真实接收、复杂 OCR、系统拖放、桌面与 GNOME 验收继续开放。P16/P17 因功能减法转为历史，不列当前验收。
 
