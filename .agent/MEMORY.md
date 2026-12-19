@@ -1,15 +1,20 @@
 # Active Tasks
 
 - [x] AGENT-WORKFLOW-UPGRADE-1｜按最新版切片循环协议落盘一屏 `AGENTS`、项目审查门禁与记忆结构；仅改治理文件，不触碰业务代码。文档差异检查通过，构建/测试未运行。
-- [x] QUICK-INTERACTION-TRAY-1｜Windows 改用手动 Widgets popup 避开 native tray menu；三项托盘定向契约通过，当前 Release 在私有 Win32 desktop 三轮实际打开动效子菜单并保存样式 2/3/0、正常退出。完整 CTest 仍有四项既有视觉失败；Explorer 物理鼠标/日常桌面验收与快捷方式更新另待完成。证据见 `docs/verification/quick-tray-menu-2026-12-18.md`。
-- [ ] QUICK-INTERACTION-FOCUS-1｜done_when：隔离 Win32 desktop 的独立外部进程点击使 `--ui=quick --show` 面板在 1 秒内收起，并以热键/托盘唤起对照确认无入口回归；再验证方向键卡片选择契约。当前只确认源码入口共用 `showPanel()`，真实事件链尚无红灯。
+- [ ] SETTINGS-WIDTH-1｜设置卡片样式预览现按屏幕可用宽度切换两列/三列；P04v 的默认/长快捷键/恢复/放大字体与 P04u 首次显示/短高场景均通过，横向滚动范围为 0，窗口在工作区内，短高内容仍可纵向滚动并揭示焦点。全量 CTest 为 4/5：另有 `quickHighContrastPaletteMapsAndRestores` 与 `normalPhotoCaptionAndSwatchesRemainReadable` 两条视觉断言失败，未证明与本切片相关；保留红灯，先定位再收口。日志：`build/tray-release-20261219/settings-width-aggregate-20261219-172215/ctest-output.txt`。
+- [ ] QUICK-INTERACTION-TRAY-1｜Windows 手动 Widgets popup 绕开 native tray menu，定向契约与当前 Release 私有桌面三轮打开子菜单/保存样式 2/3/0 均通过；最新聚合 CTest 为 4/5（application_contracts 295 PASS/2 FAIL/7 SKIP），Explorer 物理右键/悬停、日常桌面仍未验收。先定位现存聚合红项，再做物理桌面验收；证据见 `docs/verification/quick-tray-menu-2026-12-18.md`。
+- [ ] QUICK-INTERACTION-FOCUS-1｜done_when：隔离真实桌面点击测试可复现并确认 `--ui=quick --show` 外点收起，再以热键/托盘唤起做入口对照，并验证方向键卡片选择契约；依赖托盘切片收口。源码显示入口最终共用 `showPanel()`，真实事件链暂无红灯。 | depends_on: QUICK-INTERACTION-TRAY-1
 - [ ] QUICK-INTERACTION-CARD-1｜核对单击选择反馈与拖拽可发现性；保留双击粘贴、卡头拖出到外部应用，以及仅自定义看板内左右排序的边界。
 
 - 并行语法：`- [ ] T2 标题 | depends_on: T1 | parallel: worktree | branch: codex/<name> | status: running`；只用于无依赖且文件互斥的切片，扇出/回收遵循 `PROTOCOL §6`。
 
 ## Dead Ends
 
+- [2026-12-19] `settings-width-aggregate-20261219-172215` 中 `quickHighContrastPaletteMapsAndRestores` 期望末卡可见宽度至少为卡片宽度减 0.5，实际可见宽度为 0（contentWidth 1079、contentX -596）；`normalPhotoCaptionAndSwatchesRemainReadable` 期望 `edgeRendered(true)`，实际为 false。当前只观察到一轮全量红灯，尚未定位根因；不要删弱断言或将其归咎于设置列数变更。详见 `build/tray-release-20261219/p02-contract-profile/artifacts/application-contracts.txt`。
+- [2026-12-19] Quick 冷启动外点复测未形成有效红灯：候选进程需注入 Qt/MinGW PATH 才创建隔离 profile 窗口；桌面点击路由到前台 magpie HWND，`SetForegroundWindow` 返回 false，驱动前台点击返回 `foreground_unavailable`，无法证明点击抵达 Quick 或面板曾在同一真实输入序列中激活。不要改显隐行为或称其为红灯。PID `70244` 是本轮 shell 启动的隔离测试进程，驱动拒绝终止非其启动的进程；遵照拒绝不可从其他通道重试，PID/profile 留待用户关闭后清理。
 - [2026-12-19] 当前 Release `CC7000D8…F89379` 的私有 Win32 probe 已三轮通过，但这只验证替代 Widgets popup 路径；旧 native-menu 崩溃仍没有转储/调用栈，根因未知。不要继续猜测修补；Explorer 物理鼠标与日常桌面验收另列。证据见 `docs/verification/quick-tray-menu-2026-12-18.md`。
+
+- [2026-12-19] 冷启动外点探针在私有 Win32 desktop 无法提供真实前台输入：`SetThreadDesktop` 在已初始化的控制线程失败；改用仅空窗线程后 `SetForegroundWindow` 仍返回 false 且 `GetForegroundWindow()==0`。这是探针桌面限制，不是应用失败或红灯；不要将合成鼠标消息伪装为真实桌面点击。
 
 - [2026-12-19] 初版探针只识别 `#32768`，Debug 基线未观测到该窗口而超时，不能据此判断回调未到达或 Shell 初始化失败。后续同时识别 Qt Popup 与原生菜单，Release 默认路径复现真实崩溃。证据见 `docs/verification/quick-tray-menu-2026-12-18.md` 的 12-19 节。
 - [2026-12-19] 托盘探针复测已统一等待可见 Quick 面板，并拒绝 `GetMenuState == UINT_MAX`；Widgets 对照是同一进程内 3 个连续 cycle，不是 3 次冷启动。native 退出仍真实，但具体崩溃发生在动效项的哪一步和根因仍未定论。
@@ -27,7 +32,7 @@
 - **材质决定**：Windows DWM Acrylic 默认关闭；非 DWM 自绘/合成磨砂只登记为后续评估，不重开旧 Acrylic 试错。
 - **当前桌面交付**：P15ag Quick Release 已安装，EXE SHA-256 `858F8FB1851BD5B2E1C1368775815F6ABB289C9D042FCE008329F7910DE8BC6D`；回滚 `0BC056507248EF41A2B74FA74D1EE1A8C470498697720240E12E06375E50A8B2`；快捷方式参数 `--ui=quick --show`。未启动或关闭日常实例，桌面视觉、物理输入、跨应用拖放、托盘崩溃与动画观感仍未验收，详见 `docs/verification/p15ag-quick-desktop-2026-12-17.md`。
 - **隔离托盘证据**：旧诊断 EXE 在默认/native 路径退出 `0xc000041d`，无转储或调用栈；当前 `CC7000D8…F89379` 在唯一私有 Win32 desktop 通过三轮 Widgets popup 菜单/子菜单操作，分别持久化样式 2/3/0 并正常退出。QPA 与新路径不是同一根因证据；Explorer 物理输入与日常桌面仍待验收。详见 `docs/verification/quick-tray-menu-2026-12-18.md`。
-- **前端待收口**：`P04aa` 预览/编辑/菜单/设置整屏余差，`P14n` 显隐/选择/滚动动效；设置三项全量契约旧失败仍保留（两个水平滚动最大值 94、高对比末卡可见宽度 0）。
+- **前端待收口**：`P04aa` 预览/编辑/菜单/设置整屏余差，`P14n` 显隐/选择/滚动动效；P04u/P04v 设置横向溢出契约已通过。当前全量契约仍有高对比末卡不可见与普通照片边缘像素两项失败，日志和 EXPECTED/SAW 见上方 Dead Ends。
 - **暂停/阻塞**：P02 EmEditor 焦点/短锁按用户要求不重试；P15p Actions 登记阻塞且不盲目重试；P05–P13 的真实接收、复杂 OCR、系统拖放、桌面与 GNOME 验收继续开放。P16/P17 因功能减法转为历史，不列当前验收。
 
 ## 已实现但仍需真实验收
@@ -75,6 +80,7 @@
 
 - [x] 2026-12-18 Dream：恢复误删的 `.agent/MEMORY.md`（453 行/86,106 字节，保留 +14 行未提交增量），核对近期提交与 L1 断链，压缩完成切片为当前交接与索引；未修改业务代码、报告、安装入口或用户数据。
 - [x] 2026-12-19 Dream：核对最近 15 个提交、当前 `AGENTS.md` 与托盘诊断证据；补充可见面板就绪、同进程 cycle 与 `GetMenuState` 误判边界，未修改业务代码、报告、安装入口或用户数据。
+- [x] 2026-12-19 Dream：核对最近 15 个提交、当前地图与审查准则、P04u/P04v 与聚合 CTest 日志，并验证 L1 哈希均在当前历史中；更新设置切片和两项未定位视觉失败的交接，未修改业务代码或测试断言。
 - [x] 2026-12-18 AGENT-WORKFLOW-UPGRADE-1：`AGENTS.md` 收敛为一屏地图，新建 `.agent/REVIEW.md`，补齐 Dead Ends/并行语法/交接指针；文档差异检查通过，构建/测试未运行。
 - [x] 2026-12-17 P15ag/CLIPBOARD-SCOPE-VERIFY-1：纯剪贴板 Release/Quick 包与安装入口收口；MCP/本地写作移除，旧配置/凭据/历史兼容边界保留；包内 EXE 与安装 EXE SHA-256 对齐。
 - [x] 2026-12-17 QUICK-LOCATE-MOTION-1：稳定定位过渡进入 Quick；真实 DWM/物理 DPI 视觉验收仍开放。
