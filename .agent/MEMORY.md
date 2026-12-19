@@ -51,6 +51,7 @@
 
 ## 经验与交接边界
 
+- De-Entropy 模板的本机适配仍称项目没有 `.agent/patterns.md`，但仓库已跟踪该文件且 `AGENTS.md` 明确引用它；按项目规则保留两层记忆，不据此移动或删除 patterns。
 - 跨会话交接固定使用 `PROTOCOL §4.1` 四字段：`Goal & done_when`、`Verification Evidence`、`Touched Files & Undo Tier`、`Dead Ends`；未运行的验证明确写 `not run`。
 - QML/offscreen/私有桌面、构建、契约、截图和真实桌面是不同证据；分轮通过不能写成同一最终二进制全量通过，离屏不能替代 DWM、物理 DPI、物理输入或目标应用接收。
 - 保持 `.mpaste` v4–v7 读取兼容、原始 MIME、懒加载路径、稳定来源身份和敏感剪贴板过滤；UI 留在主线程，磁盘 I/O 走现有服务层。
