@@ -20,7 +20,7 @@
 - **产品目标**：MyPaste 收口为纯剪贴板 Paste 面板；继续完善显隐、选择、滚动和交互动效，维护 Apple 风格图标与 Quick 桌面入口，完成与 Paste macOS 的功能对照和范围分类。
 - **已确定减法**：MCP、本地写作、同步/共享/配对及多设备不属于当前产品；生产入口已移除，旧配置/凭据/历史只保留兼容边界。多屏暂不考虑。
 - **撤销与材质边界**：清空历史不实现撤销（Paste Stack 仅保留最近一次消费撤销）；Windows DWM Acrylic 默认关闭，非 DWM 磨砂仅登记后续评估。
-- **当前桌面交付**：2026-12-22 Quick Release 已安装并通过 2026-12-23 真机桌面验收（EXE SHA-256 `1297401CA6AB1859BCC15DA63FE2F878049A2777AD50F2B7E827EAC0AE4FA754`，回滚 `CEE71AF4F8B3B6C6ACB01B51B20641A8D343F806ED16DBDC431A49EA183602C2`，快捷方式 `--ui=quick --show`）。
+- **当前桌面交付**：2026-12-23 Quick Release 已安装（EXE SHA-256 `3740500D09428113B3668A795C083D23DD6A33E6A7332E32909B883C99E604FF`，回滚 `1297401CA6AB1859BCC15DA63FE2F878049A2777AD50F2B7E827EAC0AE4FA754`，快捷方式 `--ui=quick --show`）。本次含颜色统一（`COLOR-UNIFY-1`）、图片独立文件粘贴/复制（`QUICK-IMAGE-PASTE-FILE-1`）与滚轮平滑横滑（`QUICK-MOTION-POLISH-1`），待用户真机验收。
 - **构建与空间**：`build/` 已清理历史构建与 `desktop-release-20261222`（累计释放 ~28.5 GB），仅保留活跃增量测试目录 `build/visual-contract-release-20261219`（916.9 MB，CTest 5/5、298/0/7）。
 - **前端待收口与开放项**：`P04aa` 预览/编辑/菜单/设置整屏余差，`P14n` 显隐/选择/滚动动效；P02 EmEditor 焦点/短锁与 P15p Actions 暂停不盲目重试；P05–P13 真实接收、复杂 OCR、系统拖放与 GNOME 验收继续开放。
 
