@@ -1,7 +1,7 @@
 # Active Tasks
 
-- [ ] QUICK-INTERACTION-FOCUS-1｜已完成折叠搜索框 `Left/Right` 直达卡片选择（`PanelToolbar.qml:handleHorizontalKey` → `Main.qml:onHorizontalNavigateRequested`，展开态显式 `event.accepted = false`），并补齐 `QuickPanelHost.cpp:showPanel` Windows 冷启动前台激活（非 `offscreen` 调 `PlatformRelated::activateWindow(winId())`，`singleShot(0)` 仅在 `ApplicationInactive` 重试避免抢子窗焦点）；全量 CTest 5/5（298/0/7）、`git diff --check` 与两轮独立复审均 **Approve**。待随下次正式桌面打包复测冷启动外点收起后收口。
-- [ ] QUICK-INTERACTION-CARD-1｜按用户确认的备选方案，在 `ClipboardCard.qml`（`viewport` 内外与 `Ctrl/Shift` 同构去重）补齐无修饰符左键单击 `chosen()`（`tapCount === 1`，设为当前卡片并显示选择态）与双击 `activated()`（粘贴），保留卡头拖出与自定义看板内拖拽排序边界。Red→Green、全量 CTest 5/5（298/0/7）、`git diff --check` 与独立上下文复审均 **Approve**；待随正式桌面打包验收后收口。源码：`qml/ClipboardCard.qml:565-571,967-981`、`qml/Main.qml:2427,2432`。
+- [x] QUICK-INTERACTION-FOCUS-1｜已完成折叠搜索框 `Left/Right` 直达卡片选择（`PanelToolbar.qml:handleHorizontalKey` → `Main.qml:onHorizontalNavigateRequested`，展开态显式 `event.accepted = false`），并补齐 `QuickPanelHost.cpp:showPanel` Windows 冷启动前台激活（非 `offscreen` 调 `PlatformRelated::activateWindow(winId())`，`singleShot(0)` 仅在 `ApplicationInactive` 重试避免抢子窗焦点）；全量 CTest 5/5（298/0/7）、`git diff --check`、两轮独立复审（**Approve**）与 2026-12-23 真机桌面验收均通过。
+- [x] QUICK-INTERACTION-CARD-1｜按用户确认的备选方案，在 `ClipboardCard.qml`（`viewport` 内外与 `Ctrl/Shift` 同构去重）补齐无修饰符左键单击 `chosen()`（`tapCount === 1`，设为当前卡片并显示选择态）与双击 `activated()`（粘贴），保留卡头拖出与自定义看板内拖拽排序边界。Red→Green、全量 CTest 5/5（298/0/7）、`git diff --check`、独立上下文复审（**Approve**）与 2026-12-23 真机桌面验收均通过。源码：`qml/ClipboardCard.qml:565-571,967-981`、`qml/Main.qml:2427,2432`。
 
 - 并行语法：`- [ ] T2 标题 | depends_on: T1 | parallel: worktree | branch: codex/<name> | status: running`；只用于无依赖且文件互斥的切片，扇出/回收遵循 `PROTOCOL §6`。
 
@@ -17,8 +17,8 @@
 - **产品目标**：MyPaste 收口为纯剪贴板 Paste 面板；继续完善显隐、选择、滚动和交互动效，维护 Apple 风格图标与 Quick 桌面入口，完成与 Paste macOS 的功能对照和范围分类。
 - **已确定减法**：MCP、本地写作、同步/共享/配对及多设备不属于当前产品；生产入口已移除，旧配置/凭据/历史只保留兼容边界。多屏暂不考虑。
 - **撤销与材质边界**：清空历史不实现撤销（Paste Stack 仅保留最近一次消费撤销）；Windows DWM Acrylic 默认关闭，非 DWM 磨砂仅登记后续评估。
-- **当前桌面交付**：2026-12-19 Quick Release 已安装（EXE SHA-256 `CEE71AF4F8B3B6C6ACB01B51B20641A8D343F806ED16DBDC431A49EA183602C2`，回滚 `858F8FB1851BD5B2E1C1368775815F6ABB289C9D042FCE008329F7910DE8BC6D`，快捷方式 `--ui=quick --show`）。托盘菜单与设置页宽度已获用户真实桌面验收；2026-12-22 新增的冷启动前台激活与卡片单击/双击改动尚未打包进桌面安装版。
-- **构建与空间**：`build/` 历史目录已清理 729 项（释放 ~27.3 GB），仅保留活跃增量目录 `build/visual-contract-release-20261219`（916.9 MB，最新全量 CTest 5/5、`application_contracts` 298 PASS / 0 FAIL / 7 SKIP）。
+- **当前桌面交付**：2026-12-22 Quick Release 已安装并通过 2026-12-23 真机桌面验收（EXE SHA-256 `1297401CA6AB1859BCC15DA63FE2F878049A2777AD50F2B7E827EAC0AE4FA754`，回滚 `CEE71AF4F8B3B6C6ACB01B51B20641A8D343F806ED16DBDC431A49EA183602C2`，快捷方式 `--ui=quick --show`）。
+- **构建与空间**：`build/` 已清理历史构建与 `desktop-release-20261222`（累计释放 ~28.5 GB），仅保留活跃增量测试目录 `build/visual-contract-release-20261219`（916.9 MB，CTest 5/5、298/0/7）。
 - **前端待收口与开放项**：`P04aa` 预览/编辑/菜单/设置整屏余差，`P14n` 显隐/选择/滚动动效；P02 EmEditor 焦点/短锁与 P15p Actions 暂停不盲目重试；P05–P13 真实接收、复杂 OCR、系统拖放与 GNOME 验收继续开放。
 
 ## 已实现但仍需真实验收
@@ -62,6 +62,5 @@
 
 ## 当前待用户验收
 
-- 真实桌面（下次正式打包更新桌面快捷方式后）：双击快捷方式冷启动外点收起、卡片普通左键单击选中反馈与双击粘贴。
 - 独立设置/预览/编辑/Stack 面板的圆角、字体、图标清晰度、窄窗搜索和显隐/滚动动效。
 - Stack 跨进程焦点与消费、图片拖放目标格式、OCR 质量/语言包、快速粘贴实体键盘/IME。

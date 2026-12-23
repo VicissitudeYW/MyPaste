@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItemPreviewDialog.h, Qt widgets/layout, and ClipboardItem payload accessors.
-// output: Screen-centered previews with keyboard-reachable read-only body scrolling and header actions; close/hide invalidates pending reveal and image-fit callbacks.
+// output: Screen-centered previews with keyboard scrolling, header actions and vector close button. Close/hide invalidates pending reveal and image-fit callbacks.
 // pos: Widget-layer preview dialog implementation for larger clipboard inspection.
 // update: If I change, update this header block and my folder README.md (body keyboard scrolling, scoped focus, and close/hide request invalidation).
 // note: Adds fallback decoding for Qt serialized image payloads and image zoom interactions.
@@ -561,12 +561,8 @@ ClipboardItemPreviewDialog::ClipboardItemPreviewDialog(QWidget *parent)
     });
     headerLayout->addWidget(ui_.actions, 0, Qt::AlignVCenter);
 
-    ui_.closeButton = new QToolButton(this);
-    ui_.closeButton->setObjectName(QStringLiteral("auroraClose"));
+    ui_.closeButton = new AuroraChrome::CloseButton(this, uiText(QStringLiteral("Close"), QStringLiteral("关闭")));
     ui_.closeButton->setFocusPolicy(Qt::TabFocus);
-    ui_.closeButton->setText(QStringLiteral("\u2715"));
-    ui_.closeButton->setCursor(Qt::PointingHandCursor);
-    ui_.closeButton->setToolTip(uiText(QStringLiteral("Close"), QStringLiteral("关闭")));
     connect(ui_.closeButton, &QToolButton::clicked, this, &ClipboardItemPreviewDialog::reject);
     headerLayout->addWidget(ui_.closeButton, 0, Qt::AlignVCenter);
     cardLayout->addLayout(headerLayout);

@@ -14,6 +14,7 @@
 #include "app/ClipboardBoardSession.h"
 #include "utils/ClipboardBoardService.h"
 #include "utils/ClipboardMonitor.h"
+#include "utils/MPasteSettings.h"
 #include "utils/RuntimeProfile.h"
 
 inline bool runCapturePauseContract() {
@@ -136,6 +137,24 @@ inline bool runCapturePauseContract() {
     emit captures->clipboardMimeCompleted(fresh.getName(), {{QStringLiteral("application/x-p13"), "ignored"}});
     check("paused-late-mime-ignored", !application.pasteStack()->itemForEntryId(
         application.pasteStack()->entryIdAt(0)).getMimeData()->hasFormat(QStringLiteral("application/x-p13")));
+    check("manual-pause-has-no-deadline", application.captureSecondsRemaining() == -1);
+    check("early-resume", application.pauseCaptureFor(300) && application.captureSecondsRemaining() > 295
+        && application.pauseCaptureFor(0) && !application.isCapturePaused());
+    check("start-short-pause", application.pauseCaptureFor(1) && application.isCapturePaused());
+    emit captures->clipboardUpdated(item(QStringLiteral("timed-pause")), 0);
+    check("timer-resumes-without-backfill", QTest::qWaitFor([&application] { return !application.isCapturePaused(); }, 3200)
+        && history.model()->rowCount() == 1 && captures->primes == 0 && !application.isPasteStackCollecting());
+    application.setCapturePaused(false);
+    ClipboardBoardSession reopenedHistory(QStringLiteral("P13-reopened-") + suffix);
+    auto reopenedMonitor = std::make_unique<SyntheticMonitor>();
+    auto *reopenedCaptures = reopenedMonitor.get();
+    ClipboardApplication reopened({{QStringLiteral("history"), &reopenedHistory}},
+                                  &reopenedHistory, nullptr, std::move(reopenedMonitor));
+    reopened.primeCurrentClipboard();
+    check("reopen-skips-pause-era-content", !reopened.isCapturePaused() && reopenedCaptures->primes == 0
+        && MPasteSettings::getInst()->waitForLiveCopy());
+    emit reopenedCaptures->clipboardCopyCaptured(fresh, 0);
+    check("live-copy-clears-reopen-guard", !MPasteSettings::getInst()->waitForLiveCopy());
     return passed;
 }
 

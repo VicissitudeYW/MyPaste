@@ -1,5 +1,5 @@
 // input: MPasteSettings calendar cutoff, validation and checked persistence.
-// output: Explicit retention saves with retained drafts and consent across spontaneous window visibility events.
+// output: Embedded and standalone retention layouts with explicit saves and owner-bound confirmation.
 // pos: Shared modeless retention content for both application hosts.
 // update: Keep widget/README.md and translations/README.md in sync.
 #include "HistoryRetentionSettingsWidget.h"
@@ -15,20 +15,27 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-HistoryRetentionSettingsWidget::HistoryRetentionSettingsWidget(QWidget *parent) : QWidget(parent) {
+HistoryRetentionSettingsWidget::HistoryRetentionSettingsWidget(QWidget *parent, LayoutMode mode) : QWidget(parent) {
     setObjectName(QStringLiteral("historyRetentionSettings"));
+    const bool standalone = mode == LayoutMode::Standalone;
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     auto *row = new QHBoxLayout;
     auto *label = new QLabel(tr("Retention period"), this);
-    row->addWidget(label);
+    if (standalone) {
+        layout->setSpacing(10);
+        row->setSpacing(10);
+        layout->addWidget(label);
+    } else {
+        row->addWidget(label);
+    }
     value_ = new QSpinBox(this);
     value_->setObjectName(QStringLiteral("historyRetentionValue"));
     value_->setRange(1, 9999);
     value_->setMinimumHeight(36);
     value_->setAccessibleName(tr("Retention value"));
     label->setBuddy(value_);
-    row->addWidget(value_);
+    row->addWidget(value_, standalone ? 1 : 0);
     unit_ = new QComboBox(this);
     unit_->setObjectName(QStringLiteral("historyRetentionUnit"));
     unit_->setMinimumHeight(36);
@@ -38,11 +45,11 @@ HistoryRetentionSettingsWidget::HistoryRetentionSettingsWidget(QWidget *parent) 
     unit_->addItem(tr("Calendar months"), MPasteSettings::RetentionMonths);
     unit_->addItem(tr("Calendar years"), MPasteSettings::RetentionYears);
     unit_->addItem(tr("Forever"), MPasteSettings::RetentionForever);
-    row->addWidget(unit_, 1);
+    row->addWidget(unit_, standalone ? 2 : 1);
     save_ = new QPushButton(tr("Save"), this);
     save_->setObjectName(QStringLiteral("historyRetentionSave"));
     save_->setAutoDefault(false);
-    row->addWidget(save_);
+    if (!standalone) row->addWidget(save_);
     layout->addLayout(row);
     auto *notice = new QLabel(tr("Saved changes apply when the next new history item is captured. Pinned items are protected. Cleanup can wait while history is loading or being saved."), this);
     notice->setObjectName(QStringLiteral("historyRetentionNotice"));
@@ -53,7 +60,15 @@ HistoryRetentionSettingsWidget::HistoryRetentionSettingsWidget(QWidget *parent) 
     status_->setObjectName(QStringLiteral("historyRetentionStatus"));
     status_->setTextFormat(Qt::PlainText);
     status_->setWordWrap(true);
-    layout->addWidget(status_);
+    if (standalone) {
+        auto *footer = new QHBoxLayout;
+        footer->addWidget(status_, 1);
+        footer->addWidget(save_);
+        layout->addLayout(footer);
+        layout->addStretch();
+    } else {
+        layout->addWidget(status_);
+    }
     connect(value_, &QSpinBox::valueChanged, this, [this] {
         dirty_ = true;
         status_->clear();

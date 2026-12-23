@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: 關於視窗；支援原生磨砂的平台使用半透明圓角底板，否則使用實色底板。
+// output: 關於視窗和共用向量關閉按鈕，支援原生磨砂的平台使用半透明圓角底板，否則使用實色底板。
 // pos: widget 层中的 AboutWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #include "SurfacePainter.h"
@@ -99,10 +99,7 @@ AboutWidget::AboutWidget(QWidget *parent) :
     credits->setTextFormat(Qt::RichText);
     layout->addWidget(credits);
 
-    closeButton_ = new QToolButton(this);
-    closeButton_->setObjectName(QStringLiteral("auroraClose"));
-    closeButton_->setText(QStringLiteral("✕"));
-    closeButton_->setCursor(Qt::PointingHandCursor);
+    closeButton_ = new AuroraChrome::CloseButton(this, zh ? QStringLiteral("关闭") : QStringLiteral("Close"));
     closeButton_->setFixedSize(32, 32);
     connect(closeButton_, &QToolButton::clicked, this, &QDialog::reject);
 

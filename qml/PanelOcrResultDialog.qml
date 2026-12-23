@@ -6,8 +6,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Dialog {
+PanelMotion.AnimatedDialog {
     id: dialog
+    motionEnabled: dialog.tokens.motionEnabled
     objectName: "ocrResultDialog"
     required property var host
     required property var tokens
@@ -43,7 +44,7 @@ Dialog {
     anchors.centerIn: parent
     width: Math.max(1, Math.min(620, panelWidth - 16))
     height: Math.max(1, Math.min(420, panelHeight - 16))
-    padding: compact || width < 290 ? 8 : 14
+    padding: compact || width < 290 ? tokens.formCompactPadding : tokens.formPadding
     modal: true
     focus: true
     closePolicy: searchField.inputMethodComposing ? Popup.NoAutoClose : Popup.CloseOnEscape
@@ -133,9 +134,10 @@ Dialog {
     }
 
     background: Rectangle {
-        color: dialog.tokens.card
-        radius: 14
-        border.color: dialog.tokens.cardBorder
+        objectName: "ocrResultSurface"
+        color: dialog.tokens.formSurface
+        radius: dialog.tokens.formRadius
+        border.color: dialog.tokens.formSurfaceBorder
     }
     contentItem: ColumnLayout {
         spacing: dialog.compact ? 4 : 8
@@ -174,7 +176,8 @@ Dialog {
                     Accessible.name: qsTr("正在识别")
                 }
             }
-            Button {
+            PanelMotion.Action {
+                paletteTokens: dialog.tokens
                 objectName: "refreshOcrResultButton"
                 text: qsTr("重新识别")
                 Layout.preferredHeight: 28
@@ -187,8 +190,9 @@ Dialog {
                     dialog.host.refreshItemOcr()
                 }
             }
-            Button {
+            PanelMotion.Action {
                 id: closeButton
+                paletteTokens: dialog.tokens
                 objectName: "closeOcrResultButton"
                 text: qsTr("关闭")
                 Layout.preferredHeight: 28
@@ -211,17 +215,17 @@ Dialog {
                 Accessible.name: qsTr("查找识别文字")
                 color: dialog.tokens.ink
                 placeholderTextColor: dialog.tokens.muted
-                background: Rectangle {
-                    radius: 6
-                    color: dialog.tokens.searchBackground
-                    border.color: searchField.activeFocus ? dialog.tokens.accent : dialog.tokens.cardBorder
+                background: PanelMotion.Field {
+                    paletteTokens: dialog.tokens
+                    focused: searchField.activeFocus
                 }
                 onTextChanged: dialog.clearSearchMatches()
                 onInputMethodComposingChanged: dialog.clearSearchMatches()
                 Keys.onReturnPressed: function(event) { event.accepted = true; dialog.findNext() }
                 Keys.onEnterPressed: function(event) { event.accepted = true; dialog.findNext() }
             }
-            Button {
+            PanelMotion.Action {
+                paletteTokens: dialog.tokens
                 objectName: "findNextOcrResultButton"
                 text: qsTr("下一处")
                 Layout.preferredHeight: 28
@@ -229,7 +233,8 @@ Dialog {
                 enabled: searchField.text.length > 0 && !searchField.inputMethodComposing
                 onClicked: dialog.findNext()
             }
-            Button {
+            PanelMotion.Action {
+                paletteTokens: dialog.tokens
                 objectName: "ocrResultTextButton"
                 text: qsTr("文字")
                 visible: dialog.compact
@@ -243,7 +248,8 @@ Dialog {
                 checked: !dialog.imagePage
                 onClicked: dialog.imagePage = false
             }
-            Button {
+            PanelMotion.Action {
+                paletteTokens: dialog.tokens
                 objectName: "ocrResultImageButton"
                 text: qsTr("图片")
                 visible: dialog.compact
@@ -299,10 +305,9 @@ Dialog {
                 clip: true
                 contentWidth: availableWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                background: Rectangle {
-                    radius: 6
-                    color: dialog.tokens.searchBackground
-                    border.color: resultBody.activeFocus ? dialog.tokens.accent : dialog.tokens.cardBorder
+                background: PanelMotion.Field {
+                    paletteTokens: dialog.tokens
+                    focused: resultBody.activeFocus
                 }
                 TextArea {
                     id: resultBody
@@ -351,7 +356,8 @@ Dialog {
                 font.pixelSize: dialog.tokens.smallSize
                 elide: Text.ElideRight
             }
-            Button {
+            PanelMotion.Action {
+                paletteTokens: dialog.tokens
                 objectName: "copyOcrResultButton"
                 text: dialog.copyPending ? qsTr("正在复制…") : qsTr("复制结果")
                 Layout.preferredHeight: 28

@@ -1,5 +1,5 @@
 # input: 依赖 CMake、Qt、平台工具链与打包选项。
-# output: 带共享层依赖守卫的 Qt 6 应用、本地 MCP bridge、可选 Quick 宿主、分区隔离回归与 Windows 便携包。
+# output: 带共享层依赖守卫的 Qt 6 应用、可选 Quick 宿主、分区隔离回归与 Windows 便携包。
 # pos: 根目录中的主构建入口。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 cmake_minimum_required(VERSION 3.16)
@@ -176,8 +176,6 @@ if(WIN32)
             psapi
             version
             winmm
-            crypt32
-            advapi32
     )
 else()
     target_link_libraries(${BIN_NAME} PRIVATE
@@ -190,16 +188,6 @@ else()
 endif()
 
 target_compile_definitions(${BIN_NAME} PRIVATE MPASTE_VERSION="${VERSION}")
-
-add_executable(MPasteMcpBridge mcp/MPasteMcpBridge.cpp
-        utils/LocalMcpCredentialStore.cpp utils/RuntimeProfile.cpp)
-set_target_properties(MPasteMcpBridge PROPERTIES WIN32_EXECUTABLE FALSE)
-target_include_directories(MPasteMcpBridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(MPasteMcpBridge PRIVATE Qt6::Core Qt6::Network)
-if(WIN32)
-    target_link_libraries(MPasteMcpBridge PRIVATE crypt32 advapi32 shell32)
-endif()
-add_dependencies(${BIN_NAME} MPasteMcpBridge)
 
 if(MPASTE_ENABLE_QUICK_UI)
     find_package(Qt6 REQUIRED COMPONENTS Qml Quick QuickControls2)
@@ -226,9 +214,7 @@ if(MPASTE_BUILD_TESTS)
         tests/quick/ApplicationContractsPersistence.cpp tests/quick/ApplicationContractsSession.cpp
         tests/quick/ApplicationContractsCards.cpp tests/quick/ApplicationContractsPanel.cpp
         tests/quick/ApplicationContractsInteraction.cpp tests/quick/ApplicationContractsSearch.cpp
-        tests/quick/FixtureApplicationIcon.cpp tests/quick/FixtureApplicationIcon.h
-        tests/mcp/LocalMcpContracts.cpp tests/mcp/LocalMcpContracts.h
-        tests/writing/LocalWritingContracts.cpp tests/writing/LocalWritingContracts.h)
+        tests/quick/FixtureApplicationIcon.cpp tests/quick/FixtureApplicationIcon.h)
     add_test(NAME application_contracts COMMAND ${BIN_NAME} --test-profile "${CMAKE_CURRENT_BINARY_DIR}/p02-contract-profile" --application-contracts)
     set_tests_properties(application_contracts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     target_link_libraries(${BIN_NAME} PRIVATE Qt6::Test)
@@ -363,8 +349,7 @@ Extract the complete MPaste directory and keep its files together.
 Default Widgets launch command
     MPaste.exe --show
 
-${_mpaste_quick_launch}MCP clients use MPasteMcpBridge.exe after access is enabled and granted in
-the application's local MCP settings. Copy the client command shown there.
+${_mpaste_quick_launch}
 
 Settings and history use the application's configured user locations.
 The bundled qoffscreen platform plugin supports headless verification.
@@ -380,7 +365,6 @@ See LICENSE for the GPL and README.md for existing credits and documentation.
                     COMMAND ${CMAKE_COMMAND} -E make_directory "${PACKAGE_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${DEPLOY_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${PACKAGE_DIR}"
-                    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:MPasteMcpBridge>" "${PACKAGE_DIR}"
                     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${PACKAGE_DIR}/LICENSE"
                     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/readme.md" "${PACKAGE_DIR}/README.md"
                     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_BINARY_DIR}/windows-portable/README.txt" "${PACKAGE_DIR}/README.txt"

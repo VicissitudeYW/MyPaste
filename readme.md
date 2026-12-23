@@ -7,7 +7,9 @@
 
 共享业务在 [app/](app/README.md)，系统能力在 [utils/](utils/README.md)，Widgets 与 Quick 宿主分别在 `widget/`、`quick/`。共享层的直接依赖由 [构建检查](cmake/README.md) 自动守卫；本轮重构与验证记录见 [de-entropy](docs/verification/de-entropy.md)。
 
-当前 Paste 功能对应、已完成边界及“先样式、再功能”的顺序见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。
+当前版本专注于剪贴板历史、搜索、收藏、编辑和粘贴。已移除本地写作、相关条目推荐和 MCP 服务，保留旧配置供回滚。Windows 打包会拒绝含旧桥接程序的暂存目录。
+
+早期功能规划见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。
 
 Windows 包的 Qt 材料收集包含三模块的七份供应商构建配置。独立源码归档入口 `tools/windows/collect-qt-sources.ps1 -OutputRoot 'build/qt-source-6.11.2'` 保存经过固定 SHA-256 校验的 QtBase、QtDeclarative、QtSvg 6.11.2 完整源码归档、供应商配置与原始 SBOM，并生成伴随源码 ZIP 和逐项清单。命令、目录结构及当前交付范围见[Windows 开发工具](tools/windows/README.md)。
 
@@ -20,8 +22,6 @@ A modern clipboard manager for Windows and Linux, inspired by [Paste](https://pa
 > MPaste has no affiliation with Paste for Mac. It is a Qt implementation inspired by that workflow and visual style.
 
 Windows parity work is tracked in [the approved design](docs/superpowers/specs/2026-11-28-paste-windows-design.md). For a separate source build and synthetic regression environment, see [Windows development tools](tools/windows/README.md). Test builds support an explicit `--test-profile <absolute-directory>` with independent settings, history, logs and instance identity; system clipboard access requires the additional `--test-system-clipboard` flag. Daily startup retains its existing data and settings paths. The opt-in CMake `MPASTE_BUILD_TESTS` option enables profile tests, Windows paste-session and receiver-handshake tests, the synthetic fixture runner and a separate controlled paste receiver. The system test requires clicking **开始验证** inside that receiver and confirming native foreground before its ten paste rounds; diagnostics and profiles are retained.
-
-Test builds provide `--mcp-sdk-host` with a fresh isolated profile for the official Python MCP SDK check. Setup and the focused client command are documented in [MCP isolated checks](tests/mcp/README.md). The [Windows Quick material preview](tools/windows/README.md) seeds its own synthetic profile before loading the normal window services.
 
 GNU MinGW test builds split the Quick application contracts into responsibility-focused translation units while keeping one `ApplicationContracts` QTest registration; the split Debug build no longer needs `-Wa,-mbig-obj`.
 
@@ -90,15 +90,6 @@ Other Linux setups can build from source (below).
 - Configurable history retention, item scale, theme, card style, sound, and paste shortcut mode.
 - Configurable global hotkey and optional auto-paste on selection.
 - Configurable local history folder with file-change monitoring.
-- Optional local MCP access, disabled by default. Grant each client specific tools and boards in Widgets Settings → Privacy → Manage local MCP access, or the Quick tray menu → 本地 MCP 设置. The separate stdio bridge supports protocol `2026-07-28` and tools for history search, bounded plain-text reads and alias changes. Copy the generated command/args configuration into a compatible client. [Local MCP setup](mcp/README.md)
-
-## Local writing
-
-Local writing is disabled by default. Prepare a local llama.cpp `llama-server` executable and a GGUF model up to 3.5 GiB, then select both paths and enable local writing in Widgets Settings → Privacy → Local writing settings, or the Quick tray menu → 本地写作设置. In Quick, select one saved plain-text item and choose 本地润色 from its context menu. Review the result, then choose 复制结果 to copy it. The result window shows processing and copy feedback and provides retry, cancel and settings actions.
-
-Related-item lookup has its own default-off switch in the same settings window and uses the selected local engine and model. In Quick, choose 查找相关条目 on one saved plain-text card, review the source-board scope, then choose 开始查找. The local model processes the selected text, limited to 2 KiB, and excerpts of at most 512 UTF-8 bytes from up to 8 recent eligible text items in that board. It returns up to 3 local items with a 前往条目 action. Unknown source applications, excluded applications, unsaved items, equal fingerprints and retained sensitive clipboard markers are filtered. Older records may lack source information or sensitive markers, reducing coverage and limiting sensitive-content detection. The focused synthetic contract validates the local mapping and privacy flow. Real-model semantic ranking and prompt performance still require validation.
-
-Test builds support `MPaste --test-profile <absolute-isolated-directory> --writing-contracts`. Set `MPASTE_WRITING_CONTRACT_ENGINE` and `MPASTE_WRITING_CONTRACT_MODEL` to run real-model contracts. [Local writing contracts](tests/writing/README.md)
 
 ## Keyboard Shortcuts
 
@@ -239,7 +230,7 @@ PowerShell 7. Each run uses a new repository-local build directory and records
 the source revision, dirty state and packaged binary/ZIP SHA-256 values in
 `package-result.json`. Extract the complete ZIP, then run
 `MPaste.exe --ui=quick --show` for Quick or `MPaste.exe --show` for the default
-Widgets host. The package includes the MCP bridge, relative Qt paths, runtime
+Widgets host. The package includes relative Qt paths, runtime
 dependencies, application translations, GPL license and upstream credits. Every
 Windows CMake `package` invocation also collects available original Qt 6.11.2
 SBOM, complete `include/QtZlib/zlib.h` and `include/QtPng/png.h` headers, and

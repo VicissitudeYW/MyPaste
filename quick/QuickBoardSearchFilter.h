@@ -19,7 +19,7 @@ class ClipboardBoardSession;
 
 class QuickBoardSearchFilter final : public QSortFilterProxyModel {
 public:
-    enum SearchPeriod { AnyTime, Today, LastSevenDays };
+    enum SearchPeriod { AnyTime, Today, LastSevenDays, Yesterday, LastThirtyDays, ThisWeek, LastWeek, ThisMonth, LastMonth, CustomRange };
     static constexpr int ResultBoardIdRole = ClipboardQuickModel::FileCountRole + 1;
 
     explicit QuickBoardSearchFilter(QObject *parent);
@@ -36,6 +36,9 @@ public:
     ContentType searchType() const;
     const QString &searchSourceApp() const;
     SearchPeriod searchPeriod() const;
+    QStringList searchBoards() const;
+    QDate searchStartDate() const;
+    QDate searchEndDate() const;
 
     bool searchFiltersActive() const;
 
@@ -46,6 +49,9 @@ public:
     void setKeyword(const QString &keyword);
 
     void setFilters(ContentType type, const QString &sourceApp, SearchPeriod period);
+    void setSearchBoards(const QStringList &boardIds);
+    bool setCustomDateRange(const QDate &startDate, const QDate &endDate);
+    void clearAdditionalFilters();
 
     void refreshSearchDate();
 
@@ -97,6 +103,9 @@ private:
     QString sourceApp_;
     SearchPeriod period_ = AnyTime;
     QDate searchDate_;
+    QStringList searchBoards_;
+    QDate customStartDate_;
+    QDate customEndDate_;
     bool globalSearchEnabled_ = false;
     QHash<QString, BoardDiskSearch> diskSearches_;
     ClipboardBoardService *searchService_ = nullptr;

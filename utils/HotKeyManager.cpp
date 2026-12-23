@@ -1,5 +1,5 @@
 // input: 依赖对应头文件及其所需 Qt/标准库/同层组件实现。
-// output: Windows/X11 热键注册，以及 GNOME Wayland 扩展热键桥接。
+// output: Windows 独立热键、X11 注册及 GNOME Wayland 扩展热键桥接。
 // pos: utils 层中的 HotKeyManager 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 // HotKeyManager.cpp
@@ -101,9 +101,12 @@ public:
             return false;
         }
 
-        // Register hotkey
-        hotkeyId = 1;  // You might want to generate unique IDs
-        return RegisterHotKey(nullptr, hotkeyId, modifiers, *key);
+        if (hotkeyId) return false;
+        static int nextId = 0x4100;
+        if (++nextId > 0xbfff) nextId = 0x4101;
+        if (!RegisterHotKey(nullptr, nextId, modifiers | MOD_NOREPEAT, *key)) return false;
+        hotkeyId = nextId;
+        return true;
 
 #elif defined(Q_OS_LINUX)
         if (GnomeBridge::needsDesktopShortcut()) {
@@ -217,7 +220,7 @@ private:
 #ifdef Q_OS_WIN
             if (eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG") {
                 MSG *msg = static_cast<MSG *>(message);
-                if (msg->message == WM_HOTKEY) {
+                if (msg->message == WM_HOTKEY && d->hotkeyId && int(msg->wParam) == d->hotkeyId) {
                     emit d->q->hotkeyPressed();
                     return true;
                 }

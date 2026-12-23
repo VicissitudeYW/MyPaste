@@ -1,10 +1,21 @@
 // input: Shared application fixtures and card layout, image presentation and theme contracts.
-// output: ApplicationContracts slots for card layout, image presentation and theme contracts.
+// output: Card, image, theme and clipboard panel scrolling contracts.
 // pos: Isolated synthetic contracts; QTest registration stays in ApplicationContracts.h.
 // update: Keep tests/quick/README.md and the relevant verification notes in sync.
 #include "ApplicationContractsSupport.h"
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))
+namespace {
+    QQuickItem *visibleCardText(QQuickItem *parent,const QString &value) {
+        if(!parent->isVisible()) return nullptr;
+        if(parent->property("textFormat").isValid() && parent->property("text").toString()==value
+            && !visibleSceneRect(parent).isEmpty()) return parent;
+        for(auto *child:parent->childItems())
+            if(auto *found=visibleCardText(child,value)) return found;
+        return nullptr;
+    }
+}
+
     void ApplicationContracts::cardsMatchLightReferenceGeometryAndContent() {
         auto *settings=MPasteSettings::getInst();
         const auto previousTheme=settings->getThemeMode();
@@ -146,12 +157,6 @@
             return QJsonObject{{"x",rect.x()},{"y",rect.y()},{"width",rect.width()},{"height",rect.height()}};
         };
         const auto itemRect=[](QQuickItem *item) { return item->mapRectToScene(QRectF(0,0,item->width(),item->height())); };
-        const auto findVisibleText=[](auto &&self,QQuickItem *parent,const QString &value)->QQuickItem* {
-            if(parent->isVisible() && parent->property("textFormat").isValid()
-                && parent->property("text").toString()==value) return parent;
-            for(auto *child:parent->childItems()) if(auto *found=self(self,child,value)) return found;
-            return nullptr;
-        };
         auto *toolbar=window->findChild<QQuickItem*>("panelToolbar"); QVERIFY(toolbar);
         auto *pill=visualItem(toolbar,"boardButtonBackground:"+host.selectedBoard()); QVERIFY(pill);
         QTRY_VERIFY(!visibleSceneRect(toolbar).isEmpty() && !visibleSceneRect(pill).isEmpty());
@@ -222,7 +227,7 @@
                 entry.insert("mediaPaintedWidth",image->property("paintedWidth").toReal());
                 entry.insert("mediaPaintedHeight",image->property("paintedHeight").toReal());
                 if(i!=3) {
-                    auto *title=findVisibleText(findVisibleText,card,board.resolve(ids.at(i)).getTitle()); QVERIFY(title);
+                    auto *title=visibleCardText(card,board.resolve(ids.at(i)).getTitle()); QVERIFY(title);
                     QVERIFY(title->isVisible() && !visibleSceneRect(title).isEmpty());
                     QVERIFY(itemRect(title).top()>=itemRect(image).bottom()-0.5);
                     const QFont font=title->property("font").value<QFont>();
@@ -236,6 +241,15 @@
                 }
             }
             cards.append(entry); renderedCards.append(card);
+        }
+        auto *panelLayer=visualItem(window->contentItem(),"panelLayer"); QVERIFY(panelLayer);
+        QTRY_COMPARE(panelLayer->opacity(),qreal(1));
+        for(auto *card:renderedCards) {
+            auto *outline=visualItem(card,"cardSelectionBorder"); QVERIFY(outline);
+            QTRY_COMPARE(QQmlProperty(outline,"border.width").read().toReal(),
+                         card->property("selectionBorderWidth").toReal());
+            QTRY_COMPARE(QQmlProperty(outline,"border.color").read().value<QColor>(),
+                         card->property("selectionBorderColor").value<QColor>());
         }
         QImage frame; QTRY_VERIFY(!(frame=window->grabWindow()).isNull());
         const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
@@ -314,11 +328,12 @@
             QVERIFY(qAbs(toolbar->height()-30)<=0.5);
             QVERIFY(qAbs(pill->height()-30)<=0.5);
             QVERIFY(qAbs(toolbarCardGap-24)<=0.5);
-            QVERIFY(qAbs(cardBottomInset-26)<=0.5);
+            QVERIFY(qAbs(cardBottomInset-(26+12))<=0.5);
             QCOMPARE(cards.at(2).toObject().value("bodyFontPixelSize").toInt(),15);
             for(int i=0;i<renderedCards.size();++i) {
                 const auto *card=renderedCards.at(i);
-                QVERIFY(qAbs(card->width()-255)<=0.5);
+                QVERIFY(qAbs(card->width()-card->height())<=0.5);
+                QVERIFY(qAbs(card->width()-list->height())<=0.5);
                 QVERIFY(qAbs(card->property("headerHeight").toReal()-56)<=0.5);
                 if(i!=2 && i!=3) {
                     const auto entry=cards.at(i).toObject();
@@ -813,13 +828,14 @@
                     QVERIFY(qAbs(itemRect(toolbar).top()-itemRect(surface).top()-(compact ? 18 : 17))<=0.5);
                     QVERIFY(qAbs(toolbar->height()-(compact ? 36 : 30))<=0.5);
                     QVERIFY(qAbs(itemRect(list).top()-itemRect(toolbar).bottom()-(compact ? 16 : 24))<=0.5);
-                    QVERIFY(qAbs(itemRect(surface).bottom()-itemRect(list).bottom()-(compact ? 18 : 26))<=0.5);
+                        QVERIFY(qAbs(itemRect(surface).bottom()-itemRect(list).bottom()-((compact ? 18 : 26)+12))<=0.5);
                     for(const auto &value:cards) {
                         const auto card=value.toObject();
                         QVERIFY(qAbs(card.value("header").toObject().value("height").toDouble()-(compact ? 22 : 56))<=0.5);
                         if(compact) {
-                            QVERIFY(qAbs(card.value("card").toObject().value("width").toDouble()-196)<=0.5);
-                            QVERIFY(qAbs(card.value("card").toObject().value("height").toDouble()-196)<=0.5);
+                                const auto geometry=card.value("card").toObject();
+                                QVERIFY(qAbs(geometry.value("width").toDouble()-geometry.value("height").toDouble())<=0.5);
+                                QVERIFY(qAbs(geometry.value("width").toDouble()-list->height())<=0.5);
                         } else QCOMPARE(card.value("radius").toDouble(),20.0);
                     }
                     const auto body=cards.at(0).toObject().value("body").toObject();
@@ -859,11 +875,12 @@
             QQuickItem *card=nullptr;
             QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())));
             QTRY_COMPARE(card->property("stableId").toString(),QString("link-%1").arg(i));
-            auto *label=visualText(card,urls.at(i));
-            QVERIFY2(label && label->isVisible(),"Untitled links need visible, distinct content beyond their shared host");
+            QQuickItem *label=nullptr;
+            QTRY_VERIFY2((label=visibleCardText(card,urls.at(i))),
+                "Untitled links need visible, distinct content beyond their shared host");
             QCOMPARE(label->property("textFormat").toInt(),int(Qt::PlainText));
-            QTRY_VERIFY(!visibleSceneRect(label).isEmpty());
-            QVERIFY(visualText(card,"example.com"));
+            QTRY_VERIFY(!label->property("truncated").toBool());
+            QTRY_VERIFY(visibleCardText(card,"example.com"));
         }
         host.hidePanel();
     }
@@ -906,7 +923,8 @@
         QVERIFY(list->parentItem()==viewport);
         QVERIFY(viewport->parentItem()==visualItem(content,"cardListSlot"));
         QTRY_VERIFY(qAbs(viewport->width()-list->width()-4)<=0.5);
-        QTRY_VERIFY(qAbs(viewport->height()-list->height()-4)<=0.5);
+        const qreal selectionOutset=viewport->property("selectionOutset").toReal();
+        QTRY_VERIFY(qAbs(viewport->height()-list->height()-(2*selectionOutset+12))<=0.5);
         QTRY_COMPARE(list->property("count").toInt(),ids.size());
         QTRY_VERIFY(list->property("contentWidth").toReal()>list->width());
         auto *scrollbar=visualItem(content,"clipListHorizontalScrollBar"); QVERIFY(scrollbar);
@@ -1125,7 +1143,7 @@
             const bool dark=mode==MPasteSettings::ThemeDark;
             QTRY_COMPARE(host.dark(),dark);
             QTRY_COMPARE(tokens->property("dark").toBool(),dark);
-            QTRY_COMPARE(surface->property("color").value<QColor>(),tokens->property("surface").value<QColor>());
+            QTRY_COMPARE(surface->property("color").value<QColor>(),tokens->property("mainPanelSurface").value<QColor>());
             if(dark) QTRY_VERIFY(surface->property("color").value<QColor>()!=lightSurface);
             else lightSurface=surface->property("color").value<QColor>();
             const auto muted=tokens->property("muted").value<QColor>();
@@ -1212,7 +1230,7 @@
         QVERIFY(QQmlProperty(window, "motionEnabled").write(false));
         QVERIFY(tokens->setProperty("contrastPalette", QVariantMap{}));
         host.showPanel();
-        window->resize(1100, 360);
+        window->resize(1200, 360);
         QTRY_VERIFY(window->isVisible());
         QTRY_COMPARE(host.displayModel()->rowCount(), entries.size());
         auto *surface = visualItem(window->contentItem(), "panelSurface"); QVERIFY(surface);
@@ -1246,8 +1264,8 @@
         };
         logGeometry("after-photo-ready");
         // The first-show correction is queued by the host's visibleChanged handler.
-        window->resize(1100, 360);
-        QTRY_COMPARE(window->size(), QSize(1100, 360));
+        window->resize(1200, 360);
+        QTRY_COMPARE(window->size(), QSize(1200, 360));
         QTRY_VERIFY(visibleSceneRect(lastCard).width() >= lastCard->width() - 0.5);
         logGeometry("final");
         QVERIFY(window->setProperty("displayTimeMs", qreal(copiedAt.addSecs(120).toMSecsSinceEpoch())));
@@ -1278,7 +1296,8 @@
             }
             return matches;
         };
-        const QStringList restoredRoles{"surface", "surfaceBorder", "card", "cardBorder", "note", "ink",
+        const QStringList restoredRoles{"surface", "surfaceBorder", "mainPanelSurface", "mainPanelSurfaceBorder",
+            "mainPanelCard", "mainPanelCardBorder", "mainPanelPreviewWell", "card", "cardBorder", "note", "ink",
             "muted", "wechatCard", "wechatInk", "wechatMuted", "accent", "highlightedText"};
         const QStringList restoredPaletteRoles{"palette.window", "palette.toolTipBase",
             "palette.toolTipText", "palette.highlightedText"};
@@ -1300,6 +1319,11 @@
             QList<QColor> normalCardColors, normalForegrounds, normalHeaderColors,
                 normalHeaderForegrounds, normalHeaderSecondaries;
             for (auto *card : cards) {
+                if (card->property("textContent").toBool()) {
+                    auto *fallbackIcon = visualItem(card, "cardTextFallbackAppIcon");
+                    QVERIFY(fallbackIcon);
+                    QTRY_COMPARE(fallbackIcon->property("status").toInt(), 1);
+                }
                 normalCardColors.append(card->property("color").value<QColor>());
                 normalForegrounds.append(card->property("foreground").value<QColor>());
                 normalHeaderColors.append(card->property("headerColor").value<QColor>());
@@ -1410,11 +1434,17 @@
             for (const auto &role : restoredPaletteRoles) {
                 QTRY_COMPARE(QQmlProperty(window, role).read(), normalWindowPalette.value(role));
             }
-            QCOMPARE(surface->property("color").value<QColor>(), normalColors.value("surface").value<QColor>());
+            QCOMPARE(surface->property("color").value<QColor>(), normalColors.value("mainPanelSurface").value<QColor>());
             for (int i = 0; i < cards.size(); ++i) {
+                auto *card = cards.at(i);
+                if (card->property("textContent").toBool()) {
+                    auto *fallbackIcon = visualItem(card, "cardTextFallbackAppIcon");
+                    QVERIFY(fallbackIcon);
+                    QTRY_COMPARE(fallbackIcon->property("status").toInt(), 1);
+                }
                 QCOMPARE(cards.at(i)->property("color").value<QColor>(), normalCardColors.at(i));
                 QCOMPARE(cards.at(i)->property("foreground").value<QColor>(), normalForegrounds.at(i));
-                QCOMPARE(cards.at(i)->property("headerColor").value<QColor>(), normalHeaderColors.at(i));
+                QTRY_COMPARE(cards.at(i)->property("headerColor").value<QColor>(), normalHeaderColors.at(i));
                 QCOMPARE(visualItem(cards.at(i), "cardType")->property("color").value<QColor>(), normalHeaderForegrounds.at(i));
                 QCOMPARE(visualItem(cards.at(i), "cardTime")->property("color").value<QColor>(), normalHeaderSecondaries.at(i));
                 QVERIFY(!visualItem(cards.at(i), "photoHeaderBacking")->isVisible());
@@ -1592,6 +1622,9 @@
         auto *list=host.window()->findChild<QQuickItem*>("clipList"); QVERIFY(list);
         auto *search=host.window()->findChild<QQuickItem*>("searchField"); QVERIFY(search);
         auto *tokens=host.window()->property("presentationTokens").value<QObject*>(); QVERIFY(tokens);
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen")
+            && QGuiApplication::focusWindow() != host.window())
+            host.window()->requestActivate();
         const QString artifacts=QDir(RuntimeProfile::rootDir()).filePath("artifacts");
         QVERIFY(QDir().mkpath(artifacts));
         QTest::mouseMove(host.window(),QPoint(1,180));
@@ -1609,10 +1642,14 @@
             QTRY_COMPARE(host.dark(),dark);
             QTRY_COMPARE(tokens->property("dark").toBool(),dark);
             for(int i=0;i<history.model()->rowCount();++i) {
-                list->setProperty("currentIndex",i);
+                list->forceActiveFocus();
+                QTRY_VERIFY(list->hasActiveFocus());
+                QTest::keyClick(host.window(),i==0 ? Qt::Key_Home : Qt::Key_Right);
+                QTRY_COMPARE(list->property("currentIndex").toInt(),i);
                 QQuickItem *card=nullptr;
                 const QString id=history.model()->itemAt(i).getName();
                 QTRY_VERIFY((card=qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>())) && card->property("stableId").toString()==id);
+                QTRY_VERIFY(visibleSceneRect(card).width()>=card->width()-0.5);
                 const auto background=card->property("color").value<QColor>();
                 const auto foreground=card->property("foreground").value<QColor>();
                 if(i==0) {
@@ -1649,26 +1686,41 @@
                 const auto edgeRendered=[&](bool focused) {
                     // Full-width photos paint beneath this same inner-ring edge.
                     const auto edge=ring->mapRectToScene(QRectF(0,ring->height()/2-4,1.5,8));
-                    if(!visibleSceneRect(ring).contains(edge)) return false;
+                    lastProbe={{"dark",dark},{"id",id},{"focused",focused}};
+                    const auto failAt=[&](const QString &reason) {
+                        lastProbe.insert("earlyReturn",reason);
+                        lastProbe.insert("ringScene",rectJson(ring->mapRectToScene(QRectF(0,0,ring->width(),ring->height()))));
+                        lastProbe.insert("ringVisible",rectJson(visibleSceneRect(ring)));
+                        lastProbe.insert("edgeScene",rectJson(edge));
+                        return false;
+                    };
+                    if(!visibleSceneRect(ring).contains(edge)) return failAt("ring-edge-clipped");
                     QColor expectedBacking=background;
                     QRectF painted;
                     if(preview) {
                         const qreal width=preview->property("paintedWidth").toReal();
                         const qreal height=preview->property("paintedHeight").toReal();
                         if(!card->property("photoReady").toBool() || preview->property("status").toInt()!=1
-                            || width<=0 || height<=0) return false;
+                            || width<=0 || height<=0) return failAt("photo-not-ready-or-invalid");
                         painted=preview->mapRectToScene(QRectF((preview->width()-width)/2,
                             (preview->height()-height)/2,width,height));
-                        if(!painted.contains(edge) || !visibleSceneRect(preview).contains(edge)) return false;
+                        if(!painted.contains(edge) || !visibleSceneRect(preview).contains(edge)) {
+                            lastProbe.insert("paintedImageScene",rectJson(painted));
+                            lastProbe.insert("imageVisible",rectJson(visibleSceneRect(preview)));
+                            return failAt("photo-does-not-cover-edge");
+                        }
                         expectedBacking=pixels.pixelColor(0,0); // The entire synthetic source is #60a49c.
                     }
                     frame=host.window()->grabWindow();
-                    if(frame.isNull()) return false;
+                    if(frame.isNull()) return failAt("window-grab-empty");
                     const qreal sx=qreal(frame.width())/host.window()->width();
                     const qreal sy=qreal(frame.height())/host.window()->height();
                     const QRect probe(QPoint(int(std::floor(edge.left()*sx)),int(std::floor(edge.top()*sy))),
                         QPoint(int(std::ceil(edge.right()*sx))-1,int(std::ceil(edge.bottom()*sy))-1));
-                    if(!frame.rect().contains(probe)) return false;
+                    if(!frame.rect().contains(probe)) {
+                        lastProbe.insert("probePixels",rectJson(probe));
+                        return failAt("probe-outside-frame");
+                    }
                     int inkPixels=0,backingPixels=0;
                     QJsonObject actualColors;
                     const auto matches=[](QColor a,QColor b) {
@@ -1890,6 +1942,45 @@
 #endif
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::panelAnimationOffPreferenceDisablesHostMotion() {
+        ClipboardBoardSession history("P14n-motion-preference");
+        ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
+        QString error; QVERIFY2(host.initialize(&error),qPrintable(error));
+        const int previousStyle=host.panelAnimationStyle();
+        const int previousDuration=host.motionDuration();
+        const bool previousInteractions=host.interactionMotion();
+        const auto restoreStyle=qScopeGuard([&] {
+            host.setPanelMotion(previousStyle,previousDuration,previousInteractions);
+        });
+        auto *window=host.window(); QVERIFY(window);
+        QSignalSpy changes(&host,&QuickPanelHost::motionPreferencesChanged);
+        QVERIFY(host.setPanelMotion(MPasteSettings::PanelAnimationSlide,260,false));
+        QCOMPARE(changes.count(),1);
+        QVERIFY(!host.setPanelMotion(-1,120,true));
+        QVERIFY(!host.setPanelMotion(MPasteSettings::PanelAnimationFade,80,true));
+        QCOMPARE(changes.count(),1);
+        QCOMPARE(host.motionDuration(),260);
+        QVERIFY(!host.interactionMotion());
+        QSettings stored(RuntimeProfile::settingsFile(),QSettings::IniFormat);
+        QCOMPARE(stored.value("main/panelAnimationStyle").toInt(),int(MPasteSettings::PanelAnimationSlide));
+        QCOMPARE(stored.value("main/panelAnimationDuration").toInt(),260);
+        QCOMPARE(stored.value("main/panelInteractionMotion").toBool(),false);
+        QVERIFY(host.setPanelMotion(MPasteSettings::PanelAnimationScale,120,true));
+        QCOMPARE(host.motionDuration(),120);
+        QVERIFY(host.interactionMotion());
+        host.setPanelAnimationStyle(MPasteSettings::PanelAnimationOff);
+        QCOMPARE(host.motionDuration(),120);
+        QCOMPARE(host.panelAnimationStyle(),int(MPasteSettings::PanelAnimationOff));
+        QVERIFY(!host.animationsEnabled());
+        host.showPanel();
+        QVERIFY(!window->property("motionEnabled").toBool());
+        host.hidePanel();
+        QVERIFY(!window->isVisible());
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
     void ApplicationContracts::dismissalMotionCanReverseBeforeNativeHide() {
         ClipboardBoardSession history("P02g-motion-reversal");
         ClipboardApplication app({{"Clipboard",&history}},&history,nullptr); QuickPanelHost host(&app);
@@ -2060,7 +2151,7 @@
             attachedControl(list, "ScrollBar.horizontal"),
             attachedControl(viewport, "ScrollBar.vertical")};
         for (const auto *name : {"expandedPreviewScrollView", "itemEditorScrollView", "colorEditorScrollView",
-                                 "ocrResultScrollView", "writingResultScrollView"}) {
+                                 "ocrResultScrollView"}) {
             auto *scrollView = window->findChild<QQuickItem *>(name);
             QVERIFY2(scrollView, name);
             auto *vertical = attachedControl(scrollView, "ScrollBar.vertical");

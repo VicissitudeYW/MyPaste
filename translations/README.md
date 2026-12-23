@@ -1,11 +1,15 @@
 <!--
 input: 依赖所属目录的真实结构、职责与文件变化。
-output: 提供翻译目录说明，记录批量看板复制、checked 删除反馈、空看板提示及共享设置的翻译同步规则。
+output: 提供翻译目录说明，记录批量看板复制、checked 删除反馈、空看板提示及共享保留期窗口的翻译同步规则。
 pos: 目录级维护文档与变更约束入口。
 update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 -->
 
 # translations
+
+独立保留期窗口沿用 `QuickPanelHost` 的 `History retention` 和 `HistoryRetentionSettingsWidget` 的表单、单位及确认文案。剪贴板设置中的中文入口沿用 Quick 的中文源文案。宿主测试会临时载入编译后的 `MPaste_zh_CN.qm` 并核对中文标题和保存按钮，本次无需调整 TS 条目。
+
+`QuickPanelHost` 的面板动效、四种模式、动效设置和保存错误使用托盘的中英文翻译。面板里的设置沿用 Quick 现有中文源文案。
 
 P07i 定点补充 Main 的批量加入看板数量标题，以及 QuickPanelHost 的批次处理中和新增、跳过、失败汇总反馈。
 
@@ -46,14 +50,7 @@ P10g 补充链接派生复制与粘贴菜单，以及来源校验、发布失败
 
 P11d 补充图片词框与底图失配提示、重新识别入口和紧凑结果页切换文案。
 
-P16a 补充共享本地 MCP 管理窗口、隐私页入口、Quick 托盘入口，以及凭据保存、客户端授权和监听状态的中文译文。协议与工具返回保持协议用英文文案。
-
-P17a 补充 Main、QuickPanelHost、MPasteSettingsWidget、LocalWritingSettingsDialog、PanelWritingResultDialog 和 LocalWritingService 六个上下文的本地润色入口、配置、等待、来源校验与确认复制译文。中文 QML 源文案使用相同中文译文，新增条目按所属上下文插入。
-
-
-
-
-P17b 在 Main、QuickPanelHost、LocalWritingSettingsDialog、PanelRelatedItemsDialog、LocalWritingService 和 MPasteSettings 六个上下文增补 37 条相关条目查找译文，覆盖菜单、独立授权、候选范围、来源保护、等待/取消、结果/空态、导航和配置保存反馈。仅插入本片新增或变更的源字符串，中文 QML 源文案使用相同中文译文，保留原有条目和位置。
+当前翻译只维护源码中仍存在的 Widgets、Quick 和 QML context；已移除的本地 MCP、本地写作及相关条目文案不会重新加入语言文件。历史实现与验证仍可在 `docs/verification/` 和 `docs/superpowers/` 中追溯。
 
 ## P13d1 历史保留设置
 

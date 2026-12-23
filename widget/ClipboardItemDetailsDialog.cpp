@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItemDetailsDialog.h, ZoomableImageView, Aurora chrome and ClipboardItem accessors.
-// output: Details dialog with a plain-text source title. Windows paste stays open until publication is confirmed.
+// output: Details dialog with a plain-text source title and vector close button. Windows paste waits for publication.
 // pos: Widget-layer details dialog implementation for understanding and debugging clipboard items.
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardItemDetailsDialog.h"
@@ -450,10 +450,7 @@ ClipboardItemDetailsDialog::ClipboardItemDetailsDialog(QWidget *parent)
     });
     header->addWidget(ui_.actions, 0, Qt::AlignVCenter);
 
-    ui_.closeButton = new QToolButton(ui_.card);
-    ui_.closeButton->setObjectName(QStringLiteral("auroraClose"));
-    ui_.closeButton->setText(QStringLiteral("✕"));
-    ui_.closeButton->setCursor(Qt::PointingHandCursor);
+    ui_.closeButton = new AuroraChrome::CloseButton(ui_.card, uiText(QStringLiteral("Close"), zh(u"关闭")));
     ui_.closeButton->setFocusPolicy(Qt::NoFocus);
     connect(ui_.closeButton, &QToolButton::clicked, this, &QDialog::reject);
     header->addWidget(ui_.closeButton, 0, Qt::AlignVCenter);

@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, MPasteSettings, and Qt IO/threading utilities.
-// output: Board index/loading, filtered stable-name positions and checked expiry through GUI snapshot application.
+// output: Board indexing, checked source snapshots, filtered stable-name positions and checked expiry.
 // pos: utils layer board service implementation (core).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -94,6 +94,7 @@ ClipboardBoardService::IndexedItemMeta buildIndexedItemMeta(const QString &fileP
     const OcrService::Result ocrResult = OcrService::readSidecar(filePath);
     if (ocrResult.status == OcrService::Ready && !ocrResult.text.isEmpty()
         && (ocrResult.contentFingerprint.isEmpty() || ocrResult.contentFingerprint == meta.fingerprint)) {
+        meta.hasOcrText = true;
         searchParts << ocrResult.text;
     }
     meta.searchableText = searchParts.join(QLatin1Char('\n')).toLower();
@@ -144,8 +145,6 @@ ClipboardBoardService::ClipboardBoardService(const QString &category, QObject *p
 }
 
 ClipboardBoardService::~ClipboardBoardService() {
-    for (const auto &cancelled : externalRequests_) cancelled->store(true);
-    externalRequests_.clear();
     // Flush any pending deferred saves before destruction.
     if (deferredSaveTimer_) {
         deferredSaveTimer_->stop();
@@ -1073,32 +1072,32 @@ void ClipboardBoardService::decrementTotalItemCount() {
     updateTotalItemCount(totalItemCount_ - 1);
 }
 
-ClipboardBoardService::ExternalAccessStatus ClipboardBoardService::snapshotIndexedItem(
+ClipboardBoardService::IndexedItemStatus ClipboardBoardService::snapshotIndexedItem(
     const QString &itemId, IndexedSourceSnapshot *snapshot) const {
-    if (!snapshot || itemId.isEmpty()) return ExternalAccessStatus::InvalidArgument;
+    if (!snapshot || itemId.isEmpty()) return IndexedItemStatus::InvalidArgument;
     *snapshot = IndexedSourceSnapshot{};
-    if (!indexReady_) return ExternalAccessStatus::IndexNotReady;
+    if (!indexReady_) return IndexedItemStatus::IndexNotReady;
     const IndexedItemMeta *match = nullptr;
     for (const auto &meta : indexedItems_) {
         if (meta.name != itemId) continue;
-        if (match) return ExternalAccessStatus::SourceChanged;
+        if (match) return IndexedItemStatus::SourceChanged;
         match = &meta;
     }
-    if (!match) return ExternalAccessStatus::ItemNotFound;
-    if (isItemSavePending(match->name)) return ExternalAccessStatus::ItemSaving;
+    if (!match) return IndexedItemStatus::ItemNotFound;
+    if (isItemSavePending(match->name)) return IndexedItemStatus::ItemSaving;
     const QFileInfo info(match->filePath);
     if (match->filePath.isEmpty() || info.absolutePath() != QDir(saveDir()).absolutePath()
-        || !info.exists() || !info.isFile()) return ExternalAccessStatus::ItemNotFound;
-    if (!LocalSaver::isCurrentFormatFile(match->filePath)) return ExternalAccessStatus::ReadFailed;
+        || !info.exists() || !info.isFile()) return IndexedItemStatus::ItemNotFound;
+    if (!LocalSaver::isCurrentFormatFile(match->filePath)) return IndexedItemStatus::ReadFailed;
     snapshot->meta = *match;
     snapshot->fileSize = info.size();
     snapshot->lastModified = info.lastModified();
-    return ExternalAccessStatus::Ok;
+    return IndexedItemStatus::Ok;
 }
 
 bool ClipboardBoardService::isIndexedSourceCurrent(const IndexedSourceSnapshot &source) const {
     IndexedSourceSnapshot current;
-    if (snapshotIndexedItem(source.meta.name, &current) != ExternalAccessStatus::Ok) return false;
+    if (snapshotIndexedItem(source.meta.name, &current) != IndexedItemStatus::Ok) return false;
     const auto &left = source.meta;
     const auto &right = current.meta;
     return left.filePath == right.filePath && left.name == right.name

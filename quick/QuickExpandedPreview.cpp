@@ -95,6 +95,17 @@ QVariantMap QuickPanelHost::expandedPreview() const {
     details.insert(QStringLiteral("imageError"), expandedImageError_);
     details.insert(QStringLiteral("imageWidth"), expandedImageSize_.width());
     details.insert(QStringLiteral("imageHeight"), expandedImageSize_.height());
+    if (details.value(QStringLiteral("contentType")).toInt() == int(Link) && application_) {
+        const auto link = itemLinkActionDetails(expandedPreviewBoardId_, expandedPreviewId_);
+        if (!link.value(QStringLiteral("canCopyUrl")).toBool()) return details;
+        details.insert(QStringLiteral("linkUrl"), link.value(QStringLiteral("url")));
+        details.insert(QStringLiteral("linkTitle"), link.value(QStringLiteral("title")).toString().left(512));
+        details.insert(QStringLiteral("linkDomain"), link.value(QStringLiteral("domain")));
+        const int row = expandedPreviewBoard_->model()->rowForName(expandedPreviewId_);
+        if (row >= 0)
+            details.insert(QStringLiteral("linkFaviconUrl"),
+                expandedPreviewModel_->data(expandedPreviewModel_->index(row), ClipboardQuickModel::FaviconUrlRole));
+    }
     return details;
 }
 

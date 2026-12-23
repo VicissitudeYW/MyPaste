@@ -53,6 +53,7 @@ private slots:
     void historyRetentionConfigurationAndCheckedSaveContracts();
     void settingsShortcutTextRemainsFullyVisible();
     void settingsFitShortWorkAreaAndRevealFocus();
+    void settingsCardStyleColumnsAdaptToAvailableWidth();
     void settingsButtonsSupportKeyboardFocus();
     void historyRetentionSharedHostsAndCaptureContracts();
     void captureExclusionPreferencePersists();
@@ -98,6 +99,24 @@ private slots:
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void quickPanelVisibilityPolicyRejectsStaleHideFromPriorShow();
 #endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickPanelActivationAndInactiveHideContracts();
+#endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickPanelRechecksCurrentActivityBeforeDelayedHide();
+#endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickPanelStaysVisibleWhileTrayContextMenuIsOpen();
+#endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickPanelTrayCloseDoesNotHideNewShowCycle();
+#endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickPanelTrayHoverKeepsMenuAndPanelAlive();
+#endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickPanelKeyboardFocusAndHorizontalSelectionContracts();
+#endif
     void legacyHistoryVersionsReadAndRewriteToVersionSeven();
     void startupPreservesEveryCopyWhileHistoryIndexBuilds();
     void syntheticRenderHasReadableLatinAndChineseGlyphs();
@@ -114,6 +133,9 @@ private slots:
     void applicationCreatesOwnedSessionForNewBoardId();
     void applicationRejectsDuplicateDynamicBoardIds();
     void applicationLoadsRegisteredCustomBoardFromItsOwnCategoryDirectory();
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void quickHostClearsOnlyEligibleHistoryWithCheckedResults();
+#endif
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void quickHostRestoresCustomBoardOrderAndSelectsCreatedBoard();
 #endif
@@ -183,6 +205,9 @@ private slots:
 #endif
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void entranceMotionNeverDelaysHideAndCanBeDisabled();
+#endif
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void panelAnimationOffPreferenceDisablesHostMotion();
 #endif
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void dismissalMotionCanReverseBeforeNativeHide();
@@ -291,6 +316,10 @@ private slots:
 #endif
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void focusedSearchRoutesShiftEnterToPlainTextCommand();
+    void quickClipboardPreferencesAndFloatingQueue();
+#ifdef Q_OS_WIN
+    void quickFloatingStackConfirmsEachConsumption();
+#endif
 #endif
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void quickSelectionRangesFollowStableDisplayedIdentities();

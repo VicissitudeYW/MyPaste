@@ -1,5 +1,5 @@
 // input: Shared board sessions, stable identities and optional isolated publication backends.
-// output: Capture, publication, Paste Stack, OCR, local MCP/writing and local history monitoring.
+// output: Capture, format-aware queue publication, local OCR indexing and history monitoring.
 // pos: Application core; never constructs or references QWidget.
 // update: Keep app/README.md and widget/README.md in sync.
 #ifndef MPASTE_CLIPBOARD_APPLICATION_H
@@ -22,12 +22,11 @@
 #include "utils/OcrService.h"
 
 class ClipboardMonitor;
+class QTimer;
 class ClipboardPasteController;
 class CopySoundPlayer;
 class SyncWatcher;
 class ClipboardBoardSession;
-class LocalMcpService;
-class LocalWritingService;
 
 /// Application-level orchestration extracted from MPasteWidget.
 ///
@@ -68,8 +67,6 @@ public:
 
     ClipboardBoardSession *board(const QString &id) const { return boardWidgetMap_.value(id,nullptr); }
     QStringList boardIds() const { return boardWidgetMap_.keys(); }
-    LocalMcpService *localMcpService() const { return localMcpService_; }
-    LocalWritingService *localWritingService() const { return localWritingService_; }
     ClipboardBoardSession *createBoardSession(const QString &boardId);
     ClipboardItem resolveItem(const QString &boardId,const QString &itemId) const;
     PasteStackSession *pasteStack() const { return pasteStack_; }
@@ -80,7 +77,8 @@ public:
     bool finishPasteStackEntryDrag(const QString &entryId, Qt::DropAction action);
     bool isPasteStackEntryDragInProgress() const { return !stackDragEntryId_.isEmpty(); }
     bool startPasteStack(QStringList entryIds, WId target, QObject *host,
-                         std::function<void()> hideHost, std::function<void(bool)> finished);
+                         std::function<void()> hideHost, std::function<void(bool)> finished,
+                         bool plainText = false);
     void clearPasteStack();
     bool requestItemClipboard(const QString &boardId,const QString &itemId,bool plainText,WId target,
                               QObject *context,std::function<void()> onPublished);
@@ -101,6 +99,12 @@ public:
     void primeCurrentClipboard();
     bool isCapturePaused() const;
     void setCapturePaused(bool paused);
+    bool pauseCaptureFor(int seconds);
+    int captureSecondsRemaining() const;
+    bool startHistoryOcr();
+    void stopHistoryOcr();
+    bool historyOcrRunning() const { return historyOcrRunning_; }
+    QString historyOcrStatus() const;
 
     void loadFromSaveDir();
     void syncHistoryBoardsIncremental();
@@ -115,7 +119,10 @@ signals:
     void pasteRequested(const ClipboardItem &item, bool plainText, ClipboardBoardSession *reorderBoard);
     void publicationFailed();
     void capturePausedChanged(bool paused);
+    void captureCountdownChanged();
+    void captureStateSaveFailed();
     void pasteStackCollectingChanged();
+    void historyOcrChanged();
 
     /// OCR result ready — manual trigger only; auto-OCR is silent.
     void ocrCompleted(const QString &text);
@@ -143,6 +150,9 @@ private:
         std::unique_ptr<ClipboardPasteController::PublicationBackend> publication = {}
 #endif
         );
+    void restoreCapturePause();
+    qint64 captureDeadline_ = 0;
+    QTimer *captureTimer_ = nullptr;
     void initSound();
     void ensureOcrService();
     bool handleOcrRequest(ClipboardBoardSession *boardWidget, const ClipboardItem &item,
@@ -177,8 +187,15 @@ private:
     void finishOcrRequest(const QString &requestId, OcrService::Result result);
     void publishOcrPresentation(const OcrRequest &request, OcrService::Result result,
                                 bool imageLoading = false, const QString &imageError = {});
-    void persistOcrResult(const OcrRequest &request, const OcrService::Result &result);
-    void flushPendingOcrPersistence();
+    bool persistOcrResult(const OcrRequest &request, const OcrService::Result &result);
+    bool flushPendingOcrPersistence(const QPair<QString, QString> &sourceTarget = {});
+    void processNextHistoryImage();
+    QList<QPair<QString, QByteArray>> historyOcrQueue_;
+    bool historyOcrRunning_ = false;
+    quint64 historyOcrRequest_ = 0;
+    int historyOcrTotal_ = -1;
+    int historyOcrReady_ = 0;
+    int historyOcrFailed_ = 0;
     QHash<QString, OcrRequest> ocrRequests_;
     QHash<quint64, OcrImagePreparation> ocrImagePreparations_;
     QHash<QPair<QString, QString>, quint64> ocrItemGenerations_;
@@ -208,6 +225,7 @@ private:
         std::function<void()> hideHost;
         std::function<void(bool)> finished;
         bool continuation = false;
+        bool plainText = false;
     };
     std::optional<StackPaste> stackPaste_;
     quint64 stackPasteGeneration_ = 0;
@@ -220,8 +238,6 @@ private:
     CopySoundPlayer *copySoundPlayer_ = nullptr;
     OcrService *ocrService_ = nullptr;
     SyncWatcher *syncWatcher_ = nullptr;
-    LocalMcpService *localMcpService_ = nullptr;
-    LocalWritingService *localWritingService_ = nullptr;
 
     bool copiedWhenHide_ = false;
 };

@@ -1,5 +1,5 @@
 // input: Depends on ClipboardBoardService.h, LocalSaver, ThumbnailBuilder, and Qt threading utilities.
-// output: Tracked background tasks, checked async saves, cancellable keyword search, external text reads and complete-MIME related privacy checks.
+// output: Tracked background tasks, checked async saves and cancellable history keyword search.
 // pos: utils layer board service implementation (async / background tasks).
 // update: If I change, update this header block and my folder README.md.
 #include "ClipboardBoardService.h"
@@ -18,10 +18,8 @@
 #include <QPointer>
 #include <QThread>
 #include <QThreadPool>
-#include <QTimer>
 #include <QRunnable>
 #include <QUrl>
-#include <algorithm>
 #include <utility>
 
 #include "data/LocalSaver.h"
@@ -49,12 +47,6 @@ bool isUnusedPendingSavePath(const QString &path, const QString &saveDirectory,
     return target.absolutePath() == saveDirectory
         && target.fileName() == expectedName + QStringLiteral(".mpaste")
         && !target.exists() && !target.isSymLink();
-}
-
-bool externalSourceFileMatches(const ClipboardBoardService::IndexedSourceSnapshot &source) {
-    const QFileInfo info(source.meta.filePath);
-    return info.exists() && info.isFile() && info.size() == source.fileSize
-        && info.lastModified() == source.lastModified;
 }
 
 } // namespace
@@ -589,192 +581,4 @@ void ClipboardBoardService::startAsyncKeywordSearch(const QList<QPair<QString, q
         }
     });
     trackExclusiveThread(thread, &keywordSearchThread_);
-}
-
-quint64 ClipboardBoardService::requestExternalSearch(const QString &keyword, int limit) {
-    const quint64 token = ++externalRequestToken_;
-    auto cancelled = std::make_shared<std::atomic_bool>(false);
-    externalRequests_.insert(token, cancelled);
-    QTimer::singleShot(0, this, [this, token, cancelled, keyword, limit]() {
-        if (!externalRequests_.contains(token)) return;
-        ExternalSearchResult rejected;
-        if (keyword.size() > 1024 || limit < 1 || limit > 50)
-            rejected.status = ExternalAccessStatus::InvalidArgument;
-        else if (!indexReady_) rejected.status = ExternalAccessStatus::IndexNotReady;
-        else rejected.status = ExternalAccessStatus::Ok;
-        if (rejected.status != ExternalAccessStatus::Ok) {
-            externalRequests_.remove(token);
-            emit externalSearchFinished(token, rejected);
-            return;
-        }
-        const QList<IndexedItemMeta> candidates = indexedItems_;
-        QSet<QString> pendingNames;
-        QSet<QString> uniqueNames;
-        for (const auto &meta : candidates) {
-            if (meta.name.isEmpty() || uniqueNames.contains(meta.name)) {
-                rejected.status = ExternalAccessStatus::SourceChanged;
-                externalRequests_.remove(token);
-                emit externalSearchFinished(token, rejected);
-                return;
-            }
-            uniqueNames.insert(meta.name);
-            if (isItemSavePending(meta.name)) pendingNames.insert(meta.name);
-        }
-        const QString directory = QDir(saveDir()).absolutePath();
-        QPointer<ClipboardBoardService> guard(this);
-        startTrackedThread([guard, candidates, pendingNames, directory, keyword, limit, token, cancelled]() {
-            QList<IndexedItemMeta> ordered = candidates;
-            std::sort(ordered.begin(), ordered.end(), [](const IndexedItemMeta &left,
-                                                       const IndexedItemMeta &right) {
-                return left.time == right.time ? left.name < right.name : left.time > right.time;
-            });
-            ExternalSearchResult result;
-            result.status = ExternalAccessStatus::Ok;
-            for (const auto &meta : ordered) {
-                if (cancelled->load()) return;
-                if (pendingNames.contains(meta.name)) {
-                    result.status = ExternalAccessStatus::ItemSaving;
-                    break;
-                }
-                const QFileInfo info(meta.filePath);
-                if (meta.filePath.isEmpty() || info.absolutePath() != directory
-                    || !info.exists() || !info.isFile()) {
-                    result.status = ExternalAccessStatus::SourceChanged;
-                    break;
-                }
-                IndexedSourceSnapshot source;
-                source.meta = meta;
-                source.fileSize = info.size();
-                source.lastModified = info.lastModified();
-                bool matched = keyword.isEmpty()
-                    || meta.searchableText.contains(keyword, Qt::CaseInsensitive);
-                if (!matched) {
-                    bool readSucceeded = false;
-                    matched = LocalSaver::mimeSectionContainsKeyword(
-                        meta.filePath, meta.mimeDataOffset, keyword, &readSucceeded, cancelled.get());
-                    if (cancelled->load()) return;
-                    if (!readSucceeded) {
-                        result.status = ExternalAccessStatus::ReadFailed;
-                        break;
-                    }
-                }
-                if (!externalSourceFileMatches(source)) {
-                    result.status = ExternalAccessStatus::SourceChanged;
-                    break;
-                }
-                if (!matched) continue;
-                result.items.append(source);
-                if (result.items.size() > limit) {
-                    result.hasMore = true;
-                    break;
-                }
-            }
-            if (guard && !cancelled->load()) {
-                QMetaObject::invokeMethod(guard.data(), [guard, token, result]() mutable {
-                    if (!guard || !guard->externalRequests_.contains(token)) return;
-                    guard->externalRequests_.remove(token);
-                    if (result.status == ExternalAccessStatus::Ok) {
-                        if (!guard->isIndexReady()) result.status = ExternalAccessStatus::IndexNotReady;
-                        for (const auto &source : result.items) {
-                            if (!guard->isIndexedSourceCurrent(source)) {
-                                result.status = ExternalAccessStatus::SourceChanged;
-                                break;
-                            }
-                        }
-                    }
-                    if (result.status != ExternalAccessStatus::Ok) {
-                        result.items.clear();
-                        result.hasMore = false;
-                    } else if (result.hasMore) result.items.removeLast();
-                    emit guard->externalSearchFinished(token, result);
-                }, Qt::QueuedConnection);
-            }
-        });
-    });
-    return token;
-}
-
-quint64 ClipboardBoardService::requestExternalPlainText(const QString &itemId, qint64 maxUtf8Bytes) {
-    return requestPlainText(itemId, maxUtf8Bytes, false);
-}
-
-quint64 ClipboardBoardService::requestRelatedPlainText(const QString &itemId, qint64 maxUtf8Bytes) {
-    return requestPlainText(itemId, maxUtf8Bytes, true);
-}
-
-quint64 ClipboardBoardService::requestPlainText(const QString &itemId, qint64 maxUtf8Bytes,
-                                               bool checkRelatedPrivacy) {
-    const quint64 token = ++externalRequestToken_;
-    auto cancelled = std::make_shared<std::atomic_bool>(false);
-    externalRequests_.insert(token, cancelled);
-    ExternalPlainTextResult initial;
-    initial.status = maxUtf8Bytes < 1 || maxUtf8Bytes > 65536
-        ? ExternalAccessStatus::InvalidArgument : snapshotIndexedItem(itemId, &initial.source);
-    QTimer::singleShot(0, this, [this, token, cancelled, initial, maxUtf8Bytes, checkRelatedPrivacy]() mutable {
-        if (!externalRequests_.contains(token)) return;
-        if (initial.status == ExternalAccessStatus::Ok && !isIndexedSourceCurrent(initial.source))
-            initial.status = ExternalAccessStatus::SourceChanged;
-        if (initial.status != ExternalAccessStatus::Ok) {
-            externalRequests_.remove(token);
-            emit externalPlainTextFinished(token, initial);
-            return;
-        }
-        const IndexedSourceSnapshot source = initial.source;
-        QPointer<ClipboardBoardService> guard(this);
-        startTrackedThread([guard, token, source, maxUtf8Bytes, cancelled, checkRelatedPrivacy]() {
-            ExternalPlainTextResult result;
-            result.source = source;
-            if (cancelled->load()) return;
-            if (!externalSourceFileMatches(source)) result.status = ExternalAccessStatus::SourceChanged;
-            else {
-                const auto plain = checkRelatedPrivacy ? LocalSaver::readRelatedPlainTextBounded(
-                    source.meta.filePath, source.meta.mimeDataOffset, maxUtf8Bytes, cancelled.get())
-                    : LocalSaver::readPlainTextBounded(
-                    source.meta.filePath, source.meta.mimeDataOffset, maxUtf8Bytes, cancelled.get());
-                switch (plain.status) {
-                case LocalSaver::PlainTextReadStatus::Ok:
-                    result.status = ExternalAccessStatus::Ok;
-                    result.text = plain.text;
-                    result.truncated = plain.truncated;
-                    result.sourcePayloadBytes = plain.sourcePayloadBytes;
-                    break;
-                case LocalSaver::PlainTextReadStatus::NoPlainText:
-                    result.status = ExternalAccessStatus::NoPlainText;
-                    break;
-                case LocalSaver::PlainTextReadStatus::UnsupportedEncoding:
-                    result.status = ExternalAccessStatus::UnsupportedEncoding;
-                    break;
-                case LocalSaver::PlainTextReadStatus::Cancelled:
-                    return;
-                case LocalSaver::PlainTextReadStatus::ReadFailed:
-                    result.status = ExternalAccessStatus::ReadFailed;
-                    break;
-                case LocalSaver::PlainTextReadStatus::SensitiveContent:
-                    result.status = ExternalAccessStatus::SensitiveContent;
-                    break;
-                }
-                if (!externalSourceFileMatches(source)) result.status = ExternalAccessStatus::SourceChanged;
-            }
-            if (guard && !cancelled->load()) {
-                QMetaObject::invokeMethod(guard.data(), [guard, token, result]() mutable {
-                    if (!guard || !guard->externalRequests_.contains(token)) return;
-                    guard->externalRequests_.remove(token);
-                    if (!guard->isIndexedSourceCurrent(result.source))
-                        result.status = ExternalAccessStatus::SourceChanged;
-                    if (result.status != ExternalAccessStatus::Ok) {
-                        result.text.clear();
-                        result.truncated = false;
-                        result.sourcePayloadBytes = 0;
-                    }
-                    emit guard->externalPlainTextFinished(token, result);
-                }, Qt::QueuedConnection);
-            }
-        });
-    });
-    return token;
-}
-
-void ClipboardBoardService::cancelExternalRequest(quint64 token) {
-    const auto request = externalRequests_.take(token);
-    if (request) request->store(true);
 }

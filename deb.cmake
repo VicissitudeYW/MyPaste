@@ -1,5 +1,5 @@
 # input: 依赖 CPack、Debian 打包变量与安装布局。
-# output: Debian 应用及独立 MCP bridge 安装和打包配置。
+# output: Debian 应用安装和打包配置。
 # pos: 根目录中的 Linux 打包辅助脚本。
 # update: 一旦我被更新，务必更新我的开头注释，以及所属的文件夹的 README.md。
 include(GNUInstallDirs)
@@ -54,7 +54,7 @@ add_custom_command(
 add_custom_target(changelog ALL DEPENDS "${CMAKE_BINARY_DIR}/changelog.gz")
 
 # As a target, so the build's RUNPATH (a local deps root, say) is dropped on install.
-install(TARGETS ${BIN_NAME} MPasteMcpBridge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS ${BIN_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # The text recognition helper and its models; MPaste finds them under
 # share/mpaste/ocr. ONNX Runtime it loads at run time (with what it pulls in,
 # about 80 MB), so it is only suggested; MPaste says how to install it.

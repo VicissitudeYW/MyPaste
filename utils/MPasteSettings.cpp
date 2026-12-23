@@ -1,5 +1,5 @@
 // input: RuntimeProfile and either the original native settings or an isolated INI.
-// output: Profile-local consent, checked calendar retention saves, privacy and local history changes.
+// output: Profile-local clipboard preferences, motion, checked retention and privacy settings.
 // pos: utils 层中的 MPasteSettings 实现文件。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -224,6 +224,18 @@ void MPasteSettings::loadSettings() {
     QSettings &settings = *backend;
     // Settings with no guide mark are from before the guide: seen.
     this->onboardingVersion = settings.value("main/onboardingVersion", settings.allKeys().isEmpty() ? 0 : 1).toInt();
+    bool validAnimationStyle = false;
+    const int animationStyle = settings.value("main/panelAnimationStyle", PanelAnimationFade).toInt(&validAnimationStyle);
+    panelAnimationStyle_ = validAnimationStyle && animationStyle >= PanelAnimationOff && animationStyle <= PanelAnimationScale
+        ? static_cast<PanelAnimationStyle>(animationStyle) : PanelAnimationFade;
+    const int duration = settings.value("main/panelAnimationDuration", 180).toInt();
+    panelAnimationDuration_ = duration == 120 || duration == 260 ? duration : 180;
+    panelInteractionMotion_ = settings.value("main/panelInteractionMotion", true).toBool();
+    plainTextByDefault_ = settings.value("paste/plainTextByDefault", false).toBool();
+    useControlForNumbers_ = settings.value("paste/numberModifier").toString() == QStringLiteral("Ctrl");
+    stackShortcuts_ = settings.value("paste/stackShortcuts", false).toBool();
+    capturePauseDeadline_ = settings.value("privacy/quickPauseUntil", 0).toLongLong();
+    waitForLiveCopy_ = settings.value("privacy/waitForLiveCopy", false).toBool();
 
     // maxSize is no longer configurable via UI; remove stale registry
     // key and keep the field at its default (-1 = disabled).
@@ -285,10 +297,6 @@ void MPasteSettings::loadSettings() {
     setIgnoredApps(settings.value("privacy/ignoredApps", this->ignoredApps).toStringList());
     this->fetchLinkPreviews = settings.value("privacy/fetchLinkPreviews", this->fetchLinkPreviews).toBool();
     this->excludeFromCapture = settings.value("privacy/excludeFromCapture", this->excludeFromCapture).toBool();
-    this->localWritingEnabled = settings.value("localWriting/enabled", false).toBool();
-    this->localRelatedItemsEnabled = settings.value("localWriting/relatedEnabled", false).toBool();
-    this->localWritingEnginePath = settings.value("localWriting/enginePath").toString();
-    this->localWritingModelPath = settings.value("localWriting/modelPath").toString();
 }
 
 void MPasteSettings::saveSettings() {
@@ -316,90 +324,6 @@ void MPasteSettings::saveSettings() {
     settings.setValue("privacy/ignoredApps", this->ignoredApps);
     settings.setValue("privacy/fetchLinkPreviews", this->fetchLinkPreviews);
     settings.setValue("privacy/excludeFromCapture", this->excludeFromCapture);
-    settings.setValue("localWriting/enabled", this->localWritingEnabled);
-    settings.setValue("localWriting/relatedEnabled", this->localRelatedItemsEnabled);
-    settings.setValue("localWriting/enginePath", this->localWritingEnginePath);
-    settings.setValue("localWriting/modelPath", this->localWritingModelPath);
-}
-
-
-bool MPasteSettings::isLocalWritingEnabled() const {
-    return localWritingEnabled;
-}
-
-void MPasteSettings::setLocalWritingEnabled(bool enabled) {
-    if (localWritingEnabled == enabled) return;
-    localWritingEnabled = enabled;
-    emit localWritingConfigurationChanged();
-}
-
-bool MPasteSettings::isLocalRelatedItemsEnabled() const {
-    return localRelatedItemsEnabled;
-}
-
-void MPasteSettings::setLocalRelatedItemsEnabled(bool enabled) {
-    if (localRelatedItemsEnabled == enabled) return;
-    localRelatedItemsEnabled = enabled;
-    emit localWritingConfigurationChanged();
-}
-
-bool MPasteSettings::configureLocalWriting(bool writingEnabled, bool relatedEnabled,
-                                          const QString &enginePath, const QString &modelPath,
-                                          QString *error) {
-    if (error) error->clear();
-    const auto backend = openSettings(profileSettingsFile);
-    QSettings &settings = *backend;
-    const QStringList keys{QStringLiteral("localWriting/enabled"),
-        QStringLiteral("localWriting/relatedEnabled"), QStringLiteral("localWriting/enginePath"),
-        QStringLiteral("localWriting/modelPath")};
-    const QVariantList values{writingEnabled, relatedEnabled, enginePath, modelPath};
-    QVariantList oldValues;
-    QList<bool> existed;
-    for (const QString &key : keys) {
-        existed.append(settings.contains(key));
-        oldValues.append(settings.value(key));
-    }
-    for (int index = 0; index < keys.size(); ++index)
-        settings.setValue(keys.at(index), values.at(index));
-    settings.sync();
-    if (settings.status() != QSettings::NoError) {
-        for (int index = 0; index < keys.size(); ++index) {
-            if (existed.at(index)) settings.setValue(keys.at(index), oldValues.at(index));
-            else settings.remove(keys.at(index));
-        }
-        settings.sync();
-        if (error) *error = tr("Local model settings could not be saved. Check profile permissions and retry.");
-        return false;
-    }
-    const bool changed = localWritingEnabled != writingEnabled
-        || localRelatedItemsEnabled != relatedEnabled || localWritingEnginePath != enginePath
-        || localWritingModelPath != modelPath;
-    localWritingEnabled = writingEnabled;
-    localRelatedItemsEnabled = relatedEnabled;
-    localWritingEnginePath = enginePath;
-    localWritingModelPath = modelPath;
-    if (changed) emit localWritingConfigurationChanged();
-    return true;
-}
-
-const QString &MPasteSettings::getLocalWritingEnginePath() const {
-    return localWritingEnginePath;
-}
-
-void MPasteSettings::setLocalWritingEnginePath(const QString &path) {
-    if (localWritingEnginePath == path) return;
-    localWritingEnginePath = path;
-    emit localWritingConfigurationChanged();
-}
-
-const QString &MPasteSettings::getLocalWritingModelPath() const {
-    return localWritingModelPath;
-}
-
-void MPasteSettings::setLocalWritingModelPath(const QString &path) {
-    if (localWritingModelPath == path) return;
-    localWritingModelPath = path;
-    emit localWritingConfigurationChanged();
 }
 
 bool MPasteSettings::isFetchLinkPreviews() const {
@@ -552,6 +476,56 @@ void MPasteSettings::setThemeMode(MPasteSettings::ThemeMode mode) {
     }
     themeMode = mode;
     emit themeModeChanged(themeMode);
+}
+
+MPasteSettings::PanelAnimationStyle MPasteSettings::panelAnimationStyle() const {
+    return panelAnimationStyle_;
+}
+
+bool MPasteSettings::setPanelMotion(PanelAnimationStyle style, int duration, bool interactions) {
+    if (style < PanelAnimationOff || style > PanelAnimationScale
+        || (duration != 120 && duration != 180 && duration != 260)) return false;
+    if (panelAnimationStyle_ == style && panelAnimationDuration_ == duration
+        && panelInteractionMotion_ == interactions) return true;
+    const auto settings = openSettings(profileSettingsFile);
+    settings->setValue("main/panelAnimationStyle", static_cast<int>(style));
+    settings->setValue("main/panelAnimationDuration", duration);
+    settings->setValue("main/panelInteractionMotion", interactions);
+    settings->sync();
+    if (settings->status() != QSettings::NoError) return false;
+    panelAnimationStyle_ = style;
+    panelAnimationDuration_ = duration;
+    panelInteractionMotion_ = interactions;
+    return true;
+}
+
+bool MPasteSettings::setClipboardPreferences(bool plain, bool control, bool automaticOcr, bool shortcuts) {
+    const auto settings = openSettings(profileSettingsFile);
+    settings->setValue("paste/plainTextByDefault", plain);
+    settings->setValue("paste/numberModifier", control ? QStringLiteral("Ctrl") : QStringLiteral("Alt"));
+    settings->setValue("paste/stackShortcuts", shortcuts);
+    settings->setValue("ocr/autoOcr", automaticOcr);
+    settings->sync();
+    if (settings->status() != QSettings::NoError) return false;
+    plainTextByDefault_ = plain;
+    useControlForNumbers_ = control;
+    autoOcr = automaticOcr;
+    stackShortcuts_ = shortcuts;
+    return true;
+}
+
+bool MPasteSettings::setCapturePauseState(qint64 deadline, bool waitForLiveCopy) {
+    if (deadline == capturePauseDeadline_ && waitForLiveCopy == waitForLiveCopy_) return true;
+    const auto settings = openSettings(profileSettingsFile);
+    if (deadline) settings->setValue("privacy/quickPauseUntil", deadline);
+    else settings->remove("privacy/quickPauseUntil");
+    if (waitForLiveCopy) settings->setValue("privacy/waitForLiveCopy", true);
+    else settings->remove("privacy/waitForLiveCopy");
+    settings->sync();
+    if (settings->status() != QSettings::NoError) return false;
+    capturePauseDeadline_ = deadline;
+    waitForLiveCopy_ = waitForLiveCopy;
+    return true;
 }
 
 MPasteSettings::HistoryViewMode MPasteSettings::getHistoryViewMode() const {

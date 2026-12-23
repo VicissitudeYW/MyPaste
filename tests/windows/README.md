@@ -1,5 +1,11 @@
 # Windows 隔离回归
 
+`CapturePauseContract.h` 在隔离配置中模拟通知，验证手动和定时暂停、提前恢复、清除收集状态、恢复后重建应用不读取旧剪贴板，以及下一次真实复制解除启动保护。测试不访问系统剪贴板。
+
+`retiredModesNeverStartAHost` 覆盖四个退役的写作和 MCP 测试参数。带或不带 `--test-profile` 均在创建目录、初始化日志及连接日常实例前拒绝。
+
+`settingsPersistAcrossProcessesAndCannotEscapeTheProfile` 在合成 INI 中预置旧版写作配置，跨进程保存剪贴板设置后核对四个旧键仍保留，方便旧版回滚。测试不访问用户配置或启动模型。
+
 `MultiPasteContract.h` 提供独立 P08b 合成 MIME 契约，覆盖文件顺序与URL去重、正常导出后的原生文件列表、文本/富文本/链接兼容，以及异构、相对路径、缺失条目的整体拒绝。测试不读写系统剪贴板，原生目标接收仍需单独验证。
 
 P02 新增 application_contracts CTest，覆盖两配置的应用会话/稳定身份/MIME/Widgets兼容，Quick开启时另覆盖安全显示模型、图片缓存、IME预编辑、来源品牌色与实际独立启动。来源品牌色回归使用多枚合成图标并核对深浅主题文字对比和未知来源回退；P08a在Quick配置下覆盖Ctrl+点击多选及文本/富文本/URL-only链接合并。全程使用合成 profile，默认不访问系统剪贴板。见 [Quick契约](../quick/README.md)；真实桌面不由离屏通过替代。

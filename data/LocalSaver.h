@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, file-system paths, and LocalSaver persistence rules.
-// output: Persistence, exact MIME reload and bounded plain-text/related privacy reads.
+// output: Persistence, exact MIME reload and bounded MIME keyword scans.
 // pos: Data-layer persistence interface for clipboard item files.
 // update: If I change, update this header block and my folder README.md.
 //
@@ -12,22 +12,11 @@
 #include <QByteArray>
 #include <QImage>
 #include <QString>
-#include <atomic>
 #include "ClipboardItem.h"
 
 class LocalSaver {
 
 public:
-    enum class PlainTextReadStatus {
-        Ok, NoPlainText, UnsupportedEncoding, ReadFailed, Cancelled, SensitiveContent
-    };
-    struct PlainTextReadResult {
-        PlainTextReadStatus status = PlainTextReadStatus::ReadFailed;
-        QString text;
-        bool truncated = false;
-        qint64 sourcePayloadBytes = 0;
-    };
-
     bool saveToFile(const ClipboardItem &item, const QString &filePath,
                     const QImage &thumbnailOverride = QImage(),
                     bool preserveExistingThumbnail = true);
@@ -48,16 +37,8 @@ public:
                                  quint64 offset,
                                  QString *htmlOut,
                                  QByteArray *imageOut);
-    static PlainTextReadResult readPlainTextBounded(
-        const QString &filePath, quint64 mimeOffset, qint64 maxUtf8Bytes,
-        const std::atomic_bool *cancelled = nullptr);
-    static PlainTextReadResult readRelatedPlainTextBounded(
-        const QString &filePath, quint64 mimeOffset, qint64 maxUtf8Bytes,
-        const std::atomic_bool *cancelled = nullptr);
     static bool mimeSectionContainsKeyword(const QString &filePath, quint64 offset,
-                                          const QString &keyword,
-                                          bool *readSucceeded = nullptr,
-                                          const std::atomic_bool *cancelled = nullptr);
+                                          const QString &keyword);
     static bool isCurrentFormatFile(const QString &filePath);
 };
 

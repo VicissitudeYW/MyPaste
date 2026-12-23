@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
-<!-- input: Qt translatable local UI and service messages.
-  output: 提供空看板操作提示、checked 删除错误、共享日历保留设置与本地服务的简体中文界面文案。
+<!-- input: Qt translatable local UI and shared service messages.
+  output: 提供空看板操作提示、checked 删除错误与共享历史保留设置的简体中文界面文案。
      update: Keep translations/README.md in sync and preserve existing message state. -->
 <TS version="2.1" language="zh_CN">
 <context>
@@ -179,10 +179,6 @@
         <translation type="unfinished">终端</translation>
     </message>
     <message>
-        <source>Local model settings could not be saved. Check profile permissions and retry.</source>
-        <translation>无法保存本地模型设置，请检查配置目录权限后重试。</translation>
-    </message>
-    <message>
         <source>Choose a whole retention value from 1 to 9999 and a supported unit.</source>
         <translation>请选择 1 到 9999 之间的整数及支持的保留单位。</translation>
     </message>
@@ -246,14 +242,6 @@
         <location filename="../widget/MPasteSettingsWidget.cpp" line="964"/>
         <source>Auto-start is currently only supported on Windows.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Manage local MCP access</source>
-        <translation>管理本地 MCP 访问</translation>
-    </message>
-    <message>
-        <source>Local writing settings</source>
-        <translation>本地写作设置</translation>
     </message>
 </context>
 <context>
@@ -718,17 +706,37 @@
         <source>加入到看板（%1 项）</source>
         <translation>加入到看板（%1 项）</translation>
     </message>
-    <message>
-        <source>本地润色</source>
-        <translation>本地润色</translation>
-    </message>
-    <message>
-        <source>查找相关条目</source>
-        <translation>查找相关条目</translation>
-    </message>
 </context>
 <context>
     <name>QuickPanelHost</name>
+    <message>
+        <source>Panel animation</source>
+        <translation>面板动效</translation>
+    </message>
+    <message>
+        <source>Animation settings…</source>
+        <translation>动效设置…</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>淡入淡出</translation>
+    </message>
+    <message>
+        <source>Soft slide</source>
+        <translation>轻滑</translation>
+    </message>
+    <message>
+        <source>Soft scale</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
+        <source>Could not save animation settings.</source>
+        <translation>无法保存动效设置。</translation>
+    </message>
     <message>
         <source>正在将所选条目加入「%1」</source>
         <translation>正在将所选条目加入「%1」</translation>
@@ -817,22 +825,6 @@
         <location filename="../quick/QuickPanelHost.cpp" line="397"/>
         <source>已加入「%1」</source>
         <translation>已加入「%1」</translation>
-    </message>
-    <message>
-        <source>本地 MCP 设置</source>
-        <translation>本地 MCP 设置</translation>
-    </message>
-    <message>
-        <source>本地写作设置</source>
-        <translation>本地写作设置</translation>
-    </message>
-    <message>
-        <source>相关条目或来源已变化，请重新查找</source>
-        <translation>相关条目或来源已变化，请重新查找</translation>
-    </message>
-    <message>
-        <source>相关条目仍在载入或已不可用，请稍后重试</source>
-        <translation>相关条目仍在载入或已不可用，请稍后重试</translation>
     </message>
     <message>
         <source>History retention</source>
@@ -1132,500 +1124,6 @@
     <message>
         <source>图片</source>
         <translation>图片</translation>
-    </message>
-</context>
-<context>
-    <name>LocalMcpSettingsDialog</name>
-    <message>
-        <source>Local MCP</source>
-        <translation>本地 MCP</translation>
-    </message>
-    <message>
-        <source>Enable local MCP access</source>
-        <translation>启用本地 MCP 访问</translation>
-    </message>
-    <message>
-        <source>Authorized clients can send the text they read to their model provider. Select the tools and boards each client may access. New boards require another grant.</source>
-        <translation>已授权客户端可以把读取的正文发送给其模型提供方。请选择各客户端可访问的工具和看板。新增看板需要另行授权。</translation>
-    </message>
-    <message>
-        <source>Clients</source>
-        <translation>客户端</translation>
-    </message>
-    <message>
-        <source>New client</source>
-        <translation>新建客户端</translation>
-    </message>
-    <message>
-        <source>Client name</source>
-        <translation>客户端名称</translation>
-    </message>
-    <message>
-        <source>Search history</source>
-        <translation>搜索历史</translation>
-    </message>
-    <message>
-        <source>Read stored plain text</source>
-        <translation>读取已保存的纯文本</translation>
-    </message>
-    <message>
-        <source>Change item aliases</source>
-        <translation>修改条目别名</translation>
-    </message>
-    <message>
-        <source>Allowed tools</source>
-        <translation>允许的工具</translation>
-    </message>
-    <message>
-        <source>Allowed boards</source>
-        <translation>允许的看板</translation>
-    </message>
-    <message>
-        <source>Save grant</source>
-        <translation>保存授权</translation>
-    </message>
-    <message>
-        <source>Revoke client</source>
-        <translation>撤销客户端</translation>
-    </message>
-    <message>
-        <source>Bridge configuration</source>
-        <translation>桥接配置</translation>
-    </message>
-    <message>
-        <source>Service unavailable</source>
-        <translation>服务不可用</translation>
-    </message>
-    <message>
-        <source>Listening for authorized local clients</source>
-        <translation>正在等待已授权的本地客户端连接</translation>
-    </message>
-    <message>
-        <source>Local MCP is disabled</source>
-        <translation>本地 MCP 已关闭</translation>
-    </message>
-</context>
-<context>
-    <name>LocalMcpService</name>
-    <message>
-        <source>The local MCP credentials could not be loaded safely.</source>
-        <translation>无法安全加载本地 MCP 凭据。</translation>
-    </message>
-    <message>
-        <source>Use a nonempty client label of at most 128 characters.</source>
-        <translation>请输入非空的客户端名称，最长 128 个字符。</translation>
-    </message>
-    <message>
-        <source>A client with this label already exists.</source>
-        <translation>已存在同名客户端。</translation>
-    </message>
-    <message>
-        <source>Select at least one distinct supported tool.</source>
-        <translation>请至少选择一个受支持的工具，且不要重复。</translation>
-    </message>
-    <message>
-        <source>Select between 1 and 64 distinct existing boards.</source>
-        <translation>请选择 1 至 64 个现有看板，且不要重复。</translation>
-    </message>
-    <message>
-        <source>The local MCP permissions could not be saved safely.</source>
-        <translation>无法安全保存本地 MCP 权限。</translation>
-    </message>
-    <message>
-        <source>The private local MCP listener could not be started.</source>
-        <translation>无法启动本地 MCP 私有监听。</translation>
-    </message>
-    <message>
-        <source>The local MCP client limit of 128 has been reached.</source>
-        <translation>本地 MCP 客户端数量已达到 128 个的上限。</translation>
-    </message>
-    <message>
-        <source>The selected local MCP client no longer exists.</source>
-        <translation>所选的本地 MCP 客户端已不存在。</translation>
-    </message>
-</context>
-<context>
-    <name>PanelWritingResultDialog</name>
-    <message>
-        <source>正在本地润色…</source>
-        <translation>正在本地润色…</translation>
-    </message>
-    <message>
-        <source>结果达到长度上限，请核对完整性</source>
-        <translation>结果达到长度上限，请核对完整性</translation>
-    </message>
-    <message>
-        <source>尚无润色结果</source>
-        <translation>尚无润色结果</translation>
-    </message>
-    <message>
-        <source>正在复制…</source>
-        <translation>正在复制…</translation>
-    </message>
-    <message>
-        <source>已复制</source>
-        <translation>已复制</translation>
-    </message>
-    <message>
-        <source>本地润色</source>
-        <translation>本地润色</translation>
-    </message>
-    <message>
-        <source>正在本地润色</source>
-        <translation>正在本地润色</translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>关闭</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>仅在本机处理所选文本</source>
-        <translation>仅在本机处理所选文本</translation>
-    </message>
-    <message>
-        <source>润色结果</source>
-        <translation>润色结果</translation>
-    </message>
-    <message>
-        <source>设置</source>
-        <translation>设置</translation>
-    </message>
-    <message>
-        <source>重试</source>
-        <translation>重试</translation>
-    </message>
-    <message>
-        <source>复制结果</source>
-        <translation>复制结果</translation>
-    </message>
-</context>
-<context>
-    <name>LocalWritingSettingsDialog</name>
-    <message>
-        <source>Local writing</source>
-        <translation>本地写作</translation>
-    </message>
-    <message>
-        <source>Enable local writing</source>
-        <translation>启用本地写作</translation>
-    </message>
-    <message>
-        <source>Only the selected text is processed on this computer. Choose a local llama.cpp server executable and a GGUF model to enable writing.</source>
-        <translation>仅在本机处理所选文本。选择本地 llama.cpp 服务端可执行文件和 GGUF 模型以启用写作。</translation>
-    </message>
-    <message>
-        <source>Browse…</source>
-        <translation>浏览…</translation>
-    </message>
-    <message>
-        <source>Choose local engine</source>
-        <translation>选择本地引擎</translation>
-    </message>
-    <message>
-        <source>Engine executable</source>
-        <translation>引擎可执行文件</translation>
-    </message>
-    <message>
-        <source>Choose GGUF model</source>
-        <translation>选择 GGUF 模型</translation>
-    </message>
-    <message>
-        <source>GGUF model</source>
-        <translation>GGUF 模型</translation>
-    </message>
-    <message>
-        <source>Service unavailable</source>
-        <translation>服务不可用</translation>
-    </message>
-    <message>
-        <source>Local writing is enabled</source>
-        <translation>本地写作已启用</translation>
-    </message>
-    <message>
-        <source>Local writing is disabled</source>
-        <translation>本地写作已关闭</translation>
-    </message>
-    <message>
-        <source>Settings saved</source>
-        <translation>设置已保存</translation>
-    </message>
-    <message>
-        <source>All files (*)</source>
-        <translation>所有文件 (*)</translation>
-    </message>
-    <message>
-        <source>Executable files (*.exe);;All files (*)</source>
-        <translation>可执行文件 (*.exe);;所有文件 (*)</translation>
-    </message>
-    <message>
-        <source>GGUF models (*.gguf);;All files (*)</source>
-        <translation>GGUF 模型 (*.gguf);;所有文件 (*)</translation>
-    </message>
-    <message>
-        <source>Enable local related-item lookup</source>
-        <translation>启用本地相关条目查找</translation>
-    </message>
-    <message>
-        <source>Local writing processes the selected text on this computer. Related-item lookup also processes eligible recent excerpts from the current board. Unknown or excluded sources are skipped. Choose a local llama.cpp server executable and a GGUF model to enable either feature.</source>
-        <translation>本地润色在本机处理所选文本。相关条目查找还会处理当前看板内合格的近期文本摘要，跳过来源未知或已排除的内容。请选择本地 llama.cpp 服务程序和 GGUF 模型，以启用所需功能。</translation>
-    </message>
-    <message>
-        <source>Related-item lookup is enabled</source>
-        <translation>相关条目查找已启用</translation>
-    </message>
-    <message>
-        <source>Related-item lookup is disabled</source>
-        <translation>相关条目查找已关闭</translation>
-    </message>
-</context>
-<context>
-    <name>LocalWritingService</name>
-    <message>
-        <source>The selected item is still being saved. Retry shortly.</source>
-        <translation>所选条目仍在保存，请稍后重试。</translation>
-    </message>
-    <message>
-        <source>The selected item changed. Select it again to retry.</source>
-        <translation>所选条目已变更，请重新选择后重试。</translation>
-    </message>
-    <message>
-        <source>Select a saved plain-text item to polish.</source>
-        <translation>请选择一条已保存的纯文本进行润色。</translation>
-    </message>
-    <message>
-        <source>The stored text encoding is not supported.</source>
-        <translation>不支持已保存文本的编码。</translation>
-    </message>
-    <message>
-        <source>The selected text could not be read. Retry the request.</source>
-        <translation>无法读取所选文本，请重试。</translation>
-    </message>
-    <message>
-        <source>Choose an existing local llama-server executable.</source>
-        <translation>请选择现有的本地 llama-server 可执行文件。</translation>
-    </message>
-    <message>
-        <source>Choose a readable GGUF model no larger than 3.5 GiB.</source>
-        <translation>请选择可读取且不大于 3.5 GiB 的 GGUF 模型。</translation>
-    </message>
-    <message>
-        <source>The selected model does not have a GGUF header.</source>
-        <translation>所选模型缺少 GGUF 文件头。</translation>
-    </message>
-    <message>
-        <source>Local writing timed out. Retry the request.</source>
-        <translation>本地写作已超时，请重试。</translation>
-    </message>
-    <message>
-        <source>The local model did not become ready within 45 seconds.</source>
-        <translation>本地模型未能在 45 秒内就绪。</translation>
-    </message>
-    <message>
-        <source>The selected text exceeds the 24 KiB input limit.</source>
-        <translation>所选文本超过 24 KiB 的输入上限。</translation>
-    </message>
-    <message>
-        <source>The selected text is empty.</source>
-        <translation>所选文本为空。</translation>
-    </message>
-    <message>
-        <source>Loading local model…</source>
-        <translation>正在加载本地模型…</translation>
-    </message>
-    <message>
-        <source>A private local engine key could not be created.</source>
-        <translation>无法创建本地引擎私有密钥。</translation>
-    </message>
-    <message>
-        <source>A private local engine port could not be reserved.</source>
-        <translation>无法预留本地引擎私有端口。</translation>
-    </message>
-    <message>
-        <source>The local engine could not be started. Check its files and dependencies.</source>
-        <translation>无法启动本地引擎，请检查其文件与依赖。</translation>
-    </message>
-    <message>
-        <source>The local engine stopped before completing the request.</source>
-        <translation>本地引擎在完成请求前已停止。</translation>
-    </message>
-    <message>
-        <source>The private local engine listener could not be verified.</source>
-        <translation>无法核验本地引擎的私有监听。</translation>
-    </message>
-    <message>
-        <source>The local engine response exceeded the safe size limit.</source>
-        <translation>本地引擎响应超过安全大小上限。</translation>
-    </message>
-    <message>
-        <source>The local engine attempted an unsupported redirect.</source>
-        <translation>本地引擎尝试了不支持的重定向。</translation>
-    </message>
-    <message>
-        <source>The local engine rejected the request or returned an invalid response.</source>
-        <translation>本地引擎拒绝了请求或返回了无效响应。</translation>
-    </message>
-    <message>
-        <source>Polishing text…</source>
-        <translation>正在润色文本…</translation>
-    </message>
-    <message>
-        <source>The local model did not provide a usable chat template.</source>
-        <translation>本地模型未提供可用的对话模板。</translation>
-    </message>
-    <message>
-        <source>The local model could not measure the selected text.</source>
-        <translation>本地模型无法测量所选文本的 token 数量。</translation>
-    </message>
-    <message>
-        <source>The selected text exceeds the 2560-token prompt limit.</source>
-        <translation>所选文本超过 2560 token 的提示上限。</translation>
-    </message>
-    <message>
-        <source>The local model did not return a usable plain-text result.</source>
-        <translation>本地模型未返回可用的纯文本结果。</translation>
-    </message>
-    <message>
-        <source>Enable local writing in settings to polish selected text.</source>
-        <translation>请在设置中启用本地写作以润色所选文本。</translation>
-    </message>
-    <message>
-        <source>Reading selected text…</source>
-        <translation>正在读取所选文本…</translation>
-    </message>
-    <message>
-        <source>Copy was cancelled. Retry when ready.</source>
-        <translation>复制已取消，可稍后重试。</translation>
-    </message>
-    <message>
-        <source>The result could not be copied. Retry the copy.</source>
-        <translation>无法复制结果，请重试。</translation>
-    </message>
-    <message>
-        <source>This item has a sensitive or ambiguous clipboard marker and cannot be used for related lookup.</source>
-        <translation>此条目含有敏感或含义不明确的剪贴板标记，无法用于相关条目查找。</translation>
-    </message>
-    <message>
-        <source>Privacy settings changed. Start the related lookup again.</source>
-        <translation>隐私设置已变化，请重新开始相关条目查找。</translation>
-    </message>
-    <message>
-        <source>Finding related items…</source>
-        <translation>正在查找相关条目…</translation>
-    </message>
-    <message>
-        <source>Select a saved plain-text item to find related items.</source>
-        <translation>请选择一条已保存的纯文本以查找相关条目。</translation>
-    </message>
-    <message>
-        <source>The selected text exceeds the 2 KiB related-lookup limit.</source>
-        <translation>所选文本超过相关条目查找的 2 KiB 输入上限。</translation>
-    </message>
-    <message>
-        <source>Reading eligible recent items…</source>
-        <translation>正在读取合格的近期条目…</translation>
-    </message>
-    <message>
-        <source>The local model returned invalid related-item numbers. Retry the lookup.</source>
-        <translation>本地模型返回的相关条目编号无效，请重试查找。</translation>
-    </message>
-    <message>
-        <source>The local model returned incomplete related-item numbers. Retry the lookup.</source>
-        <translation>本地模型返回的相关条目编号不完整，请重试查找。</translation>
-    </message>
-    <message>
-        <source>Enable related items in local model settings to start this lookup.</source>
-        <translation>请在本地模型设置中启用相关条目查找后再开始。</translation>
-    </message>
-    <message>
-        <source>The selected item&apos;s source application is unknown or excluded. Choose another item.</source>
-        <translation>所选条目的来源应用未知或已被排除，请选择其他条目。</translation>
-    </message>
-    <message>
-        <source>History is still loading. Retry shortly.</source>
-        <translation>历史记录仍在加载，请稍后重试。</translation>
-    </message>
-</context>
-<context>
-    <name>PanelRelatedItemsDialog</name>
-    <message>
-        <source>正在本地查找相关条目…</source>
-        <translation>正在本地查找相关条目…</translation>
-    </message>
-    <message>
-        <source>来源或设置已变化，请重新查找</source>
-        <translation>来源或设置已变化，请重新查找</translation>
-    </message>
-    <message>
-        <source>条目仍在载入或已变化，请稍后重试</source>
-        <translation>条目仍在载入或已变化，请稍后重试</translation>
-    </message>
-    <message>
-        <source>查找相关条目</source>
-        <translation>查找相关条目</translation>
-    </message>
-    <message>
-        <source>正在本地查找</source>
-        <translation>正在本地查找</translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>关闭</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>范围为「%1」最近 8 条合格文本，最多返回 3 条相关结果。</source>
-        <translation>范围为「%1」最近 8 条合格文本，最多返回 3 条相关结果。</translation>
-    </message>
-    <message>
-        <source>开始后在本机处理所选文本及候选摘要。未知来源、排除应用和可识别的敏感条目会被跳过。</source>
-        <translation>开始后在本机处理所选文本及候选摘要。未知来源、排除应用和可识别的敏感条目会被跳过。</translation>
-    </message>
-    <message>
-        <source>旧记录可能缺少来源或已丢失敏感标记，参与范围有限，也无法识别所有敏感内容。</source>
-        <translation>旧记录可能缺少来源或已丢失敏感标记，参与范围有限，也无法识别所有敏感内容。</translation>
-    </message>
-    <message>
-        <source>相关条目查找默认关闭。请在设置中单独启用，并选择本地引擎和模型。</source>
-        <translation>相关条目查找默认关闭。请在设置中单独启用，并选择本地引擎和模型。</translation>
-    </message>
-    <message>
-        <source>候选 %1 条 · 跳过 %2 条</source>
-        <translation>候选 %1 条 · 跳过 %2 条</translation>
-    </message>
-    <message>
-        <source>在本次候选范围内没有找到相关条目。</source>
-        <translation>在本次候选范围内没有找到相关条目。</translation>
-    </message>
-    <message>
-        <source>文本条目</source>
-        <translation>文本条目</translation>
-    </message>
-    <message>
-        <source>前往条目</source>
-        <translation>前往条目</translation>
-    </message>
-    <message>
-        <source>设置</source>
-        <translation>设置</translation>
-    </message>
-    <message>
-        <source>查找中…</source>
-        <translation>查找中…</translation>
-    </message>
-    <message>
-        <source>重试</source>
-        <translation>重试</translation>
-    </message>
-    <message>
-        <source>开始查找</source>
-        <translation>开始查找</translation>
     </message>
 </context>
 <context>

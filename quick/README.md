@@ -1,6 +1,20 @@
 # Qt Quick适配与宿主
 
-P04ar 为卡片菜单和加入看板子菜单启用线图标与对齐的操作名列，已验证基线保留空快捷键提示列。P04as 工作区草稿尝试补充 F2、Ctrl+E、Ctrl+Z 及对应提示，但独立菜单窗按键契约尚未通过；该草稿没有发布到日常 Release，见[未完成交接](../docs/verification/p04as-menu-shortcuts-handoff.md)。看板菜单保留原布局。隔离宿主的 `quickItemMenuKeepsIconAndLabelColumns` 读取独立 Popup.Window 抓帧，核对图标、文本、宽度、箭头留位、浅深主题状态及每行图标的实际绘制像素；已完成的 P04ar 证据见[菜单列记录](../docs/verification/p04ar-card-menu-columns.md)。
+面板使用固定的 Basic 样式。`PanelMotion.Hint` 直接使用独立的 Basic `ToolTip`，避免 Qt 6.11.2 在初始化调色板时为附加式提示动态导入 `QtQuick.Controls`。验证发布包时清除开发机的 QML 搜索路径，同时检查启动日志和实际悬停行为。
+
+搜索结果的 `Ctrl+G` 和“前往来源看板”调用 `showSearchResultInBoard`。宿主验证看板与条目仍有效后清除条件，界面在布局更新后按双键定位并恢复卡片焦点。仅在面板内响应，不注册系统快捷键。独立文本预览使用现有正文和工作区计算高度，避免长文的首选高度撑大原生窗口。
+
+程序化定位到视口外条目时先由 `ListView.positionViewAtIndex(..., ListView.Contain)` 和布局测量确定真实 `contentX` 终点，再只驱动横向列表过渡，不按卡片宽度估算距离。Ctrl+G、搜索回车和 Shift 范围延伸保留目标双键；普通箭头选择即时到位。人工滚动、拖动、键盘输入或关闭交互动效可中止/接管定位。
+
+`QuickClipboardPreferences.cpp` 管理剪贴板选项、热键注册和状态显示。`PanelClipboardSettings.qml` 提供“清除历史记录”入口；二次确认后仅对未固定、未收藏的历史调用 checked 删除，历史或收藏索引未就绪、有保存任务或无法确认收藏状态时拒绝操作，并回报实际成功/失败数。自定义 Pinboard 不参与清理。`QuickPanelHost` 按有效看板 ID 和本地 ISO 日期驱动搜索，指定看板和全部看板互斥。`QuickExpandedPreview` 与 `QuickLinkActions` 共用单条 HTTP(S) 链接校验，多网址条目保留完整正文。打开网页仅通过显式操作调用系统浏览器。
+
+`QuickNativeDrag` 为图片创建带标记的独立 PNG，并与原图 MIME 一起提供。取消时回收本次导出，成功时留给接收方读取。启动及运行期间每小时清理满 24 小时且标记匹配的导出。浮窗可在主面板隐藏时发起拖动，接收方确认复制才消费队列条目。
+
+Quick 托盘的“面板动效”子菜单可直接切换关闭、淡入淡出、轻滑、缩放，也可打开“动效设置…”。面板内按 `Ctrl+,` 或右击看板可进入同一设置，调整时长（120、180、260 ms）及控件交互动效，默认淡入淡出 180 ms、交互开启。宿主只在偏好写入成功后通知界面。系统减少动态效果、高对比、软件渲染或关闭模式下不等待动画。普通收起由 QML 完成回调关闭原生窗口，另设绑定展示代次的时长加 80 ms 超时兜底。重新唤起会反向续播，发布粘贴时立即隐藏。工具栏、筛选、编辑、预览、菜单与空状态共享 `PanelMotion.qml` 的中断式反馈。
+
+托盘菜单关闭时，Quick 重新排队检查当前失焦状态，避免菜单打开期间被跳过的收起请求永久丢失。测试构建可在禁用系统剪贴板的隔离 profile 中通过 `MPASTE_TEST_ENABLE_QUICK_TRAY=1` 创建 Quick 托盘菜单，不注册应用级热键、不启动窗口跟踪，也不执行拖拽导出清理。系统托盘图标和菜单的自动化不等同于 Explorer 真实右键命中、物理悬停或桌面目视验收。
+
+P04ar 为卡片菜单和加入看板子菜单启用线图标与对齐的操作名列；P04as 已交付 F2、Ctrl+E、Ctrl+Z 菜单快捷键及 Space 激活当前项，动作均按捕获条目身份派发并恢复编辑器焦点，见[快捷键交接](../docs/verification/p04as-menu-shortcuts-handoff.md)。看板菜单保留原布局。隔离宿主的 `quickItemMenuKeepsIconAndLabelColumns` 读取独立 Popup.Window 抓帧，核对图标、文本、宽度、箭头留位、浅深主题状态及每行图标的实际绘制像素；已完成的 P04ar 证据见[菜单列记录](../docs/verification/p04ar-card-menu-columns.md)。
 
 卡头优先用条目采集时保存的来源图标。Windows 宿主首次初始化时，从系统目录的 `notepad.exe` 读取真实图标，作为所有无可用来源图标的文本和富文本卡的显示替代。全透明的来源图不会占用图标位；替代图不进入历史、原始 MIME 或来源名称。
 
@@ -14,7 +28,7 @@ P04an 增加仅供隔离预览的 DWM System Acrylic 对照：`-SystemBackdrop` 
 
 P04ao 增加保留背景 HWND 的无材质诊断对照：`-NoBackdrop` 保持同一几何、HRGN、层级和捕获设置，只关闭 Accent/System Acrylic 后继续显示窗口。它仅在测试构建、测试 profile、系统剪贴板关闭并显式设置 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 与 `MPASTE_TEST_QUICK_NO_BACKDROP=1` 时启用，用于历史窗口路径诊断；不改变常规 Quick 路径。
 
-P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；这些 QML token 仍用于当前无 Acrylic 的常规 Quick 表面。离屏结果只能核对 QML token，不能证明桌面上的真实背景材质效果。
+P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72% 降至约 62%，保持暖色 RGB、边框和原有主题门控；这些 QML token 仍用于当前无 Acrylic 的常规 Quick 表面。P04ax 让普通浅色、非 Compact 的新建与普通文本编辑正文共用富文本编辑的暖白正文区和浅暖边线，深色、Compact、重命名与高对比回退到通用卡片表面。离屏结果只能核对 QML token，不能证明桌面上的真实背景材质效果。
 
 图片的 `displayDetail` 返回条目上已知的原始宽高，如 `1672 × 941`。尺寸未知时返回空串；查询这个展示角色不会打开历史文件或解码原图。展开查看仍使用独立的原图加载入口。
 
@@ -44,6 +58,8 @@ P04ac 的非 Compact 普通浅色富文本编辑仅使用独立暖色外壳和�
 
 P04aq 将 `PanelItemEditor` 顶部 `RowLayout` 约束为固定高度：常规 32 DIP、Compact 28 DIP，避免头栏随对话框扩张而压低正文。剩余垂直空间由 `PanelScrollView` 使用；组件焦点测试断言工具栏尺寸、映射到气泡背景的正文起点及滚动区高度。浅深主题与短窗宿主帧见[头栏几何记录](../docs/verification/p04aq-rich-text-editor-header.md)。
 
+P04ay 在普通浅色布局中统一新建、纯文本和富文本正文的背景、选区及插入光标。编辑器切换深色、高对比或 Compact 布局时恢复调色板选区和默认光标，切换主题保留草稿。取色与隔离组件测试见[正文选区记录](../docs/verification/p04ay-editor-selection.md)。
+
 P03j 的普通卡片采用来源应用彩色双行头部，Compact 采用单行头部。Main 的普通工具栏、留白、半透明表面和随卡高增长的卡宽由 `PanelTokens` 提供。卡宽上限为 320 DIP，根高度低于 320 DIP 使用 Compact，极矮布局以 240 DIP 为阈值，筛选展开且高度低于 360 DIP 时同样压缩留白以保留正文。卡片媒体继续消费现有只读展示角色、缓存 URL 和稳定条目身份，完整图片使用自然比例 Fit 与纵向内容滚动。正常入口的整屏浅深及短窗结果见 [P03j 对照报告](../docs/verification/p03j-paste-panel-and-cards.md)。
 
 P07k 在共享看板表单的颜色 Button 上设置 `autoExclusive: true`，同一 `Row` 下的按钮互斥，重复键盘或鼠标激活当前色维持其 `checked`。颜色显示绑定 `selectedColor`，`onClicked` 更新该值，创建与编辑保存消费此色值。
@@ -54,7 +70,7 @@ P10h 的 `editItemText` 新增四参数版本入口，严格校验完整 SHA-256
 
 P04w 在 `PanelItemEditor` 正文使用 `KeyNavigation.BeforeItem`，让 Tab 与反向 Tab 在文本框默认处理前转向取消和保存按钮。新建、纯文本及富文本编辑共用该正文控件，普通 Return 换行，Ctrl+Enter 通过编辑器的现有提交入口派发。
 
-P06f 复用宿主的安全 `selectionEntries()` 双键快照，为 `showSearchResultInBoard`、`showSearchResultInHistory` 及相关条目入口返回的行捕获目标身份。QML 延后定位前按最新快照找行，成功后保留稳定 lead，删除目标或后续用户操作使旧请求失效。来源解析与历史指纹核对继续由宿主负责。
+P06f 复用宿主的安全 `selectionEntries()` 双键快照，为 `showSearchResultInBoard` 和 `showSearchResultInHistory` 返回的行捕获目标身份。QML 延后定位前按最新快照找行，成功后保留稳定 lead，删除目标或后续用户操作使旧请求失效。来源解析与历史指纹核对继续由宿主负责。
 
 P03f 的只读 `contrastPalette` 在 Windows 高对比启用时提供 `active`、`window`、`windowText`、`highlight` 与 `highlightedText`，颜色取自 `SPI_GETHIGHCONTRAST` 和对应的 `GetSysColor` 系统色。未启用、偏好读取失败或非 Windows 平台返回空 map。系统应用调色板事件及 Qt 6.10 起的高对比偏好信号触发既有 `appearanceChanged`，每次 `showPanel()` 继续刷新外观，使较早 Qt 版本也能在重显时读取当前状态。Qt 6.10 之前的构建通过编译保护跳过 `QAccessibilityHints`。QML 使用这些颜色提供不透明的文字底色，窗口材质沿用现有路径。宿主只读取系统设置。
 
@@ -80,7 +96,7 @@ P04c 让卡片来源图标按 provider 实际加载状态切换。非 `Ready` �
 
 P04b 的卡片图片使用 `PreserveAspectFit` 展示缓存缩略图，遵循 `CardPreviewMetrics.h` 的完整展示约定。长图缩略图已带透明留边，P04s 中就绪图片槽的自然高度由缓存宽高比计算，原完整展示验证见 [P04b](../docs/verification/p04b-picture-thumbnail-fit.md)。
 
-2026-12-06 移除 P18 条目快照菜单与托盘共享入口，保留本地编辑、MCP 和润色命令。
+2026-12-06 移除 P18 条目快照菜单与托盘共享入口；当前 Quick 保留编辑、OCR、预览、链接操作和 Paste Stack 命令。旧本地服务实现仅在历史验证文档中保留记录。
 
 仅MPASTE_ENABLE_QUICK_UI=ON编译；Widgets默认。Quick直接建立sessions/application/QQmlApplicationEngine，不构造隐藏MPasteWidget。
 
@@ -102,7 +118,11 @@ ClipboardCard按`sourceApp`稳定识别“微信”“WeChat”和“Weixin”�
 
 P02g面板普通显示/隐藏共享同一组透明度与位移状态，收起中再次唤起会反向恢复；收起一开始即停止采集该面板交互与等待中的发布。发布成功仍即时隐藏并恢复目标。卡片选中边框宽度和悬停遮罩使用同一动效偏好。QuickHost在显示和应用重新激活时刷新Windows客户区动画设置，关闭动画时状态即时完成。离屏契约不代表原生桌面关键帧通过，详见[P02g验证](../docs/verification/p02g-motion.md)。
 
-P14d 将现有 motionEnabled 从 Main/PanelTokens 传到卡片、主列表、展开预览、文本/颜色编辑、OCR/润色结果滚动区，以及三个筛选下拉的滚动指示器。共享 PanelScrollBar 与 PanelScrollIndicator 继承 Basic 外观和交互，通过独立动画组保留 450 ms 暂停与 200 ms 淡出，并在偏好关闭时立即停止和重算终态。PanelScrollView 沿用 Basic 滚动条几何及活动联动。定向契约名称和覆盖范围见 tests/quick/README.md，运行结果由本切片统一验证记录提供。
+P14d 将现有 motionEnabled 从 Main/PanelTokens 传到卡片、主列表、展开预览、文本/颜色编辑、OCR 结果滚动区，以及三个筛选下拉的滚动指示器。共享 PanelScrollBar 与 PanelScrollIndicator 继承 Basic 外观和交互，通过独立动画组保留 450 ms 暂停与 200 ms 淡出，并在偏好关闭时立即停止和重算终态。PanelScrollView 沿用 Basic 滚动条几何及活动联动。定向契约名称和覆盖范围见 tests/quick/README.md，运行结果由本切片统一验证记录提供。
+
+主卡片过渡在 ListView 的实际布局槽位上增加 18 DIP 显示偏移，重排按 `ViewTransition.destination` 计算相对偏移。完全离屏的缓存卡片在索引变化时清除旧过渡，滚回时恢复布局位置和不透明状态。关闭交互动效或面板动效会同步关闭委托的显示过渡，保留滚动原点。此时移除中的委托立即透明且不可交互，浮动 Stack 立即完成进退场。浮窗仍不接收焦点，隐藏保留队列，关闭清空队列。合成回归见 `tests/quick/tst_mainMotion.qml` 和 `tests/quick/tst_floatingStackMotion.qml`。
+
+Ctrl+G、搜索栏回车与 Shift 范围选择的视口外目标会按稳定 `boardId + itemId` 重新解析，并由 ListView 测量 Contain 终点后平滑滚动；只动画实际 `contentX`，不按卡宽推算远跳。模型插入、删除、移动、reset 或 layout 更新会重算活动目标，目标删除时取消。鼠标/触屏按下和拖动、水平或垂直滚轮、水平滚动条按下会停止旧定位；左右键开启新选择时取消旧动画并即时到位。关闭面板或交互动效会立即完成当前目标定位；ListView 不再隐式跟随 current item，确保滚动由定位过渡单独控制。
 
 P02f2恢复搜索、导航和收起控件作为一个居中组合，导航名称使用自然宽度；名称无法全部落入窄视口时仍可横向滚动并自动揭示选中项/焦点项。底部状态栏仅在存在实际状态或错误信息时显示，不再提供左下角快捷键说明。截图与隔离回归见[P02f2验证](../docs/verification/p02f2-toolbar-centered-labels.md)。
 
@@ -182,16 +202,14 @@ itemEditorData 的 canEditRichText、html 与 editRevision 为受支持的 HTML 
 
 `QuickLinkActions` 的 `itemLinkActionDetails` 从活动来源看板完整加载条目 MIME，核对单个 HTTP(S) 地址并提供四项动作能力。URL 列表优先，完整正文次之，二者均为空时兼容旧 URL 元数据。派生输出支持长地址，干净链接和 Markdown 使用共享 `UrlTidy`，标题取 `getTitle().simplified()`。`performItemLinkAction` 通过 application 发布纯文本，确认成功后隐藏面板，Markdown 粘贴沿已捕获目标发送并按来源身份重排。`linkActionPending` 禁止重复请求，隐藏、切板、搜索及其他发布入口先递增代次并清 pending，终态回调仅处理其对应代次，失败保留可重试状态。
 
-Quick 托盘的“本地 MCP 设置”打开共享 `LocalMcpSettingsDialog`，传入活动及归档看板的显示标题，授权身份使用 application 中的精确 board ID。默认关闭的 MCP 服务由共享 application 持有，已保存的自定义看板授权在相应会话注册后可用。
-
-`requestItemRewrite(boardId,itemId)` 将卡片的真实来源身份和独立展示代次交给共享 `LocalWritingService`，`writingResult` 仅暴露代次匹配的状态。`copyWritingResult` 发起确认复制，`clearWritingResult` 在关闭结果、切换看板、隐藏面板与宿主销毁时作废旧结果并取消请求。单条纯文本卡片菜单始终提供“本地润色”，禁用状态的结果页可通过设置按钮打开共享 `LocalWritingSettingsDialog`，Quick 托盘的“本地写作设置”复用该窗口。
-
-P17b 的 `requestRelatedItems(boardId,itemId)` 复用相同 `writingResultGeneration_` 与状态通知，`localRelatedItemsEnabled` 只读属性由配置通知刷新。单条纯文本菜单打开 `PanelRelatedItemsDialog` 时仅准备来源，开始按钮才发出请求。结果仅显示 related 模式及来源身份匹配的本地标题、摘要和 ID，`showRelatedItem(itemId)` 先核对服务的结果白名单、展示代次及来源/目标快照，再调用 `showSearchResultInBoard`。尚未载入的条目保留结果和重试反馈，成功后 QML 按实际行定位、选择并清理请求。润色与相关弹层按关闭完成后再打开的顺序共用一个推理生命周期，关闭、隐藏、切板及宿主销毁继续清理。候选限来源看板最近 8 条合格文本、最多返回 3 条，未知/排除来源及仍可检验的敏感标记由服务过滤，旧记录来源或标记缺失会降低覆盖范围。
+Quick 托盘提供显示面板、暂停或恢复剪贴板采集、历史保留设置和退出。旧版本的本地服务设计和验证记录保存在 `docs/superpowers/` 和 `docs/verification/` 中。
 
 
 ## P13d1 历史保留设置
 
-托盘“历史保留设置”由 `QuickPanelHost::openHistoryRetentionSettings()` 打开专用单实例 QDialog，复用 `HistoryRetentionSettingsWidget`。打开前完成面板隐藏并取消 publication，以 showCycle 使旧回调失效。设置和缩短确认期间，show/toggle/热键共用激活门禁且在目标捕获前返回。Windows 排除自身进程粘贴目标，保留既有目标身份及焦点恢复校验。关闭设置保持面板关闭，host 在释放 QML engine 前销毁设置及所属确认窗口。离屏契约可核对对象及可见性，原生前台激活效果仍需桌面验收。
+剪贴板设置与托盘通过 `QuickHistoryRetentionDialog.cpp` 的 `QuickPanelHost::openHistoryRetentionSettings()` 打开同一个无边框对话框，复用 `HistoryRetentionSettingsWidget`。它从 `presentationTokens` 读取字体尺寸、圆角、主题颜色与动效偏好，按工作区约束尺寸。标题栏可拖动，内容区可滚动，关闭按钮和 Esc 均不提交草稿。打开前完成面板隐藏并取消 publication，以 showCycle 使旧回调失效。设置和缩短确认期间，show/toggle/热键共用激活门禁且在目标捕获前返回。Windows 排除自身进程粘贴目标，保留既有目标身份及焦点恢复校验。关闭设置保持面板关闭，host 在释放 QML engine 前销毁设置及所属确认窗口。日常桌面前台激活效果仍需验收。
+
+首次调用 `QScrollArea::setWidget()` 前先应用已有表单样式，避免原生下拉框在初始尺寸测量时把像素字体的 `pointSize() == -1` 作为有效字号。原生回归除检查结果外，还须检查 `application-contracts.txt` 中没有 `QFont::setPointSize` 的无效字号警告；不屏蔽其它日志或更改全局字体。开发修复与已交付版本的区别见 [P15ae 交付后诊断](../docs/verification/p15ae-quick-desktop-2026-12-15.md)。
 
 ## P04j 归档看板名称
 

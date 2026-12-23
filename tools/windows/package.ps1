@@ -132,7 +132,6 @@ $report = [ordered]@{
     packageDirectory = $packageRoot
     zipPath = $null
     binarySha256 = $null
-    bridgeSha256 = $null
     zipSha256 = $null
     licensingMaterialsStatus = $null
     licensingMaterialCount = $null
@@ -183,7 +182,8 @@ try {
     Copy-Item -LiteralPath $builtArchives[0].FullName -Destination $buildRoot
 
     $packageFiles = Get-UnlinkedFileInventory $packageRoot
-    foreach ($relativePath in @('MPaste.exe', 'MPasteMcpBridge.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
+    if ($packageFiles.ContainsKey('MPasteMcpBridge.exe')) { throw 'Unexpected legacy helper in clipboard package.' }
+    foreach ($relativePath in @('MPaste.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
         'Qt6Widgets.dll', 'Qt6Network.dll', 'Qt6Qml.dll', 'Qt6Quick.dll', 'Qt6QuickControls2.dll',
         'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll',
         'platforms\qwindows.dll', 'platforms\qoffscreen.dll', 'translations\MPaste_zh_CN.qm',
@@ -537,7 +537,6 @@ try {
     $report.zipPath = $archives[0].FullName
     # CMake strips the packaged executable, so hash that file rather than the build executable.
     $report.binarySha256 = (Get-FileHash -LiteralPath (Join-Path $packageRoot 'MPaste.exe') -Algorithm SHA256).Hash
-    $report.bridgeSha256 = (Get-FileHash -LiteralPath (Join-Path $packageRoot 'MPasteMcpBridge.exe') -Algorithm SHA256).Hash
     $report.zipSha256 = (Get-FileHash -LiteralPath $report.zipPath -Algorithm SHA256).Hash
     $sourceArchivePath = Join-Path $buildRoot ($archives[0].Name -replace '-win64\.zip$', '-source.zip')
     $sourceArchive = Export-MyPasteSourceArchive -SnapshotRoot $projectSourceRoot -ManifestPath $sourceManifestPath -ZipPath $sourceArchivePath
@@ -575,7 +574,7 @@ try {
             manifestSha256 = $report.qtSourceManifestSha256
         }
         qtSupplierAssociation = $qtDelivery.association
-        binaries = [ordered]@{ 'MPaste.exe' = $report.binarySha256; 'MPasteMcpBridge.exe' = $report.bridgeSha256 }
+        binaries = [ordered]@{ 'MPaste.exe' = $report.binarySha256 }
         build = [ordered]@{
             configuration = 'Release'
             quickEnabled = $true

@@ -1,7 +1,7 @@
 <!--
 
 input: 依赖 widget 目录的实际结构、界面职责与近期实现变化。
-output: 提供 widget 目录说明，记录共享纯文本版本接口、原格式发布来源隔离、卡片与预览、详情来源标题纯文本、checked 复制、预览关闭失效、设置完整快捷键文字及短工作区适配职责。
+output: 提供 widget 目录说明，记录共享保留期表单、纯文本版本接口、原格式发布来源隔离、卡片与预览、详情来源标题纯文本、checked 复制、预览关闭失效、设置完整快捷键文字及短工作区适配职责。
 pos: 界面层目录说明文档。
 update: 修改本目录文件时，同步更新本 README。
 -->
@@ -11,6 +11,10 @@ P12d 的 ActionService 先按现有模型匹配、再按已有指纹索引解析
 # widget
 
 本目录负责 Widgets 界面与宿主适配。共享模型、checked 看板操作与发布控制器现归 [app/](../app/README.md)，声音和目录监听现归 [utils/](../utils/README.md)；下方历史功能记录中的同名类型从各自唯一实现引用。
+
+设置、关于、详情、预览与 Widgets 单张 OCR 的标题栏共用 `AuroraChrome.h` 中的 `CloseButton`。叉号由两条圆头线绘制，颜色跟随按钮文字色，按下时缩短。保留 `auroraClose` 样式、关闭提示和无障碍名称。每个窗口自行处理焦点和关闭动作。
+
+共享应用层的历史 OCR 进度按条目计数，涵盖图片与 Office 条目中的图像。批量补识别和清除历史的设置入口在 Quick 面板中，Widgets 的单张识别入口和后端选择保持原样。
 
 P04ah 为 `WindowBlurHelper` 的 QWindow 入口增加可选原生外沿控制。Quick 主面板自行绘制外沿时关闭 DWM 圆角及边线，Widgets 和其他调用方保持默认原生外沿行为。
 
@@ -42,7 +46,7 @@ P07h 在共享 session 新增 `copyItemAsync`，用于 Quick 加入看板时等�
 
 P04v 解除激活快捷键字段的固定宽度上限，按内部 `QLineEdit` 当前 `displayText()` 的 polished 字体测量完整文字。内部单字符最小尺寸提供样式、文本边距及原生留白，再加入外层实际宽度差与样式光标宽度，得到当前字段最小宽度，窗口继续通过 P04u 的自然尺寸与工作区上限适配。内部文本变化及字体、样式、焦点留白变化排队刷新尺寸，保存时阻塞外层信号的旧值恢复也会重新测量。`maximumSequenceLength(1)` 和既有保存入口继续限制一个组合。
 
-P04u 为完整设置窗口保留固定标题栏，将侧栏与六页设置整体放入透明无边框的 `settingsContentScroll`。窗口按内容自然尺寸、标题和边距计算宽高，纵向内容溢出时预留竖向滚动条宽度，并随显示、目标屏幕及其工作区变化限制到可用尺寸并夹限位置。较大工作区恢复自然高度，较短工作区通过同一个滚动区访问完整内容，Tab/Shift+Tab 沿 Qt 原生焦点滚动揭示控件。
+P04u 为完整设置窗口保留固定标题栏，将侧栏与六页设置整体放入透明无边框的 `settingsContentScroll`。窗口按内容自然尺寸、标题和边距计算宽高，纵向内容溢出时预留竖向滚动条宽度，并随显示、目标屏幕及其工作区变化限制到可用尺寸并夹限位置。较大工作区恢复自然高度，较短工作区通过同一个滚动区访问完整内容，Tab/Shift+Tab 沿 Qt 原生焦点滚动揭示控件。卡片风格预览在 `fitToScreen()` 中按实际测量宽度与当前工作区上限动态切换三列或两列（预览仍为 165 DIP），避免高缩放、长文案或跨屏移动时产生横向溢出。
 
 P04e 为完整设置侧栏和主题分段按钮恢复键盘焦点。Tab/Shift+Tab 进出互斥按钮组，方向键沿 Qt 原生组内导航切页和切换主题，Space 沿既有点击连接激活当前按钮。局部透明边框在聚焦时显示蓝色轮廓，侧栏外尺寸保持 180×40 DIP，主题按钮外高度保持 28 DIP。
 
@@ -110,7 +114,7 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 
 ## 卡片渲染逻辑（ClipboardCardDelegate）
 
-- 卡片风格共五种（`MPasteSettings::CardStyle`）：静物、流光、海报、光晕（`CardGlow`）、极光（`CardBorealis`）。光晕和极光沿用流光的卡片结构（`paintCardContent` 里 `aurora` 为真）：光晕把应用色从卡片顶部晕下来、图标背后打光、边线带应用色；极光的卡片是半透明玻璃，极光本身由 `MPasteWidget::paintEvent` 画在面板上（三团径向渐变加两条光带和一层暗纱，按尺寸和主题缓存成一张 pixmap）。两者的选中环是渐变色加一圈光（`drawSelectionBorder`）；光晕还在面板顶边画一条同色发光细线。设置里的风格选择器每行三个。
+- 卡片风格共五种（`MPasteSettings::CardStyle`）：静物、流光、海报、光晕（`CardGlow`）、极光（`CardBorealis`）。光晕和极光沿用流光的卡片结构（`paintCardContent` 里 `aurora` 为真）：光晕把应用色从卡片顶部晕下来、图标背后打光、边线带应用色；极光的卡片是半透明玻璃，极光本身由 `MPasteWidget::paintEvent` 画在面板上（三团径向渐变加两条光带和一层暗纱，按尺寸和主题缓存成一张 pixmap）。两者的选中环是渐变色加一圈光（`drawSelectionBorder`）；光晕还在面板顶边画一条同色发光细线。设置里的风格预览在 `fitToScreen()` 中按可用工作区宽度与实测布局宽度动态切换三列或两列。
 - `cardrenderer/PosterCard.h/.cpp`：「海报」卡片风格（`MPasteSettings::CardPoster`）。卡片外壳与流光相同：`ClipboardCardDelegate::paintCardContent` 画统一的标题栏和底部说明胶囊，把标题栏以下直到卡片底边的区域交给 `PosterCard::paint`，由它按内容分情况画海报——纯文本：短句大字（来源应用色、首字出血，蓝紫色用深底浅字）、数字（撑满，单位红色）、段落（纸面、首字下沉）、多行短句（编号清单）、密钥/哈希（票根、四位一组、由内容生成的条码）、路径（逐级缩进）；代码：单行命令是带 `$` 的荧光终端，多行是带行号和简单着色的编辑器；富文本：引文、标题+正文的文章、含制表符且有缩略图时的「贴在桌上的一页」、draw.io 的蓝图；链接：站点色封面、带图（站点名与标题压在下沿）、裸域名大字、长标题的报纸头条；图片：整幅铺满、长图（高宽比 > 1.6）斜放的一页、小图（≤ 220×150）装裱、Office 形状放在方格纸上；文件：类型色块+巨型扩展名+类型花纹、文件夹、多文件 ×N、图片文件带标签；颜色：印刷色卡。海报自带颜色，深浅主题相同（富文本缩略图用主题墨色，所以那张纸在深色主题下是深色的）。富文本海报只用纯文字，不保留加粗和链接。
 
 ### 各类型绘制对比
@@ -296,13 +300,11 @@ P01 测试 profile 默认阻断控制器粘贴和详情/OCR/引导中的直接�
 - HoverActionBar blurs a padded snapshot of the sibling card viewport using QGraphicsBlurEffect, clips it to its own rounded shape and then paints the tint/buttons. The snapshot never includes the toolbar itself; refreshes are bounded during mouse movement. Desktop/compositor blur alone cannot blur content inside the same Qt surface.
 - `OnboardingDialog.*`：首次启动引导，约一分钟：欢迎 →（仅 GNOME Wayland 且扩展未启用时）启用扩展 → 全局快捷键（真按一次，键帽亮起打勾；在这里选“底部面板 / 光标旁堆栈”、跳到设置改快捷键）→ 练习区（四张虚构卡片：方向键、Enter、按住 Alt 看编号、Alt+2）→ 找到它（打字搜索、空格预览、Tab 收藏、右键）→ 最后确认（开机自启、隐私、图片文字识别的状态与安装命令）。随时可跳过；跳过或完成都写入 `main/onboardingVersion`。引导打开时全局快捷键交给它（`MPasteWidget::consumeHotkeyForOnboarding()`），不弹面板。设置 → 关于 →“重看新手引导”可再打开；`MPasteSettingsWidget::showPage()` 按页打开设置。
 
-`LocalMcpSettingsDialog` 是两个宿主共享的非模态本地 MCP 管理窗口。隐私页通过 `localMcpRequested` 打开，Quick 托盘复用同一窗口。窗口提供启用开关、客户端工具及精确看板勾选、保存、撤销和不含凭据的 bridge JSON。新客户端的工具和看板默认均未选择，更新授权会使旧 bridge 连接失效，需由客户端重新连接。
-
-`LocalWritingSettingsDialog` 是两个宿主共享的非模态本地写作设置窗口，按 `LocalWritingService` 去重，关闭后销毁。Widgets 隐私页通过 `localWritingRequested` 打开，Quick 托盘和结果页复用同一入口。窗口提供默认关闭的启用开关、本地引擎和 GGUF 模型路径及文件选择器，应用时调用共享服务校验并保存，失败保留输入与错误提示。
-
-P17b 增加独立默认关闭的 `localRelatedItemsEnabled` 复选框，润色与相关条目查找共用本地 llama.cpp/GGUF 路径。说明区区分所选文本润色与处理来源看板合格近期候选摘要的相关查找，明确跳过未知和排除来源。Apply 调用同时包含两个开关的 configure 重载，刷新和保存反馈分别展示两个功能的启用状态。
+当前设置页按通用、快捷键、存储、隐私、文字识别和关于分组。隐私页管理敏感内容与应用排除，文字识别页管理本机或远程 OCR，存储页管理历史目录与保留策略。旧版写作配置键的兼容行为见 [utils 说明](../utils/README.md)。
 
 ## P13d1 历史保留设置
+
+`LayoutMode::Embedded` 维持 Widgets 设置页原来的横排布局。Quick 独立窗口选用 `LayoutMode::Standalone`，将时长标签、数值和单位、策略说明、保存反馈与保存按钮分行。两种布局使用相同的校验、保存和确认路径。
 
 `HistoryRetentionSettingsWidget` 是 Widgets 与 Quick 共用内容，提供 1..9999 的日/周/日历月/日历年以及永久，独立草稿、明确保存、缩短确认、原地错误重试和保存成功反馈。确认归属设置窗口，取消保留草稿，确认期间运行策略变化须重新比较并按需再次确认。Widgets 设置页嵌入此内容，关闭再开初始化草稿。窗口系统最小化与恢复产生的 spontaneous hide/show 保留当前草稿和已有确认，普通关闭继续取消确认。父页的通用保存及程序性刷新均不提交保留草稿，也不触发历史重载。
 

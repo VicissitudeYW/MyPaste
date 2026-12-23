@@ -5,6 +5,250 @@
 #include "ApplicationContractsSupport.h"
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickClipboardPreferencesAndFloatingQueue() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        ClipboardBoardSession history("clip-history"), favorites("clip-favorites");
+        QVERIFY(history.appendLoaded(sample("queue-item", "first synthetic entry")));
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *window = host.window();
+        QVERIFY(window);
+        host.showPanel();
+        QTRY_VERIFY(window->isExposed());
+        const auto previous = host.clipboardPreferences();
+        const auto restore = qScopeGuard([&] {
+            host.setClipboardPreferences(previous.value("plain").toBool(), previous.value("control").toBool(),
+                previous.value("automaticOcr").toBool(), previous.value("shortcuts").toBool());
+            host.hidePanel();
+        });
+        emit host.clipboardSettingsRequested();
+        auto *settings = window->findChild<QObject *>("clipboardSettings");
+        QVERIFY(settings);
+        QTRY_VERIFY(settings->property("opened").toBool());
+        auto *tokens = window->property("presentationTokens").value<QObject *>();
+        auto *settingsSurface = settings->findChild<QQuickItem *>("clipboardSettingsSurface");
+        QVERIFY(tokens && settingsSurface);
+        QCOMPARE(settingsSurface->property("radius").toDouble(),
+            tokens->property("formRadius").toDouble());
+        QCOMPARE(settingsSurface->property("color").value<QColor>(),
+            tokens->property("formSurface").value<QColor>());
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        auto *plain = settings->findChild<QQuickItem *>("clipboardOption_plain");
+        QVERIFY(plain);
+        const auto fullyShown = [](QQuickItem *surface, QQuickItem *button) {
+            const QRectF bounds = button->mapRectToScene(QRectF(QPointF(), button->size()));
+            return !bounds.isEmpty() && visibleSceneRect(button) == bounds && visibleSceneRect(surface).contains(bounds);
+        };
+        QTRY_COMPARE(settings->property("opacity").toReal(), qreal(1));
+        QTRY_COMPARE(settingsSurface->width(), qreal(qMin(452, window->width() - 16)));
+        QTRY_VERIFY(fullyShown(settingsSurface, plain));
+        QVERIFY(window->grabWindow().save(artifacts.filePath("clipboard-settings.png")));
+        auto *confirmation = settings->findChild<QObject *>("clearHistoryConfirmation");
+        QVERIFY(confirmation);
+        QVERIFY(QMetaObject::invokeMethod(confirmation, "open"));
+        QTRY_VERIFY(confirmation->property("opened").toBool());
+        auto *confirmationSurface = settings->findChild<QQuickItem *>("clearHistoryConfirmationSurface");
+        QVERIFY(confirmationSurface);
+        QCOMPARE(confirmationSurface->property("radius").toDouble(),
+            tokens->property("formRadius").toDouble());
+        QCOMPARE(confirmationSurface->property("color").value<QColor>(),
+            tokens->property("formSurface").value<QColor>());
+        auto *cancel = confirmation->findChild<QQuickItem *>("cancelClearHistoryButton");
+        auto *confirm = confirmation->findChild<QQuickItem *>("confirmClearHistoryButton");
+        QVERIFY(cancel && confirm);
+        QTRY_COMPARE(confirmation->property("opacity").toReal(), qreal(1));
+        QTRY_COMPARE(confirmationSurface->width(), qreal(qMin(360, window->width() - 16)));
+        QTRY_VERIFY(fullyShown(confirmationSurface, cancel) && fullyShown(confirmationSurface, confirm)
+                    && !visibleSceneRect(cancel).intersects(visibleSceneRect(confirm)));
+        QVERIFY(window->grabWindow().save(artifacts.filePath("clear-history-confirmation.png")));
+        clickQuickItem(window, cancel);
+        QTRY_VERIFY(!confirmation->property("visible").toBool());
+        clickQuickItem(window, plain);
+        QTRY_COMPARE(host.clipboardPreferences().value("plain").toBool(), !previous.value("plain").toBool());
+        QVERIFY(host.setClipboardPreferences(true, true, true, true));
+        QSettings stored(RuntimeProfile::settingsFile(), QSettings::IniFormat);
+        QVERIFY(stored.value("paste/plainTextByDefault").toBool());
+        QCOMPARE(stored.value("paste/numberModifier").toString(), QStringLiteral("Ctrl"));
+        QVERIFY(stored.value("paste/stackShortcuts").toBool());
+        QVERIFY(stored.value("ocr/autoOcr").toBool());
+        QVERIFY(QMetaObject::invokeMethod(settings, "close"));
+        QCOMPARE(application.addToPasteStack("history", {"queue-item", "queue-item"}), 2);
+        host.setStackTextMode(2);
+        QCOMPARE(host.stackTextMode(), 2);
+        host.hidePanel();
+        emit host.floatingStackRequested();
+        QQuickWindow *floating = nullptr;
+        for (auto *candidate : QGuiApplication::topLevelWindows()) {
+            if (candidate->objectName() == "floatingPasteStack") floating = qobject_cast<QQuickWindow *>(candidate);
+        }
+        QVERIFY(floating);
+        QTRY_VERIFY(floating->isVisible() && !window->isVisible());
+        QVERIFY(floating->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        QVERIFY(!floating->transientParent());
+        auto *floatingSurface = visualItem(floating->contentItem(), "floatingStackSurface");
+        auto *floatingTitle = visualItem(floating->contentItem(), "floatingStackTitle");
+        QVERIFY(floatingSurface && floatingTitle);
+        QCOMPARE(floatingSurface->property("radius").toDouble(),
+            tokens->property("stackRadius").toDouble());
+        QCOMPARE(floatingSurface->property("color").value<QColor>(),
+            tokens->property("stackSurface").value<QColor>());
+        QCOMPARE(floatingTitle->property("font").value<QFont>().weight(), int(QFont::Medium));
+        auto *entries = visualItem(floating->contentItem(), "floatingStackList");
+        QVERIFY(entries);
+        QTRY_COMPARE(entries->property("count").toInt(), 2);
+        auto *collect = visualItem(floating->contentItem(), "floatingCollect");
+        QVERIFY(collect);
+        clickQuickItem(floating, collect);
+        QTRY_VERIFY(application.isPasteStackCollecting());
+        QVERIFY(host.pauseCaptureFor(300));
+        QVERIFY(host.capturePaused() && !application.isPasteStackCollecting());
+        QVERIFY(host.pauseCaptureFor(0));
+        floating->close();
+        QTRY_VERIFY(!floating->isVisible());
+        QCOMPARE(host.pasteStackCount(), 0);
+        QCOMPARE(host.stackTextMode(), 0);
+    }
+
+#ifdef Q_OS_WIN
+    void ApplicationContracts::quickFloatingStackConfirmsEachConsumption() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const bool native = QGuiApplication::platformName() == QStringLiteral("windows");
+        if (native) {
+            const QString expected = qEnvironmentVariable("MPASTE_FOCUS_TEST_DESKTOP");
+            if (expected.isEmpty()) QSKIP("Native Stack focus requires an isolated MyPaste-Focus- desktop.");
+            QVERIFY(expected.startsWith(QStringLiteral("MyPaste-Focus-")));
+            wchar_t actual[128]{};
+            DWORD required = 0;
+            QVERIFY(GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME,
+                                              actual, sizeof(actual), &required));
+            QCOMPARE(QString::fromWCharArray(actual), expected);
+        }
+        class Publisher final : public ClipboardPasteController::PublicationBackend {
+        public:
+            WId active = WId(111);
+            quint32 sequence = 1;
+            bool accept = false;
+            QStringList attempts;
+            bool enabled() const override { return true; }
+            WId foreground() const override { return active; }
+            WindowsPasteSession::Target identify(WId window) const override {
+                return {quintptr(window), quint32(QCoreApplication::applicationPid()) + 1U, 8U};
+            }
+            quint32 clipboardSequence() const override { return sequence; }
+            bool escapePressed() const override { return false; }
+            bool publish(QMimeData *data) override {
+                const std::unique_ptr<QMimeData> payload(data);
+                attempts.append(payload->text());
+                if (accept) ++sequence;
+                return accept;
+            }
+        };
+        auto *settings = MPasteSettings::getInst();
+        const bool previous = settings->isAutoPaste();
+        const auto restore = qScopeGuard([&] { settings->setAutoPaste(previous); });
+        settings->setAutoPaste(false);
+        ClipboardBoardSession history("stack-copy-history"), favorites("stack-copy-favorites");
+        QVERIFY(history.appendLoaded(sample("first", "第一条合成文本")));
+        QVERIFY(history.appendLoaded(sample("second", "第二条合成文本")));
+        auto backend = std::make_unique<Publisher>();
+        auto *publisher = backend.get();
+        int completions = 0;
+        bool success = true;
+        ClipboardApplication application({{"history", &history}, {"favorites", &favorites}}, &history,
+            &favorites, std::make_unique<BufferedCaptureMonitor>(), nullptr, std::move(backend));
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QCOMPARE(application.addToPasteStack("history", {"first", "second"}), 2);
+        auto *stack = application.pasteStack();
+        const QString first = stack->entryIdAt(0);
+        const QString second = stack->entryIdAt(1);
+        QVERIFY(!first.isEmpty() && !second.isEmpty() && first != second);
+        QLineEdit target;
+        HWND targetWindow = nullptr;
+        if (native) {
+            target.show();
+            target.activateWindow();
+            target.setFocus();
+            targetWindow = reinterpret_cast<HWND>(target.winId());
+            QTRY_COMPARE(GetActiveWindow(), targetWindow);
+            QTRY_COMPARE(GetFocus(), targetWindow);
+        }
+        emit host.floatingStackRequested();
+        QQuickWindow *floating = nullptr;
+        for (auto *candidate : QGuiApplication::topLevelWindows()) {
+            if (candidate->objectName() == "floatingPasteStack") floating = qobject_cast<QQuickWindow *>(candidate);
+        }
+        QVERIFY(floating);
+        QTRY_VERIFY(floating->isVisible() && !host.window()->isVisible());
+        QTRY_COMPARE(floating->opacity(), qreal(1));
+        auto *entries = visualItem(floating->contentItem(), "floatingStackList");
+        QVERIFY(entries);
+        QTRY_COMPARE(entries->property("count").toInt(), 2);
+        auto *next = visualItem(floating->contentItem(), "floatingNext");
+        QVERIFY(next);
+        QTRY_VERIFY(next->isEnabled() && !visibleSceneRect(next).isEmpty());
+        if (native) {
+            const HWND stackWindow = reinterpret_cast<HWND>(floating->winId());
+            QVERIFY(GetWindowLongPtrW(stackWindow, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
+            QCOMPARE(SendMessageW(stackWindow, WM_MOUSEACTIVATE, reinterpret_cast<WPARAM>(stackWindow),
+                                  MAKELPARAM(HTCLIENT, WM_LBUTTONDOWN)), LRESULT(MA_NOACTIVATE));
+            QCOMPARE(GetActiveWindow(), targetWindow);
+            QCOMPARE(GetFocus(), targetWindow);
+        }
+        const QDir artifacts(QDir(RuntimeProfile::rootDir()).filePath("artifacts"));
+        QVERIFY(QDir().mkpath(artifacts.path()));
+        QVERIFY(floating->grabWindow().save(artifacts.filePath("floating-stack.png")));
+        clickQuickItem(floating, next);
+        QTRY_VERIFY(host.statusIsError());
+        QVERIFY(!publisher->attempts.isEmpty());
+        QCOMPARE(publisher->attempts.last(), QStringLiteral("第一条合成文本"));
+        QCOMPARE(stack->count(), 2);
+        QCOMPARE(stack->entryIdAt(0), first);
+        QVERIFY(!stack->canUndo());
+        if (native) {
+            QCOMPARE(GetActiveWindow(), targetWindow);
+            QCOMPARE(GetFocus(), targetWindow);
+        }
+        publisher->accept = true;
+        publisher->attempts.clear();
+        QVERIFY(host.pasteNextFromStack());
+        publisher->active = WId(222);
+        QTRY_VERIFY(host.statusIsError());
+        QVERIFY(publisher->attempts.isEmpty());
+        QCOMPARE(stack->entryIdAt(0), first);
+        QVERIFY(!stack->canUndo());
+        clickQuickItem(floating, next);
+        QTRY_COMPARE(stack->count(), 1);
+        QCOMPARE(publisher->attempts, QStringList{QStringLiteral("第一条合成文本")});
+        QCOMPARE(stack->entryIdAt(0), second);
+        QVERIFY(host.undoPasteStackConsumption());
+        QCOMPARE(stack->entryIdAt(0), first);
+        QCOMPARE(stack->entryIdAt(1), second);
+        QVERIFY(!stack->canUndo());
+        QVERIFY(application.startPasteStack({first, second}, publisher->active, &host, {},
+            [&](bool sent) { success = sent; ++completions; }));
+        QTRY_COMPARE(completions, 1);
+        QVERIFY(!success);
+        QCOMPARE(publisher->attempts.size(), 2);
+        QCOMPARE(publisher->attempts.last(), QStringLiteral("第一条合成文本"));
+        QCOMPARE(stack->count(), 2);
+        QCOMPARE(stack->entryIdAt(0), first);
+        QCOMPARE(stack->entryIdAt(1), second);
+        QVERIFY(!stack->canUndo());
+        if (native) {
+            QCOMPARE(GetActiveWindow(), targetWindow);
+            QCOMPARE(GetFocus(), targetWindow);
+        }
+    }
+#endif
+
     void ApplicationContracts::focusedSearchRoutesShiftEnterToPlainTextCommand() {
         ClipboardBoardSession board("P02-key-command");
         QVERIFY(board.appendLoaded(sample("command-item","keyboard command")));
@@ -173,11 +417,29 @@
         QTest::keyClick(window,Qt::Key_Return);
         QVERIFY(search->hasActiveFocus());
         QCOMPARE(commands.count(),9);
+        QVERIFY(search->setProperty("text",QString()));
+        QTRY_COMPARE(cards->property("count").toInt(),model.rowCount());
+        QVERIFY(probe->setProperty("clipboardPreferences", QVariantMap{{"plain",true},{"control",true}}));
+        cards->forceActiveFocus();
+        QTest::keyPress(window, Qt::Key_Control);
+        QTRY_VERIFY(window->property("numberHints").toBool());
+        QQuickItem *badge = nullptr;
+        QTRY_VERIFY((badge = visualItem(cards, "pasteNumberHint:0")) && badge->isVisible());
+        QTest::keyRelease(window, Qt::Key_Control);
+        QTRY_VERIFY(!window->property("numberHints").toBool());
+        QTest::keyClick(window, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(commands.count(), 9);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(commands.count(), 11);
+        QVERIFY(commands.at(9).at(1).toBool());
+        QVERIFY(!commands.at(10).at(1).toBool());
     }
 
 #endif
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void ApplicationContracts::quickSelectionRangesFollowStableDisplayedIdentities() {
+        QTest::failOnWarning(QRegularExpression(".*(Binding loop detected|ReferenceError|TypeError|Unable to assign).*"));
         const QString category = "P05f-ranges-" + QUuid::createUuid().toString(QUuid::Id128);
         ClipboardBoardSession history(category), favorites(category + "-favorites");
         QStringList ids;
@@ -330,6 +592,7 @@
         QVERIFY(selected().isEmpty());
         QVERIFY(identity("selectionAnchor").isEmpty() && identity("selectionLead").isEmpty());
         host.hidePanel();
+        QTRY_VERIFY(!window->isVisible());
 
         // Capture only the normal consumption request arguments at the QML boundary.
         ClipboardBoardSession commandHistory(category + "-commands"), commandFavorites(category + "-command-favorites");
@@ -340,10 +603,11 @@
                                                 &commandHistory, &commandFavorites);
         QuickPanelHost commandHost(&commandApplication);
         commandHost.selectBoard("history");
+        QScopedPointer<QObject> probe;
         QQmlApplicationEngine engine;
         QQmlComponent component(&engine);
         component.setData(selectionCommandProbeSource(), QUrl());
-        QScopedPointer<QObject> probe(component.create());
+        probe.reset(component.create());
         QVERIFY2(probe, qPrintable(component.errorString()));
         probe->setProperty("itemModel", QVariant::fromValue<QObject *>(commandHost.displayModel()));
         probe->setProperty("selectionSnapshot", commandHost.selectionEntries());
@@ -356,11 +620,15 @@
         auto *commandWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(commandWindow);
         commandWindow->show();
+        commandWindow->requestActivate();
         auto *commandCards = visualItem(commandWindow->contentItem(), "clipList");
         QVERIFY(commandCards);
         QTRY_COMPARE(commandCards->property("count").toInt(), 2);
+        QTRY_VERIFY(commandWindow->isActive());
         commandCards->forceActiveFocus();
+        QTRY_VERIFY(commandCards->hasActiveFocus());
         QTest::keyClick(commandWindow, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(commandWindow->property("selectedItemIds").value<QJSValue>().toVariant().toList().size(), 2);
         QTest::keyClick(commandWindow, Qt::Key_Return);
         QCOMPARE(probe->property("multiPasteCallCount").toInt(), 1);
         QCOMPARE(probe->property("lastMultiPasteIds").value<QJSValue>().toVariant().toStringList(),
@@ -372,7 +640,9 @@
         probe->setProperty("searchFiltersActive", true);
         QTRY_COMPARE(commandCards->property("count").toInt(), 3);
         commandCards->forceActiveFocus();
+        QTRY_VERIFY(commandCards->hasActiveFocus());
         QTest::keyClick(commandWindow, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(commandWindow->property("selectedItemIds").value<QJSValue>().toVariant().toList().size(), 3);
         QTest::keyClick(commandWindow, Qt::Key_Return);
         QCOMPARE(probe->property("multiPasteCallCount").toInt(), 2);
         QVariantList expectedRequest;
@@ -425,6 +695,20 @@
         auto *viewport = visualItem(second, "cardContentViewport");
         QVERIFY(viewport);
         QTRY_VERIFY(visibleSceneRect(viewport).width() > 20);
+        QSignalSpy chosenIntent(second, SIGNAL(chosen()));
+        QSignalSpy activatedIntent(second, SIGNAL(activated()));
+        QVERIFY(chosenIntent.isValid() && activatedIntent.isValid());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+            visibleSceneRect(viewport).center().toPoint());
+        QTRY_COMPARE(chosenIntent.count(), 1);
+        QCOMPARE(cards->property("currentIndex").toInt(), 1);
+        QVERIFY(selected().isEmpty());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+            visibleSceneRect(viewport).center().toPoint());
+        QTRY_COMPARE(activatedIntent.count(), 1);
+        QVERIFY(request("chooseSelectionItem", "key-0"));
+        cards->forceActiveFocus();
+        QTRY_VERIFY(cards->hasActiveFocus());
         QSignalSpy rangeIntent(second, SIGNAL(selectionRangeRequested(QString)));
         QVERIFY(rangeIntent.isValid());
         QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier,
@@ -842,6 +1126,7 @@
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void ApplicationContracts::quickEditKeysRespectFocusImeAndSelection() {
+        QTest::failOnWarning(QRegularExpression(".*(Binding loop detected|ReferenceError|TypeError|Unable to assign).*"));
         const QString category = "P05g-gates-" + QUuid::createUuid().toString(QUuid::Id128);
         ClipboardBoardSession history(category);
         QVERIFY(history.appendLoaded(sample("command-item", "match first body")));
@@ -854,12 +1139,14 @@
         ClipboardQuickModel model(&history);
         QSortFilterProxyModel filter;
         filter.setFilterRole(ClipboardQuickModel::PreviewTextRole); filter.setSourceModel(&model);
+        QScopedPointer<QObject> probe;
         QQmlApplicationEngine engine;
         QQmlComponent component(&engine);
         component.setData(selectionCommandProbeSource(), QUrl());
-        QScopedPointer<QObject> probe(component.create());
+        probe.reset(component.create());
         QVERIFY2(probe, qPrintable(component.errorString()));
         probe->setProperty("itemModel", QVariant::fromValue<QObject *>(&filter));
+        probe->setProperty("boardPalette", QStringList{QStringLiteral("#E96766")});
         probe->setProperty("selectionSnapshot", QVariantList{
             QVariantMap{{"boardId", "history"}, {"itemId", "command-item"}, {"contentType", int(Text)}, {"alias", "first alias"}},
             QVariantMap{{"boardId", "history"}, {"itemId", "second-command-item"}, {"contentType", int(Text)}, {"alias", "second alias"}},
@@ -1151,8 +1438,14 @@
             QTRY_VERIFY(submenu->property("opened").toBool());
             auto *target = window->findChild<QQuickItem *>("addItemToBoardMenuItem:" + targetId);
             QVERIFY(target && target->property("actionColumns").toBool());
+            const QPointer<QQuickWindow> submenuWindow = target->window();
             QVERIFY(QMetaObject::invokeMethod(submenu, "close"));
+            QTRY_VERIFY(!submenu->property("visible").toBool());
+            restoreOffscreenPopupFocus(menuWindow, submenuWindow);
+            if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+                QTRY_COMPARE(QGuiApplication::focusWindow(), menuWindow);
             edit->forceActiveFocus();
+            QTRY_VERIFY(edit->hasActiveFocus());
             QTRY_VERIFY(edit->property("highlighted").toBool());
             QTest::keyClick(menuWindow, Qt::Key_Space);
             QTRY_COMPARE(triggered.count(), 1);
@@ -1331,6 +1624,13 @@
                 tokens->property(dark ? "card" : "expandedPreviewBody").value<QColor>());
             QPointer<QQuickWindow> ownedPreviewWindow(previewBody->window());
             QTRY_VERIFY(host.availableWorkArea().adjusted(7, 7, -7, -7).contains(ownedPreviewWindow->geometry()));
+            auto *previewScroll = preview->findChild<QQuickItem *>("expandedPreviewScrollView");
+            QVERIFY(previewScroll);
+            QTRY_VERIFY(ownedPreviewWindow->height() >= 120 && ownedPreviewWindow->height() < 260);
+            QTRY_VERIFY(previewBody->property("contentHeight").toReal() > 0
+                && previewScroll->height() >= previewBody->property("contentHeight").toReal() - 1);
+            QCOMPARE(previewBody->property("text").toString(), item.getNormalizedText());
+            QVERIFY(previewBody->property("readOnly").toBool());
             QVERIFY(ownedPreviewWindow->grabWindow().save(artifacts.filePath("p04z-preview-" + theme + ".png")));
             host.hidePanel();
             QTRY_VERIFY(!preview->property("visible").toBool());
@@ -1344,7 +1644,7 @@
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void ApplicationContracts::quickSpaceOpensReadOnlyPreviewAndRestoresCardFocus() {
         ClipboardBoardSession history("P05c-preview-history");
-        auto item = sample("preview", QString(600, 'x') + QStringLiteral("预览正文 <b>纯文本</b>"));
+        auto item = sample("preview", QString(600, 'x') + QStringLiteral("\n预览正文 <b>纯文本</b>").repeated(100));
         item.setAlias(QStringLiteral("预览条目"));
         QVERIFY(history.appendLoaded(item));
         ClipboardApplication application({{"history", &history}}, &history, nullptr);
@@ -1361,11 +1661,19 @@
         QTest::keyClick(window, Qt::Key_Space);
         auto *popup = window->findChild<QObject *>("expandedPreviewDialog");
         QVERIFY(popup);
-        QTRY_VERIFY(popup->property("visible").toBool());
+        QTRY_VERIFY(popup->property("opened").toBool());
         auto *body = popup->findChild<QQuickItem *>("expandedPreviewBody");
-        QVERIFY(body);
+        auto *scroll = popup->findChild<QQuickItem *>("expandedPreviewScrollView");
+        QVERIFY(body && scroll && body->window() && body->window() != window);
         QCOMPARE(body->property("text").toString(), item.getNormalizedText());
         QVERIFY(body->property("readOnly").toBool());
+        QTRY_VERIFY(host.availableWorkArea().contains(body->window()->geometry()));
+        QTRY_COMPARE(body->window()->height(), qMin(560, host.availableWorkArea().height() - 24));
+        auto *viewport = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(viewport);
+        QTRY_VERIFY(viewport->height() > 0 && viewport->property("contentHeight").toReal() > viewport->height());
+        QVERIFY(viewport->setProperty("contentY", viewport->property("contentHeight").toReal() - viewport->height()));
+        QTRY_VERIFY(viewport->property("atYEnd").toBool() && viewport->property("contentY").toReal() > 0);
         QTest::keyClick(body->window(), Qt::Key_Escape);
         QTRY_VERIFY(!popup->property("visible").toBool());
         QTRY_VERIFY(cards->hasActiveFocus());

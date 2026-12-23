@@ -1,10 +1,8 @@
 // input: Boards, runtime profile, services and optional isolated publication backends.
-// output: Capture, checked unfavorite coordination, publication, OCR and local-only service lifecycles.
+// output: Capture, checked unfavorite coordination, format-aware publication and local OCR lifecycles.
 // pos: Host-independent application orchestration shared by both UI hosts.
 // update: Keep app/README.md and widget/README.md in sync.
 #include "ClipboardApplication.h"
-#include "LocalMcpService.h"
-#include "LocalWritingService.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -12,6 +10,7 @@
 #include <QFileInfo>
 #include <QScopedValueRollback>
 #include <QTimer>
+#include <QScopeGuard>
 #include <QThread>
 #include <QUuid>
 #include <algorithm>
@@ -68,6 +67,11 @@ QString widgetItemSummary(const ClipboardItem &item) {
 bool hasUsableMimeData(ClipboardItem item) {
     const QMimeData *mimeData = item.getMimeData();
     return mimeData && !mimeData->formats().isEmpty();
+}
+
+bool canPasteAsText(const ClipboardItem &item) {
+    const auto type = item.getContentType();
+    return type == Text || type == RichText || type == Link;
 }
 
 bool ocrSourceMatches(ClipboardBoardSession *session, const QString &itemId,
@@ -135,13 +139,9 @@ ClipboardApplication::ClipboardApplication(
         });
     }
     setupSyncWatcher();
-    localMcpService_ = new LocalMcpService(this, this);
-    localWritingService_ = new LocalWritingService(this, this);
 }
 
 ClipboardApplication::~ClipboardApplication() {
-    delete localWritingService_;
-    delete localMcpService_;
     delete pasteController_; // Its pending publication cleanup still needs the monitor.
     delete monitor_;
 }
@@ -189,6 +189,7 @@ void ClipboardApplication::initClipboard(
         }
         emit capturePausedChanged(paused);
     });
+    restoreCapturePause();
 
     connect(monitor_, &ClipboardMonitor::clipboardActivityObserved,
             this, &ClipboardApplication::clipboardActivityObserved);
@@ -196,7 +197,10 @@ void ClipboardApplication::initClipboard(
             this, &ClipboardApplication::clipboardUpdated);
     connect(monitor_, &ClipboardMonitor::clipboardCopyCaptured, this,
             [this](const ClipboardItem &item, int) {
-        if (isCapturePaused() || !pasteStackCollecting_ || !clipboardWidget_ || pasteController_->isPasting()) return;
+        if (isCapturePaused()) return;
+        auto *settings = MPasteSettings::getInst();
+        if (settings->waitForLiveCopy() && !settings->setCapturePauseState(0, false)) emit captureStateSaveFailed();
+        if (!pasteStackCollecting_ || !clipboardWidget_ || pasteController_->isPasting()) return;
         const QByteArray lastPaste = pasteController_->lastPastedFingerprint();
         if (!lastPaste.isEmpty() && lastPaste == item.fingerprint()) return;
         pasteStack_->appendItem(clipboardWidget_->getCategory(), item.getName(), item, true);
@@ -530,7 +534,7 @@ bool ClipboardApplication::finishPasteStackEntryDrag(const QString &entryId, Qt:
 }
 
 bool ClipboardApplication::startPasteStack(QStringList entryIds, WId target, QObject *host,
-        std::function<void()> hideHost, std::function<void(bool)> finished) {
+        std::function<void()> hideHost, std::function<void(bool)> finished, bool plainText) {
     if (!host || entryIds.isEmpty() || stackPaste_ || isPasteStackEntryDragInProgress()
         || (!target && entryIds.size() > 1)) return false;
     const auto captured = pasteController_->captureBatchTarget(target);
@@ -538,6 +542,7 @@ bool ClipboardApplication::startPasteStack(QStringList entryIds, WId target, QOb
     setPasteStackCollecting(false);
     stackPaste_.emplace(StackPaste{captured, host, std::move(entryIds), std::move(hideHost),
                                    std::move(finished)});
+    stackPaste_->plainText = plainText;
     publishStackEntry(++stackPasteGeneration_);
     return true;
 }
@@ -555,7 +560,7 @@ void ClipboardApplication::publishStackEntry(quint64 generation) {
         return;
     }
     const auto target = stackPaste_->target;
-    pasteController_->requestClipboard(item, false, target.window, this,
+    pasteController_->requestClipboard(item, stackPaste_->plainText && canPasteAsText(item), target.window, this,
         [this, generation, entryId, target](quint64, ClipboardPasteController::PublicationResult result) {
             if (generation != stackPasteGeneration_ || !stackPaste_) return;
             if (!stackPaste_->host || result != ClipboardPasteController::PublicationResult::Published) {
@@ -624,12 +629,112 @@ bool ClipboardApplication::isCapturePaused() const {
 }
 
 void ClipboardApplication::setCapturePaused(bool paused) {
-    monitor_->setCapturePaused(paused);
+    pauseCaptureFor(paused ? -1 : 0);
+}
+
+void ClipboardApplication::restoreCapturePause() {
+    captureTimer_ = new QTimer(this);
+    captureTimer_->setTimerType(Qt::PreciseTimer);
+    captureTimer_->setInterval(1000);
+    connect(captureTimer_, &QTimer::timeout, this, [this] {
+        if (captureSecondsRemaining() == 0) pauseCaptureFor(0);
+        else emit captureCountdownChanged();
+    });
+    captureDeadline_ = MPasteSettings::getInst()->capturePauseDeadline();
+    if (captureDeadline_ == 0) {
+        if (MPasteSettings::getInst()->waitForLiveCopy() && !monitor_->isCapturePaused()) {
+            monitor_->setCapturePaused(true);
+            monitor_->setCapturePaused(false);
+        }
+        return;
+    }
+    monitor_->setCapturePaused(true);
+    if (captureDeadline_ > 0) {
+        if (captureSecondsRemaining() == 0) pauseCaptureFor(0);
+        else captureTimer_->start();
+    }
+}
+
+int ClipboardApplication::captureSecondsRemaining() const {
+    if (captureDeadline_ < 0) return -1;
+    const auto remaining = captureDeadline_ - QDateTime::currentMSecsSinceEpoch();
+    return int(qBound(0LL, (remaining + 999) / 1000, 86400LL));
+}
+
+bool ClipboardApplication::pauseCaptureFor(int seconds) {
+    if (seconds < -1 || seconds > 86400) return false;
+    captureDeadline_ = seconds > 0 ? QDateTime::currentMSecsSinceEpoch() + qint64(seconds) * 1000 : seconds;
+    if (seconds > 0) captureTimer_->start();
+    else captureTimer_->stop();
+    monitor_->setCapturePaused(seconds != 0);
+    const bool saved = MPasteSettings::getInst()->setCapturePauseState(captureDeadline_, startupCaptureCancelled_);
+    if (!saved) emit captureStateSaveFailed();
+    emit captureCountdownChanged();
+    return saved;
 }
 
 // ---------------------------------------------------------------------------
 // OCR
 // ---------------------------------------------------------------------------
+
+bool ClipboardApplication::startHistoryOcr() {
+    if (historyOcrRunning_ || historyOcrRequest_ || !clipboardWidget_
+        || !clipboardWidget_->service()->isIndexReady()) return false;
+    historyOcrQueue_.clear();
+    for (const auto &meta : clipboardWidget_->service()->indexedItemsMeta()) {
+        if ((meta.contentType == Image || meta.contentType == Office) && !meta.hasOcrText
+            && !meta.fingerprint.isEmpty() && !meta.name.isEmpty()) {
+            historyOcrQueue_.append(qMakePair(meta.name, meta.fingerprint));
+        }
+    }
+    historyOcrTotal_ = historyOcrQueue_.size();
+    historyOcrReady_ = historyOcrFailed_ = 0;
+    historyOcrRunning_ = true;
+    processNextHistoryImage();
+    return true;
+}
+
+void ClipboardApplication::stopHistoryOcr() {
+    historyOcrQueue_.clear();
+    if (!historyOcrRequest_) historyOcrRunning_ = false;
+    emit historyOcrChanged();
+}
+
+QString ClipboardApplication::historyOcrStatus() const {
+    if (historyOcrTotal_ < 0) return tr("历史图片与 Office 图像");
+    if (!historyOcrTotal_) return tr("没有需要补识别的图片或 Office 图像");
+    if (historyOcrRunning_) return tr("本机识别中  %1 / %2 项").arg(historyOcrReady_ + historyOcrFailed_).arg(historyOcrTotal_);
+    return tr("已识别 %1 项，跳过或失败 %2 项").arg(historyOcrReady_).arg(historyOcrTotal_ - historyOcrReady_);
+}
+
+void ClipboardApplication::processNextHistoryImage() {
+    if (!historyOcrRunning_ || historyOcrRequest_) return;
+    while (!historyOcrQueue_.isEmpty() && clipboardWidget_) {
+        const auto candidate = historyOcrQueue_.takeFirst();
+        const auto *meta = clipboardWidget_->service()->indexedItemForFingerprint(candidate.second);
+        if (!meta || meta->name != candidate.first || meta->hasOcrText
+            || std::any_of(ocrRequests_.cbegin(), ocrRequests_.cend(), [&candidate](const OcrRequest &other) {
+                return other.fingerprint == candidate.second;
+            })) {
+            ++historyOcrFailed_;
+            continue;
+        }
+        ClipboardItem source = clipboardWidget_->resolve(candidate.first);
+        if (source.getName().isEmpty()) {
+            source.setName(candidate.first);
+            source.setFingerprintCache(candidate.second);
+        } else if (source.fingerprint() != candidate.second) {
+            ++historyOcrFailed_;
+            continue;
+        }
+        historyOcrRequest_ = ++ocrGeneration_;
+        startOcrRequest(clipboardWidget_, source, false, historyOcrRequest_);
+        emit historyOcrChanged();
+        return;
+    }
+    historyOcrRunning_ = false;
+    emit historyOcrChanged();
+}
 
 void ClipboardApplication::ensureOcrService() {
     if (ocrService_) {
@@ -664,6 +769,14 @@ void ClipboardApplication::finishOcrRequest(const QString &requestId, OcrService
     if (pending == ocrRequests_.end()) return;
     const OcrRequest request = pending.value();
     ocrRequests_.erase(pending);
+    bool recognized = false;
+    const auto advance = qScopeGuard([this, &request, &recognized] {
+        if (historyOcrRequest_ != request.generation) return;
+        historyOcrRequest_ = 0;
+        if (recognized) ++historyOcrReady_;
+        else ++historyOcrFailed_;
+        QTimer::singleShot(0, this, &ClipboardApplication::processNextHistoryImage);
+    });
     auto *sourceBoard = board(request.boardId);
     if (sourceBoard) {
         const bool stillPending = std::any_of(ocrRequests_.cbegin(), ocrRequests_.cend(),
@@ -698,7 +811,7 @@ void ClipboardApplication::finishOcrRequest(const QString &requestId, OcrService
             emit ocrFailed(error);
         }
     } else {
-        persistOcrResult(request, result);
+        recognized = persistOcrResult(request, result);
         publishOcrPresentation(request, result);
         emit ocrItemCompleted(request.boardId, request.itemId, result.text);
         if (request.manual) {
@@ -709,7 +822,7 @@ void ClipboardApplication::finishOcrRequest(const QString &requestId, OcrService
     if (manualOcrRequest_ == requestId) manualOcrRequest_.clear();
 }
 
-void ClipboardApplication::persistOcrResult(const OcrRequest &request, const OcrService::Result &result) {
+bool ClipboardApplication::persistOcrResult(const OcrRequest &request, const OcrService::Result &result) {
     const PendingOcrPersistence pending{
         request.boardId, request.itemId, request.fingerprint, result, request.generation};
     for (auto it = boardWidgetMap_.cbegin(); it != boardWidgetMap_.cend(); ++it) {
@@ -725,10 +838,11 @@ void ClipboardApplication::persistOcrResult(const OcrRequest &request, const Ocr
             pendingOcrPersistence_.insert(qMakePair(it.key(), itemId), pending);
         }
     }
-    flushPendingOcrPersistence();
+    return flushPendingOcrPersistence(qMakePair(request.boardId, request.itemId));
 }
 
-void ClipboardApplication::flushPendingOcrPersistence() {
+bool ClipboardApplication::flushPendingOcrPersistence(const QPair<QString, QString> &sourceTarget) {
+    bool savedSource = false;
     QList<QPair<QPointer<ClipboardBoardService>, QString>> changedPaths;
     const auto targets = pendingOcrPersistence_.keys();
     for (const auto &target : targets) {
@@ -749,6 +863,7 @@ void ClipboardApplication::flushPendingOcrPersistence() {
         OcrService::Result result = pending.result;
         result.contentFingerprint = pending.fingerprint;
         if (OcrService::writeSidecar(path, result)) {
+            if (target == sourceTarget) savedSource = true;
             pendingOcrPersistence_.remove(target);
             changedPaths.append(qMakePair(QPointer<ClipboardBoardService>(service), path));
         }
@@ -758,6 +873,7 @@ void ClipboardApplication::flushPendingOcrPersistence() {
     for (const auto &changed : std::as_const(changedPaths)) {
         if (changed.first) changed.first->refreshIndexedItemForPath(changed.second);
     }
+    return savedSource;
 }
 
 void ClipboardApplication::startOcrRequest(ClipboardBoardSession *boardWidget,
@@ -893,7 +1009,7 @@ void ClipboardApplication::completeOcrImagePreparation(quint64 generation,
     waiting.contentFingerprint = request.fingerprint;
     publishOcrPresentation(request, waiting);
     ensureOcrService();
-    ocrService_->requestOcr(requestId, image);
+    ocrService_->requestOcr(requestId, image, !request.manual);
 }
 
 bool ClipboardApplication::requestItemOcr(const QString &boardId, const QString &itemId,
@@ -999,7 +1115,7 @@ bool ClipboardApplication::requestItemClipboard(const QString &boardId,const QSt
     if(!context) return false;
     const auto snapshot=resolveItem(boardId,itemId);
     if(snapshot.getName().isEmpty()) return false;
-    requestClipboard(snapshot,plainText,target,context,std::move(onPublished));
+    requestClipboard(snapshot, plainText && canPasteAsText(snapshot), target, context, std::move(onPublished));
     return true;
 }
 void ClipboardApplication::setHostVisible(bool visible) {

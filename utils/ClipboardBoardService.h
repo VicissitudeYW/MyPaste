@@ -1,5 +1,5 @@
 // input: Depends on ClipboardItem data, MPaste settings, and Qt threading/timer APIs.
-// output: Board persistence, checked async saves and explicit/expiry deletion, stable-name positions, cancellable keyword search and related text reads.
+// output: Board persistence, checked saves and deletion, indexed item snapshots and cancellable keyword search.
 // pos: utils layer board service.
 // update: If I change, update this header block and my folder README.md.
 // note: Adds async thumbnail fetch for on-demand UI loading with bounded worker concurrency.
@@ -102,28 +102,16 @@ public:
         quint64 mimeDataOffset = 0;
         bool pinned = false;
         bool hasThumbnailHint = false;
+        bool hasOcrText = false;
     };
 
-    enum class ExternalAccessStatus {
-        Ok, IndexNotReady, ItemNotFound, ItemSaving, SourceChanged,
-        NoPlainText, UnsupportedEncoding, ReadFailed, Cancelled, InvalidArgument, SensitiveContent
+    enum class IndexedItemStatus {
+        Ok, IndexNotReady, ItemNotFound, ItemSaving, SourceChanged, ReadFailed, InvalidArgument
     };
     struct IndexedSourceSnapshot {
         IndexedItemMeta meta;
         qint64 fileSize = -1;
         QDateTime lastModified;
-    };
-    struct ExternalSearchResult {
-        ExternalAccessStatus status = ExternalAccessStatus::ReadFailed;
-        QList<IndexedSourceSnapshot> items;
-        bool hasMore = false;
-    };
-    struct ExternalPlainTextResult {
-        ExternalAccessStatus status = ExternalAccessStatus::ReadFailed;
-        IndexedSourceSnapshot source;
-        QString text;
-        bool truncated = false;
-        qint64 sourcePayloadBytes = 0;
     };
     struct ExpiryTrimResult {
         QStringList removedPaths;
@@ -218,21 +206,15 @@ public:
 #ifdef MPASTE_BUILD_TESTS
     bool setKeywordSearchFileReadHookForTest(std::function<void()> hook);
 #endif
-    ExternalAccessStatus snapshotIndexedItem(
+    IndexedItemStatus snapshotIndexedItem(
         const QString &itemId, IndexedSourceSnapshot *snapshot) const;
     bool isIndexedSourceCurrent(const IndexedSourceSnapshot &snapshot) const;
-    quint64 requestExternalSearch(const QString &keyword, int limit);
-    quint64 requestExternalPlainText(const QString &itemId, qint64 maxUtf8Bytes);
-    quint64 requestRelatedPlainText(const QString &itemId, qint64 maxUtf8Bytes);
-    void cancelExternalRequest(quint64 token);
 
 signals:
     void itemsLoaded(const QList<QPair<QString, ClipboardItem>> &items);
     void pendingItemReady(const QString &expectedName, const ClipboardItem &item);
     void thumbnailReady(const QString &expectedName, const QPixmap &thumbnail);
     void keywordMatched(const QSet<QString> &matchedNames, quint64 token);
-    void externalSearchFinished(quint64 token, const ExternalSearchResult &result);
-    void externalPlainTextFinished(quint64 token, const ExternalPlainTextResult &result);
     void localPersistenceChanged();
     void totalItemCountChanged(int total);
     void pendingCountChanged(int pending);
@@ -244,7 +226,6 @@ private slots:
     void handleDeferredBatchRead(const QList<QPair<QString, QByteArray>> &batchPayloads);
 
 private:
-    quint64 requestPlainText(const QString &itemId, qint64 maxUtf8Bytes, bool checkRelatedPrivacy);
     QThread *startTrackedThread(const std::function<void()> &task);
     void startThumbnailTask(const std::function<void()> &task);
     void trackExclusiveThread(QThread *thread, QThread **slot);
@@ -300,8 +281,6 @@ private:
     QHash<QString, int> inFlightSavePaths_;
     QSet<QString> cancelledSavePaths_;
     QHash<QString, quint64> itemEditGenerations_;
-    quint64 externalRequestToken_ = 0;
-    QHash<quint64, std::shared_ptr<std::atomic_bool>> externalRequests_;
     // True when the item at filePath was deleted while this save was running.
     bool finishInFlightSave(const QString &filePath);
     QTimer *deferredSaveTimer_ = nullptr;

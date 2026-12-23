@@ -1,5 +1,5 @@
 // input: Window-independent application commands and the owned search model.
-// output: Resizable Quick surface with screen-bounded floating text previews, conservative selection pruning and guarded drafts.
+// output: Resizable Quick surface with persisted motion preferences, screen-bounded previews and guarded drafts.
 // pos: Optional Quick top-level surface.
 // update: Keep quick/README.md in sync.
 #pragma once
@@ -9,6 +9,7 @@
 #include <QRect>
 #include <QSortFilterProxyModel>
 #include <QAbstractItemModel>
+#include <QSet>
 #include <memory>
 #include "app/ClipboardApplication.h"
 #include "ClipboardQuickModel.h"
@@ -19,7 +20,9 @@ class QMimeData;
 class QScreen;
 class QThread;
 class QDialog;
+class QMenu;
 class QuickPanelAcrylicBackdrop;
+class HotkeyManager;
 class QuickPanelHost final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel* itemModel READ displayModel NOTIFY boardChanged)
@@ -27,11 +30,15 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(int pasteStackCount READ pasteStackCount NOTIFY pasteStackChanged)
     Q_PROPERTY(QVariantMap expandedPreview READ expandedPreview NOTIFY expandedPreviewChanged)
     Q_PROPERTY(QVariantMap ocrResult READ ocrResult NOTIFY ocrResultChanged)
-    Q_PROPERTY(QVariantMap writingResult READ writingResult NOTIFY writingResultChanged)
-    Q_PROPERTY(bool localRelatedItemsEnabled READ localRelatedItemsEnabled NOTIFY localWritingConfigurationChanged)
     Q_PROPERTY(bool linkActionPending READ linkActionPending NOTIFY linkActionPendingChanged)
     Q_PROPERTY(bool pasteStackCanUndo READ pasteStackCanUndo NOTIFY pasteStackChanged)
     Q_PROPERTY(bool pasteStackCollecting READ isPasteStackCollecting NOTIFY pasteStackCollectingChanged)
+    Q_PROPERTY(QVariantMap clipboardPreferences READ clipboardPreferences NOTIFY clipboardPreferencesChanged)
+    Q_PROPERTY(int stackTextMode READ stackTextMode WRITE setStackTextMode NOTIFY stackTextModeChanged)
+    Q_PROPERTY(QString captureStatus READ captureStatus NOTIFY captureStatusChanged)
+    Q_PROPERTY(bool capturePaused READ capturePaused NOTIFY captureStatusChanged)
+    Q_PROPERTY(bool historyOcrRunning READ historyOcrRunning NOTIFY historyOcrChanged)
+    Q_PROPERTY(QString historyOcrStatus READ historyOcrStatus NOTIFY historyOcrChanged)
     Q_PROPERTY(QStringList boardIds READ boardIds NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList navigationBoards READ navigationBoards NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList archivedBoards READ archivedBoards NOTIFY navigationBoardsChanged)
@@ -45,6 +52,10 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(int searchType READ searchType NOTIFY searchFiltersChanged)
     Q_PROPERTY(QString searchSourceApp READ searchSourceApp NOTIFY searchFiltersChanged)
     Q_PROPERTY(int searchPeriod READ searchPeriod NOTIFY searchFiltersChanged)
+    Q_PROPERTY(QStringList searchBoards READ searchBoards NOTIFY searchFiltersChanged)
+    Q_PROPERTY(QString searchStartDate READ searchStartDate NOTIFY searchFiltersChanged)
+    Q_PROPERTY(QString searchEndDate READ searchEndDate NOTIFY searchFiltersChanged)
+    Q_PROPERTY(QVariantList searchBoardOptions READ searchBoardOptions NOTIFY navigationBoardsChanged)
     Q_PROPERTY(QVariantList searchTypeOptions READ searchTypeOptions CONSTANT)
     Q_PROPERTY(QVariantList searchPeriodOptions READ searchPeriodOptions CONSTANT)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
@@ -52,9 +63,12 @@ class QuickPanelHost final : public QObject {
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(QVariantMap contrastPalette READ contrastPalette NOTIFY appearanceChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY motionPreferencesChanged)
+    Q_PROPERTY(bool systemMotionEnabled READ systemMotionEnabled NOTIFY motionPreferencesChanged)
+    Q_PROPERTY(int panelAnimationStyle READ panelAnimationStyle NOTIFY motionPreferencesChanged)
     Q_PROPERTY(bool presentationVisible READ presentationVisible NOTIFY presentationVisibilityChanged)
     Q_PROPERTY(bool nativeItemDragEnabled READ nativeItemDragEnabled CONSTANT)
-    Q_PROPERTY(int motionDuration READ motionDuration CONSTANT)
+    Q_PROPERTY(int motionDuration READ motionDuration NOTIFY motionPreferencesChanged)
+    Q_PROPERTY(bool interactionMotion READ interactionMotion NOTIFY motionPreferencesChanged)
     Q_PROPERTY(QString uiFontFamily READ uiFontFamily CONSTANT)
     Q_PROPERTY(QRect availableWorkArea READ availableWorkArea NOTIFY workAreaChanged)
 public:
@@ -71,12 +85,21 @@ public:
     QAbstractItemModel *pasteStackModel() const;
     QVariantMap expandedPreview() const;
     QVariantMap ocrResult() const { return ocrResult_; }
-    QVariantMap writingResult() const;
-    bool localRelatedItemsEnabled() const;
     bool linkActionPending() const { return linkActionPending_; }
     int pasteStackCount() const;
     bool pasteStackCanUndo() const;
     bool isPasteStackCollecting() const;
+    QVariantMap clipboardPreferences() const;
+    Q_INVOKABLE bool setClipboardPreferences(bool plain, bool control, bool automaticOcr, bool shortcuts);
+    Q_INVOKABLE QVariantMap clearClipboardHistory();
+    int stackTextMode() const { return stackTextMode_; }
+    void setStackTextMode(int mode);
+    QString captureStatus() const;
+    bool capturePaused() const;
+    Q_INVOKABLE bool pauseCaptureFor(int seconds);
+    bool historyOcrRunning() const;
+    QString historyOcrStatus() const;
+    Q_INVOKABLE bool toggleHistoryOcr();
     QString filterText() const { return filterText_; }
     bool globalSearchEnabled() const;
     bool searchFiltersActive() const;
@@ -84,6 +107,10 @@ public:
     int searchType() const;
     QString searchSourceApp() const;
     int searchPeriod() const;
+    QStringList searchBoards() const;
+    QString searchStartDate() const;
+    QString searchEndDate() const;
+    QVariantList searchBoardOptions() const;
     QVariantList searchTypeOptions() const;
     QVariantList searchPeriodOptions() const;
     QStringList boardIds() const;
@@ -99,10 +126,15 @@ public:
     bool loading() const { return loadingBoards_.value(selectedBoard_,false); }
     bool autoPasteEnabled() const;
     bool animationsEnabled() const;
+    bool systemMotionEnabled() const;
+    int panelAnimationStyle() const;
+    Q_INVOKABLE void setPanelAnimationStyle(int style);
+    Q_INVOKABLE bool setPanelMotion(int style, int duration, bool interactions);
+    bool interactionMotion() const;
     bool presentationVisible() const { return presentationVisible_; }
     bool nativeItemDragEnabled() const;
     std::unique_ptr<QMimeData> nativeItemDragMimeData(const QString &boardId, const QString &itemId) const;
-    int motionDuration() const { return kMotionDurationMs; }
+    int motionDuration() const;
     QString uiFontFamily() const { return uiFontFamily_; }
     QRect availableWorkArea() const;
     Q_INVOKABLE void selectBoard(const QString &);
@@ -110,6 +142,8 @@ public:
     Q_INVOKABLE void setGlobalSearchEnabled(bool enabled);
     Q_INVOKABLE void setSearchFilters(int type, const QString &sourceApp, int period);
     Q_INVOKABLE void clearSearchFilters();
+    Q_INVOKABLE void setSearchBoards(const QStringList &boardIds);
+    Q_INVOKABLE bool setCustomSearchDateRange(const QString &startDate, const QString &endDate);
     Q_INVOKABLE void clearSearchCriteria();
     Q_INVOKABLE QVariantList searchSourceOptions() const;
     Q_INVOKABLE void showPanel();
@@ -175,17 +209,14 @@ public:
     Q_INVOKABLE bool refreshItemOcr();
     Q_INVOKABLE bool copyOcrResult();
     Q_INVOKABLE void clearOcrResult();
-    Q_INVOKABLE bool requestItemRewrite(const QString &boardId, const QString &itemId);
-    Q_INVOKABLE bool requestRelatedItems(const QString &boardId, const QString &itemId);
-    Q_INVOKABLE int showRelatedItem(const QString &itemId);
-    Q_INVOKABLE void clearRelatedItems();
-    Q_INVOKABLE bool copyWritingResult();
-    Q_INVOKABLE void clearWritingResult();
-    Q_INVOKABLE void openLocalWritingSettings();
     Q_INVOKABLE void openHistoryRetentionSettings();
     Q_INVOKABLE bool saveBoardItemToFile(const QString &boardId, const QString &itemId);
     bool exportBoardItemToFile(const QString &boardId, const QString &itemId, const QString &filePath);
     void togglePanel();
+#ifdef MPASTE_BUILD_TESTS
+    Q_INVOKABLE void testPanelActivationChanged(bool active);
+    Q_INVOKABLE void testApplicationInactive(bool applicationActive);
+#endif
 signals:
     void boardChanged();
     void navigationBoardsChanged();
@@ -196,21 +227,25 @@ signals:
     void loadingChanged();
     void appearanceChanged();
     void motionPreferencesChanged();
+    void motionSettingsRequested();
+    void clipboardSettingsRequested();
+    void clipboardPreferencesChanged();
+    void floatingStackRequested();
+    void stackTextModeChanged();
+    void captureStatusChanged();
+    void historyOcrChanged();
     void workAreaChanged();
     void presentationVisibilityChanged();
     void pasteStackChanged();
     void pasteStackCollectingChanged();
     void expandedPreviewChanged();
     void ocrResultChanged();
-    void writingResultChanged();
-    void localWritingConfigurationChanged();
     void linkActionPendingChanged();
     void itemEditUndoChanged();
     void itemImageTransformStateChanged();
 protected:
     bool eventFilter(QObject *,QEvent *) override;
 private:
-    static constexpr int kMotionDurationMs=140;
     void setStatus(const QString &, StatusTone tone = StatusTone::Error);
     void invalidateLinkAction();
     bool boardMoveIndices(const QString &boardId,int direction,int *boardIndex,int *neighborIndex) const;
@@ -229,12 +264,21 @@ private:
     void bindScreen(QScreen *);
     void applyPanelGeometry();
     void schedulePanelMaskUpdate();
+    void handlePanelActivationChanged(bool active);
+    void handleApplicationStateChanged(Qt::ApplicationState state);
+    void scheduleInactiveHide();
+    void evaluateInactiveHide(quint64 capturedCycle, bool applicationActive);
     void updatePanelMask();
     QStringList itemIdsInDisplayOrder(const QStringList &itemIds) const;
     QList<QPair<QString, QString>> searchEntriesInDisplayOrder(const QVariantList &entries) const;
     bool pasteCombinedItems(const QList<ClipboardItem> &items);
     bool startStackPaste(QStringList entryIds);
+    bool configureStackShortcuts(bool enabled);
+    HotkeyManager *collectHotkey_ = nullptr;
+    HotkeyManager *nextHotkey_ = nullptr;
+    int stackTextMode_ = 0;
     bool canStartNativeDrag() const;
+    void scheduleDragExportCleanup();
     Qt::DropAction executeNativeCopyDrag(QObject *source, std::unique_ptr<QMimeData> mime);
     QPointer<ClipboardApplication> application_;
     std::shared_ptr<ClipboardImageCache> images_;
@@ -275,7 +319,6 @@ private:
     QString ocrImageToken_;
     QList<QMetaObject::Connection> ocrResultConnections_;
     quint64 ocrResultGeneration_ = 0;
-    quint64 writingResultGeneration_ = 0;
     quint64 linkActionGeneration_ = 0;
     bool linkActionPending_ = false;
     int preferredPanelHeight_ = 360;
@@ -287,6 +330,17 @@ private:
     quint32 targetThreadId_=0;
     bool publicationHide_=false;
     bool activatedThisShow_=false;
+#ifdef MPASTE_BUILD_TESTS
+    bool testActivationOverrideEnabled_=false;
+    bool testActivationOverride_=false;
+    bool testApplicationActivityOverrideEnabled_=false;
+    bool testApplicationActivityOverride_=false;
+#endif
+    bool trayContextMenuActive_=false;
+    QSet<QMenu *> trayVisibleMenus_;
+    bool trayMenuClosePending_=false;
+    quint64 trayMenuCloseCycle_=0;
+    quint64 trayMenuCloseGeneration_=0;
 #ifdef Q_OS_WIN
     bool panelMaskUpdateQueued_=false;
     bool panelSurfaceAvailable_=false;

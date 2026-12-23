@@ -16,6 +16,7 @@ Item {
         || search.preeditText.length > 0 || search.inputMethodComposing || filters.filtersActive
         || filters.globalSearchEnabled
     readonly property bool inputMethodComposing: search.inputMethodComposing
+    readonly property bool searchFocused: search.activeFocus
     readonly property bool selectionInputPending: search.inputMethodComposing || search.preeditText.length > 0
     readonly property string searchText: search.text
     readonly property bool searchFiltersPopupOpen: filters.popupOpen
@@ -24,6 +25,10 @@ Item {
     property var typeOptions: []
     property var sourceOptions: []
     property var periodOptions: []
+    property var boardOptions: []
+    property var searchBoards: []
+    property string searchStartDate: ""
+    property string searchEndDate: ""
     property int contentType: 0
     property string sourceApp: ""
     property int period: 0
@@ -48,15 +53,16 @@ Item {
     readonly property int textSize: compactToolbar ? tokens.bodySize : tokens.toolbarTextSize
     readonly property int boardDotSize: compactToolbar ? 9 : 11
     readonly property int trailingButtonCount: 1
+    readonly property real rowWidth: contentRow.width
     readonly property real selectedBoardButtonWidth: selectedBoardTitleMetrics.width
         + 2 * navigationButtonPadding + navigationButtonSpacing
         + (selectedBoardKind === "history" ? toolbar.iconSize : boardDotSize) + 2
     readonly property real searchMinimumWidth: searchExpanded
         ? Math.min(tokens.searchMaximumWidth, Math.max(toolbar.pillHeight,
-            toolbar.pillHeight + filters.trailingInset + 32
+            toolbar.pillHeight + filters.actionInset + 32
                 + (filters.activeTokenCount > 0 ? 34 : 0),
             filters.tokenStart + filters.focusedTokenWidth
-                + filters.trailingInset + filters.minimumQuerySpace))
+                + filters.actionInset + filters.minimumQuerySpace))
         : toolbar.pillHeight
     readonly property real searchWidth: searchExpanded
         ? Math.max(searchMinimumWidth, Math.min(tokens.searchMaximumWidth, width * 0.43,
@@ -70,12 +76,15 @@ Item {
     signal searchCommitted(string text)
     signal searchReturnRequested(string text)
     signal filtersChanged(int contentType, string sourceApp, int period)
+    signal boardFiltersChanged(var boardIds)
+    signal dateRangeChanged(string startDate, string endDate)
     signal clearSearchFiltersRequested()
     signal sourceOptionsRequested()
     signal globalSearchRequested(bool enabled)
     signal searchExpansionRequested()
     signal pasteRequested(bool plainText)
     signal moveToCards()
+    signal horizontalNavigateRequested(int delta, bool extendSelection)
     signal createBoardRequested()
     signal editBoardRequested(string boardId, point position)
     signal itemDropped(string sourceBoardId, string itemId, string targetBoardId)
@@ -83,6 +92,13 @@ Item {
 
     function forceSearchFocus() { search.forceActiveFocus() }
     function clearSearch() { search.clear(); searchCommitted(""); search.forceActiveFocus() }
+    function clearSearchForEscape() {
+        if (selectionInputPending || search.text.length === 0) return false
+        searchRequested = true
+        search.text = ""
+        forceSearchFocus()
+        return true
+    }
     function refreshSourceOptions() { sourceOptionsRequested() }
     function revealCurrentBoard() {
         // Deferred layout changes must not scroll back away from Tab focus.
@@ -125,7 +141,7 @@ Item {
             font.family: toolbar.tokens.uiFontFamily
             font.pixelSize: toolbar.textSize
             color: toolbar.tokens.ink
-            placeholderText: toolbar.searchExpanded ? qsTr("搜索已载入条目") : ""
+            placeholderText: toolbar.searchExpanded ? qsTr("输入关键词即时筛选") : ""
             placeholderTextColor: toolbar.tokens.muted
             selectByMouse: true
             focus: true
@@ -136,11 +152,12 @@ Item {
             cursorVisible: activeFocus && toolbar.searchExpanded
             hoverEnabled: true
             Accessible.name: qsTr("搜索剪贴板已载入条目")
-            background: Rectangle {
+            background: PanelMotion.Surface {
+                paletteTokens: toolbar.tokens
                 radius: height / 2
-                color: toolbar.tokens.highContrast || toolbar.searchExpanded
-                    ? toolbar.tokens.searchBackground : "transparent"
-                border.width: toolbar.tokens.highContrast
+                fillColor: toolbar.tokens.highContrast || toolbar.searchExpanded
+                    ? toolbar.tokens.searchBackground : search.hovered ? toolbar.tokens.toolbarHover : "transparent"
+                outlineWidth: toolbar.tokens.highContrast
                     ? (search.activeFocus ? 2 : search.hovered ? 1 : 0)
                     : search.activeFocus && (search.focusReason === Qt.TabFocusReason
                         || search.focusReason === Qt.BacktabFocusReason) ? 1 : 0
@@ -162,6 +179,10 @@ Item {
                 typeOptions: toolbar.typeOptions
                 sourceOptions: toolbar.sourceOptions
                 periodOptions: toolbar.periodOptions
+                boardOptions: toolbar.boardOptions
+                searchBoards: toolbar.searchBoards
+                startDate: toolbar.searchStartDate
+                endDate: toolbar.searchEndDate
                 contentType: toolbar.contentType
                 sourceApp: toolbar.sourceApp
                 period: toolbar.period
@@ -174,8 +195,15 @@ Item {
                 onFiltersChanged: function(type, app, periodValue) {
                     toolbar.filtersChanged(type, app, periodValue)
                 }
+                onBoardFiltersChanged: function(boardIds) { toolbar.boardFiltersChanged(boardIds) }
+                onDateRangeChanged: function(startDate, endDate) { toolbar.dateRangeChanged(startDate, endDate) }
                 onClearRequested: toolbar.clearSearchFiltersRequested()
                 onClearSearchRequested: toolbar.clearSearch()
+                onSuggestionAccepted: {
+                    toolbar.searchRequested = true
+                    search.clear()
+                    Qt.callLater(toolbar.forceSearchFocus)
+                }
                 onSourceOptionsRequested: toolbar.sourceOptionsRequested()
                 onGlobalSearchRequested: function(enabled) { toolbar.globalSearchRequested(enabled) }
                 onSearchExpansionRequested: toolbar.searchExpansionRequested()
@@ -186,7 +214,11 @@ Item {
             function commitSearch() {
                 if (!inputMethodComposing) toolbar.searchCommitted(text)
             }
-            onTextChanged: commitSearch()
+            onTextChanged: {
+                if (text.length && !inputMethodComposing && toolbar.searchFiltersAvailable && !toolbar.sourceOptions.length)
+                    toolbar.refreshSourceOptions()
+                commitSearch()
+            }
             onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(commitSearch)
             function acceptSearchKey(event) {
                 event.accepted = true
@@ -197,17 +229,32 @@ Item {
                 else
                     toolbar.pasteRequested((modifiers & Qt.ShiftModifier) !== 0)
             }
+            Keys.onEscapePressed: function(event) {
+                event.accepted = toolbar.clearSearchForEscape()
+            }
             Keys.onReturnPressed: function(event) { acceptSearchKey(event) }
             Keys.onEnterPressed: function(event) { acceptSearchKey(event) }
             Keys.onDownPressed: function(event) {
                 event.accepted = true
                 if (!inputMethodComposing) toolbar.moveToCards()
             }
+            function handleHorizontalKey(event, delta) {
+                const modifiers = event.modifiers & ~Qt.KeypadModifier
+                if (toolbar.searchExpanded || inputMethodComposing
+                    || (modifiers !== Qt.NoModifier && modifiers !== Qt.ShiftModifier)) {
+                    event.accepted = false
+                    return
+                }
+                event.accepted = true
+                toolbar.horizontalNavigateRequested(delta, (modifiers & Qt.ShiftModifier) !== 0)
+            }
+            Keys.onLeftPressed: function(event) { handleHorizontalKey(event, -1) }
+            Keys.onRightPressed: function(event) { handleHorizontalKey(event, 1) }
             Button {
                 id: clearSearch
                 objectName: "clearSearchButton"
                 anchors.right: parent.right
-                anchors.rightMargin: filters.actionSize + 4
+                anchors.rightMargin: filters.searchFiltersAvailable ? filters.actionSize + 4 : 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: 28
                 height: 28
@@ -223,12 +270,14 @@ Item {
                     opacity: clearSearch.enabled ? 1 : toolbar.tokens.disabledOpacity
                 }
                 padding: 5
-                background: Rectangle {
+                background: PanelMotion.Surface {
+                    paletteTokens: toolbar.tokens
+                    pressed: clearSearch.down
                     radius: height / 2
-                    color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                    fillColor: toolbar.tokens.highContrast ? toolbar.tokens.control
                         : clearSearch.down ? toolbar.tokens.toolbarPressed
                         : clearSearch.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                    border.width: toolbar.tokens.highContrast
+                    outlineWidth: toolbar.tokens.highContrast
                         ? (clearSearch.down || clearSearch.activeFocus ? 2 : clearSearch.hovered ? 1 : 0)
                         : clearSearch.visualFocus ? 1 : 0
                     border.color: toolbar.tokens.accent
@@ -264,6 +313,7 @@ Item {
                 objectName: "boardButton:" + modelData.boardId
                 width: Math.min(implicitWidth, toolbar.availableNavigationWidth)
                 height: toolbar.pillHeight
+                readonly property bool showMarker: modelData.kind === "board" || implicitWidth <= width
                 leftPadding: toolbar.navigationButtonPadding
                 rightPadding: toolbar.navigationButtonPadding
                 topPadding: 0
@@ -278,41 +328,37 @@ Item {
                 hoverEnabled: true
                 text: modelData.title
                 Accessible.name: text
-                ToolTip {
+                PanelMotion.Hint {
                     id: boardTip
-                    visible: boardButton.hovered
+                    objectName: "boardTip"
+                    paletteTokens: toolbar.tokens
+                    requested: boardButton.hovered && !boardButton.down
                     delay: 600
                     text: boardButton.text
-                    font.family: toolbar.tokens.uiFontFamily
-                    contentItem: Text {
-                        text: boardTip.text
-                        textFormat: Text.PlainText
-                        font: boardTip.font
-                        wrapMode: Text.Wrap
-                        color: boardTip.palette.toolTipText
-                    }
                 }
                 contentItem: Row {
                     spacing: boardButton.spacing
                     opacity: boardButton.enabled ? 1 : toolbar.tokens.disabledOpacity
                     PanelIcon {
-                        visible: boardButton.modelData.kind === "history"
+                        visible: boardButton.showMarker && boardButton.modelData.kind === "history"
                         anchors.verticalCenter: parent.verticalCenter
                         size: toolbar.iconSize
                         color: toolbar.tokens.ink
                         name: "history"
                     }
                     Rectangle {
-                        visible: boardButton.modelData.kind !== "history"
+                        visible: boardButton.showMarker && boardButton.modelData.kind !== "history"
                         anchors.verticalCenter: parent.verticalCenter
                         width: toolbar.boardDotSize; height: toolbar.boardDotSize; radius: width / 2
                         color: boardButton.modelData.color
                     }
                     Text {
                         id: boardTitle
-                        width: Math.max(0, boardButton.availableWidth - (boardButton.modelData.kind === "history"
-                            ? toolbar.iconSize : toolbar.boardDotSize) - boardButton.spacing)
+                        width: boardButton.showMarker ? Math.max(0, boardButton.availableWidth
+                            - (boardButton.modelData.kind === "history" ? toolbar.iconSize : toolbar.boardDotSize)
+                            - boardButton.spacing) : boardButton.availableWidth
                         anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: boardButton.showMarker ? Text.AlignLeft : Text.AlignHCenter
                         text: boardButton.text
                         textFormat: Text.PlainText
                         font.family: toolbar.tokens.uiFontFamily
@@ -327,15 +373,17 @@ Item {
                 // truncated at the compact navigation boundary.
                 implicitWidth: boardTitle.implicitWidth + leftPadding + rightPadding + spacing
                     + (modelData.kind === "history" ? toolbar.iconSize : toolbar.boardDotSize) + 2
-                background: Rectangle {
+                background: PanelMotion.Surface {
                     objectName: "boardButtonBackground:" + boardButton.modelData.boardId
+                    paletteTokens: toolbar.tokens
+                    pressed: boardButton.down
                     radius: height / 2
-                    color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                    fillColor: toolbar.tokens.highContrast ? toolbar.tokens.control
                         : boardButton.dropTargeted ? toolbar.tokens.navigationSelected
                         : boardButton.down ? toolbar.tokens.toolbarPressed
                         : boardButton.checked ? toolbar.tokens.navigationSelected
                         : boardButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                    border.width: toolbar.tokens.highContrast
+                    outlineWidth: toolbar.tokens.highContrast
                         ? (boardButton.dropTargeted || boardButton.down || boardButton.checked
                             || boardButton.activeFocus ? 2 : boardButton.hovered ? 1 : 0)
                         : boardButton.dropTargeted ? 2 : boardButton.visualFocus ? 1 : 0
@@ -396,11 +444,12 @@ Item {
             hoverEnabled: true
             padding: (width - toolbar.iconSize) / 2
             Accessible.name: qsTr("新建看板")
-            ToolTip {
-                visible: createButton.hovered
+            PanelMotion.Hint {
+                objectName: "createBoardTip"
+                paletteTokens: toolbar.tokens
+                requested: createButton.hovered && !createButton.down
                 delay: 600
                 text: qsTr("新建看板")
-                font.family: toolbar.tokens.uiFontFamily
             }
             contentItem: Text {
                 text: "+"
@@ -410,12 +459,14 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
-            background: Rectangle {
+            background: PanelMotion.Surface {
+                paletteTokens: toolbar.tokens
+                pressed: createButton.down
                 radius: height / 2
-                color: toolbar.tokens.highContrast ? toolbar.tokens.control
+                fillColor: toolbar.tokens.highContrast ? toolbar.tokens.control
                     : createButton.down ? toolbar.tokens.toolbarPressed
                     : createButton.hovered ? toolbar.tokens.toolbarHover : "transparent"
-                border.width: toolbar.tokens.highContrast
+                outlineWidth: toolbar.tokens.highContrast
                     ? (createButton.down || createButton.activeFocus ? 2 : createButton.hovered ? 1 : 0)
                     : createButton.visualFocus ? 1 : 0
                 border.color: toolbar.tokens.accent

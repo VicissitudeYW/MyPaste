@@ -7,6 +7,10 @@ update: 修改本目录文件时，同步更新本 README。
 
 # utils
 
+`MPasteSettings` 分别保存粘贴偏好、数字键修饰键、队列快捷键、自动 OCR 和暂停保护。更改剪贴板选项不会写入网络预览设置。`OcrService` 的 `localOnly` 请求跳过远程后端和相关凭据。`ClipboardBoardService` 的索引元数据标明是否已有可搜索识别文本。Windows `HotkeyManager` 为每个注册分配独立编号并过滤自动重复。
+
+`RuntimeProfile` 在解析参数时拒绝退役的写作和 MCP 测试模式，避免旧脚本误入日常启动流程。旧设置留在原处，便于回滚。
+
 Windows 采集来源图标时，`PlatformRelated` 比较窗口消息、窗口类与来源 EXE 选定主图标组内的最大原生帧，并保留面积最大的候选。主组按 `IDR_MAINFRAME`、资源 ID 1、资源 ID 2、其他首个有效组的顺序选择；无法读取资源时回退到系统图标提取。窗口和窗口类只出借句柄；采集方复制像素，只有从可执行文件创建或提取的图标才由采集方释放。没有来源窗口或没有可用图标时返回空，由界面显示回退图案。
 
 `CopySoundPlayer.*` 与 `SyncWatcher.*` 是由共享 `ClipboardApplication` 拥有的系统服务：分别负责受设置约束的声音播放、带去抖与内部写入代次检测的本地目录监听。它们已从 widget/ 迁入本目录，行为与所有权保持不变。
@@ -26,8 +30,6 @@ P12c 的 `ClipboardBoardService::trimExpiredItemsChecked` 返回实际删除、�
 `filteredItemIndex(name, type, keyword, matchedNames)` 按稳定名称返回当前筛选结果中的零基位置，缺失或不匹配时返回 -1。它与 `filteredItemCount`、`loadFilteredIndexedSlice` 复用同一匹配规则，线性遍历现有完整轻索引，不读取磁盘或物化 MIME。Widgets 在部分过期清理成功后用此坐标定位仍存在的选中项页面。
 
 初始扫描的门禁从 worker 派发持续到整个 GUI 回调结束，raw 读取还覆盖排队回调、未解析缓冲及同步装载信号重入。保存队列或 in-flight 保存中的候选暂缓到下一次正常采集清理机会。仅成功批次更新一次计数和持久化通知，pending 数量变化时通知一次。测试构建的 `waitForHistoryReadWorkersForTest` 同时要求隔离测试 profile 和 offscreen，在 5 秒总预算内仅等待 worker 计算，保留尚未应用的 GUI 回调供契约检查。普通显式删除与取消收藏的删除失败一致性见上述 P12d 实施说明。
-
-`LocalMcpCredentialStore.h/.cpp` 提供应用与独立 bridge 共用的凭据路径、IPC 名和原子存储。日常记录位于 GenericConfigLocation/MyPaste/mcp，隔离记录位于 profile/mcp，均独立于历史保存目录。Windows 使用当前用户 DPAPI 与私有可继承 DACL，两个目标链接 crypt32、advapi32。其他平台使用当前用户所有权及 0700/0600 权限。损坏、保护失败或超过 1 MiB 的记录返回错误。
 
 P02 将首次剪贴板快照纳入共享 application 的单次启动生命周期；`ClipboardMonitor::primeCurrentClipboard` 与既有连接/断开方法一样可替换。默认平台采集、敏感过滤和 RuntimeProfile 系统许可检查不变，隔离回归以独占 monitor 替身提供合成初始内容。
 
@@ -61,7 +63,8 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 
 - `ClipboardMonitor.h` / `ClipboardMonitor.cpp`：系统剪贴板监听与采集逻辑。`isPrivateCopy` 在读取或记录日志之前拦下不该进历史的复制：密码管理器的“敏感”标记（`x-kde-passwordManagerHint=secret`；Windows 上还有 `ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore` 和值为 0 的 `CanIncludeInClipboardHistory`），以及忽略列表里的来源应用。
 - `HotKeyManager.h` / `HotKeyManager.cpp`：全局快捷键注册与管理；Windows 将 Qt 键值映射为虚拟键码，F1–F24 和常见导航键显式映射，其他可打印字符按当前键盘布局解析，不支持的键拒绝注册。
-- `MPasteSettings.h` / `MPasteSettings.cpp`：运行配置、持久化设置与默认值管理；Windows 新配置默认使用 `Win+Alt+V`，升级时仅将旧默认 `Ctrl+Win+Shift+V` 自动迁移；其他平台保留 `Alt+Q`。用户自定义值保持原样。`privacy/skipSensitive`（默认开）与 `privacy/ignoredApps`（默认预填 Bitwarden、KeePassXC、KeePass、1Password，按来源应用名不区分大小写匹配）；`privacy/excludeFromCapture`（默认关）控制 Windows 窗口捕获排除。`localWriting/enabled` 默认关闭，`localWriting/enginePath` 与 `localWriting/modelPath` 保存用户选择的本地引擎和模型绝对路径，配置校验与应用由共享 `LocalWritingService` 处理。
+- `MPasteSettings.h` / `MPasteSettings.cpp` 管理运行配置与持久化。Quick 使用 `main/panelAnimationStyle`（关闭、淡入淡出、轻滑、缩放，默认淡入淡出）、`main/panelAnimationDuration`（120/180/260 ms，默认 180）及 `main/panelInteractionMotion`（默认开启）。`setPanelMotion` 校验参数，仅写入这三项，确认同步成功再更新内存。关闭面板动画会一并停用交互动画，保留独立开关的偏好。
+- Windows 新配置默认使用 `Win+Alt+V`，升级时仅将旧默认 `Ctrl+Win+Shift+V` 自动迁移。其他平台保留 `Alt+Q`。用户自定义值保持原样。`privacy/skipSensitive` 默认开启，`privacy/ignoredApps` 默认预填 Bitwarden、KeePassXC、KeePass、1Password，按来源应用名不区分大小写匹配。`privacy/excludeFromCapture` 默认关闭，控制 Windows 窗口捕获排除。历史版本的 `localWriting/*` 配置键会被忽略并保留在用户配置文件中。
 - `WindowCaptureExclusion.h` / `WindowCaptureExclusion.cpp`：跟踪顶层 Qt 窗口的原生句柄，并为 Quick Acrylic 等应用自管 HWND 提供同一捕获排除策略。
 - `ThemeManager.h` / `ThemeManager.cpp`：统一管理应用主题切换、调色板更新与 QSS token 替换。
 - `IconResolver.h` / `IconResolver.cpp`：解析亮色 / 暗色图标资源并提供主题化图标。
@@ -77,7 +80,7 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 ## 维护约定
 
 - `ClipboardBoardService::saveItemChecked` 和 `updateMetadataChecked` 为显式编辑返回持久化结果，原子提交失败时保留旧文件。条目仍有后台或延迟保存时拒绝编辑并允许稍后重试。异步缩略图回补会核对条目编辑代次，避免在正文编辑后恢复旧预览。
-- `ClipboardBoardService` 的 external search/plain 请求使用独立 token、共享原子取消标记和 tracked worker，覆盖未分页索引，完成最早在下一轮 GUI event loop 发出。结果回送前复核唯一 name、索引 path/fingerprint/MIME offset/元信息和文件 stat，原有 UI keyword worker 保持独立。此来源快照检测服务已观察的变更及可见 stat 变化，绕过服务且保留同 stat 的外部改写仍有竞态窗口。取消、析构及失效请求丢弃晚结果。
+- `ClipboardBoardService` 为重命名提供索引快照，复核唯一 name、索引 path/fingerprint/MIME offset/元信息和文件 stat。此来源快照检测服务已观察的变更及可见 stat 变化，绕过服务且保留同 stat 的外部改写仍有竞态窗口。界面关键词搜索继续由独立 worker 扫描未分页索引。
 - 修改平台相关逻辑时，同时检查 Windows / Linux 的行为是否一致。
 - 新增设置项时，同时补齐默认值、读写路径和界面联动。
 - 若本目录结构或职责发生变化，请同步更新本 README。
@@ -146,11 +149,8 @@ P01 增加 `RuntimeProfile`：应用初始化前解析 `--test-profile <绝对�
 - `OcrModelDownloader`：Linux 设置里“识别模型”选“精确”时，把 PP-OCRv6 small（检测 9.9 MB + 识别 21.2 MB，modelscope.cn）下载到 `~/.local/share/MPaste/ocr-models/`：逐个文件写到 `.part`，边下边算 SHA-256，校验通过才改名；取消或失败不留半截文件，已下完的文件下次跳过。`OcrService::modelFiles()` 记录文件名、地址、哈希与大小，`isModelDownloaded()` 按大小判断是否齐全；没下齐时识别仍用内置的 tiny。
 
 
-P17b 由 `MPasteSettings` 独立保存 `localWriting/relatedEnabled`，默认关闭。`configureLocalWriting` 同时 sync 写作开关、相关查找开关、引擎与模型路径，保存失败返回错误并保持旧内存值，对已写设置执行尽力回退。`privacySettingsChanged` 和 `localWritingConfigurationChanged` 在 setter 变化时立即通知，调用方据此取消待处理推理。原 `LocalWritingService::configure` API 保留当前相关查找授权。
 
-共享 `LocalWritingService` 的相关提示要求模型逐项判断候选与来源是否围绕同一具体主题、任务、事件或实体并提供直接相关上下文，排除跨主题及仅有泛化活动联系的候选，按实际合格数返回 0–3 项。system 内提供护照续期与自行车维修的短输入/输出示例，演示单项匹配及空结果。示例共用既有 2560-token 提示预算，较大输入仍按原机制裁减候选。
-
-`ClipboardBoardService::IndexedItemMeta` 携带已有 v7 `sourceApp`，所有索引均通过同一 builder 生成，完整来源快照判等包含来源应用。v4–v6 缺省为空，磁盘格式未变。`requestRelatedPlainText` 复用现有受跟踪 worker、取消 token 及 `externalPlainTextFinished`，调用相关查找专用完整 MIME 隐私 reader，普通文本接口保留原行为。主线程拥有索引与模型，worker 持有值快照及取消标志。
+`ClipboardBoardService::IndexedItemMeta` 携带已有 v7 `sourceApp`，所有索引均通过同一 builder 生成，完整来源快照判等包含来源应用。v4–v6 缺省为空，磁盘格式未变。
 
 ## P13d1 历史保留设置
 

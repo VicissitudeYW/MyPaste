@@ -1,5 +1,5 @@
 ﻿// input: 依赖对应头文件、Qt Widgets/布局、设置对象与自定义开关组件。
-// output: 独立设置侧栏、蓝白选中导航、分级标题与隐私页参考原型，保留键盘焦点、完整快捷键宽度、工作区滚动适配与既有设置入口。
+// output: 独立设置侧栏、自适应卡片风格预览、矢量关闭按钮与工作区滚动适配。
 // pos: widget 层中的 MPasteSettingsWidget 实现文件。
 // update: 修改本文件时，同步更新文件头注释与 `widget/README.md`。
 // note: Settings surfaces follow the official sidebar and grouped-row reference within the existing six-page window.
@@ -33,6 +33,7 @@
 #include <QLinearGradient>
 #include <QGridLayout>
 #include <QApplication>
+#include <tuple>
 #include <QDir>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -631,16 +632,18 @@ QWidget *MPasteSettingsWidget::makeSegmentFor(QComboBox *combo, QWidget *parent)
 
 QWidget *MPasteSettingsWidget::makeCardStyleChoices(QWidget *parent) {
     auto *row = new QWidget(parent);
-    // Three to a row.
     auto *layout = new QGridLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
+    cardStyleLayout_ = layout;
+    cardStyleButtons_.clear();
+    cardStyleColumns_ = 0;
     auto *group = new QButtonGroup(row);
     group->setExclusive(true);
     const qreal dpr = devicePixelRatioF();
     // A miniature of each style: Still a neutral card, Aurora a coloured corner
     // light, Poster a cover with letters that run off its corner. Drawn at
-    // 220 x 72 and shown smaller, so three sit side by side.
+    // 220 x 72 and shown smaller; fitToScreen() picks 3 or 2 columns by measured width.
     const qreal shrink = 0.75;
     const QSize shown(qRound(220 * shrink), qRound(72 * shrink));
     auto miniature = [dpr, shrink, shown](MPasteSettings::CardStyle style) {
@@ -773,8 +776,9 @@ QWidget *MPasteSettingsWidget::makeCardStyleChoices(QWidget *parent) {
                         + uiText(styles[i].note, styles[i].zhNote));
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         group->addButton(button, cardStyleCombo_->findData(static_cast<int>(styles[i].style)));
-        layout->addWidget(button, i / 3, i % 3);
+        cardStyleButtons_.append(button);
     }
+    updateCardStyleColumns(3);
     if (auto *current = group->button(cardStyleCombo_->currentIndex())) {
         current->setChecked(true);
     }
@@ -785,6 +789,30 @@ QWidget *MPasteSettingsWidget::makeCardStyleChoices(QWidget *parent) {
         }
     });
     return row;
+}
+
+void MPasteSettingsWidget::updateCardStyleColumns(int columns)
+{
+    const int clamped = columns <= 2 ? 2 : 3;
+    if (!cardStyleLayout_ || cardStyleButtons_.isEmpty() || cardStyleColumns_ == clamped) {
+        return;
+    }
+    for (QToolButton *button : cardStyleButtons_) {
+        cardStyleLayout_->removeWidget(button);
+    }
+    for (int i = 0; i < cardStyleButtons_.size(); ++i) {
+        cardStyleLayout_->addWidget(cardStyleButtons_.at(i), i / clamped, i % clamped);
+    }
+    cardStyleColumns_ = clamped;
+    cardStyleLayout_->invalidate();
+    cardStyleLayout_->activate();
+    for (QWidget *w = cardStyleLayout_->parentWidget(); w && w != this; w = w->parentWidget()) {
+        w->updateGeometry();
+        if (QLayout *l = w->layout()) {
+            l->invalidate();
+            l->activate();
+        }
+    }
 }
 
 MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
@@ -829,13 +857,9 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         titleLabel->setFont(f);
         titleLabel->hide();   // the sidebar carries the title
         tb->addStretch();
-        auto *closeBtn = new QToolButton(titleBar);
-        closeBtn->setText(QStringLiteral("\u00D7"));
+        auto *closeBtn = new AuroraChrome::CloseButton(titleBar, uiText("Close", QStringLiteral("关闭")));
         closeBtn->setFocusPolicy(Qt::NoFocus);
-        closeBtn->setCursor(Qt::PointingHandCursor);
-        closeBtn->setText(QStringLiteral("\u2715"));
         closeBtn->setFixedSize(32, 32);
-        closeBtn->setObjectName(QStringLiteral("auroraClose"));
         connect(closeBtn, &QToolButton::clicked, this, &QDialog::close);
         tb->addWidget(closeBtn);
         ui->mainLayout->insertWidget(0, titleBar);
@@ -1282,14 +1306,6 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             card->setObjectName(QStringLiteral("privacyAppsCard"));
             pLayout->addWidget(card);
         }
-        auto *mcpButton = new QPushButton(tr("Manage local MCP access"), privacyPage);
-        mcpButton->setObjectName(QStringLiteral("openLocalMcpSettings"));
-        connect(mcpButton, &QPushButton::clicked, this, &MPasteSettingsWidget::localMcpRequested);
-        pLayout->addWidget(mcpButton);
-        auto *writingButton = new QPushButton(tr("Local writing settings"), privacyPage);
-        writingButton->setObjectName(QStringLiteral("openLocalWritingSettings"));
-        connect(writingButton, &QPushButton::clicked, this, &MPasteSettingsWidget::localWritingRequested);
-        pLayout->addWidget(writingButton);
         pLayout->addStretch();
         stack->addWidget(privacyPage);
 
@@ -1670,8 +1686,6 @@ void MPasteSettingsWidget::fitToScreen()
             ui->shortcutEdit->setMinimumWidth(requiredWidth);
         }
     }
-    ui->mainLayout->activate();
-    const QSize contentHint = ui->generalCard->sizeHint().expandedTo(ui->generalCard->minimumSizeHint());
     const QMargins margins = ui->mainLayout->contentsMargins();
     const int chromeWidth = margins.left() + margins.right();
     const int chromeHeight = titleBar_->height() + margins.top() + margins.bottom()
@@ -1679,14 +1693,39 @@ void MPasteSettingsWidget::fitToScreen()
     setMinimumHeight(chromeHeight);
 
     const QSize frameExtra = frameGeometry().size() - size();
-    const QRect available = targetScreen ? targetScreen->availableGeometry() : QRect();
-    const int widthLimit = targetScreen ? qMax(1, available.width() - frameExtra.width())
-                                       : QWIDGETSIZE_MAX;
-    const int heightLimit = targetScreen ? qMax(chromeHeight, available.height() - frameExtra.height())
+    QRect available = targetScreen ? targetScreen->availableGeometry() : QRect();
+#ifdef MPASTE_BUILD_TESTS
+    const bool hasAvailableOverride = !testAvailableGeometry_.isEmpty();
+    if (hasAvailableOverride) {
+        available = testAvailableGeometry_;
+    }
+#else
+    const bool hasAvailableOverride = false;
+#endif
+    const bool hasAvailable = hasAvailableOverride || targetScreen != nullptr;
+    const int widthLimit = hasAvailable ? qMax(1, available.width() - frameExtra.width())
+                                        : QWIDGETSIZE_MAX;
+    const int heightLimit = hasAvailable ? qMax(chromeHeight, available.height() - frameExtra.height())
                                          : QWIDGETSIZE_MAX;
+    auto measureContent = [&]() {
+        if (QLayout *cardLayout = ui->generalCard->layout()) {
+            cardLayout->invalidate();
+            cardLayout->activate();
+        }
+        ui->mainLayout->invalidate();
+        ui->mainLayout->activate();
+        const QSize hint = ui->generalCard->sizeHint().expandedTo(ui->generalCard->minimumSizeHint());
+        const int sbWidth = hint.height() + chromeHeight > heightLimit
+                            ? contentScroll_->verticalScrollBar()->sizeHint().width() : 0;
+        return std::pair<QSize, int>{hint, sbWidth};
+    };
+    updateCardStyleColumns(3);
+    auto [contentHint, scrollBarWidth] = measureContent();
+    if (contentHint.width() + chromeWidth + scrollBarWidth > widthLimit) {
+        updateCardStyleColumns(2);
+        std::tie(contentHint, scrollBarWidth) = measureContent();
+    }
     int contentHeight = contentHint.height();
-    const int scrollBarWidth = contentHeight + chromeHeight > heightLimit
-                               ? contentScroll_->verticalScrollBar()->sizeHint().width() : 0;
     const int fittedWidth = qMin(contentHint.width() + chromeWidth + scrollBarWidth, widthLimit);
     const int contentWidth = qMax(ui->generalCard->minimumSizeHint().width(),
                                   fittedWidth - chromeWidth - scrollBarWidth);
@@ -1697,7 +1736,7 @@ void MPasteSettingsWidget::fitToScreen()
     setMaximumHeight(heightLimit);
     // QScrollArea caps its sizeHint, so derive the natural size from its content.
     resize(fittedWidth, qBound(chromeHeight, contentHeight + chromeHeight, heightLimit));
-    if (!targetScreen) {
+    if (!hasAvailable) {
         return;
     }
 
@@ -1711,6 +1750,14 @@ void MPasteSettingsWidget::fitToScreen()
         move(pos() + offset);
     }
 }
+
+#ifdef MPASTE_BUILD_TESTS
+void MPasteSettingsWidget::setTestAvailableGeometry(const QRect &geometry)
+{
+    testAvailableGeometry_ = geometry;
+    fitToScreen();
+}
+#endif
 
 void MPasteSettingsWidget::loadSettings()
 {

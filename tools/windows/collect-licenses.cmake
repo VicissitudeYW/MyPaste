@@ -1,5 +1,5 @@
 # input: Absolute package/source roots, checked-in QtBase, QtDeclarative and QtSvg originals with module provenance and local toolchain roots.
-# output: Original materials, provenance, THIRD_PARTY_NOTICES.md and partial-status/hash indexes in the package.
+# output: Legacy helper exclusion, original materials, provenance and package hash indexes.
 # pos: Windows package target material collection immediately before ZIP creation.
 # update: When changing this script, update tools/windows/README.md and root readme.md.
 cmake_minimum_required(VERSION 3.16)
@@ -130,6 +130,9 @@ endforeach()
 # Validate all existing package entries before the first package write. Unknown
 # old material files remain in place for the packaging verifier to reject.
 _mpaste_list_plain_files("${MPASTE_PACKAGE_DIR}" "" _package_files)
+if(EXISTS "${MPASTE_PACKAGE_DIR}/MPasteMcpBridge.exe")
+    message(FATAL_ERROR "Legacy MPasteMcpBridge.exe is present in the package. Use a fresh build directory.")
+endif()
 foreach(_generated licenses/STATUS.md licenses/materials.tsv licenses/payload-sha256.tsv THIRD_PARTY_NOTICES.md)
     _mpaste_assert_output_file("${_generated}")
 endforeach()

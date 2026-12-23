@@ -563,6 +563,13 @@ Rectangle {
                 }
             }
             TapHandler {
+                enabled: card.selectionEnabled
+                acceptedButtons: Qt.LeftButton
+                acceptedModifiers: Qt.NoModifier
+                onTapped: if (tapCount === 1) card.chosen()
+                onDoubleTapped: card.activated()
+            }
+            TapHandler {
                 enabled: card.selectionEnabled && card.supportsMultiSelect
                 acceptedButtons: Qt.LeftButton
                 acceptedModifiers: Qt.ControlModifier
@@ -748,23 +755,14 @@ Rectangle {
         z: 2
         spacing: 8
 
-        ToolTip {
-            id: sourceTooltip
+        PanelMotion.Hint {
             objectName: "cardSourceTooltip"
-            visible: headerHover.hovered && !cardDragHandler.active
+            paletteTokens: card.tokens
+            requested: headerHover.hovered && !cardDragHandler.active
                 && (card.sourceDescription.length > 0 || card.nativeDragEnabled)
             delay: 600
             text: card.sourceDescription + (card.nativeDragEnabled
                 ? (card.sourceDescription.length > 0 ? "\n" : "") + qsTr("拖动卡片标题到其他应用") : "")
-            font.family: card.tokens.uiFontFamily
-            contentItem: Text {
-                objectName: "cardSourceTooltipText"
-                text: sourceTooltip.text
-                textFormat: Text.PlainText
-                font: sourceTooltip.font
-                color: sourceTooltip.palette.toolTipText
-                wrapMode: Text.Wrap
-            }
         }
         HoverHandler {
             id: headerHover
@@ -967,10 +965,19 @@ Rectangle {
         }
     }
     TapHandler {
+        enabled: card.selectionEnabled
         acceptedButtons: Qt.LeftButton
         acceptedModifiers: Qt.NoModifier
-        onTapped: card.chosen()
-        onDoubleTapped: card.activated()
+        onTapped: function(eventPoint) {
+            if (viewport.contains(viewport.mapFromItem(card, eventPoint.position)))
+                return
+            if (tapCount === 1) card.chosen()
+        }
+        onDoubleTapped: function(eventPoint) {
+            if (viewport.contains(viewport.mapFromItem(card, eventPoint.position)))
+                return
+            card.activated()
+        }
     }
     TapHandler {
         enabled: card.selectionEnabled && card.supportsMultiSelect

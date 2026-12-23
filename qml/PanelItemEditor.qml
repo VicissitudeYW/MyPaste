@@ -6,8 +6,11 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Dialog {
+PanelMotion.AnimatedDialog {
     id: editor
+    motionEnabled: editor.tokens.motionEnabled
+    font.family: editor.tokens.uiFontFamily
+    font.pixelSize: editor.tokens.bodySize
     objectName: "itemEditorDialog"
     required property var host
     required property var tokens
@@ -30,6 +33,7 @@ Dialog {
     readonly property bool richTextEditing: operation === "richText"
     readonly property bool compact: resolvedPopupHeight < (renaming ? 128 : 240)
     readonly property bool pasteReferenceStyle: tokens.lightReferenceLayout && !compact
+    readonly property bool editorBodyReferenceStyle: pasteReferenceStyle && !renaming
     readonly property color bubbleSurface: richTextEditing && pasteReferenceStyle
         ? tokens.richTextEditorBubble : tokens.floatingSurface
     readonly property color bubbleBorder: richTextEditing && pasteReferenceStyle
@@ -246,6 +250,7 @@ Dialog {
             spacing: editor.resolvedPopupWidth < 290 ? 4 : 8
             Button {
                 id: cancelButton
+                hoverEnabled: true
                 objectName: "cancelItemEditorButton"
                 text: qsTr("取消")
                 implicitWidth: editor.resolvedPopupWidth < 290 ? 48 : 68
@@ -260,12 +265,14 @@ Dialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                background: Rectangle {
+                background: PanelMotion.Surface {
+                    paletteTokens: editor.tokens
+                    pressed: cancelButton.down
                     radius: height / 2
-                    color: cancelButton.down ? editor.tokens.toolbarPressed
+                    fillColor: cancelButton.down ? editor.tokens.toolbarPressed
                         : cancelButton.hovered ? editor.tokens.toolbarHover
                         : editor.tokens.navigationSelected
-                    border.width: cancelButton.visualFocus ? 2 : 0
+                    outlineWidth: cancelButton.visualFocus ? 2 : 0
                     border.color: editor.tokens.accent
                 }
                 // Handle the draft cycle before KeyNavigation's automatic reverse links.
@@ -319,6 +326,7 @@ Dialog {
                         ]
                         ToolButton {
                             id: formatButton
+                            hoverEnabled: true
                             required property var modelData
                             required property int index
                             objectName: modelData.name
@@ -336,26 +344,37 @@ Dialog {
                             font.underline: modelData.attribute === "underline"
                             font.strikeout: modelData.attribute === "strikeout"
                             Accessible.name: modelData.label
-                            ToolTip.visible: hovered
-                            ToolTip.text: modelData.label
+                            PanelMotion.Hint {
+                                objectName: formatButton.objectName + "Tip"
+                                paletteTokens: editor.tokens
+                                requested: formatButton.hovered && !formatButton.down
+                                text: formatButton.modelData.label
+                            }
                             contentItem: Text {
                                 text: formatButton.text
                                 font: formatButton.font
-                                color: formatButton.checked ? editor.tokens.accent : editor.tokens.ink
+                                color: labelTint.value
+                                PanelMotion.Tint {
+                                    id: labelTint
+                                    motionEnabled: editor.tokens.motionEnabled
+                                    destination: formatButton.checked ? editor.tokens.accent : editor.tokens.ink
+                                }
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            background: Rectangle {
+                            background: PanelMotion.Surface {
+                                paletteTokens: editor.tokens
+                                pressed: formatButton.down
                                 readonly property bool referenceStyle: editor.tokens.lightReferenceLayout
                                     && !editor.compact
                                 width: referenceStyle ? Math.min(parent.width, parent.height) : parent.width
                                 height: referenceStyle ? Math.min(parent.width, parent.height) : parent.height
                                 anchors.centerIn: parent
-                                color: formatButton.down || (!referenceStyle && formatButton.checked)
+                                fillColor: formatButton.down || (!referenceStyle && formatButton.checked)
                                     ? editor.tokens.toolbarPressed
                                     : formatButton.hovered ? editor.tokens.toolbarHover : "transparent"
                                 radius: referenceStyle ? width / 2 : 7
-                                border.width: formatButton.visualFocus ? 2 : 0
+                                outlineWidth: formatButton.visualFocus ? 2 : 0
                                 border.color: editor.tokens.accent
                             }
                             KeyNavigation.priority: KeyNavigation.BeforeItem
@@ -374,6 +393,7 @@ Dialog {
             }
             Button {
                 id: saveButton
+                hoverEnabled: true
                 objectName: "saveItemEditorButton"
                 text: editor.operation === "create" ? qsTr("创建") : qsTr("保存")
                 implicitWidth: editor.resolvedPopupWidth < 290 ? 48 : 68
@@ -390,10 +410,14 @@ Dialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                background: Rectangle {
+                background: PanelMotion.Surface {
+                    paletteTokens: editor.tokens
+                    pressed: saveButton.down
                     radius: height / 2
-                    color: editor.tokens.accent
-                    border.width: saveButton.visualFocus ? 2 : 0
+                    fillColor: editor.tokens.highContrast ? editor.tokens.accent
+                        : saveButton.down ? Qt.darker(editor.tokens.accent, 1.18)
+                        : saveButton.hovered ? Qt.darker(editor.tokens.accent, 1.08) : editor.tokens.accent
+                    outlineWidth: saveButton.visualFocus ? 2 : 0
                     border.color: editor.tokens.ink
                 }
                 Keys.priority: Keys.BeforeItem
@@ -426,10 +450,9 @@ Dialog {
             Accessible.name: qsTr("别名名称")
             color: editor.tokens.ink
             placeholderTextColor: editor.tokens.muted
-            background: Rectangle {
-                radius: 6
-                color: editor.tokens.searchBackground
-                border.color: editorTitle.activeFocus ? editor.tokens.accent : editor.tokens.cardBorder
+            background: PanelMotion.Field {
+                paletteTokens: editor.tokens
+                focused: editorTitle.activeFocus
             }
             Keys.onReturnPressed: function(event) { event.accepted = true; editor.submit() }
             Keys.onEnterPressed: function(event) { event.accepted = true; editor.submit() }
@@ -457,9 +480,9 @@ Dialog {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             background: Rectangle {
                 radius: editor.compact ? 10 : editor.tokens.floatingInnerRadius
-                color: editor.richTextEditing && editor.pasteReferenceStyle
+                color: editor.editorBodyReferenceStyle
                     ? editor.tokens.richTextEditorBody : editor.tokens.card
-                border.color: editor.richTextEditing && editor.pasteReferenceStyle
+                border.color: editor.editorBodyReferenceStyle
                     ? editor.tokens.richTextEditorBodyBorder : editor.tokens.cardBorder
             }
             TextArea {
@@ -476,6 +499,37 @@ Dialog {
                 readOnly: !editor.textEditingAllowed
                 color: editor.tokens.ink
                 placeholderTextColor: editor.tokens.muted
+                selectionColor: editor.editorBodyReferenceStyle ? editor.tokens.editorSelection : palette.highlight
+                selectedTextColor: editor.editorBodyReferenceStyle ? editor.tokens.ink : palette.highlightedText
+                cursorDelegate: editor.editorBodyReferenceStyle ? bodyCursor : null
+                Component {
+                    id: bodyCursor
+                    Rectangle {
+                        id: caret
+                        objectName: "itemEditorBodyCursor"
+                        width: 2
+                        color: editor.tokens.editorCursor
+                        readonly property bool active: editorBody.activeFocus && editorBody.cursorVisible
+                            && !editorBody.readOnly
+                        property bool lit: true
+                        opacity: active && lit ? 1 : 0
+                        Timer {
+                            id: blink
+                            interval: Math.max(1, Application.styleHints.cursorFlashTime / 2)
+                            running: caret.active && Application.styleHints.cursorFlashTime > 0
+                            repeat: true
+                            onTriggered: caret.lit = !caret.lit
+                            onRunningChanged: caret.lit = true
+                        }
+                        Connections {
+                            target: editorBody
+                            function onCursorPositionChanged() {
+                                caret.lit = true
+                                if (blink.running) blink.restart()
+                            }
+                        }
+                    }
+                }
                 background: null
                 Keys.onPressed: function(event) {
                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)

@@ -1,5 +1,5 @@
 // input: Qt settings values and the selected startup profile.
-// output: Checked calendar retention, isolated writing consent, privacy and local history settings.
+// output: Checked clipboard preferences, motion, retention and privacy settings.
 // pos: utils 层中的 MPasteSettings 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 //
@@ -20,6 +20,7 @@ public:
     enum PasteShortcutMode { AutoPasteShortcut = 0, CtrlVShortcut, ShiftInsertShortcut, CtrlShiftVShortcut, AltInsertShortcut };
     enum HistoryRetentionUnit { RetentionDays = 0, RetentionWeeks, RetentionMonths, RetentionYears, RetentionForever };
     enum ThemeMode { ThemeSystem = 0, ThemeLight, ThemeDark };
+    enum PanelAnimationStyle { PanelAnimationOff = 0, PanelAnimationFade, PanelAnimationSlide, PanelAnimationScale };
     enum HistoryViewMode { ViewModePaged = 0, ViewModeContinuous };
     enum OcrBackend { OcrWindowsBuiltin = 0, OcrBaiduApi = 1 };
     // What the activation shortcut opens: the bottom panel or the stack by the caret.
@@ -85,6 +86,17 @@ public:
 
     ThemeMode getThemeMode() const;
     void setThemeMode(ThemeMode mode);
+    PanelAnimationStyle panelAnimationStyle() const;
+    int panelAnimationDuration() const { return panelAnimationDuration_; }
+    bool panelInteractionMotion() const { return panelInteractionMotion_; }
+    bool setPanelMotion(PanelAnimationStyle style, int duration, bool interactions);
+    bool plainTextByDefault() const { return plainTextByDefault_; }
+    bool useControlForNumbers() const { return useControlForNumbers_; }
+    bool stackShortcuts() const { return stackShortcuts_; }
+    bool setClipboardPreferences(bool plain, bool control, bool automaticOcr, bool shortcuts);
+    qint64 capturePauseDeadline() const { return capturePauseDeadline_; }
+    bool waitForLiveCopy() const { return waitForLiveCopy_; }
+    bool setCapturePauseState(qint64 deadline, bool waitForLiveCopy);
 
     HistoryViewMode getHistoryViewMode() const;
     void setHistoryViewMode(HistoryViewMode mode);
@@ -119,18 +131,6 @@ public:
     void setFetchLinkPreviews(bool enabled);
     bool isExcludeFromCapture() const;
     void setExcludeFromCapture(bool enabled);
-    bool isLocalWritingEnabled() const;
-    void setLocalWritingEnabled(bool enabled);
-    bool isLocalRelatedItemsEnabled() const;
-    void setLocalRelatedItemsEnabled(bool enabled);
-    bool configureLocalWriting(bool writingEnabled, bool relatedEnabled,
-                               const QString &enginePath, const QString &modelPath,
-                               QString *error = nullptr);
-    const QString &getLocalWritingEnginePath() const;
-    void setLocalWritingEnginePath(const QString &path);
-    const QString &getLocalWritingModelPath() const;
-    void setLocalWritingModelPath(const QString &path);
-
     bool isTerminalTitle(const QString &title);
 
     int getCurrFocusWinId() const;
@@ -144,7 +144,6 @@ signals:
     void cardStyleChanged(MPasteSettings::CardStyle style);
     void excludeFromCaptureChanged(bool enabled);
     void privacySettingsChanged();
-    void localWritingConfigurationChanged();
     void historyRetentionConfigurationChanged();
 
 private:
@@ -173,6 +172,14 @@ private:
     int itemScale;
     bool playSound;
     ThemeMode themeMode;
+    PanelAnimationStyle panelAnimationStyle_ = PanelAnimationFade;
+    int panelAnimationDuration_ = 180;
+    bool panelInteractionMotion_ = true;
+    bool plainTextByDefault_ = false;
+    bool useControlForNumbers_ = false;
+    bool stackShortcuts_ = false;
+    qint64 capturePauseDeadline_ = 0;
+    bool waitForLiveCopy_ = false;
     HistoryViewMode historyViewMode;
     OcrBackend ocrBackend;
     QString baiduOcrApiKey;
@@ -183,10 +190,6 @@ private:
     bool skipSensitive = true;
     bool fetchLinkPreviews = false;
     bool excludeFromCapture = false;
-    bool localWritingEnabled = false;
-    bool localRelatedItemsEnabled = false;
-    QString localWritingEnginePath;
-    QString localWritingModelPath;
     QStringList ignoredApps;
 
     int currFocusWinId;

@@ -1,23 +1,26 @@
 // input: 依赖相关 Qt/标准库类型与同层或跨层前置声明。
-// output: 设置页接口、完整快捷键文字、自然尺寸与工作区滚动适配，以及共享历史保留内容及本地存储、MCP 与本地润色入口请求。
+// output: 设置页接口、完整快捷键文字、自然尺寸与工作区滚动适配，以及共享历史保留内容及本地存储。
 // pos: widget 层中的 MPasteSettingsWidget 接口定义。
 // update: 修改本文件时，同步更新文件头注释与所属目录 README.md。
 #ifndef MPASTESETTINGSWIDGET_H
 #define MPASTESETTINGSWIDGET_H
 
 #include <QDialog>
+#include <QList>
 #include <QMetaObject>
 #include <QPoint>
 #include <QPointer>
 
 class ToggleSwitch;
 class HistoryRetentionSettingsWidget;
+class QGridLayout;
 class QLabel;
 class QComboBox;
 class QLineEdit;
 class QPushButton;
 class QScreen;
 class QScrollArea;
+class QToolButton;
 class QWindow;
 
 namespace Ui {
@@ -34,13 +37,14 @@ public:
     void applyTheme(bool dark);
     // 0 General, 1 Shortcuts, 2 Storage, 3 Privacy, 4 Text recognition, 5 About.
     void showPage(int page);
+#ifdef MPASTE_BUILD_TESTS
+    void setTestAvailableGeometry(const QRect &geometry);
+#endif
 
 signals:
     void shortcutChanged(const QString &newShortcut);
     // About → "Show the guide again".
     void onboardingRequested();
-    void localMcpRequested();
-    void localWritingRequested();
     void themeChanged();
     void saveDirChanged();
     void itemScaleChanged(int itemScale);
@@ -60,8 +64,9 @@ protected:
 private:
     // A pill segment of the combo's choices, kept in step with it both ways.
     QWidget *makeSegmentFor(QComboBox *combo, QWidget *parent);
-    // The card styles as two pictured choices, driving cardStyleCombo_.
+    // The card styles as pictured choices, driving cardStyleCombo_.
     QWidget *makeCardStyleChoices(QWidget *parent);
+    void updateCardStyleColumns(int columns);
     void fitToScreen();
     void loadSettings();
     void saveAllSettings();
@@ -83,6 +88,9 @@ private:
     QComboBox *themeCombo_ = nullptr;
     QLabel *cardStyleLabel_ = nullptr;
     QComboBox *cardStyleCombo_ = nullptr;
+    QGridLayout *cardStyleLayout_ = nullptr;
+    QList<QToolButton *> cardStyleButtons_;
+    int cardStyleColumns_ = 0;
     HistoryRetentionSettingsWidget *retentionSettings_ = nullptr;
     QLabel *syncLabel_ = nullptr;
     QLineEdit *syncPathEdit_ = nullptr;
@@ -115,6 +123,9 @@ private:
     QLineEdit *baiduSecretKeyEdit_ = nullptr;
     QPoint dragPos_;
     bool darkTheme_ = false;
+#ifdef MPASTE_BUILD_TESTS
+    QRect testAvailableGeometry_;
+#endif
 };
 
 #endif // MPASTESETTINGSWIDGET_H

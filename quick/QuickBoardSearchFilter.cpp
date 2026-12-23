@@ -87,6 +87,9 @@ void QuickBoardSearchFilter::setBoard(const QString &boardId) {
 
 void QuickBoardSearchFilter::setActiveBoards(const QStringList &boards) {
     activeBoardIds_ = boards;
+    searchBoards_.erase(std::remove_if(searchBoards_.begin(), searchBoards_.end(), [this](const QString &boardId) {
+        return !activeBoardIds_.contains(boardId);
+    }), searchBoards_.end());
     updateScope();
 }
 
@@ -98,8 +101,14 @@ const QString &QuickBoardSearchFilter::searchSourceApp() const { return sourceAp
 
 QuickBoardSearchFilter::SearchPeriod QuickBoardSearchFilter::searchPeriod() const { return period_; }
 
+QStringList QuickBoardSearchFilter::searchBoards() const { return searchBoards_; }
+
+QDate QuickBoardSearchFilter::searchStartDate() const { return customStartDate_; }
+
+QDate QuickBoardSearchFilter::searchEndDate() const { return customEndDate_; }
+
 bool QuickBoardSearchFilter::searchFiltersActive() const {
-    return type_ != All || !sourceApp_.isEmpty() || period_ != AnyTime;
+    return type_ != All || !sourceApp_.isEmpty() || period_ != AnyTime || !searchBoards_.isEmpty();
 }
 
 bool QuickBoardSearchFilter::hasSearchCriteria() const {
@@ -124,6 +133,40 @@ void QuickBoardSearchFilter::setFilters(ContentType type, const QString &sourceA
     if (!updateScope()) invalidateFilter();
 }
 
+void QuickBoardSearchFilter::setSearchBoards(const QStringList &boardIds) {
+    QStringList valid;
+    for (const auto &boardId : boardIds) {
+        if (boards_.contains(boardId) && activeBoardIds_.contains(boardId) && !valid.contains(boardId))
+            valid.append(boardId);
+    }
+    const auto activeOrder = activeBoardIds_;
+    std::sort(valid.begin(), valid.end(), [&activeOrder](const QString &left, const QString &right) {
+        return activeOrder.indexOf(left) < activeOrder.indexOf(right);
+    });
+    if (valid == searchBoards_) return;
+    searchBoards_ = valid;
+    updateScope();
+    invalidateFilter();
+}
+
+bool QuickBoardSearchFilter::setCustomDateRange(const QDate &startDate, const QDate &endDate) {
+    if (!startDate.isValid() || !endDate.isValid() || startDate > endDate) return false;
+    customStartDate_ = startDate;
+    customEndDate_ = endDate;
+    period_ = CustomRange;
+    updateScope();
+    invalidateFilter();
+    return true;
+}
+
+void QuickBoardSearchFilter::clearAdditionalFilters() {
+    searchBoards_.clear();
+    customStartDate_ = {};
+    customEndDate_ = {};
+    updateScope();
+    invalidateFilter();
+}
+
 void QuickBoardSearchFilter::refreshSearchDate() {
     if (period_ == AnyTime) return;
     const auto today = QDate::currentDate();
@@ -135,7 +178,8 @@ void QuickBoardSearchFilter::refreshSearchDate() {
 QStringList QuickBoardSearchFilter::sourceApps() const {
     QHash<QString, QString> names;
     if (!sourceApp_.isEmpty()) names.insert(sourceApp_.toCaseFolded(), sourceApp_);
-    const auto scope = globalSearchEnabled_ ? activeBoardIds_ : QStringList{currentBoardId_};
+    const auto scope = !searchBoards_.isEmpty() ? searchBoards_
+        : globalSearchEnabled_ ? activeBoardIds_ : QStringList{currentBoardId_};
     for (const auto &boardId : scope) {
         const auto board = boards_.value(boardId).session;
         if (!board) continue;
@@ -175,6 +219,7 @@ bool QuickBoardSearchFilter::filterAcceptsRow(int sourceRow, const QModelIndex &
     if (sourceParent.isValid()) return false;
     const auto entry = boardIndex(sourceModel()->index(sourceRow, 0));
     const auto boardId = modelBoardIds_.value(entry.model());
+    if (!searchBoards_.isEmpty() && !searchBoards_.contains(boardId)) return false;
     const auto board = boards_.constFind(boardId);
     if (board == boards_.cend() || !board->session) return false;
     const auto *item = board->session->model()->itemPtrAt(entry.row());
@@ -184,8 +229,35 @@ bool QuickBoardSearchFilter::filterAcceptsRow(int sourceRow, const QModelIndex &
         return false;
     if (period_ != AnyTime) {
         const auto copiedDate = item->getTime().toLocalTime().date();
-        const auto firstDate = searchDate_.addDays(period_ == Today ? 0 : -6);
-        if (!copiedDate.isValid() || copiedDate < firstDate || copiedDate > searchDate_) return false;
+        QDate firstDate;
+        QDate lastDate = searchDate_;
+        switch (period_) {
+        case Today: firstDate = searchDate_; break;
+        case Yesterday: firstDate = searchDate_.addDays(-1); lastDate = firstDate; break;
+        case LastSevenDays: firstDate = searchDate_.addDays(-6); break;
+        case LastThirtyDays: firstDate = searchDate_.addDays(-29); break;
+        case ThisWeek:
+            firstDate = searchDate_.addDays(1 - searchDate_.dayOfWeek());
+            break;
+        case LastWeek:
+            firstDate = searchDate_.addDays(1 - searchDate_.dayOfWeek() - 7);
+            lastDate = firstDate.addDays(6);
+            break;
+        case ThisMonth:
+            firstDate = QDate(searchDate_.year(), searchDate_.month(), 1);
+            break;
+        case LastMonth:
+            firstDate = QDate(searchDate_.year(), searchDate_.month(), 1).addMonths(-1);
+            lastDate = firstDate.addMonths(1).addDays(-1);
+            break;
+        case CustomRange:
+            firstDate = customStartDate_;
+            lastDate = customEndDate_;
+            break;
+        case AnyTime:
+            break;
+        }
+        if (!copiedDate.isValid() || !firstDate.isValid() || copiedDate < firstDate || copiedDate > lastDate) return false;
     }
     if (keyword_.isEmpty()) return true;
     const auto search = diskSearches_.constFind(boardId);
@@ -207,8 +279,9 @@ QModelIndex QuickBoardSearchFilter::boardIndex(const QModelIndex &index) const {
 }
 
 bool QuickBoardSearchFilter::updateScope(bool keywordChanged) {
-    const bool aggregate = globalSearchEnabled_ && hasSearchCriteria();
-    const QStringList scope = aggregate ? activeBoardIds_ : QStringList{currentBoardId_};
+    const bool aggregate = hasSearchCriteria() && (globalSearchEnabled_ || !searchBoards_.isEmpty());
+    const QStringList scope = !searchBoards_.isEmpty() ? searchBoards_
+        : aggregate ? activeBoardIds_ : QStringList{currentBoardId_};
     const bool scopeChanged = scope != searchedBoardIds_ || aggregate != bool(globalSource_);
     if (!scopeChanged && !keywordChanged) return false;
 

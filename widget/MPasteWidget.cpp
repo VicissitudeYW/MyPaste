@@ -1,5 +1,5 @@
 // input: Depends on MPasteWidget.h, Qt runtime services, resource assets, and platform clipboard/window helpers.
-// output: Widgets panel, Paste Stack and shared retention/MCP/writing settings.
+// output: Widgets panel, Paste Stack, shared retention settings and an OCR window with a vector close button.
 // pos: Widget-layer main window implementation coordinating boards, shortcuts, and system integration.
 // update: If I change, update this header block and my folder README.md.
 // note: Added theme application, dark mode propagation, tray menu theming, robust paste rehydration, and alias sync.
@@ -54,8 +54,6 @@
 #include "ui_MPasteWidget.h"
 #include "BoardInternalHelpers.h"
 #include "ClipboardAppController.h"
-#include "LocalMcpSettingsDialog.h"
-#include "LocalWritingSettingsDialog.h"
 #include "QuickPasteStack.h"
 #include "PasteStackWidget.h"
 #include "ClipboardCardDelegate.h"
@@ -524,15 +522,6 @@ ClipboardItemPreviewDialog *MPasteWidget::ensurePreviewDialog() {
 MPasteSettingsWidget *MPasteWidget::ensureSettingsWidget() {
     if (!ui_.settingsWidget) {
         ui_.settingsWidget = new MPasteSettingsWidget(this);
-        connect(ui_.settingsWidget, &MPasteSettingsWidget::localMcpRequested, this, [this] {
-            QMap<QString, QString> titles;
-            titles.insert(MPasteSettings::CLIPBOARD_CATEGORY_NAME, tr("剪贴板"));
-            titles.insert(MPasteSettings::STAR_CATEGORY_NAME, tr("收藏"));
-            LocalMcpSettingsDialog::showFor(controller_->localMcpService(), titles, ui_.settingsWidget);
-        });
-        connect(ui_.settingsWidget, &MPasteSettingsWidget::localWritingRequested, this, [this] {
-            LocalWritingSettingsDialog::showFor(controller_->localWritingService(), ui_.settingsWidget);
-        });
         connect(ui_.settingsWidget, &MPasteSettingsWidget::onboardingRequested, this, [this]() { showOnboarding(); });
         connect(ui_.settingsWidget, &MPasteSettingsWidget::shortcutChanged,
                 this, &MPasteWidget::shortcutChanged);
@@ -1093,10 +1082,7 @@ void MPasteWidget::showOcrResultDialog(const QString &text) {
     subtitle->setObjectName(QStringLiteral("auroraSubtitle"));
     titles->addWidget(subtitle);
     headerLayout->addLayout(titles, 1);
-    auto *closeBtn = new QToolButton(dialog);
-    closeBtn->setObjectName(QStringLiteral("auroraClose"));
-    closeBtn->setText(QStringLiteral("✕"));
-    closeBtn->setCursor(Qt::PointingHandCursor);
+    auto *closeBtn = new AuroraChrome::CloseButton(dialog, zh ? QStringLiteral("关闭") : QStringLiteral("Close"));
     connect(closeBtn, &QToolButton::clicked, dialog, &QDialog::close);
     headerLayout->addWidget(closeBtn, 0, Qt::AlignVCenter);
     layout->addLayout(headerLayout);

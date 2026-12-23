@@ -7,6 +7,10 @@ update: 修改共享应用接口时同步本目录 README。
 
 # 共享应用层
 
+`ClipboardApplication` 统一处理手动与定时暂停，恢复后只接受新复制。跨启动保护只保存状态和截止时间，不保存被忽略的内容。暂停会停止队列收集，恢复后需主动重开收集。
+
+历史补识别按索引快照串行处理图片和 Office 条目中的图像，逐条检查名称和指纹，跳过已识别或正在处理的条目。进度按条目计数，只把源条目识别结果成功落盘计入完成数。自动和批量识别强制本机后端，单张手动操作沿用用户原有设置。队列格式决策只影响输出副本。
+
 共享看板模型 `ClipboardBoardModel`、checked 看板操作 `ClipboardBoardActionService` 和发布/粘贴状态机 `ClipboardPasteController` 在本目录各保留一份实现，供 Widgets 与 Quick 共同调用。`ClipboardBoardSession` 拥有模型，`ClipboardApplication` 拥有发布控制器以及 `utils/` 的声音、目录监听服务。宿主只消费这些接口；原 `widget/` 文件已迁移删除，无兼容转发头。
 
 直接依赖由 [构建守卫](../cmake/CheckApplicationBoundary.cmake) 在配置及每次构建时检查。原始 MIME、稳定身份、checked 提交、QObject 生命周期与主线程模型更新语义保持不变。
@@ -62,16 +66,4 @@ Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget
 
 application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。索引就绪前到达的实时复制按到达顺序暂存并逐条处理，避免启动期间只留下最后一条；暂停采集会清空整批暂存内容。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。
 
-`ClipboardApplication` 持有 `LocalMcpService`，在其他应用服务退出前关闭私有监听和外部请求。服务默认关闭，按客户端、工具及精确看板 ID 校验每次请求，授权变更会关闭受影响连接并取消后台读取。`server/discover`、`ping`、`tools/list` 和 `tools/call` 使用 2026-07-28 协议，工具输入 schema 枚举当前客户端获准的看板 ID，三项工具复用板服务的全文搜索、有界正文与 checked 别名提交。凭据原子保存成功后才发布权限状态，客户端名称仅用于管理显示。详细配置见 `../mcp/README.md`。
-
-`ClipboardApplication` 持有默认关闭的 `LocalWritingService`，退出时先停止其自建的 llama-server 进程。润色从指定看板读取一条已保存纯文本，通过板服务的异步正文读取限制输入为 24 KiB，并在推理请求、结果和确认复制时核对来源快照。来源核验沿用索引、内容指纹和磁盘 stat 快照，外部写入若保留相同 stat 信息仍受既有有界核验限制。
-
-`LocalWritingService` 校验用户选择的本地可执行文件和最大 3.5 GiB 的 GGUF 模型，以私有密钥通过本机回环地址访问自建引擎。实际提示上限为 2560 token，输出上限为 512 token，读取正文、应用模板、分词和生成共用 60 秒预算，模型启动另有独立的 45 秒预算。取消、清理和配置变更使旧回调失效并停止自建引擎。结果通过 `stateChanged` 提供纯文本、截断提示和复制状态，`copyResult` 复用共享发布确认路径，复制成功后保留结果供核对。
-
-P17b 在 `LocalWritingService` 中共用一个互斥的 rewrite/related 生命周期。相关条目查找独立默认关闭，主动读取来源看板内来源已知且未排除的已保存纯文本。来源最多 2048 UTF-8 字节，按最近时间筛选至多 8 个不同指纹候选，每项摘要最多 512 UTF-8 字节，结果最多 3 项。提示要求模型逐项判断候选是否围绕同一具体主题、任务、事件或实体并提供直接相关上下文，排除跨主题及仅有泛化活动联系的候选，按实际合格数返回 0–3 项。system 内提供护照续期与自行车维修的短输入/输出示例，演示单项匹配及空结果。示例共用既有 2560-token 提示预算，较大输入仍按原机制裁减候选。提示只提供编号候选，完整返回值必须是无重复的本地编号 JSON 数组，允许空数组，标题和摘要从本地快照映射。
-
-related 使用专用 worker reader 检查完整有界 MIME 目录及当前仍保留的敏感标记。发送、完成与跳转均复核设置、来源和候选快照，未知或排除应用、待保存和同指纹条目跳过。关闭、取消、替换请求及隐私或模型配置变化会取消读取、清理摘要并拒绝晚到结果，`copyResult` 拒绝 related 模式。旧记录可能缺少来源或已丢失标记，覆盖率受限且无法核验所有敏感内容，屏幕上下文仍待后续切片。
-
-相关查找复用自有 llama.cpp 进程、私有 key/listener 和响应边界，单请求 60000 ms 覆盖来源、候选读取及 template/tokenize/inference，模型启动另限 45000 ms，启动后恢复剩余请求预算。真实模板测量最多 2560 tokens，超限整项减少候选并重新测量，来源本身超限会报错。无合格候选直接成功返回空结果并跳过引擎。
-
-`MPASTE_BUILD_TESTS` 下的 related 响应回调再次要求隔离 `RuntimeProfile::isTest()`，跳过真实引擎、模板与 token 测量，保留真实磁盘读取、隐私判断、来源/候选快照和 JSON 结果映射。该合成边界无法验证真实语义排序质量或模型资源性能。
+`ClipboardBoardSession::renameItem` 通过 `snapshotIndexedItem` 获取索引快照并检查 `IndexedItemStatus`，写入前用 `isIndexedSourceCurrent` 复核来源，避免将别名写到已变化的条目。

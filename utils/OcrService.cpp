@@ -66,7 +66,7 @@ OcrService::OcrService(QObject *parent)
 {
 }
 
-void OcrService::requestOcr(const QString &requestId, const QImage &image) {
+void OcrService::requestOcr(const QString &requestId, const QImage &image, bool localOnly) {
     if (requestId.isEmpty() || image.isNull()) {
         Result r;
         r.status = Failed;
@@ -80,9 +80,9 @@ void OcrService::requestOcr(const QString &requestId, const QImage &image) {
 
     // Read backend config on the main thread before dispatching.
     const auto *settings = MPasteSettings::getInst();
-    const auto backend = settings->getOcrBackend();
-    const QString baiduApiKey = settings->getBaiduOcrApiKey();
-    const QString baiduSecretKey = settings->getBaiduOcrSecretKey();
+    const auto backend = localOnly ? MPasteSettings::OcrWindowsBuiltin : settings->getOcrBackend();
+    const QString baiduApiKey = localOnly ? QString() : settings->getBaiduOcrApiKey();
+    const QString baiduSecretKey = localOnly ? QString() : settings->getBaiduOcrSecretKey();
     const QString localModel = settings->getOcrLocalModel();
 
     QPointer<OcrService> guard(this);

@@ -182,11 +182,11 @@ Control {
             applyPalette(data)
             const highContrast = tokens.highContrast
             openWithKeyboard()
-            compare(options().count, 7)
+            compare(options().count, 8)
             compare(row(0).objectName, "searchFilterOption:period:0")
             compare(row(1).objectName, "searchFilterOption:period:1")
-            compare(row(5).objectName, "globalSearchToggle")
-            verify(!row(6).enabled)
+            compare(row(6).objectName, "globalSearchToggle")
+            verify(!row(7).enabled)
             for (let index = 0; index < options().count; ++index)
                 assertRow(row(index), data.tag + " menu option " + index, highContrast)
 
@@ -218,23 +218,23 @@ Control {
 
             filters.filtersActive = true
             openWithKeyboard()
-            const clearOption = row(6)
-            compare(clearOption.objectName, "searchFilterOption:clearFilters:6")
+            const clearOption = row(7)
+            compare(clearOption.objectName, "searchFilterOption:clearFilters:7")
             verify(clearOption !== null && clearOption.enabled)
             mouseClick(clearOption, clearOption.width / 2, clearOption.height / 2)
             tryCompare(popup(), "visible", false)
             tryCompare(cleared, "count", 1)
             filters.filtersActive = false
             openWithKeyboard()
-            const disabledClear = row(6)
-            compare(disabledClear.objectName, "searchFilterOption:clearFilters:6")
+            const disabledClear = row(7)
+            compare(disabledClear.objectName, "searchFilterOption:clearFilters:7")
             verify(disabledClear !== null && !disabledClear.enabled)
             assertRow(disabledClear, data.tag + " disabled", highContrast)
             const previousClearCount = cleared.count
             mouseClick(disabledClear, disabledClear.width / 2, disabledClear.height / 2)
             compare(cleared.count, previousClearCount)
 
-            const globalOption = row(5)
+            const globalOption = row(6)
             verify(globalOption !== null)
             mouseClick(globalOption, globalOption.width / 2, globalOption.height / 2)
             tryCompare(globalChanged, "count", 1)

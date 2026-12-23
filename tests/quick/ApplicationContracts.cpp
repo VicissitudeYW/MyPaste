@@ -67,7 +67,6 @@
         source.replace("function selectionEntries()", "function unusedLegacySelectionEntries()");
         source.replace("property bool dark: false", R"(
             property bool dark: false
-            property int motionDuration: 0
             property var selectionHost
             property int snapshotReadCount: 0
             property int snapshotRowCount: 0
@@ -518,7 +517,8 @@
         if (phase == "prepare") {
             QElapsedTimer elapsed;
             elapsed.start();
-            const bool accepted = application.requestItemOcr(QStringLiteral("history"), id);
+            const bool accepted = application.startHistoryOcr();
+            QVERIFY(!application.startHistoryOcr());
             while (completed.isEmpty() && failed.isEmpty() && elapsed.elapsed() < 45000) QTest::qWait(25);
             QCoreApplication::processEvents();
             const bool completedInBudget = accepted && completed.size() == 1 && failed.isEmpty() && elapsed.elapsed() <= 45000;
@@ -538,6 +538,7 @@
             evidence.insert("ocrServiceInstances", application.findChildren<OcrService *>().size());
             QVERIFY(saveEvidence());
             QVERIFY2(completedInBudget, qPrintable(latest.result.errorMessage));
+            QTRY_VERIFY(!application.historyOcrRunning());
             QCOMPARE(completed.constFirst().at(0).toString(), QStringLiteral("history"));
             QCOMPARE(completed.constFirst().at(1).toString(), id);
             QCOMPARE(latest.result.status, OcrService::Ready);
@@ -567,6 +568,9 @@
         QCOMPARE(QString::fromLatin1(fingerprint.toHex()), prepare.value("fingerprint").toString());
         QCOMPARE(evidence.value("inputSha256"), prepare.value("inputSha256"));
         QCOMPARE(resultJson(persisted), prepare.value("persistedResult").toObject());
+        QVERIFY(application.startHistoryOcr());
+        QVERIFY(!application.historyOcrRunning());
+        QVERIFY(!application.findChild<OcrService *>());
         QuickPanelHost host(&application);
         const auto hostGuard = qScopeGuard([&] { host.hidePanel(); });
         QString error;

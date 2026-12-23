@@ -1,5 +1,7 @@
 # Windows 开发与验证工具
 
+Windows `package` 目标在写许可清单前检查旧版 `MPasteMcpBridge.exe` 是否残留。发现时请用全新构建目录重新打包。`package.ps1` 也检查成品目录，不删除已安装的旧版本。
+
 `preview-panel-material.ps1 -ShowNative` 默认显示无 Acrylic 的 Quick 面板；脚本先离屏准备合成历史，再在鼠标所在屏幕显示约十秒的明暗测试背景和面板，随后关闭本次实例。用当前源码的 `-WithTests -WithQuick` 构建（默认 `build/p04ak/repair-build`），可加 `-Theme Dark` 检视 QML 表面；`-WithAcrylic` 显式打开旧材质诊断，`-WithoutAcrylic` 保持无材质对照，`-NoBackdrop` 保留背景 HWND、圆角区域和层级并停用 Accent，`-ReapplyRegionAfterAcrylic` 在 Accent 初始化后重提交同一圆角区域，`-SystemBackdrop` 则关闭 Accent 并请求 DWM System Acrylic。诊断开关互斥，且仅测试构建与隔离 profile 可用。当前 DWM Acrylic 探索已暂停；`-NoBackdrop` 等入口只用于历史对照，不代表默认产品路径，其窗口区域契约也不证明最终桌面像素。P04al 之前的二进制不支持这些对照。只用新建测试目录，不截图、不注册全局快捷键。不带 `-ShowNative` 只打印用法。
 
 P02d前端整合与P02e日常交付：日常版使用`build.ps1 -WithQuick -Configuration Release -BuildDirectory 'build/p02-daily-release'`（不传WithTests），独立windeployqt运行包及明确`--ui=quick --show`快捷方式；保留根旧便携包回退。安装位置、原数据备份和启动证据见[日常交付](../../docs/verification/p02e-daily-app.md)。合成入口p02.ps1仍仅用于隔离手测，不再作为日常启动入口。
@@ -34,7 +36,7 @@ P02f5 Windows History 反向发布使用Quick宿主与格式为 `P02f5-MYPASTE-T
 
 复用目录须包含完成且通过的 `qt-source-result.json`、完整 `qt-source/` 和 `qt-source-files.json`。打包逐项校验固定模块来源、完整文件集合与摘要，并核对供应商配置及 SBOM 与当前选定 kit 和包内材料一致，再从展开目录重新导出 Qt 源码 ZIP 并回读核验输出。输入由收集结果、展开目录和清单组成。收集或校验失败会保留本轮目录及 `package-result.json` 的失败状态，再次打包使用新的 `-BuildDirectory`。默认收集需要网络，已有完整收集根可在校验后复用。
 
-产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含应用、MCP bridge、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，三模块各自的 `config_qt*.opt`、`config_qt*.summary` 与 `mkspecs/qconfig.pri` 共七份供应商配置也保存在 `licenses/qt/`，保留其原相对路径，完整原始头文件 `include/QtZlib/zlib.h` 和 `include/QtPng/png.h` 分别位于 `licenses/qt/include/QtZlib/zlib.h` 和 `licenses/qt/include/QtPng/png.h`，保留直接观察到的 zlib 1.3.2 与 libpng 1.6.58 版本、版权及许可全文。MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。
+产物位于本轮构建目录的 `MPaste-<版本>-win64.zip`，展开内容也保留在 `package/MPaste`。包内包含 MPaste 应用、Qt/QML 依赖、Windows 与离屏平台插件、图像插件、匹配的 MinGW runtime、应用翻译、GPL `LICENSE`、原有 Credits 及启动说明。每次执行 CMake `package` 目标都会在创建 ZIP 前调用 `tools/windows/collect-licenses.cmake`，收集本机工具链可用的原始许可材料，并加入 `THIRD_PARTY_NOTICES.md`。Qt 6.11.2 的三个原始 JSON SBOM 位于 `licenses/qt/`，三模块各自的 `config_qt*.opt`、`config_qt*.summary` 与 `mkspecs/qconfig.pri` 共七份供应商配置也保存在 `licenses/qt/`，保留其原相对路径，完整原始头文件 `include/QtZlib/zlib.h` 和 `include/QtPng/png.h` 分别位于 `licenses/qt/include/QtZlib/zlib.h` 和 `licenses/qt/include/QtPng/png.h`，保留直接观察到的 zlib 1.3.2 与 libpng 1.6.58 版本、版权及许可全文。MinGW 13.1.0 的 gcc、winpthreads、mingw-w64 许可目录位于 `licenses/mingw/`。相对 `qt.conf` 从包内查找插件、QML 和翻译。Quick 启动命令为 `MPaste.exe --ui=quick --show`，`MPaste.exe --show` 使用默认 Widgets 宿主。`qoffscreen.dll` 供无窗口验证使用。历史 MCP bridge 打包记录保留在对应 verification 文档，不再属于当前发布包。
 
 同目录生成 `MPaste-<版本>-source.zip`、`MPaste-qt-6.11.2-source.zip`、`MPaste-<版本>-source-binding.json`、`source-files.json`、`qt-source-files.json` 和 `release-delivery.json`。项目源码 ZIP 内含 `MPaste/` 项目快照及根 `source-files.json`，逐项记录相对路径、长度、SHA-256 和来源。实际编译目录为本轮目录下 `source/MPaste/build`，原始快照保留在 `source/MPaste`，构建后导出源码前再次核对固定文件集合和摘要。外层保留 `package/MPaste`、三个 ZIP 及实际 `CMakeCache.txt` 的原字节副本，供调用方核对。
 
@@ -90,6 +92,8 @@ CI 沿用 `package.ps1` 的默认联网收集入口。读取本轮 `package-resu
 卸载前拒绝仍在运行或被占用的受管理程序。卸载先核对版本标记摘要、安装身份及双方完整文件和目录清单，再删除摘要一致的自有文件和已确认归属的空目录。标记与管理记录不一致时整版保留。新安装记录包含包内目录归属，旧记录缺少目录字段时仅认领版本根和已记录文件的祖先目录。被修改、额外新增、带链接或无所有权的路径保留，并列入 PreservedPaths，其中包括用户新增的空目录。当前入口仍与管理快照一致时，卸载恢复首次接管的原字节。工具外修改过的 current.json 或快捷方式会保留。历史、注册表设置、凭据和模型等独立应用数据继续由其原保存路径持有。
 
 成功时 stdout 输出 JSON，包含 Action、Status、InstalledDirectory、Binary、BinarySha256、RequiresRestart、PreservedPaths、passed 与 DesktopAcceptance。安装根 install-result.json 记录取得独占锁后的本次结果，失败会抛出并记录 passed=false。路径预检或独占锁获取失败时，以调用异常判断失败。DesktopAcceptance 为 `not_run`。
+
+新版只要求主程序及其运行资源。独立版本目录避免升级时继承旧版辅助程序。卸载仍检查旧版辅助程序是否被占用，隔离安装契约用包含旧辅助程序的 A 包和仅含剪贴板应用的 B 包验证升级与回滚。
 
 根内 `.mypaste-install.json` 保存安装身份、原入口、状态快照和文件清单，`.mypaste-transaction.json` 保护多文件入口切换。中断后的下一次调用先恢复事务，再执行请求。`.mypaste-install.lock` 由操作全程独占持有，文件保留属于正常状态。卸载后管理记录和结果保留，供重试与核对剩余路径使用。恢复时发现入口被独立修改会抛出，保留事务供检查。
 

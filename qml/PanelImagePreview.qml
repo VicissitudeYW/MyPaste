@@ -99,25 +99,33 @@ Item {
     component ImageActionButton: Button {
         id: actionButton
         property bool selected: false
+        hoverEnabled: true
         font.family: preview.tokens.uiFontFamily
         font.pixelSize: preview.tokens.smallSize
         contentItem: Text {
             text: actionButton.text
             textFormat: Text.PlainText
             font: actionButton.font
-            color: actionButton.selected ? preview.tokens.highlightedText : preview.tokens.ink
+            color: labelTint.value
+            PanelMotion.Tint {
+                id: labelTint
+                motionEnabled: preview.tokens.motionEnabled
+                destination: actionButton.selected ? preview.tokens.highlightedText : preview.tokens.ink
+            }
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             opacity: actionButton.enabled ? 1 : preview.tokens.disabledOpacity
         }
-        background: Rectangle {
+        background: PanelMotion.Surface {
+            paletteTokens: preview.tokens
+            pressed: actionButton.down
             radius: height / 2
-            color: actionButton.selected ? preview.tokens.accent
+            fillColor: actionButton.selected ? preview.tokens.accent
                 : actionButton.down ? preview.tokens.toolbarPressed
                 : actionButton.hovered ? preview.tokens.toolbarHover : preview.tokens.control
             opacity: actionButton.enabled ? 1 : preview.tokens.disabledOpacity
-            border.width: actionButton.visualFocus || preview.tokens.highContrast ? 1 : 0
+            outlineWidth: actionButton.visualFocus || preview.tokens.highContrast ? 1 : 0
             border.color: preview.tokens.ink
         }
     }

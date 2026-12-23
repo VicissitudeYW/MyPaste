@@ -1,5 +1,5 @@
 # input: An extracted Windows portable package and explicit current-user program/shortcut directories.
-# output: Versioned verified files, managed current.json/MyPaste.lnk and install-result.json.
+# output: Verified clipboard packages, managed current.json/MyPaste.lnk and legacy-safe rollback.
 # pos: Current-user installation, entry rollback and ownership-limited uninstallation.
 # update: When changing this script, update tools/windows/README.md and verify-install.ps1 contracts.
 #requires -Version 7.0
@@ -302,7 +302,7 @@ function Get-PackageManifest {
     Assert-DirectoryPath $PackageDirectory
     if (-not [IO.Directory]::Exists($PackageDirectory)) { throw 'PackageDirectory does not exist.' }
     $tree = Get-Tree $PackageDirectory
-    foreach ($relative in @('MPaste.exe', 'MPasteMcpBridge.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
+    foreach ($relative in @('MPaste.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
         'Qt6Widgets.dll', 'Qt6Network.dll', 'Qt6Qml.dll', 'Qt6Quick.dll', 'Qt6QuickControls2.dll',
         'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll', 'platforms\qwindows.dll',
         'platforms\qoffscreen.dll', 'translations\MPaste_zh_CN.qm', 'qt.conf', 'LICENSE', 'README.md', 'README.txt')) {

@@ -3,6 +3,379 @@
 // pos: Isolated synthetic contracts; QTest registration stays in ApplicationContracts.h.
 // update: Keep tests/quick/README.md and the relevant verification notes in sync.
 #include "ApplicationContractsSupport.h"
+#include <QSystemTrayIcon>
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickPanelActivationAndInactiveHideContracts() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+
+        ClipboardBoardSession history(QStringLiteral("quick-activation-history"));
+        history.appendLoaded(sample(QStringLiteral("activation-item"), QStringLiteral("activation test")));
+        ClipboardApplication application({{QStringLiteral("Clipboard"), &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *window = host.window();
+        QVERIFY(window);
+        QVERIFY(QQmlProperty(window, QStringLiteral("motionEnabled")).write(false));
+
+        host.showPanel();
+        QTRY_VERIFY(window->isVisible());
+        QTRY_VERIFY(host.presentationVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged",
+            Q_ARG(bool, false)));
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive",
+            Q_ARG(bool, false)));
+        QTest::qWait(160);
+        QVERIFY2(window->isVisible(), "An unactivated show must remain visible after an inactive check");
+
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged",
+            Q_ARG(bool, true)));
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive",
+            Q_ARG(bool, false)));
+        QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 1000);
+
+        host.showPanel();
+        QTRY_VERIFY(window->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive",
+            Q_ARG(bool, false)));
+        host.hidePanel();
+        QTRY_VERIFY(!window->isVisible());
+        host.showPanel();
+        QTRY_VERIFY(window->isVisible());
+        QTest::qWait(160);
+        QVERIFY2(window->isVisible(), "A delayed hide from an older show cycle must not hide the new show");
+        host.hidePanel();
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickPanelRechecksCurrentActivityBeforeDelayedHide() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+
+        ClipboardBoardSession history(QStringLiteral("quick-current-activity-history"));
+        QVERIFY(history.appendLoaded(sample(QStringLiteral("current-activity-item"),
+            QStringLiteral("current activity test"))));
+        ClipboardApplication application({{QStringLiteral("Clipboard"), &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QVERIFY(QQmlProperty(host.window(), QStringLiteral("motionEnabled")).write(false));
+
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged", Q_ARG(bool, true)));
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, false)));
+        QTest::qWait(40);
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, true)));
+        QTest::qWait(140);
+        QVERIFY2(host.window()->isVisible(),
+            "A delayed inactive check must use the current application activity state");
+        host.hidePanel();
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickPanelStaysVisibleWhileTrayContextMenuIsOpen() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const QByteArray previousTraySetting = qgetenv("MPASTE_TEST_ENABLE_QUICK_TRAY");
+        qputenv("MPASTE_TEST_ENABLE_QUICK_TRAY", QByteArrayLiteral("1"));
+        const auto restoreTraySetting = qScopeGuard([previousTraySetting] {
+            if (previousTraySetting.isNull()) qunsetenv("MPASTE_TEST_ENABLE_QUICK_TRAY");
+            else qputenv("MPASTE_TEST_ENABLE_QUICK_TRAY", previousTraySetting);
+        });
+        ClipboardBoardSession history(QStringLiteral("tray-menu-history"));
+        history.appendLoaded(sample(QStringLiteral("tray-menu-item"), QStringLiteral("tray menu test")));
+        ClipboardApplication application({{QStringLiteral("Clipboard"), &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QVERIFY(QQmlProperty(host.window(), QStringLiteral("motionEnabled")).write(true));
+        auto *tray = host.findChild<QSystemTrayIcon *>();
+        QVERIFY(tray);
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged", Q_ARG(bool, true)));
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, false)));
+
+#ifdef Q_OS_WIN
+        QVERIFY(!tray->contextMenu());
+        QVERIFY(!QApplication::activePopupWidget());
+        tray->activated(QSystemTrayIcon::Context);
+        QTRY_VERIFY_WITH_TIMEOUT(QApplication::activePopupWidget(), 1000);
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        QCOMPARE(menu->objectName(), QStringLiteral("quickTrayMenu"));
+#else
+        auto *menu = qobject_cast<QMenu *>(tray->contextMenu());
+        QVERIFY(menu);
+        menu->popup(QPoint(30, 30));
+#endif
+        auto *animationMenu = menu->findChild<QMenu *>(QStringLiteral("trayAnimationMenu"));
+        QVERIFY(animationMenu);
+        auto *animationAction = animationMenu->findChild<QAction *>(QStringLiteral("panelAnimationStyle_2"));
+        QVERIFY(animationAction);
+        QTRY_VERIFY(menu->isVisible());
+        QTest::qWait(host.motionDuration() + 160);
+        QVERIFY2(host.window()->isVisible(), "Opening the tray menu must not dismiss the panel behind it");
+        QVERIFY(host.presentationVisible());
+        animationMenu->popup(QPoint(60, 60));
+        QTRY_VERIFY(animationMenu->isVisible());
+        QVERIFY2(host.window()->isVisible(), "Opening the tray submenu must keep the panel behind it");
+        QVERIFY(host.presentationVisible());
+        animationAction->trigger();
+        QCOMPARE(host.panelAnimationStyle(), 2);
+#ifdef Q_OS_WIN
+        animationMenu->hide();
+        menu->hide();
+        QTRY_VERIFY(!host.presentationVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!host.window()->isVisible(), 1000);
+        tray->activated(QSystemTrayIcon::Context);
+        QTRY_VERIFY(menu->isVisible());
+        tray->activated(QSystemTrayIcon::Trigger);
+        QTRY_VERIFY2(!menu->isVisible(), "Left-clicking the tray icon must dismiss an open tray popup menu");
+        QTRY_VERIFY(host.window()->isVisible());
+        host.hidePanel();
+        QTRY_VERIFY_WITH_TIMEOUT(!host.window()->isVisible(), 1000);
+#else
+        menu->hide();
+        animationMenu->popup(QPoint(60, 60));
+        QTRY_VERIFY(animationMenu->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, false)));
+        QTest::qWait(host.motionDuration() + 160);
+        QVERIFY2(host.window()->isVisible(),
+            "A visible tray submenu must keep the panel alive while its parent hide is dispatched");
+        QVERIFY(host.presentationVisible());
+        animationMenu->hide();
+        QTRY_VERIFY(!host.presentationVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!host.window()->isVisible(), 1000);
+#endif
+        QVERIFY(host.window());
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickPanelTrayCloseDoesNotHideNewShowCycle() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const QByteArray previousTraySetting = qgetenv("MPASTE_TEST_ENABLE_QUICK_TRAY");
+        qputenv("MPASTE_TEST_ENABLE_QUICK_TRAY", QByteArrayLiteral("1"));
+        const auto restoreTraySetting = qScopeGuard([previousTraySetting] {
+            if (previousTraySetting.isNull()) qunsetenv("MPASTE_TEST_ENABLE_QUICK_TRAY");
+            else qputenv("MPASTE_TEST_ENABLE_QUICK_TRAY", previousTraySetting);
+        });
+        ClipboardBoardSession history(QStringLiteral("tray-cycle-history"));
+        QVERIFY(history.appendLoaded(sample(QStringLiteral("tray-cycle-item"),
+            QStringLiteral("tray cycle test"))));
+        ClipboardApplication application({{QStringLiteral("Clipboard"), &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QVERIFY(QQmlProperty(host.window(), QStringLiteral("motionEnabled")).write(false));
+        auto *tray = host.findChild<QSystemTrayIcon *>();
+        QVERIFY(tray);
+
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged", Q_ARG(bool, true)));
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, false)));
+
+#ifdef Q_OS_WIN
+        QVERIFY(!tray->contextMenu());
+        QVERIFY(!QApplication::activePopupWidget());
+        tray->activated(QSystemTrayIcon::Context);
+        QTRY_VERIFY_WITH_TIMEOUT(QApplication::activePopupWidget(), 1000);
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        QCOMPARE(menu->objectName(), QStringLiteral("quickTrayMenu"));
+#else
+        auto *menu = qobject_cast<QMenu *>(tray->contextMenu());
+        QVERIFY(menu);
+        menu->popup(QPoint(30, 30));
+#endif
+        QTRY_VERIFY(menu->isVisible());
+        QTest::qWait(160);
+        QVERIFY(host.presentationVisible());
+
+        menu->hide();
+        host.showPanel();
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged", Q_ARG(bool, true)));
+        QTest::qWait(160);
+        QVERIFY2(host.presentationVisible(),
+            "Closing an old tray menu must not schedule an inactive hide for a newer show cycle");
+        QVERIFY(host.window()->isVisible());
+        host.hidePanel();
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickPanelTrayHoverKeepsMenuAndPanelAlive() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+        const QByteArray previousTraySetting = qgetenv("MPASTE_TEST_ENABLE_QUICK_TRAY");
+        qputenv("MPASTE_TEST_ENABLE_QUICK_TRAY", QByteArrayLiteral("1"));
+        const auto restoreTraySetting = qScopeGuard([previousTraySetting] {
+            if (previousTraySetting.isNull()) qunsetenv("MPASTE_TEST_ENABLE_QUICK_TRAY");
+            else qputenv("MPASTE_TEST_ENABLE_QUICK_TRAY", previousTraySetting);
+        });
+        ClipboardBoardSession history(QStringLiteral("tray-hover-history"));
+        QVERIFY(history.appendLoaded(sample(QStringLiteral("tray-hover-item"),
+            QStringLiteral("tray hover test"))));
+        ClipboardApplication application({{QStringLiteral("Clipboard"), &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QVERIFY(QQmlProperty(host.window(), QStringLiteral("motionEnabled")).write(true));
+        auto *tray = host.findChild<QSystemTrayIcon *>();
+        QVERIFY(tray);
+
+        host.showPanel();
+        QTRY_VERIFY(host.window()->isVisible());
+        QVERIFY2(host.presentationVisible(),
+            "Showing the panel must publish presentation visibility before tray hover");
+        QVERIFY(QMetaObject::invokeMethod(&host, "testPanelActivationChanged", Q_ARG(bool, true)));
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, false)));
+
+#ifdef Q_OS_WIN
+        QVERIFY(!tray->contextMenu());
+        QVERIFY(!QApplication::activePopupWidget());
+        tray->activated(QSystemTrayIcon::Context);
+        QTRY_VERIFY_WITH_TIMEOUT(QApplication::activePopupWidget(), 1000);
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        QCOMPARE(menu->objectName(), QStringLiteral("quickTrayMenu"));
+#else
+        auto *menu = qobject_cast<QMenu *>(tray->contextMenu());
+        QVERIFY(menu);
+        menu->popup(QPoint(30, 30));
+#endif
+        auto *animationMenu = menu->findChild<QMenu *>(QStringLiteral("trayAnimationMenu"));
+        QVERIFY(animationMenu);
+        auto *animationAction = animationMenu->findChild<QAction *>(QStringLiteral("panelAnimationStyle_2"));
+        QVERIFY(animationAction);
+        QTRY_VERIFY(menu->isVisible());
+        auto *menuWindow = menu->windowHandle();
+        QVERIFY(menuWindow);
+        const QPoint animationPoint = menu->actionGeometry(animationMenu->menuAction()).center();
+        const QPoint animationGlobal = menu->mapToGlobal(animationPoint);
+        QTest::mouseMove(menuWindow, menuWindow->mapFromGlobal(animationGlobal), 50);
+        QTRY_VERIFY_WITH_TIMEOUT(animationMenu->isVisible(), 1000);
+        QVERIFY2(host.window()->isVisible(),
+            "Hovering the tray animation action must not dismiss the panel");
+        QVERIFY2(host.presentationVisible(),
+            "Tray hover must keep the panel presentation visible");
+
+        auto *animationWindow = animationMenu->windowHandle();
+        QVERIFY(animationWindow);
+        const QPoint stylePoint = animationMenu->actionGeometry(animationAction).center();
+        const QPoint styleGlobal = animationMenu->mapToGlobal(stylePoint);
+        QTest::mouseMove(animationWindow, animationWindow->mapFromGlobal(styleGlobal), 50);
+        QTRY_COMPARE_WITH_TIMEOUT(animationMenu->activeAction(), animationAction, 1000);
+        QVERIFY(QMetaObject::invokeMethod(&host, "testApplicationInactive", Q_ARG(bool, false)));
+        QTest::qWait(160);
+        QVERIFY2(host.window()->isVisible(),
+            "Hovering a visible tray submenu must keep the panel alive");
+        QVERIFY2(host.presentationVisible(),
+            "The delayed inactive check must keep presentation visible during tray hover");
+        auto *showAction = menu->actions().first();
+        const QPoint showGlobal = menu->mapToGlobal(menu->actionGeometry(showAction).center());
+        QTest::mouseMove(menuWindow, menuWindow->mapFromGlobal(showGlobal), 50);
+        QTRY_COMPARE_WITH_TIMEOUT(menu->activeAction(), showAction, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!animationMenu->isVisible(), 1000);
+        QVERIFY2(host.window()->isVisible(),
+            "Leaving a tray submenu must keep the panel alive while its parent remains visible");
+        QVERIFY2(host.presentationVisible(),
+            "Leaving a tray submenu must not clear presentation visibility while the parent remains open");
+        QTest::mouseMove(menuWindow, menuWindow->mapFromGlobal(animationGlobal), 50);
+        QTRY_VERIFY_WITH_TIMEOUT(animationMenu->isVisible(), 1000);
+        animationWindow = animationMenu->windowHandle();
+        QVERIFY(animationWindow);
+        QTest::mouseMove(animationWindow, animationWindow->mapFromGlobal(styleGlobal), 50);
+        QTRY_COMPARE_WITH_TIMEOUT(animationMenu->activeAction(), animationAction, 1000);
+        QTest::mouseClick(animationWindow, Qt::LeftButton, Qt::NoModifier,
+            animationWindow->mapFromGlobal(styleGlobal));
+        QCOMPARE(host.panelAnimationStyle(), 2);
+        QTRY_VERIFY(!menu->isVisible());
+        QTRY_VERIFY(!animationMenu->isVisible());
+        QTRY_VERIFY(!host.presentationVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!host.window()->isVisible(), 1000);
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickPanelKeyboardFocusAndHorizontalSelectionContracts() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        QVERIFY(!RuntimeProfile::desktopIntegrationEnabled());
+
+        ClipboardBoardSession history(QStringLiteral("Clipboard"));
+        for (int index = 0; index < 4; ++index)
+            QVERIFY(history.appendLoaded(sample(QStringLiteral("focus-item-%1").arg(index),
+                QStringLiteral("focus item %1").arg(index))));
+        ClipboardApplication application({{QStringLiteral("Clipboard"), &history}}, &history, nullptr);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        auto *window = host.window();
+        QVERIFY(window);
+        QVERIFY(QQmlProperty(window, QStringLiteral("motionEnabled")).write(false));
+        host.showPanel();
+        QTRY_VERIFY(window->isVisible());
+        auto *toolbar = visualItem(window->contentItem(), QStringLiteral("panelToolbar"));
+        auto *search = visualItem(toolbar, QStringLiteral("searchField"));
+        auto *cards = visualItem(window->contentItem(), QStringLiteral("clipList"));
+        QVERIFY(toolbar && search && cards);
+        QTRY_COMPARE(cards->property("count").toInt(), 4);
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen")
+            && QGuiApplication::focusWindow() != window)
+            window->requestActivate();
+        QTRY_VERIFY(search->hasActiveFocus());
+
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(cards->hasActiveFocus());
+        QTRY_COMPARE(cards->property("currentIndex").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(cards->property("currentIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(cards->property("currentIndex").toInt(), 0);
+
+        // Collapsed empty search field routes Left/Right straight to card navigation.
+        QVERIFY(toolbar->setProperty("searchRequested", false));
+        search->forceActiveFocus();
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTRY_VERIFY(!toolbar->property("searchExpanded").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY2(cards->hasActiveFocus(), "Right arrow from collapsed search must focus cards");
+        QTRY_COMPARE(cards->property("currentIndex").toInt(), 1);
+
+        // Expanded search field keeps Left/Right for text caret editing.
+        QVERIFY(toolbar->setProperty("searchRequested", true));
+        QVERIFY(search->setProperty("text", QStringLiteral("focus")));
+        QVERIFY(search->setProperty("cursorPosition", 5));
+        search->forceActiveFocus();
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(search->property("cursorPosition").toInt(), 4);
+        QVERIFY2(search->hasActiveFocus(), "Expanded search must keep focus on Left/Right");
+        host.hidePanel();
+    }
+
+#endif
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void ApplicationContracts::frontEndVisualMatrixUsesOnlySyntheticContent() {
@@ -98,6 +471,135 @@
         QCOMPARE(host.window()->color(),QColor(Qt::transparent));
         QVERIFY(host.window()->minimumWidth()<=1);
         QVERIFY(host.window()->minimumHeight()<=1);
+    }
+
+#endif
+
+#if (defined(MPASTE_ENABLE_QUICK_UI))
+    void ApplicationContracts::quickHostClearsOnlyEligibleHistoryWithCheckedResults() {
+        const QString dataRoot = RuntimeProfile::dataDir();
+        QVERIFY(!dataRoot.isEmpty());
+        const QString historyDir = QDir(dataRoot).filePath(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
+        const QString favoritesDir = QDir(dataRoot).filePath(MPasteSettings::STAR_CATEGORY_NAME);
+        const auto clearTestCategories = [historyDir, favoritesDir] {
+            QDir(historyDir).removeRecursively();
+            QDir(favoritesDir).removeRecursively();
+        };
+        clearTestCategories();
+        const auto restoreTestCategories = qScopeGuard(clearTestCategories);
+
+        ClipboardBoardSession history("Clipboard"), favorites("Stared"), custom("synthetic-custom");
+        auto removable = sample("clear-removable", "remove this history item");
+        auto failed = sample("clear-failed", "keep failed deletion intact");
+        auto pinned = sample("clear-pinned", "preserve pinned history");
+        pinned.setPinned(true);
+        auto starred = sample("clear-starred", "preserve favorite history");
+        for (const auto &item : {removable, failed, pinned, starred}) history.service()->saveItemQuiet(item);
+        QVERIFY(custom.appendLoaded(sample("custom-item", "custom Pinboard content")));
+
+        history.loadFromSaveDirDeferred();
+        QTRY_VERIFY_WITH_TIMEOUT(history.service()->isIndexReady(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(history.model()->rowCount(), 4, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!history.service()->deferredLoadActive(), 5000);
+        favorites.service()->saveItemQuiet(starred);
+        const QString failedPath = history.service()->filePathForName(failed.getName());
+        QVERIFY(QFile::remove(failedPath));
+        QVERIFY(QDir().mkpath(failedPath));
+        const QString sidecar = OcrService::sidecarPath(history.service()->filePathForName(removable.getName()));
+        QFile sidecarFile(sidecar);
+        QVERIFY(sidecarFile.open(QIODevice::WriteOnly));
+        QCOMPARE(sidecarFile.write("synthetic OCR sidecar"), qint64(21));
+        sidecarFile.close();
+
+        ClipboardApplication application({{"Clipboard", &history}, {"Stared", &favorites},
+            {"synthetic-custom", &custom}}, &history, &favorites);
+        QuickPanelHost host(&application);
+        QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        QVERIFY(!favorites.service()->isIndexReady());
+        const auto refused = host.clearClipboardHistory();
+        QVERIFY(!refused.value("ok").toBool());
+        QCOMPARE(refused.value("removed").toInt(), 0);
+        QVERIFY(refused.value("error").toString().contains(QStringLiteral("收藏")));
+        QCOMPARE(history.model()->rowCount(), 4);
+        QVERIFY(QFileInfo::exists(history.service()->filePathForName(starred.getName())));
+        favorites.loadFromSaveDirDeferred();
+        QTRY_VERIFY_WITH_TIMEOUT(favorites.service()->isIndexReady(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(favorites.model()->rowCount(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!favorites.service()->deferredLoadActive(), 5000);
+        QVERIFY(!history.model()->isFavorite(history.model()->rowForName(starred.getName())));
+        host.showPanel();
+        auto *settingsPopup = host.window()->findChild<QObject *>("clipboardSettings");
+        QVERIFY(settingsPopup);
+        QVERIFY(QMetaObject::invokeMethod(settingsPopup, "open"));
+        const auto explanation = [settingsPopup](const char *name) {
+            const auto *label = settingsPopup->findChild<QObject *>(QString::fromLatin1(name));
+            return label ? label->property("text").toString() : QString();
+        };
+        const QString automaticOcr = explanation("automaticOcrExplanation");
+        QVERIFY(automaticOcr.contains(QStringLiteral("默认关闭")));
+        QVERIFY(automaticOcr.contains(QStringLiteral("本机")));
+        QVERIFY(automaticOcr.contains(QStringLiteral("主搜索")));
+        const QString historyOcr = explanation("historyOcrExplanation");
+        QVERIFY(historyOcr.contains(QStringLiteral("剪贴板历史")));
+        QVERIFY(historyOcr.contains(QStringLiteral("Office")));
+        QVERIFY(historyOcr.contains(QStringLiteral("跳过已有结果")));
+        QVERIFY(historyOcr.contains(QStringLiteral("可用文字搜索")));
+        QVERIFY(historyOcr.contains(QStringLiteral("定位")));
+        QVERIFY(historyOcr.contains(QStringLiteral("当前条目")));
+        QVERIFY(explanation("manualOcrExplanation").contains(QStringLiteral("后端设置")));
+        auto *confirmation = host.window()->findChild<QObject *>("clearHistoryConfirmation");
+        QVERIFY(confirmation);
+        QTRY_VERIFY(settingsPopup->property("opened").toBool());
+        auto *tokens = host.window()->property("presentationTokens").value<QObject *>();
+        QVERIFY(tokens);
+        const auto settingsFont = settingsPopup->property("font").value<QFont>();
+        QCOMPARE(settingsFont.family(), host.uiFontFamily());
+        QCOMPARE(settingsFont.pixelSize(), tokens->property("bodySize").toInt());
+        auto *clearButton = host.window()->findChild<QQuickItem *>("clearClipboardHistoryButton");
+        QVERIFY(clearButton);
+        clearButton->forceActiveFocus(Qt::TabFocusReason);
+        clickQuickItem(host.window(), clearButton);
+        QTRY_VERIFY(confirmation->property("opened").toBool());
+        const auto confirmationFont = confirmation->property("font").value<QFont>();
+        QCOMPARE(confirmationFont.family(), host.uiFontFamily());
+        QCOMPARE(confirmationFont.pixelSize(), tokens->property("bodySize").toInt());
+        auto *cancelButton = host.window()->findChild<QQuickItem *>("cancelClearHistoryButton");
+        QVERIFY(cancelButton);
+        auto *confirmButton = host.window()->findChild<QQuickItem *>("confirmClearHistoryButton");
+        QVERIFY(confirmButton);
+        for (auto *button : {cancelButton, confirmButton}) {
+            auto *surface = button->property("background").value<QQuickItem *>();
+            auto *caption = button->property("contentItem").value<QQuickItem *>();
+            QVERIFY(surface && caption);
+            QVERIFY(surface->property("radius").toReal() > 0);
+            QCOMPARE(caption->property("color").value<QColor>(),
+                     tokens->property(button == confirmButton ? "error" : "ink").value<QColor>());
+        }
+        QTRY_VERIFY(cancelButton->hasActiveFocus());
+        clickQuickItem(host.window(), cancelButton);
+        QTRY_VERIFY(!confirmation->property("visible").toBool());
+        QVERIFY(QFileInfo::exists(history.service()->filePathForName(removable.getName())));
+
+        clickQuickItem(host.window(), clearButton);
+        QTRY_VERIFY(confirmation->property("opened").toBool());
+        clickQuickItem(host.window(), confirmButton);
+        QVERIFY(!QFileInfo::exists(history.service()->filePathForName(removable.getName())));
+        QVERIFY(!settingsPopup->property("notice").toString().isEmpty());
+        const QString notice = settingsPopup->property("notice").toString();
+        QVERIFY(notice.contains(QStringLiteral("已清除 1 条历史记录；失败 1 条")));
+        QVERIFY(notice.contains(QLatin1Char('\n')));
+        QVERIFY(!QFileInfo::exists(sidecar));
+        QVERIFY(QFileInfo(failedPath).isDir());
+        QVERIFY(QFileInfo::exists(history.service()->filePathForName(pinned.getName())));
+        QVERIFY(QFileInfo::exists(history.service()->filePathForName(starred.getName())));
+        QVERIFY(QFileInfo::exists(favorites.service()->filePathForName(starred.getName())));
+        QCOMPARE(history.model()->rowForName(removable.getName()), -1);
+        QVERIFY(history.model()->rowForName(failed.getName()) >= 0);
+        QVERIFY(history.model()->rowForName(pinned.getName()) >= 0);
+        QVERIFY(history.model()->rowForName(starred.getName()) >= 0);
+        QCOMPARE(custom.model()->rowCount(), 1);
+        host.hidePanel();
     }
 
 #endif
@@ -430,7 +932,7 @@
                 // Keep card hover overlays out of the thumbnail pixel check.
                 const QPoint restingPoint(1,size.height()/2);
                 QTest::mouseMove(host.window(),restingPoint);
-                QTRY_VERIFY(!grip->isVisible());
+                QTRY_COMPARE(grip->opacity(),0.0);
                 QTRY_VERIFY(!host.window()->grabWindow().isNull());
                 QImage frame;
                 const auto rendered=[&] {
@@ -450,6 +952,7 @@
                 const QPoint hoverPoint=handle->mapToScene(QPointF(handle->width()/2,handle->height()/2)).toPoint();
                 QTest::mouseMove(host.window(),hoverPoint);
                 QTRY_VERIFY(grip->isVisible());
+                QTRY_COMPARE(grip->opacity(),1.0);
                 const auto gripRendered=[&] {
                     frame=host.window()->grabWindow();
                     if(frame.isNull()) return false;
@@ -465,10 +968,10 @@
                 QTest::mousePress(host.window(),Qt::LeftButton,Qt::NoModifier,hoverPoint);
                 QTRY_VERIFY(handle->property("pressed").toBool());
                 QVERIFY(grip->isVisible());
-                QVERIFY(grip->property("color").value<QColor>()!=hoverColor);
+                QTRY_VERIFY(grip->property("color").value<QColor>()!=hoverColor);
                 QTest::mouseRelease(host.window(),Qt::LeftButton,Qt::NoModifier,hoverPoint);
                 QTest::mouseMove(host.window(),restingPoint);
-                QTRY_VERIFY(!grip->isVisible());
+                QTRY_COMPARE(grip->opacity(),0.0);
                 QVERIFY(surface->x()>=0 && surface->y()>=0);
                 QVERIFY(surface->x()+surface->width()<=size.width());
                 QVERIFY(surface->y()+surface->height()<=size.height());
@@ -907,6 +1410,7 @@
         QVERIFY(metadata.open(QIODevice::ReadOnly));
         QCOMPARE(metadata.readAll(),bytesBeforeInvalidId); metadata.close();
         QSignalSpy navigationChanged(&host,&QuickPanelHost::navigationBoardsChanged);
+        QVERIFY(QQmlProperty(host.window(),"motionEnabled").write(true));
         host.showPanel();
 
         QQuickItem *boardButton=nullptr;
@@ -938,10 +1442,34 @@
         clickQuickItem(host.window(),openStack);
         auto *stackDialog=host.window()->findChild<QObject*>("pasteStackDialog"); QVERIFY(stackDialog);
         QTRY_VERIFY(stackDialog->property("visible").toBool());
+        auto *stackTokens=host.window()->property("presentationTokens").value<QObject*>();
+        auto *stackSurface=host.window()->findChild<QQuickItem*>("pasteStackDialogSurface");
+        QVERIFY(stackTokens && stackSurface);
+        QCOMPARE(stackSurface->property("radius").toDouble(),stackTokens->property("stackRadius").toDouble());
+        QCOMPARE(stackSurface->property("color").value<QColor>(),stackTokens->property("stackSurface").value<QColor>());
         QVERIFY(QMetaObject::invokeMethod(stackDialog,"close"));
         QTRY_VERIFY(!stackDialog->property("visible").toBool());
         QTRY_VERIFY(!contextMenu->property("visible").toBool());
         QCOMPARE(host.selectedBoard(),selectedBoardId);
+
+        clickQuickItem(host.window(),builtInButton,Qt::RightButton);
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
+        auto *motionItem=host.window()->findChild<QQuickItem*>("openMotionSettingsMenuItem");
+        QVERIFY(motionItem && motionItem->isVisible());
+        clickQuickItem(host.window(),motionItem);
+        auto *motionSettings=host.window()->findChild<QObject*>("motionSettings"); QVERIFY(motionSettings);
+        QTRY_VERIFY(motionSettings->property("opened").toBool());
+        QVERIFY(!contextMenu->property("visible").toBool());
+        auto *motionTokens=host.window()->property("presentationTokens").value<QObject*>();
+        auto *motionSurface=motionSettings->findChild<QQuickItem*>("motionSettingsSurface");
+        QVERIFY(motionTokens && motionSurface);
+        const auto motionFont=motionSettings->property("font").value<QFont>();
+        QCOMPARE(motionFont.family(),host.uiFontFamily());
+        QCOMPARE(motionFont.pixelSize(),motionTokens->property("bodySize").toInt());
+        QCOMPARE(motionSurface->property("radius").toDouble(),motionTokens->property("formRadius").toDouble());
+        QCOMPARE(motionSurface->property("color").value<QColor>(),motionTokens->property("formSurface").value<QColor>());
+        QVERIFY(QMetaObject::invokeMethod(motionSettings,"close"));
+        QVERIFY(!motionSettings->property("visible").toBool());
 
         editRequested.clear();
         boardButton->forceActiveFocus();
@@ -954,11 +1482,25 @@
         QTRY_VERIFY(contextMenu->property("opened").toBool());
         QQuickItem *editItem=nullptr;
         QTRY_VERIFY((editItem=host.window()->findChild<QQuickItem*>("editBoardMenuItem")) && editItem->isVisible());
+        const auto editReady=[&] {
+            if(!contextMenu->property("opened").toBool() || !editItem->isEnabled() || !editItem->window()
+                || !editItem->window()->isExposed() || editItem->window()==host.window()) return false;
+            const auto before=visibleSceneRect(editItem);
+            const auto frame=editItem->window()->grabWindow();
+            const auto row=editItem->mapRectToScene(QRectF(0,0,editItem->width(),editItem->height()));
+            return !frame.isNull() && before==visibleSceneRect(editItem) && row.width()>2 && row.height()>2
+                && before.contains(row.adjusted(1,1,-1,-1));
+        };
+        QTRY_VERIFY(editReady());
+        QSignalSpy editTriggered(editItem,SIGNAL(triggered()));
+        QVERIFY(editTriggered.isValid());
         clickQuickItem(host.window(),editItem);
+        QTRY_COMPARE(editTriggered.count(),1);
 
         auto *dialog=host.window()->findChild<QObject*>("createBoardDialog"); QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(dialog->property("editingBoardId").toString(),boardId);
+        QTRY_COMPARE(dialog->property("opacity").toReal(),qreal(1));
         auto *title=visualItem(host.window()->contentItem(),"boardTitleField"); QVERIFY(title);
         QCOMPARE(title->property("text").toString(),QStringLiteral("待整理"));
         QCOMPARE(dialog->property("selectedColor").toString(),QStringLiteral("#518FC8"));
@@ -998,9 +1540,16 @@
         clickQuickItem(host.window(),boardButton,Qt::RightButton);
         QTRY_COMPARE(editRequested.count(),1);
         QCOMPARE(editRequested.constFirst().at(0).toString(),boardId);
+        QTRY_VERIFY(contextMenu->property("opened").toBool());
         QTRY_VERIFY((editItem=host.window()->findChild<QQuickItem*>("editBoardMenuItem")) && editItem->isVisible());
+        QTRY_VERIFY(editReady());
+        QSignalSpy secondEditTriggered(editItem,SIGNAL(triggered()));
+        QVERIFY(secondEditTriggered.isValid());
         clickQuickItem(host.window(),editItem);
+        QTRY_COMPARE(secondEditTriggered.count(),1);
         QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("editingBoardId").toString(),boardId);
+        QCOMPARE(title->property("text").toString(),QStringLiteral("研究资料"));
         title->setProperty("text",QStringLiteral("临时"));
         clickQuickItem(host.window(),save);
         QTRY_VERIFY(!host.status().isEmpty());
@@ -1305,6 +1854,7 @@
         QCOMPARE(navigationChanged.count(),1);
         QVERIFY(!contextMenu->property("opened").toBool());
 
+        QTRY_VERIFY(visualItem(host.window()->contentItem(), "boardButton:" + thirdId));
         QVERIFY(openContextMenu(thirdId));
         QTRY_VERIFY(contextMenu->property("opened").toBool());
         QTRY_VERIFY((moveUp=host.window()->findChild<QQuickItem*>("moveBoardUpMenuItem")) && moveUp->isVisible());
@@ -1908,13 +2458,45 @@
 
         host.selectBoard(targetId);
         QVERIFY(search->setProperty("text", QString()));
+        auto *toolbar = visualItem(window->contentItem(), "panelToolbar");
+        QVERIFY(toolbar);
+        QTRY_COMPARE(host.selectedBoard(), targetId);
+        QTRY_VERIFY(host.filterText().isEmpty() && toolbar->property("searchText").toString().isEmpty());
+        QTRY_VERIFY(!window->property("showingGlobalResults").toBool());
         QTRY_COMPARE(cards->property("count").toInt(), 3);
+        QVariantList targetSnapshot;
+        for (int row = 0; row < target->model()->rowCount(); ++row) {
+            targetSnapshot.append(QVariantMap{
+                {"boardId", targetId}, {"itemId", target->model()->itemAt(row).getName()}});
+        }
+        QCOMPARE(targetSnapshot.size(), 3);
+        const auto displayedIdentities = [&host] {
+            QVariantList identities;
+            for (const auto &value : host.selectionEntries()) {
+                const auto entry = value.toMap();
+                identities.append(QVariantMap{
+                    {"boardId", entry.value("boardId")}, {"itemId", entry.value("itemId")}});
+            }
+            return identities;
+        };
+        QTRY_COMPARE(displayedIdentities(), targetSnapshot);
+        QTRY_VERIFY(!window->property("popupOpen").toBool()
+            && !toolbar->property("selectionInputPending").toBool());
+        QTRY_VERIFY(!window->property("selectionPruneScheduled").toBool());
+        QVERIFY(window->isVisible() && host.presentationVisible());
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen")
+            && QGuiApplication::focusWindow() != window) {
+            window->requestActivate();
+        }
+        QTRY_COMPARE(QGuiApplication::focusWindow(), window);
         cards->forceActiveFocus();
+        QTRY_VERIFY(cards->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        QTRY_COMPARE(selected().size(), 3);
+        QTRY_COMPARE(selected(), targetSnapshot);
         QTRY_VERIFY((card = cards->property("currentItem").value<QQuickItem *>()));
         clickQuickItem(window, card, Qt::RightButton);
         QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("itemIds").value<QJSValue>().toVariant().toList(), targetSnapshot);
         QVERIFY(!submenu->property("enabled").toBool());
         QVERIFY(!window->findChild<QQuickItem *>("addItemToBoardMenuItem:" + targetId));
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
@@ -2369,6 +2951,28 @@
         clickQuickItem(host.window(),favorite);
         QTRY_COMPARE(host.selectedBoard(),QString("Stared"));
         QTRY_VERIFY(search->hasActiveFocus());
+        favorite->forceActiveFocus();
+        QTest::keyClick(host.window(),Qt::Key_F,Qt::ControlModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QVERIFY(toolbar->property("searchExpanded").toBool());
+        for (const auto key : {Qt::Key_I,Qt::Key_M,Qt::Key_A,Qt::Key_G,Qt::Key_E})
+            QTest::keyClick(host.window(),key);
+        QTRY_COMPARE(host.filterText(),QStringLiteral("image"));
+        QCOMPARE(host.searchType(),int(All));
+        auto *suggestion = visualItem(host.window()->contentItem(),"searchFilterSuggestion");
+        QVERIFY(suggestion);
+        QTRY_VERIFY(visibleSceneRect(suggestion).width() > 10);
+        clickQuickItem(host.window(),suggestion);
+        QTRY_COMPARE(host.searchType(),int(Image));
+        QTRY_COMPARE(host.filterText(),QString());
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(host.window(),Qt::Key_N);
+        QTRY_COMPARE(host.filterText(),QStringLiteral("n"));
+        QTest::keyClick(host.window(),Qt::Key_Escape);
+        QTRY_COMPARE(host.filterText(),QString());
+        QCOMPARE(host.searchType(),int(Image));
+        QVERIFY(host.presentationVisible());
+        QVERIFY(search->hasActiveFocus());
         QTest::keyClick(host.window(),Qt::Key_Escape);
         QTRY_VERIFY(!host.window()->isVisible());
     }
@@ -2713,7 +3317,11 @@
                     selected=visualItem(toolbar,"boardButton:"+opaque);
                     if(selected && fullyVisible(selected)) break;
                     wheelQuickItem(host.window(),nav,QPoint(-600,0));
-                    QTRY_VERIFY(!nav->property("moving").toBool());
+                    QTRY_VERIFY2(!nav->property("moving").toBool(),
+                        qPrintable(QString("window=%1 x=%2 content=%3 width=%4 flicking=%5 velocity=%6")
+                            .arg(size.width()).arg(nav->property("contentX").toReal())
+                            .arg(nav->property("contentWidth").toReal()).arg(nav->width())
+                            .arg(nav->property("flicking").toBool()).arg(nav->property("horizontalVelocity").toReal())));
                 }
                 QTRY_VERIFY2((selected=visualItem(toolbar,"boardButton:"+opaque)) && fullyVisible(selected),
                     qPrintable(QString("window=%1, navigation width=%2 content=%3 x=%4")
@@ -2777,7 +3385,8 @@
         host.window()->resize(QSize(426,200));
         auto *toolbar=visualItem(host.window()->contentItem(),"panelToolbar"); QVERIFY(toolbar);
         QTRY_COMPARE(host.window()->width(),426);
-        QTRY_COMPARE(toolbar->width(),390.0);
+        const qreal compactMargins=2*(expectedQuickPanelSurfaceInset()+10.0);
+        QTRY_COMPARE(toolbar->width(),426.0-compactMargins);
         auto *search=visualItem(toolbar,"searchField"); QVERIFY(search);
         auto *plus=visualItem(toolbar,"createBoardButton"); QVERIFY(plus);
         QVERIFY(!visualItem(toolbar,"pasteStackButton"));
@@ -2818,7 +3427,7 @@
         // narrower than the earlier 426 px fixture, but search is still closed.
         host.window()->resize(QSize(395,200));
         QTRY_COMPARE(host.window()->width(),395);
-        QTRY_COMPARE(toolbar->width(),359.0);
+        QTRY_COMPARE(toolbar->width(),395.0-compactMargins);
         QVERIFY(!toolbar->property("searchExpanded").toBool());
         for(const auto &entry:{qMakePair(QStringLiteral("Clipboard"),QStringLiteral("剪贴板")),
                                 qMakePair(QStringLiteral("Stared"),QStringLiteral("收藏"))}) {
@@ -2837,7 +3446,7 @@
 
         host.window()->resize(QSize(240,200));
         QTRY_COMPARE(host.window()->width(),240);
-        QTRY_VERIFY(toolbar->width()<220);
+        QTRY_COMPARE(toolbar->width(),240.0-compactMargins);
         toolbar->setProperty("searchRequested",true);
         QTRY_VERIFY(toolbar->property("searchExpanded").toBool());
         QTRY_VERIFY2_WITH_TIMEOUT(centered(),qPrintable(QString("compact row=%1 toolbar=%2 search=%3/%4 nav=%5/%6 plus=%7 stack=%8 hideRight=%9 expanded=%10")
@@ -2869,6 +3478,8 @@
                 qPrintable(QString("compact board=%1 button=%2 navigation=%3 contentX=%4")
                     .arg(entry.first).arg(button->width()).arg(navigation->width())
                     .arg(navigation->property("contentX").toReal())),1000);
+            QTRY_VERIFY(title->isVisible() && title->width()>=title->implicitWidth() && fullyVisible(title));
+            QVERIFY(host.window()->grabWindow().save(artifacts+"/compact-search-"+entry.first+".png"));
         }
         QVERIFY(host.window()->grabWindow().save(artifacts+"/p02f3-toolbar-compact-search.png"));
         host.hidePanel();
@@ -2935,6 +3546,10 @@
         QVERIFY2(search->hasActiveFocus(),qPrintable(QString("search did not receive focus after click: %1")
             .arg(focusSnapshot())));
         const auto fullyVisible=[](QQuickItem *item) { return visibleSceneRect(item).contains(item->mapRectToScene(QRectF(0,0,item->width(),item->height())).adjusted(1,1,-1,-1)); };
+        auto *filters=visualItem(toolbar,"searchFiltersToggle"); QVERIFY(filters);
+        QTest::keyClick(host.window(),Qt::Key_Tab);
+        QTRY_VERIFY2(filters->hasActiveFocus() && fullyVisible(filters),qPrintable(focusSnapshot()));
+        QCOMPARE(host.selectedBoard(),QString("Clipboard"));
         for(const auto &id:QStringList{"Clipboard","Stared",opaque}) {
             const QString beforeTab=focusSnapshot();
             QTest::keyClick(host.window(),Qt::Key_Tab);
@@ -2980,7 +3595,10 @@
         QCOMPARE(search->property("focusReason").toInt(),int(Qt::BacktabFocusReason));
         auto *background=search->property("background").value<QQuickItem*>(); QVERIFY(background);
         auto *border=background->property("border").value<QObject*>(); QVERIFY(border);
-        QVERIFY(border->property("width").toReal()>0);
+        const qreal focusWidth=background->property("outlineWidth").toReal();
+        QVERIFY(focusWidth>=1.0);
+        QTRY_COMPARE(border->property("width").toReal(),focusWidth);
+        QVERIFY(search->hasActiveFocus());
         host.hidePanel();
     }
 

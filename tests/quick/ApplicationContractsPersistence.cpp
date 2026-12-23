@@ -1,8 +1,10 @@
 // input: Shared application fixtures and persistence, Widgets, settings, retention and search.
-// output: ApplicationContracts slots for persistence, Widgets, settings, retention and search.
+// output: ApplicationContracts slots for persistence, Widgets, standalone retention, settings and search.
 // pos: Isolated synthetic contracts; QTest registration stays in ApplicationContracts.h.
 // update: Keep tests/quick/README.md and the relevant verification notes in sync.
 #include "ApplicationContractsSupport.h"
+#include <QGridLayout>
+#include <QTranslator>
 
     void ApplicationContracts::clipboardCapturePauseContracts() { QVERIFY(runCapturePauseContract()); }
 
@@ -1082,6 +1084,56 @@
                 << "horizontalMaximum" << scroll->horizontalScrollBar()->maximum();
     }
 
+    void ApplicationContracts::settingsCardStyleColumnsAdaptToAvailableWidth() {
+        QVERIFY(RuntimeProfile::isTest());
+        QVERIFY(!RuntimeProfile::systemClipboardEnabled());
+        MPasteSettingsWidget widgets;
+        const auto closeWidget = qScopeGuard([&] { widgets.close(); });
+        auto *scroll = widgets.findChild<QScrollArea *>("settingsContentScroll");
+        const auto choices = widgets.findChildren<QToolButton *>("cardStyleChoice");
+        QVERIFY(scroll);
+        QCOMPARE(choices.size(), 5);
+        auto *grid = qobject_cast<QGridLayout *>(choices.first()->parentWidget()->layout());
+        QVERIFY(grid);
+
+        const auto verifyColumns = [&](int expectedColumns) {
+            for (int i = 0; i < choices.size(); ++i) {
+                const int idx = grid->indexOf(choices.at(i));
+                QVERIFY(idx >= 0);
+                int row = -1, col = -1, rowSpan = 0, colSpan = 0;
+                grid->getItemPosition(idx, &row, &col, &rowSpan, &colSpan);
+                QCOMPARE(row, i / expectedColumns);
+                QCOMPARE(col, i % expectedColumns);
+            }
+        };
+
+        widgets.show();
+        QCoreApplication::processEvents();
+
+        // Wide work area: 3 columns, no horizontal scrolling.
+        widgets.setTestAvailableGeometry(QRect(0, 0, 1440, 900));
+        QCoreApplication::processEvents();
+        verifyColumns(3);
+        QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        const int threeColWidth = widgets.width();
+        QVERIFY(threeColWidth > 0);
+
+        // Work area just narrower than the measured 3-column width (e.g. 900-980 DIP
+        // with vertical scrollbar / English copy / scaled font): must drop to 2 columns.
+        const QRect narrowForThree(0, 0, qMax(760, threeColWidth - 20), 540);
+        widgets.setTestAvailableGeometry(narrowForThree);
+        QCoreApplication::processEvents();
+        verifyColumns(2);
+        QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        QVERIFY(widgets.frameGeometry().width() <= narrowForThree.width());
+
+        // Returning to a wide work area on the same reused dialog restores 3 columns.
+        widgets.setTestAvailableGeometry(QRect(0, 0, 1440, 900));
+        QCoreApplication::processEvents();
+        verifyColumns(3);
+        QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    }
+
     void ApplicationContracts::settingsButtonsSupportKeyboardFocus() {
         QVERIFY(RuntimeProfile::isTest());
         auto *settings = MPasteSettings::getInst();
@@ -1167,6 +1219,22 @@
                 return qGray(pixels.pixel(qRound(12 * dpr), qRound(widgets.height() * 0.5 * dpr))) < 128;
             };
             QTRY_COMPARE(surfaceIsDark(), dark);
+            auto *closeButton = widgets.findChild<QToolButton *>("auroraClose");
+            QVERIFY(closeButton && closeButton->isVisible());
+            QVERIFY(!closeButton->accessibleName().isEmpty());
+            QCOMPARE(closeButton->accessibleName(), closeButton->toolTip());
+            const auto windowPixels = widgets.grab().toImage();
+            const auto center = closeButton->mapTo(&widgets, QRectF(closeButton->rect()).center());
+            const auto sampleClose = [&](qreal horizontal, qreal vertical) {
+                const auto point = (center + QPointF(horizontal, vertical)) * windowPixels.devicePixelRatio();
+                return qGray(windowPixels.pixel(qFloor(point.x()), qFloor(point.y())));
+            };
+            const auto background = sampleClose(0, -5);
+            for (qreal column : {-2.5, 2.5}) {
+                for (qreal row : {-2.5, 2.5}) {
+                    QVERIFY(qAbs(sampleClose(column, row) - background) > 45);
+                }
+            }
             for (auto *button : navigation) {
                 QCOMPARE(button->size(), QSize(180, 40));
             }
@@ -1307,7 +1375,8 @@
             QCOMPARE(soundToggled.count(), 1);
             QVERIFY(!startupSwitch->isEnabled());
             QVERIFY(!startupSwitch->isChecked());
-            widgets.close();
+            QTest::mouseClick(closeButton, Qt::LeftButton);
+            QTRY_VERIFY(!widgets.isVisible());
         }
         settings->setThemeMode(originalTheme);
         settings->setPlaySound(originalSound);
@@ -1411,6 +1480,9 @@
                                          std::unique_ptr<ClipboardMonitor>(monitor));
         auto host = std::make_unique<QuickPanelHost>(&application, nullptr, metadata.filePath("pinboards.json"));
         QVERIFY2(host->initialize(&error), qPrintable(error));
+        const auto originalTheme = settings->getThemeMode();
+        const auto restoreTheme = qScopeGuard([&] { settings->setThemeMode(originalTheme); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
         host->showPanel();
         host->openHistoryRetentionSettings();
         QPointer<QDialog> dialog = retentionDialog();
@@ -1423,8 +1495,65 @@
         auto *quickUnit = quickContent->findChild<QComboBox *>("historyRetentionUnit");
         auto *quickSave = quickContent->findChild<QPushButton *>("historyRetentionSave");
         QVERIFY(quickValue && quickUnit && quickSave);
+        const auto artifacts = QDir(RuntimeProfile::rootDir()).filePath("artifacts");
+        const auto checkViewport = [&] {
+            auto *scroll = dialog->findChild<QScrollArea *>("historyRetentionScroll");
+            QVERIFY(scroll);
+            QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+            QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
+            for (QWidget *control : QList<QWidget *>{quickValue, quickUnit, quickSave}) {
+                QTRY_VERIFY2(scroll->viewport()->rect().contains(
+                    QRect(control->mapTo(scroll->viewport(), QPoint()), control->size())), qPrintable(control->objectName()));
+            }
+        };
+        QTRY_VERIFY(dialog->isVisible() && quickSave->width() > 0 && quickValue->hasFocus());
+        checkViewport();
+        QVERIFY(dialog->grab().save(artifacts + "/retention-light.png"));
+        auto *title = dialog->findChild<QLabel *>("historyRetentionTitle");
+        auto *closeButton = dialog->findChild<QToolButton *>("auroraClose");
+        auto *tokens = host->window()->property("presentationTokens").value<QObject *>();
+        QVERIFY(title && closeButton && tokens);
+        QCOMPARE(title->text(), dialog->windowTitle());
+        QVERIFY(!closeButton->accessibleName().isEmpty());
+        QCOMPARE(dialog->font().family(), host->uiFontFamily());
+        QVERIFY(dialog->windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(dialog->testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(host->availableWorkArea().contains(dialog->frameGeometry()));
+        const auto checkSurface = [&] {
+            const QImage frame = dialog->grab().toImage();
+            QVERIFY(!frame.isNull());
+            QCOMPARE(frame.pixelColor(0, 0).alpha(), 0);
+            QCOMPARE(frame.pixelColor(frame.width() / 2, qRound(5 * frame.devicePixelRatio())),
+                     tokens->property("formSurface").value<QColor>());
+            QCOMPARE(title->palette().color(QPalette::WindowText), tokens->property("ink").value<QColor>());
+            for (QWidget *control : QList<QWidget *>{title, closeButton, quickValue, quickUnit, quickSave}) {
+                const QRect bounds(control->mapTo(dialog, QPoint()), control->size());
+                QVERIFY2(dialog->rect().contains(bounds), qPrintable(control->objectName()));
+            }
+        };
+        checkSurface();
+        auto *scroll = dialog->findChild<QScrollArea *>("historyRetentionScroll");
+        QVERIFY(scroll);
+        scroll->setMaximumHeight(84);
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        QTest::keyClick(quickValue, Qt::Key_Tab);
+        QTRY_VERIFY(quickUnit->hasFocus());
+        QTest::keyClick(quickUnit, Qt::Key_Tab);
+        QTRY_VERIFY(quickSave->hasFocus());
+        QTRY_VERIFY(scroll->viewport()->rect().contains(QRect(quickSave->mapTo(scroll->viewport(), QPoint()), quickSave->size())));
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        QVERIFY(dialog->grab().save(artifacts + "/retention-scroll.png"));
+        scroll->setMaximumHeight(QWIDGETSIZE_MAX);
+        quickValue->setFocus(Qt::TabFocusReason);
+        checkViewport();
         quickValue->setValue(1);
         quickUnit->setCurrentIndex(quickUnit->findData(MPasteSettings::RetentionDays));
+        settings->setThemeMode(MPasteSettings::ThemeDark);
+        QTRY_VERIFY(tokens->property("dark").toBool());
+        QTRY_COMPARE(title->palette().color(QPalette::WindowText), tokens->property("ink").value<QColor>());
+        checkSurface();
+        checkViewport();
+        QVERIFY(dialog->grab().save(artifacts + "/retention-dark.png"));
         host->openHistoryRetentionSettings();
         QCOMPARE(retentionDialog(), dialog.data());
         QCOMPARE(quickValue->value(), 1);
@@ -1434,6 +1563,9 @@
         quickSave->click();
         confirmation = dialog->findChild<QMessageBox *>("historyRetentionConfirmation");
         QVERIFY(confirmation && confirmation->isVisible());
+        QCOMPARE(confirmation->defaultButton(), confirmation->button(QMessageBox::Cancel));
+        QVERIFY(!quickValue->isEnabled() && !quickUnit->isEnabled() && !quickSave->isEnabled());
+        QVERIFY(confirmation->grab().save(artifacts + "/retention-confirmation.png"));
         host->showPanel();
         host->togglePanel();
         QVERIFY(!host->window()->isVisible());
@@ -1457,12 +1589,33 @@
         QCOMPARE(settings->getHistoryRetentionUnit(), MPasteSettings::RetentionDays);
         QVERIFY(dialog->isVisible());
         QVERIFY(!host->window()->isVisible());
+        checkViewport();
+        QVERIFY(dialog->grab().save(artifacts + "/retention-saved.png"));
         const auto appliedValues = retentionStoredValues();
         quickValue->setValue(7);
-        dialog->close();
+        QTest::mouseClick(closeButton, Qt::LeftButton);
         QTRY_VERIFY(!dialog);
         QCOMPARE(retentionStoredValues(), appliedValues);
-        host->openHistoryRetentionSettings();
+        QTranslator translation;
+        const QDir appDirectory(QCoreApplication::applicationDirPath());
+        QVERIFY(translation.load(appDirectory.filePath("translations/MPaste_zh_CN.qm"))
+            || translation.load(appDirectory.filePath("../translations/MPaste_zh_CN.qm")));
+        QVERIFY(QCoreApplication::installTranslator(&translation));
+        const auto removeTranslation = qScopeGuard([&] { QCoreApplication::removeTranslator(&translation); });
+        settings->setThemeMode(MPasteSettings::ThemeLight);
+        host->showPanel();
+        QVERIFY(QMetaObject::invokeMethod(host->window(), "showClipboardSettings"));
+        auto *preferences = host->window()->findChild<QObject *>("clipboardSettings");
+        QVERIFY(preferences);
+        QTRY_VERIFY(preferences->property("opened").toBool());
+        auto *entry = preferences->findChild<QQuickItem *>("openHistoryRetentionButton");
+        QVERIFY(entry);
+        entry->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(entry->hasActiveFocus());
+        QTest::keyClick(host->window(), Qt::Key_Space);
+        QTRY_VERIFY(retentionDialog() && retentionDialog()->isVisible());
+        QTRY_VERIFY(!preferences->property("visible").toBool());
+        QVERIFY(!host->window()->isVisible());
         dialog = retentionDialog();
         QVERIFY(dialog);
         quickContent = dialog->findChild<HistoryRetentionSettingsWidget *>();
@@ -1471,6 +1624,11 @@
         quickUnit = quickContent->findChild<QComboBox *>("historyRetentionUnit");
         quickSave = quickContent->findChild<QPushButton *>("historyRetentionSave");
         QVERIFY(quickValue && quickUnit && quickSave);
+        QCOMPARE(dialog->windowTitle(), QStringLiteral("历史保留设置"));
+        QCOMPARE(quickSave->text(), QStringLiteral("保存"));
+        QTRY_VERIFY(quickValue->hasFocus());
+        checkViewport();
+        QVERIFY(dialog->grab().save(artifacts + "/retention-zh.png"));
         QCOMPARE(quickValue->value(), 1);
         QVERIFY(settings->configureHistoryRetention(1, MPasteSettings::RetentionForever, &error));
         quickValue->setValue(1);
@@ -1478,6 +1636,7 @@
         quickSave->click();
         confirmation = dialog->findChild<QMessageBox *>("historyRetentionConfirmation");
         QVERIFY(confirmation);
+        QVERIFY(confirmation->grab().save(artifacts + "/retention-zh-confirmation.png"));
         host.reset();
         QVERIFY(!dialog);
         QVERIFY(!confirmation);

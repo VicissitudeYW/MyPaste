@@ -60,6 +60,7 @@ Item {
             Layout.fillWidth: true
         }
         Button {
+            id: clearButton
             objectName: "clearEmptySearch"
             visible: state.searching && !state.loading && state.height >= 135
             text: qsTr("清除搜索条件")
@@ -68,8 +69,15 @@ Item {
             implicitHeight: 30
             hoverEnabled: true
             onClicked: state.clearSearch()
-            contentItem: Text { text: parent.text; textFormat: Text.PlainText; font: parent.font; color: tokens.ink; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-            background: Rectangle { radius: 10; color: parent.down ? tokens.toolbarPressed : parent.hovered ? tokens.toolbarHover : tokens.control; border.width: parent.visualFocus ? 2 : 0; border.color: tokens.accent }
+            contentItem: Text { text: clearButton.text; textFormat: Text.PlainText; font: clearButton.font; color: tokens.ink; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            background: PanelMotion.Surface {
+                paletteTokens: state.tokens
+                pressed: clearButton.down
+                radius: 10
+                fillColor: clearButton.down ? state.tokens.toolbarPressed
+                    : clearButton.hovered ? state.tokens.toolbarHover : state.tokens.control
+                outlineWidth: clearButton.visualFocus ? 2 : 0
+            }
         }
     }
 }

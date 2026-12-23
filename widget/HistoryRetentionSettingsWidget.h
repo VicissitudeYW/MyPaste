@@ -1,5 +1,5 @@
 // input: Applied MPasteSettings retention policy and explicit user edits.
-// output: Shared retention draft, owner-bound shortening confirmation and checked saves.
+// output: Embedded and standalone layouts sharing one draft, confirmation and checked save path.
 // pos: QWidget content shared by Widgets settings and the Quick retention dialog.
 // update: Keep widget/README.md and translations/README.md in sync.
 #pragma once
@@ -16,7 +16,8 @@ class QSpinBox;
 class HistoryRetentionSettingsWidget final : public QWidget {
     Q_OBJECT
 public:
-    explicit HistoryRetentionSettingsWidget(QWidget *parent = nullptr);
+    enum class LayoutMode { Embedded, Standalone };
+    explicit HistoryRetentionSettingsWidget(QWidget *parent = nullptr, LayoutMode mode = LayoutMode::Embedded);
     void beginSession();
     void activateSettingsWindow();
 

@@ -259,7 +259,7 @@ function New-MyPasteSourceSnapshot {
             $pending.Enqueue($relative)
         }
     }
-    foreach ($relative in @('CMakeLists.txt', 'resources.qrc', 'qml.qrc', 'resources/mpaste.rc', 'resources/mpaste.ico', 'translations/MPaste_zh_CN.ts', 'mcp/MPasteMcpBridge.cpp')) {
+    foreach ($relative in @('CMakeLists.txt', 'resources.qrc', 'qml.qrc', 'resources/mpaste.rc', 'resources/mpaste.ico', 'translations/MPaste_zh_CN.ts')) {
         $sourcePath = Resolve-MyPasteSnapshotPath $repoRoot $relative
         if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { continue }
         if (-not $selected.ContainsKey($relative)) { $selected.Add($relative, 'untracked'); $pending.Enqueue($relative) }

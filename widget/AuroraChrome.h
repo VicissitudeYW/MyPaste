@@ -1,5 +1,5 @@
 // input: QPainter, a window rect, the theme and an accent colour.
-// output: The Aurora window surface and the stylesheet its controls share.
+// output: The Aurora window surface, font-independent close button and shared stylesheet.
 // pos: Widget-layer look for MPaste's secondary windows (preview, OCR, settings,
 //      details, alias, about), matching the Aurora cards and top bar.
 // update: If I change, update this header block and my folder README.md.
@@ -12,6 +12,7 @@
 #include <QRadialGradient>
 #include <QRectF>
 #include <QString>
+#include <QToolButton>
 #include <QTransform>
 
 #include "WindowBlurHelper.h"
@@ -19,6 +20,28 @@
 namespace AuroraChrome {
 
 constexpr qreal kRadius = 20.0;
+
+class CloseButton final : public QToolButton {
+public:
+    CloseButton(QWidget *parent, const QString &label) : QToolButton(parent) {
+        setObjectName(QStringLiteral("auroraClose"));
+        setAccessibleName(label);
+        setToolTip(label);
+        setCursor(Qt::PointingHandCursor);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        QToolButton::paintEvent(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(palette().color(QPalette::ButtonText), 1.65, Qt::SolidLine, Qt::RoundCap));
+        painter.translate(width() / 2.0, height() / 2.0);
+        const qreal half = isDown() ? 3.5 : 4.5;
+        painter.drawLine(QPointF(-half, -half), QPointF(half, half));
+        painter.drawLine(QPointF(-half, half), QPointF(half, -half));
+    }
+};
 
 inline QColor ground(bool dark) {
     return dark ? QColor(QStringLiteral("#121319")) : QColor(QStringLiteral("#FBFBFD"));

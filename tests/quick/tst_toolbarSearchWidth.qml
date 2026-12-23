@@ -20,6 +20,7 @@ Control {
     palette.highlightedText: tokens.highlightedText
     background: Rectangle { color: tokens.surface }
     FontLoader { id: fixtureFont; source: "file:///C:/Windows/Fonts/segoeui.ttf" }
+    FontLoader { id: chineseFont; source: "file:///C:/Windows/Fonts/msyh.ttc" }
     Panel.PanelTokens { id: tokens; uiFontFamily: fixtureFont.name }
     Panel.PanelToolbar {
         id: toolbar
@@ -33,6 +34,8 @@ Control {
     SignalSpy { id: selected; target: toolbar; signalName: "boardSelected" }
     SignalSpy { id: committed; target: toolbar; signalName: "searchCommitted" }
     SignalSpy { id: returned; target: toolbar; signalName: "searchReturnRequested" }
+    SignalSpy { id: boardFilters; target: toolbar; signalName: "boardFiltersChanged" }
+    SignalSpy { id: dateRange; target: toolbar; signalName: "dateRangeChanged" }
     TestCase {
         name: "ToolbarSearchWidth"
         when: windowShown
@@ -50,12 +53,24 @@ Control {
             failOnWarning(/Binding loop detected/)
             fixture.width = 640
             toolbar.searchRequested = false
+            toolbar.filtersActive = false
+            toolbar.searchFiltersAvailable = false
+            toolbar.typeOptions = []
+            toolbar.sourceOptions = []
             findChild(toolbar, "searchField").text = ""
             tokens.dark = false
             tokens.contrastPalette = ({})
             selected.clear()
             committed.clear()
             returned.clear()
+            boardFilters.clear()
+            dateRange.clear()
+            toolbar.boardOptions = [
+                {label: "History", value: "history"},
+                {label: "Favorites", value: "favorites"}
+            ]
+            toolbar.searchBoards = []
+            toolbar.periodOptions = [{label: "Custom range", value: 9}]
         }
         function boards(title) {
             return [
@@ -165,6 +180,53 @@ Control {
             compare(committed.count, 1)
             compare(committed.signalArguments[0][0], "query")
         }
+        function test_compactSearchWithFiltersKeepsBuiltInTitles_data() { return palettes }
+        function test_compactSearchWithFiltersKeepsBuiltInTitles(data) {
+            tryCompare(chineseFont, "status", FontLoader.Ready)
+            const originalFamily = tokens.uiFontFamily
+            tokens.uiFontFamily = chineseFont.name
+            try {
+                checkCompactBuiltInTitles(data)
+            } finally {
+                tokens.uiFontFamily = originalFamily
+            }
+        }
+        function checkCompactBuiltInTitles(data) {
+            toolbar.searchFiltersAvailable = true
+            const search = prepare(data, 220, "Board A", "")
+            toolbar.navigationBoards = [
+                {boardId: "history", title: "剪贴板", kind: "history", color: "#0076e8"},
+                {boardId: "favorites", title: "收藏", kind: "favorites", color: "#d26c21"},
+                {boardId: "custom", title: longTitle, kind: "board", color: "#21a77d"}
+            ]
+            const toggle = findChild(toolbar, "searchFiltersToggle")
+            for (const boardId of ["history", "favorites"]) {
+                toolbar.selectedBoard = boardId
+                tryVerify(function() { return findChild(toolbar, "boardButton:" + boardId) !== null })
+                const button = findChild(toolbar, "boardButton:" + boardId)
+                tryVerify(function() { return button.checked && fullyRevealed(button) })
+                const title = button.contentItem.children[2]
+                compare(title.text, boardId === "history" ? "剪贴板" : "收藏")
+                tryVerify(function() { return title.visible && !title.truncated && title.width >= title.implicitWidth },
+                    1000, boardId + " title=" + title.width + " required=" + title.implicitWidth)
+                verify(toggle.visible && toggle.enabled)
+                verify(search.width - search.leftPadding - search.rightPadding >= 32)
+            }
+            toolbar.selectedBoard = "custom"
+            tryVerify(function() { return findChild(toolbar, "boardButton:custom") !== null })
+            const custom = findChild(toolbar, "boardButton:custom")
+            tryVerify(function() { return custom.checked && fullyRevealed(custom) })
+            verify(custom.contentItem.children[1].visible)
+            compare(custom.contentItem.children[1].color, "#21a77d")
+            verify(custom.contentItem.children[2].truncated)
+            verify(search.activeFocus)
+            toolbar.selectedBoard = "history"
+            fixture.width = 640
+            const history = findChild(toolbar, "boardButton:history")
+            tryVerify(function() { return history.contentItem.children[0].visible })
+            compare(selected.count, 0)
+            compare(committed.count, 0)
+        }
         function test_emptyCompactSearchKeepsTitles_data() { return palettes }
         function test_emptyCompactSearchKeepsTitles(data) {
             const search = prepare(data, 216, "Board A", "")
@@ -213,6 +275,54 @@ Control {
             compare(selected.count, 1)
             compare(selected.signalArguments[0][0], "board-c")
         }
+        function test_escapeClearsKeywordAndKeepsFiltersAndFocus() {
+            toolbar.filtersActive = true
+            toolbar.searchBoards = ["favorites"]
+            const search = prepare(palettes[0], 600, "Board A", "query")
+            committed.clear()
+            keyClick(Qt.Key_Escape)
+            compare(search.text, "")
+            compare(committed.count, 1)
+            compare(committed.signalArguments[0][0], "")
+            verify(toolbar.searchRequested)
+            verify(toolbar.searchExpanded)
+            verify(search.activeFocus)
+            verify(toolbar.filtersActive)
+            compare(toolbar.searchBoards, ["favorites"])
+            verify(!toolbar.clearSearchForEscape())
+            verify(search.activeFocus)
+        }
+        function test_filterSuggestionIsOptionalAndAvailableInNarrowMenu() {
+            toolbar.searchFiltersAvailable = true
+            toolbar.typeOptions = [{label: "图片", value: 3}]
+            toolbar.sourceOptions = [{label: "Editor", value: "Editor"}]
+            toolbar.periodOptions = [{label: "上周", value: 6}]
+            const search = prepare(palettes[0], 800, "Board A", "图片")
+            const filters = findChild(toolbar, "searchFilters")
+            const button = findChild(toolbar, "searchFilterSuggestion")
+            verify(button.visible)
+            compare(filters.suggestion.action, "type")
+            compare(search.text, "图片")
+            search.text = "上周"
+            compare(filters.suggestion.action, "period")
+            search.text = "edi"
+            compare(filters.suggestion.action, "source")
+            search.text = "fav"
+            compare(filters.suggestion.action, "board")
+            fixture.width = 300
+            tryCompare(button, "visible", false)
+            mouseClick(findChild(toolbar, "searchFiltersToggle"))
+            tryCompare(filters, "popupOpen", true)
+            const options = findChild(filters, "searchFilterOptions")
+            tryCompare(options, "activeFocus", true)
+            compare(filters.optionModel[0].action, "suggestion")
+            compare(options.currentIndex, 0)
+            keyClick(Qt.Key_Return)
+            tryCompare(filters, "popupOpen", false)
+            compare(boardFilters.signalArguments[0][0], ["favorites"])
+            compare(search.text, "")
+            tryCompare(search, "activeFocus", true)
+        }
         function test_resizeAndRenamePreserveQuery_data() { return palettes }
         function test_resizeAndRenamePreserveQuery(data) {
             const search = prepare(data, 600, longTitle, "query")
@@ -231,6 +341,47 @@ Control {
             assertTextGeometry(search)
             compare(committed.count, 0)
             compare(selected.count, 0)
+        }
+        function test_boardFiltersToggleIndependently() {
+            const filters = findChild(toolbar, "searchFilters")
+            filters.activateOption({action: "board", value: "history"})
+            compare(boardFilters.count, 1)
+            compare(boardFilters.signalArguments[0][0], ["history"])
+            toolbar.searchBoards = ["history"]
+            filters.activateOption({action: "board", value: "favorites"})
+            compare(boardFilters.signalArguments[1][0], ["history", "favorites"])
+            toolbar.searchBoards = ["history", "favorites"]
+            filters.activateOption({action: "board", value: "history"})
+            compare(boardFilters.signalArguments[2][0], ["favorites"])
+        }
+        function test_customDateRangeRequiresOrderedIsoDates() {
+            const filters = findChild(toolbar, "searchFilters")
+            filters.activateOption({action: "period", value: 9})
+            const dialog = findChild(filters, "searchDateRangeDialog")
+            verify(dialog.visible)
+            const start = findChild(dialog, "searchStartDateInput")
+            const end = findChild(dialog, "searchEndDateInput")
+            compare(dialog.font.family, tokens.uiFontFamily)
+            compare(dialog.font.pixelSize, tokens.bodySize)
+            compare(start.font.family, tokens.uiFontFamily)
+            compare(start.font.pixelSize, tokens.bodySize)
+            compare(end.font.family, tokens.uiFontFamily)
+            compare(end.font.pixelSize, tokens.bodySize)
+            start.text = "2026-12-01"
+            end.text = "2026-12-13"
+            const apply = dialog.contentItem.children[3].children[1]
+            verify(apply.enabled)
+            mouseClick(apply)
+            compare(dateRange.count, 1)
+            compare(dateRange.signalArguments[0][0], "2026-12-01")
+            compare(dateRange.signalArguments[0][1], "2026-12-13")
+            filters.activateOption({action: "period", value: 9})
+            start.text = "2026-12-14"
+            verify(!apply.enabled)
+            start.text = "2026-02-30"
+            end.text = "2026-12-13"
+            verify(!apply.enabled)
+            dialog.close()
         }
     }
 }

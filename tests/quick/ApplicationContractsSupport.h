@@ -357,6 +357,12 @@ inline void clickQuickItem(QQuickWindow *window,QQuickItem *item,Qt::MouseButton
     auto *targetWindow = item->window() ? item->window() : window;
     QTest::mouseClick(targetWindow,button,Qt::NoModifier,visibleSceneRect(item).center().toPoint());
 }
+inline void restoreOffscreenPopupFocus(QQuickWindow *owner,const QPointer<QQuickWindow> &popup) {
+    if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) return;
+    QCoreApplication::processEvents();
+    if(popup && !popup->isVisible() && QGuiApplication::focusWindow()==popup && owner->isVisible())
+        owner->requestActivate();
+}
 inline void wheelQuickItem(QQuickWindow *window,QQuickItem *item,const QPoint &angleDelta) {
     if (item->window()) window = item->window();
     const auto position=visibleSceneRect(item).center();
@@ -393,7 +399,6 @@ inline QByteArray selectionCommandProbeSource() {
                 property bool loading: false
                 property bool animationsEnabled: false
                 property bool presentationVisible: true
-                property bool localRelatedItemsEnabled: false
                 property var itemModel
                 property var archivedBoards: []
                 property int multiPasteCallCount: 0
@@ -402,6 +407,9 @@ inline QByteArray selectionCommandProbeSource() {
                 property var selectionSnapshot: []
                 property bool searchFiltersActive: false
                 property int pasteStackCount: 0
+                property int motionDuration: 180
+                property var clipboardPreferences: ({})
+                function searchSourceOptions() { return [] }
                 property bool pasteStackCanUndo: false
                 property bool pasteStackCollecting: false
                 property bool globalSearchEnabled: false

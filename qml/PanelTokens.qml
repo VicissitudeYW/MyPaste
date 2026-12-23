@@ -24,6 +24,22 @@ QtObject {
     readonly property int floatingInnerRadius: 18
     readonly property int floatingPadding: 10
     readonly property int floatingMargin: 12
+    // Transient form surfaces keep their compact card role; larger previews
+    // and rich-text bubbles use the separate floating tokens above.
+    readonly property int formRadius: floatingInnerRadius
+    readonly property int formPadding: 14
+    readonly property int formRelaxedPadding: 16
+    readonly property int formDialogPadding: 12
+    readonly property int formCompactPadding: 8
+    readonly property color formSurface: mainPanelCard
+    readonly property color formSurfaceBorder: mainPanelCardBorder
+    readonly property color stackSurface: mainPanelCard
+    readonly property color stackSurfaceBorder: mainPanelCardBorder
+    readonly property int stackRadius: floatingInnerRadius
+    readonly property int stackPadding: 11
+    readonly property int stackCompactPadding: formCompactPadding
+    readonly property int stackRowRadius: 8
+    readonly property int stackFloatingRowHeight: 34
     readonly property int menuRadius: 16
     readonly property int menuPadding: 6
     readonly property int menuRowHeight: 34
@@ -73,6 +89,8 @@ QtObject {
         : lightReferenceLayout ? "#fffdf9" : card
     readonly property color richTextEditorBodyBorder: highContrast ? contrastPalette.windowText
         : lightReferenceLayout ? mainPanelCardBorder : cardBorder
+    readonly property color editorSelection: "#c2e2ff"
+    readonly property color editorCursor: "#0088ff"
     readonly property color expandedPreviewSurface: richTextEditorBubble
     readonly property color expandedPreviewBorder: richTextEditorBubbleBorder
     readonly property color expandedPreviewBody: richTextEditorBody
@@ -100,5 +118,8 @@ QtObject {
     readonly property color toolbarHover: highContrast ? contrastPalette.window : dark ? "#14ffffff" : "#0b000000"
     readonly property color toolbarPressed: highContrast ? contrastPalette.window : dark ? "#30ffffff" : "#24000000"
     readonly property color searchBackground: highContrast ? contrastPalette.window : dark ? "#2cffffff" : "#80ffffff"
+    readonly property color tooltipSurface: highContrast ? contrastPalette.window : dark ? "#38383f" : "#fffaf1"
+    readonly property color tooltipBorder: highContrast ? contrastPalette.windowText : dark ? "#70ffffff" : "#c8b99f"
+    readonly property color tooltipInk: highContrast ? contrastPalette.windowText : dark ? "#f6f6f8" : "#342f2a"
     readonly property color error: highContrast ? contrastPalette.windowText : dark ? "#ffb4b8" : "#a22735"
 }

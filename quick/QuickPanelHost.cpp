@@ -1,8 +1,9 @@
 // input: Shared application/session commands, the search model and window events.
-// output: Independent rounded Quick window without native Acrylic by default, role-aware selection and versioned drafts.
+// output: Rounded Quick panel, retention window activation, reversible visibility and versioned drafts.
 // pos: Quick host; never constructs MPasteWidget or duplicates paste recovery.
 // update: Keep quick/README.md and qml/README.md in sync.
 #include "QuickPanelHost.h"
+#include "app/ClipboardBoardActionService.h"
 #include <QScopedValueRollback>
 #include "QuickPanelVisibilityPolicy.h"
 #include "QuickPanelPresentation.h"
@@ -20,9 +21,8 @@
 #include <QThread>
 #include <QSystemTrayIcon>
 #include <QMenu>
+#include <QActionGroup>
 #include <QDialog>
-#include <QDialogButtonBox>
-#include <QVBoxLayout>
 #include <algorithm>
 #include <QFontDatabase>
 #include <QFontInfo>
@@ -48,10 +48,6 @@
 #include "utils/PlatformRelated.h"
 #include "utils/RuntimeProfile.h"
 #include "widget/WindowBlurHelper.h"
-#include "widget/LocalMcpSettingsDialog.h"
-#include "widget/LocalWritingSettingsDialog.h"
-#include "widget/HistoryRetentionSettingsWidget.h"
-#include "app/LocalWritingService.h"
 
 namespace {
 QString resolvedMetadataPath(const QString &path) {
@@ -66,6 +62,16 @@ QString canonicalBoardId(const QString &id) {
 
 QVariantMap searchOption(const QString &label, const QVariant &value) {
     return {{QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
+}
+
+bool quickTrayIntegrationEnabled() {
+    if (RuntimeProfile::desktopIntegrationEnabled()) return true;
+#ifdef MPASTE_BUILD_TESTS
+    return RuntimeProfile::isTest() && !RuntimeProfile::systemClipboardEnabled()
+        && qEnvironmentVariableIntValue("MPASTE_TEST_ENABLE_QUICK_TRAY") == 1;
+#else
+    return false;
+#endif
 }
 }
 
@@ -359,7 +365,11 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     appendBase(MPasteSettings::STAR_CATEGORY_NAME);
     for(const QString &id:initialBoardIds) appendBase(id);
     for(const QString &id:boardIds()) registerBoardModel(id);
-    const auto updateSearchBoards = [this] { filter_->setActiveBoards(boardIds()); };
+    const auto updateSearchBoards = [this] {
+        const auto previous = searchBoards();
+        filter_->setActiveBoards(boardIds());
+        if (previous != searchBoards()) emit searchFiltersChanged();
+    };
     connect(this, &QuickPanelHost::navigationBoardsChanged, this, updateSearchBoards);
     updateSearchBoards();
     connect(MPasteSettings::getInst(),&MPasteSettings::themeModeChanged,this,&QuickPanelHost::appearanceChanged);
@@ -384,11 +394,6 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     connect(application, &ClipboardApplication::ocrPresentationChanged,
             this, &QuickPanelHost::applyOcrPresentation);
     connect(this, &QuickPanelHost::boardChanged, this, &QuickPanelHost::clearOcrResult);
-    connect(this, &QuickPanelHost::boardChanged, this, &QuickPanelHost::clearWritingResult);
-    connect(application->localWritingService(), &LocalWritingService::stateChanged,
-            this, &QuickPanelHost::writingResultChanged);
-    connect(application->localWritingService(), &LocalWritingService::configurationChanged,
-            this, &QuickPanelHost::localWritingConfigurationChanged);
     connect(application->pasteStack(),&PasteStackSession::countChanged,this,[this] {
         emit pasteStackChanged();
     });
@@ -397,6 +402,8 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
     });
     connect(application, &ClipboardApplication::pasteStackCollectingChanged,
             this, &QuickPanelHost::pasteStackCollectingChanged);
+    connect(application, &ClipboardApplication::captureCountdownChanged, this, &QuickPanelHost::captureStatusChanged);
+    connect(application, &ClipboardApplication::historyOcrChanged, this, &QuickPanelHost::historyOcrChanged);
     const auto ids=application->boardIds();
     if(!ids.isEmpty()) selectBoard(ids.contains(MPasteSettings::CLIPBOARD_CATEGORY_NAME) ? MPasteSettings::CLIPBOARD_CATEGORY_NAME : ids.first());
     if(!restoreError.isEmpty()) setStatus(tr("无法加载 Pinboard 元数据：%1").arg(restoreError));
@@ -405,7 +412,6 @@ QuickPanelHost::QuickPanelHost(ClipboardApplication *application,QObject *parent
 QuickPanelHost::~QuickPanelHost() {
     invalidateLinkAction();
     clearOcrResult();
-    clearWritingResult();
     if(application_) application_->cancelPublication();
     clearExpandedPreview();
     const auto previewThreads = findChildren<QThread *>(
@@ -744,6 +750,48 @@ ClipboardBoardSession *QuickPanelHost::activeBoard(const QString &boardId) const
     return application_ && boardIds().contains(boardId) ? application_->board(boardId) : nullptr;
 }
 
+QVariantMap QuickPanelHost::clearClipboardHistory() {
+    auto *history = activeBoard(MPasteSettings::CLIPBOARD_CATEGORY_NAME);
+    auto *favorites = activeBoard(MPasteSettings::STAR_CATEGORY_NAME);
+    auto refused = [this](const QString &reason) {
+        setStatus(reason);
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("removed"), 0},
+                           {QStringLiteral("failed"), 0}, {QStringLiteral("error"), reason}};
+    };
+    const auto ready = [this](ClipboardBoardSession *board) {
+        if (!board || loadingBoards_.value(board->getCategory(), false)) return false;
+        auto *service = board->service();
+        return service->isIndexReady() && !service->deferredLoadActive() && !service->hasPendingItems()
+            && service->indexedItemsMeta().size() == board->model()->rowCount();
+    };
+    if (!ready(history) || !ready(favorites))
+        return refused(tr("历史或收藏尚未加载完成，未清除任何内容"));
+
+    QSet<QByteArray> favoriteFingerprints;
+    for (const auto &entry : favorites->service()->indexedItemsMeta()) {
+        if (entry.fingerprint.isEmpty()) return refused(tr("无法确认收藏状态，未清除任何内容"));
+        favoriteFingerprints.insert(entry.fingerprint);
+    }
+    QList<ClipboardItem> candidates;
+    for (int row = 0; row < history->model()->rowCount(); ++row) {
+        const auto item = history->model()->itemAt(row);
+        if (item.isPinned() || history->model()->isFavorite(row) || favoriteFingerprints.contains(item.fingerprint())) continue;
+        if (history->service()->isItemSavePending(item.getName()))
+            return refused(tr("历史仍在保存，未清除任何内容"));
+        candidates.append(item);
+    }
+    QString error;
+    const int removed = ClipboardBoardActionService::removeItems(
+        history->service(), history->model(), candidates, nullptr, &error);
+    const int failed = candidates.size() - removed;
+    const QString result = failed == 0
+        ? tr("已清除 %1 条历史记录").arg(removed)
+        : tr("已清除 %1 条，%2 条失败：%3").arg(removed).arg(failed).arg(error);
+    setStatus(result, failed == 0 ? StatusTone::Success : StatusTone::Error);
+    return {{QStringLiteral("ok"), failed == 0}, {QStringLiteral("removed"), removed},
+            {QStringLiteral("failed"), failed}, {QStringLiteral("error"), error}};
+}
+
 QVariantMap QuickPanelHost::itemEditorData(const QString &boardId, const QString &itemId) {
     const auto *board = activeBoard(boardId);
     const auto details = board ? board->itemEditDetails(itemId) : QVariantMap{};
@@ -1031,10 +1079,33 @@ QVariantMap QuickPanelHost::contrastPalette() const {
 }
 bool QuickPanelHost::autoPasteEnabled() const { return MPasteSettings::getInst()->isAutoPaste(); }
 bool QuickPanelHost::animationsEnabled() const {
+    return panelAnimationStyle()!=MPasteSettings::PanelAnimationOff && systemMotionEnabled();
+}
+bool QuickPanelHost::systemMotionEnabled() const {
 #ifdef Q_OS_WIN
     BOOL enabled=TRUE;
     if(SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&enabled,0)) return enabled;
 #endif
+    return true;
+}
+int QuickPanelHost::panelAnimationStyle() const {
+    return static_cast<int>(MPasteSettings::getInst()->panelAnimationStyle());
+}
+void QuickPanelHost::setPanelAnimationStyle(int style) {
+    if (!setPanelMotion(style, motionDuration(), interactionMotion()))
+        setStatus(tr("Could not save animation settings."));
+}
+int QuickPanelHost::motionDuration() const {
+    return MPasteSettings::getInst()->panelAnimationDuration();
+}
+bool QuickPanelHost::interactionMotion() const {
+    return MPasteSettings::getInst()->panelInteractionMotion();
+}
+bool QuickPanelHost::setPanelMotion(int style, int duration, bool interactions) {
+    if (style < MPasteSettings::PanelAnimationOff || style > MPasteSettings::PanelAnimationScale) return false;
+    if (!MPasteSettings::getInst()->setPanelMotion(
+            static_cast<MPasteSettings::PanelAnimationStyle>(style), duration, interactions)) return false;
+    emit motionPreferencesChanged();
     return true;
 }
 void QuickPanelHost::setStatus(const QString &status, StatusTone tone) {
@@ -1050,96 +1121,8 @@ void QuickPanelHost::setPresentationVisible(bool visible) {
     presentationVisible_=visible;
     if(!visible) {
         clearOcrResult();
-        clearWritingResult();
     }
     emit presentationVisibilityChanged();
-}
-QVariantMap QuickPanelHost::writingResult() const {
-    const auto *service = application_ ? application_->localWritingService() : nullptr;
-    if (!service) return {};
-    const QVariantMap state = service->state();
-    return state.value(QStringLiteral("viewGeneration")).toULongLong() == writingResultGeneration_
-        ? state : QVariantMap();
-}
-bool QuickPanelHost::localRelatedItemsEnabled() const {
-    const auto *service = application_ ? application_->localWritingService() : nullptr;
-    return service && service->isRelatedEnabled();
-}
-bool QuickPanelHost::requestItemRewrite(const QString &boardId, const QString &itemId) {
-    auto *service = application_ ? application_->localWritingService() : nullptr;
-    if (!service) return false;
-    ++writingResultGeneration_;
-    return service->requestRewrite(boardId, itemId, writingResultGeneration_);
-}
-bool QuickPanelHost::requestRelatedItems(const QString &boardId, const QString &itemId) {
-    auto *service = application_ ? application_->localWritingService() : nullptr;
-    if (!service) return false;
-    ++writingResultGeneration_;
-    return service->requestRelatedItems(boardId, itemId, writingResultGeneration_);
-}
-int QuickPanelHost::showRelatedItem(const QString &itemId) {
-    auto *service = application_ ? application_->localWritingService() : nullptr;
-    const QVariantMap result = writingResult();
-    if (!service || result.value(QStringLiteral("mode")).toString() != QStringLiteral("related")
-        || !service->relatedTargetCurrent(itemId, writingResultGeneration_)) {
-        setStatus(tr("相关条目或来源已变化，请重新查找"));
-        return -1;
-    }
-    const QString boardId = result.value(QStringLiteral("boardId")).toString();
-    const int row = showSearchResultInBoard(boardId, itemId);
-    if (row < 0)
-        setStatus(tr("相关条目仍在载入或已不可用，请稍后重试"));
-    return row;
-}
-void QuickPanelHost::clearRelatedItems() {
-    clearWritingResult();
-}
-bool QuickPanelHost::copyWritingResult() {
-    auto *service = application_ ? application_->localWritingService() : nullptr;
-    const QVariantMap result = writingResult();
-    if (!service || result.isEmpty()
-        || result.value(QStringLiteral("mode")).toString() == QStringLiteral("related")) return false;
-    invalidateLinkAction();
-    return service->copyResult(this);
-}
-void QuickPanelHost::clearWritingResult() {
-    ++writingResultGeneration_;
-    if (application_ && application_->localWritingService())
-        application_->localWritingService()->clear();
-    emit writingResultChanged();
-}
-void QuickPanelHost::openLocalWritingSettings() {
-    if (application_) LocalWritingSettingsDialog::showFor(application_->localWritingService());
-}
-bool QuickPanelHost::activateHistoryRetentionSettings() {
-    if (!historyRetentionDialog_ || !historyRetentionDialog_->isVisible()) return false;
-    if (auto *content = historyRetentionDialog_->findChild<HistoryRetentionSettingsWidget *>())
-        content->activateSettingsWindow();
-    return true;
-}
-void QuickPanelHost::openHistoryRetentionSettings() {
-    if (activateHistoryRetentionSettings() || !window_) return;
-    if (historyRetentionDialog_) delete historyRetentionDialog_.data();
-    hidePanel();
-    completeAnimatedHide();
-    ++showCycle_;
-    invalidateLinkAction();
-    if (application_) application_->cancelPublication();
-    auto *dialog = new QDialog;
-    historyRetentionDialog_ = dialog;
-    dialog->setObjectName(QStringLiteral("historyRetentionDialog"));
-    dialog->setWindowTitle(tr("History retention"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    auto *layout = new QVBoxLayout(dialog);
-    layout->addWidget(new HistoryRetentionSettingsWidget(dialog));
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-    dialog->resize(560, dialog->sizeHint().height());
-    dialog->winId();
-    if (dialog->windowHandle()) dialog->windowHandle()->setTransientParent(window_);
-    dialog->show();
-    activateHistoryRetentionSettings();
 }
 bool QuickPanelHost::initialize(QString *error) {
     if(engine_) return bool(window_);
@@ -1184,11 +1167,10 @@ bool QuickPanelHost::initialize(QString *error) {
         schedulePanelMaskUpdate();
     }
 #endif
-    connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
-        if(state==Qt::ApplicationActive) emit motionPreferencesChanged();
-    });
-    connect(window_,&QWindow::activeChanged,this,[this] {
-        if(window_ && window_->isActive()) activatedThisShow_=true;
+    connect(qApp, &QGuiApplication::applicationStateChanged,
+            this, &QuickPanelHost::handleApplicationStateChanged);
+    connect(window_, &QWindow::activeChanged, this, [this] {
+        handlePanelActivationChanged(window_ && window_->isActive());
     });
     connect(window_,&QWindow::screenChanged,this,[this](QScreen *screen) { bindScreen(screen); });
     connect(window_,&QWindow::visibleChanged,this,[this](bool visible) {
@@ -1198,62 +1180,208 @@ bool QuickPanelHost::initialize(QString *error) {
             if(window_ && window_->isVisible()) applyPanelGeometry();
         });
     });
-    if(RuntimeProfile::desktopIntegrationEnabled()) {
+    if(quickTrayIntegrationEnabled()) {
+        if (!RuntimeProfile::isTest()) scheduleDragExportCleanup();
+        const auto trackTrayMenu = [this](QMenu *trackedMenu) {
+            connect(trackedMenu, &QMenu::aboutToShow, this, [this, trackedMenu] {
+                trayVisibleMenus_.insert(trackedMenu);
+                trayContextMenuActive_ = true;
+                trayMenuClosePending_ = false;
+            });
+            connect(trackedMenu, &QMenu::aboutToHide, this, [this] {
+                const quint64 capturedCycle = showCycle_;
+                const quint64 closeGeneration = ++trayMenuCloseGeneration_;
+                trayMenuClosePending_ = true;
+                trayMenuCloseCycle_ = capturedCycle;
+                QTimer::singleShot(0, this, [this, capturedCycle, closeGeneration] {
+                    if (closeGeneration != trayMenuCloseGeneration_) return;
+                    bool menuVisible = false;
+                    for (auto *menu : trayVisibleMenus_) {
+                        if (menu && menu->isVisible()) {
+                            menuVisible = true;
+                            break;
+                        }
+                    }
+                    trayContextMenuActive_ = menuVisible;
+                    if (menuVisible || !quickTrayIntegrationEnabled()) {
+                        trayMenuClosePending_ = false;
+                        return;
+                    }
+                    trayVisibleMenus_.clear();
+                    QTimer::singleShot(100, this, [this, capturedCycle, closeGeneration] {
+                        if (closeGeneration != trayMenuCloseGeneration_) return;
+                        if (trayMenuClosePending_ && trayMenuCloseCycle_ == capturedCycle)
+                            trayMenuClosePending_ = false;
+                        bool applicationActive = QGuiApplication::applicationState() == Qt::ApplicationActive;
+#ifdef MPASTE_BUILD_TESTS
+                        if (testApplicationActivityOverrideEnabled_)
+                            applicationActive = testApplicationActivityOverride_;
+#endif
+                        evaluateInactiveHide(capturedCycle, applicationActive);
+                    });
+                });
+            });
+            connect(trackedMenu, &QObject::destroyed, this, [this, trackedMenu] {
+                trayVisibleMenus_.remove(trackedMenu);
+                trayContextMenuActive_ = !trayVisibleMenus_.isEmpty();
+            });
+        };
         auto *tray=new QSystemTrayIcon(QIcon(":/resources/resources/mpaste.svg"),this);
         auto *menu=new QMenu;
+        menu->setObjectName(QStringLiteral("quickTrayMenu"));
+        trackTrayMenu(menu);
         connect(this,&QObject::destroyed,menu,&QObject::deleteLater);
         menu->addAction(tr("显示面板"),this,&QuickPanelHost::showPanel);
-        auto *pauseAction = menu->addAction(QString());
-        pauseAction->setObjectName(QStringLiteral("capturePauseAction"));
-        pauseAction->setCheckable(true);
-        const auto showCaptureState = [this, tray, pauseAction](bool paused) {
-            pauseAction->setChecked(paused);
-            pauseAction->setText(paused ? tr("恢复剪贴板采集") : tr("暂停剪贴板采集"));
-            tray->setToolTip(paused ? tr("MyPaste — 采集已暂停") : QStringLiteral("MyPaste"));
-        };
-        connect(pauseAction, &QAction::triggered, application_, &ClipboardApplication::setCapturePaused);
-        connect(application_, &ClipboardApplication::capturePausedChanged, this, showCaptureState);
-        showCaptureState(application_->isCapturePaused());
-        menu->addAction(tr("本地 MCP 设置"), this, [this] {
-            if (!application_) return;
-            QMap<QString, QString> titles;
-            for (const QVariant &value : navigationBoards()) {
-                const QVariantMap board = value.toMap();
-                titles.insert(board.value(QStringLiteral("boardId")).toString(),
-                              board.value(QStringLiteral("title")).toString());
-            }
-            for (const QVariant &value : archivedBoards()) {
-                const QVariantMap board = value.toMap();
-                titles.insert(board.value(QStringLiteral("boardId")).toString(),
-                              board.value(QStringLiteral("title")).toString());
-            }
-            LocalMcpSettingsDialog::showFor(application_->localMcpService(), titles);
+        auto *animationMenu=menu->addMenu(tr("Panel animation"));
+        animationMenu->setObjectName(QStringLiteral("trayAnimationMenu"));
+        trackTrayMenu(animationMenu);
+        auto *animationGroup=new QActionGroup(animationMenu);
+        animationGroup->setExclusive(true);
+        const QList<QPair<int,QString>> animationStyles{
+            {MPasteSettings::PanelAnimationOff,tr("Off")},
+            {MPasteSettings::PanelAnimationFade,tr("Fade")},
+            {MPasteSettings::PanelAnimationSlide,tr("Soft slide")},
+            {MPasteSettings::PanelAnimationScale,tr("Soft scale")}};
+        for(const auto &[style,label]:animationStyles) {
+            auto *action=animationMenu->addAction(label);
+            action->setObjectName(QStringLiteral("panelAnimationStyle_%1").arg(style));
+            action->setCheckable(true);
+            action->setChecked(panelAnimationStyle()==style);
+            connect(animationMenu, &QMenu::aboutToShow, this,
+                [this, action = QPointer<QAction>(action), style] {
+                    if (action) action->setChecked(panelAnimationStyle() == style);
+                });
+            animationGroup->addAction(action);
+            connect(action,&QAction::triggered,this,[this,style] { setPanelAnimationStyle(style); });
+        }
+        animationMenu->addSeparator();
+        animationMenu->addAction(tr("Animation settings…"),this,[this] {
+            if (activateHistoryRetentionSettings()) return;
+            if (!presentationVisible_) showPanel();
+            if (presentationVisible_) emit motionSettingsRequested();
         });
+        menu->addAction(tr("剪贴板设置…"), this, [this] {
+            if (activateHistoryRetentionSettings()) return;
+            if (!presentationVisible_) showPanel();
+            if (presentationVisible_) emit clipboardSettingsRequested();
+        });
+        menu->addAction(tr("悬浮粘贴队列"), this, &QuickPanelHost::floatingStackRequested);
+        auto *pauseMenu = menu->addMenu(tr("暂停采集"));
+        trackTrayMenu(pauseMenu);
+        connect(application_, &ClipboardApplication::captureStateSaveFailed, tray, [this, tray] {
+            const auto warning = tr("采集状态仅在本次运行中生效，无法保存到磁盘。重启后请重新检查。");
+            setStatus(warning);
+            tray->showMessage(QStringLiteral("MyPaste"), warning, QSystemTrayIcon::Warning);
+        });
+        for (int minutes : {5, 15, 30, 60}) {
+            pauseMenu->addAction(tr("%1 分钟").arg(minutes), this, [this, minutes] { pauseCaptureFor(minutes * 60); });
+        }
+        pauseMenu->addAction(tr("直到手动恢复"), this, [this] { pauseCaptureFor(-1); });
+        auto *pauseAction = menu->addAction(tr("立即恢复采集"));
+        pauseAction->setObjectName(QStringLiteral("capturePauseAction"));
+        const auto showCaptureState = [this, tray, pauseAction, pauseMenu] {
+            pauseAction->setVisible(capturePaused());
+            pauseMenu->setTitle(capturePaused() ? captureStatus() : tr("暂停剪贴板采集"));
+            tray->setToolTip(capturePaused() ? tr("MyPaste — %1").arg(captureStatus()) : QStringLiteral("MyPaste"));
+        };
+        connect(pauseAction, &QAction::triggered, this, [this] { pauseCaptureFor(0); });
+        connect(this, &QuickPanelHost::captureStatusChanged, tray, showCaptureState);
+        showCaptureState();
+        if (!configureStackShortcuts(MPasteSettings::getInst()->stackShortcuts()))
+            setStatus(tr("队列快捷键被占用，可在剪贴板设置中重新启用"));
+        emit clipboardPreferencesChanged();
         auto *retentionAction = menu->addAction(tr("History retention"),
             this, &QuickPanelHost::openHistoryRetentionSettings);
         retentionAction->setObjectName(QStringLiteral("historyRetentionSettingsAction"));
-        auto *writingSettingsAction = menu->addAction(tr("本地写作设置"),
-            this, &QuickPanelHost::openLocalWritingSettings);
-        writingSettingsAction->setObjectName(QStringLiteral("localWritingSettingsAction"));
         menu->addAction(tr("退出"),qApp,&QCoreApplication::quit);
-        tray->setContextMenu(menu); tray->show();
-        connect(tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason) { if(reason==QSystemTrayIcon::Trigger) togglePanel(); });
-        connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
-            if(state==Qt::ApplicationInactive) {
-                const quint64 capturedCycle=showCycle_;
-                QTimer::singleShot(100,this,[this,capturedCycle] {
-                    if(window_ && window_->isVisible()
-                        && !qApp->property("mpasteFileDialogOpen").toBool()
-                        && QuickPanelVisibilityPolicy::isCurrentShowCycle(capturedCycle,showCycle_)
-                        && QuickPanelVisibilityPolicy::shouldHideAfterInactive(
-                            activatedThisShow_,QGuiApplication::applicationState()==Qt::ApplicationActive))
-                        hidePanel();
-                });
-            }
-        });
+#ifdef Q_OS_WIN
+        tray->show();
+        connect(tray, &QSystemTrayIcon::activated, this,
+            [this, tray, menu](QSystemTrayIcon::ActivationReason reason) {
+                if (reason == QSystemTrayIcon::Trigger) {
+                    if (menu->isVisible()) menu->close();
+                    togglePanel();
+                    return;
+                }
+                if (reason != QSystemTrayIcon::Context || menu->isVisible()) return;
+                const QRect trayGeometry = tray->geometry();
+                const QPoint anchor = trayGeometry.isValid()
+                    ? trayGeometry.center() : QCursor::pos();
+                menu->popup(anchor);
+                if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
+                    menu->activateWindow();
+                    if (const HWND menuHwnd = reinterpret_cast<HWND>(menu->winId()))
+                        SetForegroundWindow(menuHwnd);
+                }
+            });
+#else
+        tray->setContextMenu(menu);
+        tray->show();
+        connect(tray, &QSystemTrayIcon::activated, this,
+            [this](QSystemTrayIcon::ActivationReason reason) {
+                if (reason == QSystemTrayIcon::Trigger) togglePanel();
+            });
+#endif
     }
     return true;
 }
+
+void QuickPanelHost::handlePanelActivationChanged(bool active) {
+    if (active) activatedThisShow_ = true;
+}
+
+void QuickPanelHost::handleApplicationStateChanged(Qt::ApplicationState state) {
+    if (state == Qt::ApplicationActive) emit motionPreferencesChanged();
+    if (state == Qt::ApplicationInactive && quickTrayIntegrationEnabled()) {
+        if (trayMenuClosePending_) {
+            if (trayMenuCloseCycle_ != showCycle_) {
+                trayMenuClosePending_ = false;
+                return;
+            }
+            return;
+        }
+        scheduleInactiveHide();
+    }
+}
+
+void QuickPanelHost::scheduleInactiveHide() {
+    const quint64 capturedCycle = showCycle_;
+    QTimer::singleShot(100, this, [this, capturedCycle] {
+        bool applicationActive = QGuiApplication::applicationState() == Qt::ApplicationActive;
+#ifdef MPASTE_BUILD_TESTS
+        if (testApplicationActivityOverrideEnabled_) applicationActive = testApplicationActivityOverride_;
+#endif
+        evaluateInactiveHide(capturedCycle, applicationActive);
+    });
+}
+
+void QuickPanelHost::evaluateInactiveHide(quint64 capturedCycle, bool applicationActive) {
+#ifdef MPASTE_BUILD_TESTS
+    const bool activatedThisShow = testActivationOverrideEnabled_
+        ? testActivationOverride_ : activatedThisShow_;
+#else
+    const bool activatedThisShow = activatedThisShow_;
+#endif
+    if (window_ && window_->isVisible() && !trayContextMenuActive_
+        && !qApp->property("mpasteFileDialogOpen").toBool()
+        && QuickPanelVisibilityPolicy::isCurrentShowCycle(capturedCycle, showCycle_)
+        && QuickPanelVisibilityPolicy::shouldHideAfterInactive(activatedThisShow, applicationActive))
+        hidePanel();
+}
+
+#ifdef MPASTE_BUILD_TESTS
+void QuickPanelHost::testPanelActivationChanged(bool active) {
+    testActivationOverrideEnabled_ = true;
+    testActivationOverride_ = active;
+    handlePanelActivationChanged(active);
+}
+
+void QuickPanelHost::testApplicationInactive(bool applicationActive) {
+    testApplicationActivityOverrideEnabled_ = true;
+    testApplicationActivityOverride_ = applicationActive;
+    scheduleInactiveHide();
+}
+#endif
 void QuickPanelHost::selectBoard(const QString &id) {
     if(!models_.contains(id) || id==selectedBoard_) return;
     invalidateLinkAction();
@@ -1277,6 +1405,7 @@ bool QuickPanelHost::globalSearchEnabled() const {
     return filter_->globalSearchEnabled();
 }
 void QuickPanelHost::setGlobalSearchEnabled(bool enabled) {
+    if (enabled && !searchBoards().isEmpty()) setSearchBoards({});
     if (enabled == globalSearchEnabled()) return;
     setStatus({});
     invalidateLinkAction();
@@ -1299,6 +1428,17 @@ QString QuickPanelHost::searchSourceApp() const {
 int QuickPanelHost::searchPeriod() const {
     return filter_->searchPeriod();
 }
+QStringList QuickPanelHost::searchBoards() const { return filter_->searchBoards(); }
+QString QuickPanelHost::searchStartDate() const { return filter_->searchStartDate().toString(Qt::ISODate); }
+QString QuickPanelHost::searchEndDate() const { return filter_->searchEndDate().toString(Qt::ISODate); }
+QVariantList QuickPanelHost::searchBoardOptions() const {
+    QVariantList options;
+    for (const auto &value : navigationBoards()) {
+        const auto entry = value.toMap();
+        options.append(searchOption(entry.value(QStringLiteral("title")).toString(), entry.value(QStringLiteral("boardId"))));
+    }
+    return options;
+}
 QVariantList QuickPanelHost::searchTypeOptions() const {
     return {searchOption(tr("类型不限"), int(All)), searchOption(tr("文本"), int(Text)),
             searchOption(tr("链接"), int(Link)), searchOption(tr("图片"), int(Image)),
@@ -1308,7 +1448,14 @@ QVariantList QuickPanelHost::searchTypeOptions() const {
 QVariantList QuickPanelHost::searchPeriodOptions() const {
     return {searchOption(tr("时间不限"), int(QuickBoardSearchFilter::AnyTime)),
             searchOption(tr("今天"), int(QuickBoardSearchFilter::Today)),
-            searchOption(tr("近七天"), int(QuickBoardSearchFilter::LastSevenDays))};
+            searchOption(tr("昨天"), int(QuickBoardSearchFilter::Yesterday)),
+            searchOption(tr("近七天"), int(QuickBoardSearchFilter::LastSevenDays)),
+            searchOption(tr("近30天"), int(QuickBoardSearchFilter::LastThirtyDays)),
+            searchOption(tr("本周"), int(QuickBoardSearchFilter::ThisWeek)),
+            searchOption(tr("上周"), int(QuickBoardSearchFilter::LastWeek)),
+            searchOption(tr("本月"), int(QuickBoardSearchFilter::ThisMonth)),
+            searchOption(tr("上月"), int(QuickBoardSearchFilter::LastMonth)),
+            searchOption(tr("自定义日期…"), int(QuickBoardSearchFilter::CustomRange))};
 }
 QVariantList QuickPanelHost::searchSourceOptions() const {
     QVariantList options{searchOption(tr("来源不限"), QString())};
@@ -1318,7 +1465,8 @@ QVariantList QuickPanelHost::searchSourceOptions() const {
 }
 void QuickPanelHost::setSearchFilters(int type, const QString &sourceApp, int period) {
     if (type < All || type > Office || period < QuickBoardSearchFilter::AnyTime
-        || period > QuickBoardSearchFilter::LastSevenDays) return;
+        || period > QuickBoardSearchFilter::CustomRange
+        || (period == QuickBoardSearchFilter::CustomRange && searchStartDate().isEmpty())) return;
     const auto appName = sourceApp.trimmed();
     if (type == searchType() && appName == searchSourceApp() && period == searchPeriod()) return;
     setStatus({});
@@ -1330,6 +1478,27 @@ void QuickPanelHost::setSearchFilters(int type, const QString &sourceApp, int pe
 }
 void QuickPanelHost::clearSearchFilters() {
     setSearchFilters(All, {}, QuickBoardSearchFilter::AnyTime);
+    if (searchBoards().isEmpty() && searchStartDate().isEmpty()) return;
+    filter_->clearAdditionalFilters();
+    emit searchFiltersChanged();
+}
+void QuickPanelHost::setSearchBoards(const QStringList &boardIds) {
+    if (boardIds == searchBoards()) return;
+    invalidateLinkAction();
+    if (application_) application_->cancelPublication();
+    filter_->setSearchBoards(boardIds);
+    if (!searchBoards().isEmpty()) setGlobalSearchEnabled(false);
+    emit searchFiltersChanged();
+}
+bool QuickPanelHost::setCustomSearchDateRange(const QString &startDate, const QString &endDate) {
+    const auto start = QDate::fromString(startDate, Qt::ISODate);
+    const auto end = QDate::fromString(endDate, Qt::ISODate);
+    if (start.toString(Qt::ISODate) != startDate || end.toString(Qt::ISODate) != endDate
+        || !filter_->setCustomDateRange(start, end)) return false;
+    invalidateLinkAction();
+    if (application_) application_->cancelPublication();
+    emit searchFiltersChanged();
+    return true;
 }
 void QuickPanelHost::clearSearchCriteria() {
     setGlobalSearchEnabled(false);
@@ -1478,7 +1647,28 @@ void QuickPanelHost::showPanel() {
     if(QGuiApplication::platformName()!=QStringLiteral("offscreen")) window_->raise();
     updatePanelMask();
     window_->requestActivate();
-    if(window_->isActive()) activatedThisShow_=true;
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen")
+        && !window_->isActive()) {
+        if (const WId id = window_->winId())
+            PlatformRelated::activateWindow(id);
+    }
+#endif
+    handlePanelActivationChanged(window_->isActive());
+    const quint64 activationCycle = showCycle_;
+    QTimer::singleShot(0, this, [this, activationCycle] {
+        if (!window_ || !window_->isVisible() || showCycle_ != activationCycle) return;
+#ifdef Q_OS_WIN
+        if (QGuiApplication::platformName() != QStringLiteral("offscreen")
+            && !window_->isActive()
+            && QGuiApplication::applicationState() != Qt::ApplicationActive) {
+            window_->requestActivate();
+            if (const WId id = window_->winId())
+                PlatformRelated::activateWindow(id);
+        }
+#endif
+        handlePanelActivationChanged(window_->isActive());
+    });
     if(application_) application_->setHostVisible(true);
 }
 void QuickPanelHost::hidePanel() {
@@ -1498,7 +1688,7 @@ void QuickPanelHost::hidePanel() {
     }
     if(animateDismissal) {
         const quint64 dismissalCycle=showCycle_;
-        QTimer::singleShot(motionDuration(),this,[this,dismissalCycle] {
+        QTimer::singleShot(motionDuration() + 80,this,[this,dismissalCycle] {
             if(hideAnimationPending_ && showCycle_==dismissalCycle) completeAnimatedHide();
         });
         return;
@@ -1770,6 +1960,7 @@ bool QuickPanelHost::setPasteStackCollecting(bool collecting) {
 }
 void QuickPanelHost::clearPasteStack() {
     if (application_) application_->clearPasteStack();
+    setStackTextMode(0);
 }
 
 bool QuickPanelHost::pasteNextFromStack() {
@@ -1787,23 +1978,32 @@ bool QuickPanelHost::pasteAllFromStack() {
 }
 
 bool QuickPanelHost::startStackPaste(QStringList entryIds) {
-    if (!window_ || !window_->isVisible() || entryIds.isEmpty()) return false;
+    if (!window_ || !application_ || entryIds.isEmpty()) return false;
     const bool autoPaste = autoPasteEnabled();
-    if (autoPaste && !target_) {
+    WId target = presentationVisible_ ? target_ : PlatformRelated::currActiveWindow();
+#ifdef Q_OS_WIN
+    DWORD process = 0;
+    const auto thread = GetWindowThreadProcessId(reinterpret_cast<HWND>(target), &process);
+    if (!thread || process == GetCurrentProcessId()
+        || (presentationVisible_ && (process != targetProcessId_ || thread != targetThreadId_))) target = 0;
+#endif
+    if (autoPaste && !target) {
         setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板"));
         return false;
     }
     setStatus({});
     invalidateLinkAction();
-    return application_->startPasteStack(std::move(entryIds), autoPaste ? target_ : WId(0), this,
+    const bool plain = stackTextMode_ == 0 ? MPasteSettings::getInst()->plainTextByDefault() : stackTextMode_ == 1;
+    return application_->startPasteStack(std::move(entryIds), autoPaste ? target : WId(0), this,
         [this] {
+            if (!presentationVisible_) return;
             const QScopedValueRollback<bool> publishing(publicationHide_, true);
             hidePanel();
         },
         [this, autoPaste](bool success) {
             if (!success) setStatus(tr("粘贴队列已停止，未处理的条目仍在队列中"));
             else if (!autoPaste) setStatus(tr("已复制 Paste Stack 下一项"), StatusTone::Success);
-        });
+        }, plain);
 }
 
 void QuickPanelHost::preparePreview(const QString &id) {

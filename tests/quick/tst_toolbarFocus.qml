@@ -45,6 +45,7 @@ Control {
         function initTestCase() { tryCompare(fixtureFont, "status", FontLoader.Ready) }
         function init() {
             failOnWarning(/Binding loop detected/)
+            tokens.motionEnabled = false
             fixture.width = 640
             tokens.dark = false
             tokens.contrastPalette = ({})
@@ -53,6 +54,103 @@ Control {
             selected.clear()
             mouseMove(fixture, 630, 120)
             wait(40)
+        }
+        function test_pressAndFocusMotionCanStopImmediately() {
+            const button = findChild(toolbar, "createBoardButton")
+            const surface = button.background
+            const originalWidth = button.width
+            const originalHeight = button.height
+            tokens.motionEnabled = true
+            button.forceActiveFocus(Qt.TabFocusReason)
+            button.down = true
+            tryVerify(function() { return surface.scale < 1 })
+            compare(button.scale, 1)
+            compare(button.width, originalWidth)
+            compare(button.height, originalHeight)
+            verify(button.contains(Qt.point(0.5, 0.5)))
+            button.down = false
+            verify(surface.scale < 1)
+            tokens.motionEnabled = false
+            compare(surface.scale, 1)
+            compare(surface.border.width, 1)
+            compare(surface.color, Qt.rgba(0, 0, 0, 0))
+            wait(140)
+            compare(surface.scale, 1)
+            compare(surface.color, Qt.rgba(0, 0, 0, 0))
+        }
+        function test_boardHintsUseThemeTokensAndInterruptibleTransitions_data() {
+            return [
+                {tag: "light", dark: false, contrast: -1},
+                {tag: "dark", dark: true, contrast: -1},
+                {tag: "high-contrast", dark: false, contrast: 0}
+            ]
+        }
+        function test_boardHintsUseThemeTokensAndInterruptibleTransitions(data) {
+            fixture.width = 640
+            tokens.dark = data.dark
+            tokens.contrastPalette = data.contrast < 0 ? ({}) : contrastPalettes[data.contrast]
+            tokens.motionEnabled = true
+            toolbar.selectedBoard = "history"
+            const board = findChild(toolbar, "boardButton:history")
+            const tip = findChild(board, "boardTip")
+            verify(board !== null && tip !== null)
+            compare(tip.delay, 600)
+            verify(Qt.colorEqual(tip.background.color, tokens.tooltipSurface))
+            verify(Qt.colorEqual(tip.background.border.color, tokens.tooltipBorder))
+            verify(Qt.colorEqual(tip.contentItem.color, tokens.tooltipInk))
+            compare(tip.motionEnabled, data.contrast < 0)
+            mouseMove(board, board.width / 2, board.height / 2)
+            tryCompare(tip, "opened", true)
+            const createButton = findChild(toolbar, "createBoardButton")
+            mouseMove(createButton, createButton.width / 2, createButton.height / 2)
+            tryCompare(tip, "visible", false)
+            const createTip = findChild(createButton, "createBoardTip")
+            verify(createTip !== null)
+            verify(Qt.colorEqual(createTip.background.color, tokens.tooltipSurface))
+            verify(Qt.colorEqual(createTip.contentItem.color, tokens.tooltipInk))
+            tryCompare(createTip, "opened", true)
+        }
+        function test_longBoardHintWrapsAndCancelsPendingShow() {
+            fixture.width = 240
+            const previous = toolbar.navigationBoards
+            const title = "A long <b>literal</b> label with several words and a longboardname".repeat(2)
+            const renamed = previous.slice()
+            renamed[0] = Object.assign({}, previous[0], {title: title})
+            toolbar.navigationBoards = renamed
+            try {
+                const renamedButton = findChild(toolbar, "boardButton:history")
+                const renamedTip = findChild(renamedButton, "boardTip")
+                verify(renamedButton && renamedTip)
+                mouseMove(renamedButton, renamedButton.width / 2, renamedButton.height / 2)
+                tryCompare(renamedButton, "hovered", true)
+                mouseMove(fixture, 4, 130)
+                wait(650)
+                verify(!renamedTip.visible)
+                mouseMove(renamedButton, renamedButton.width / 2, renamedButton.height / 2)
+                tryCompare(renamedTip, "opened", true)
+                compare(renamedTip.text, title)
+                compare(renamedTip.contentItem.textFormat, Text.PlainText)
+                verify(renamedTip.width <= fixture.width - 2 * renamedTip.margins)
+                verify(renamedTip.contentItem.lineCount > 1)
+            } finally {
+                mouseMove(fixture, 4, 130)
+                toolbar.navigationBoards = previous
+            }
+        }
+        function test_selectionAndSearchSnapToLatestTarget() {
+            const board = findChild(toolbar, "boardButton:board-a")
+            const search = findChild(toolbar, "searchField")
+            tokens.motionEnabled = true
+            toolbar.searchRequested = true
+            toolbar.selectedBoard = "board-a"
+            compare(search.width, toolbar.searchWidth)
+            verify(search.background.color !== tokens.searchBackground)
+            verify(board.background.color !== tokens.navigationSelected)
+            tokens.motionEnabled = false
+            compare(search.background.color, tokens.searchBackground)
+            compare(board.background.color, tokens.navigationSelected)
+            toolbar.searchRequested = false
+            compare(search.background.color, Qt.rgba(0, 0, 0, 0))
         }
         function paletteRows() {
             return [

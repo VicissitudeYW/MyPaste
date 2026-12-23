@@ -1,13 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">MyPaste</title>
+  <desc id="desc">An original terracotta clipboard with a porcelain sheet and a bold ink paste arrow.</desc>
   <defs>
-    <linearGradient id="background" x1="76" y1="40" x2="424" y2="480" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#527BFF"/>
-      <stop offset="1" stop-color="#5B36C8"/>
+    <linearGradient id="background" x1="80" y1="36" x2="430" y2="488" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFAA71"/>
+      <stop offset="0.48" stop-color="#F47B4F"/>
+      <stop offset="1" stop-color="#D74B36"/>
+    </linearGradient>
+    <linearGradient id="clip" x1="208" y1="40" x2="284" y2="120" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#48423E"/>
+      <stop offset="1" stop-color="#252528"/>
     </linearGradient>
   </defs>
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#background)"/>
-  <rect x="172" y="148" width="216" height="260" rx="32" fill="#C8D5FF"/>
-  <rect x="124" y="116" width="216" height="260" rx="32" fill="#FFFFFF"/>
-  <rect x="180" y="92" width="104" height="64" rx="22" fill="#343B9D"/>
-  <path d="M172 228H292M172 280H260" fill="none" stroke="#6865D7" stroke-width="20" stroke-linecap="round"/>
+  <rect x="82" y="84" width="348" height="384" rx="66" fill="#462C26" fill-opacity="0.05"/>
+  <rect x="86" y="81" width="340" height="382" rx="62" fill="#462C26" fill-opacity="0.08"/>
+  <rect x="88" y="77" width="336" height="382" rx="60" fill="#B14230"/>
+  <rect x="88" y="69" width="336" height="382" rx="60" fill="url(#background)"/>
+  <rect x="90" y="71" width="332" height="378" rx="58" fill="none" stroke="#FFCFAD" stroke-opacity="0.6" stroke-width="4"/>
+  <rect x="119" y="115" width="274" height="302" rx="33" fill="#8E3028" fill-opacity="0.16"/>
+  <rect x="120" y="109" width="272" height="300" rx="32" fill="#FFF9F1"/>
+  <rect x="122" y="111" width="268" height="296" rx="30" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="4"/>
+  <rect x="184" y="49" width="144" height="92" rx="31" fill="#AD452D" fill-opacity="0.22"/>
+  <rect x="190" y="44" width="132" height="84" rx="28" fill="#201F22"/>
+  <rect x="190" y="40" width="132" height="82" rx="28" fill="url(#clip)"/>
+  <rect x="216" y="52" width="80" height="12" rx="6" fill="#A29A8F" fill-opacity="0.7"/>
+  <path d="M170 174H342" fill="none" stroke="#E6C7AF" stroke-width="14" stroke-linecap="round"/>
+  <path d="M194 218V270C194 281 203 290 214 290H318M282 254L318 290L282 326" fill="none" stroke="#333135" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M170 362H234" fill="none" stroke="#E6C7AF" stroke-width="14" stroke-linecap="round"/>
 </svg>

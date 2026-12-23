@@ -1,4 +1,4 @@
-# input: The repository's install.ps1 and two generated packages containing synthetic bytes only.
+# input: The repository's install.ps1, a legacy package and a clipboard-only package of synthetic bytes.
 # output: Per-case pass/fail/skip output and summary.json in a new repository-local build directory.
 # pos: One bounded Windows installer contract run, without starting an application or changing daily data.
 # update: Keep the installer CLI and its verification notes in tools/windows/README.md synchronized.
@@ -127,7 +127,7 @@ function Assert-TreeFiles([string]$Root, $Expected) {
 
 function New-Package([string]$Root, [string]$Version) {
     $files = @(
-        'MPaste.exe', 'MPasteMcpBridge.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
+        'MPaste.exe', 'Qt6Core.dll', 'Qt6Gui.dll',
         'Qt6Widgets.dll', 'Qt6Network.dll', 'Qt6Qml.dll', 'Qt6Quick.dll', 'Qt6QuickControls2.dll',
         'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll',
         'platforms\qwindows.dll', 'platforms\qoffscreen.dll', 'translations\MPaste_zh_CN.qm',
@@ -253,6 +253,7 @@ try {
     $packageA = Join-Path $testRoot 'packages\A'
     $packageB = Join-Path $testRoot 'packages\B'
     New-Package $packageA 'A'
+    Write-Synthetic (Join-Path $packageA 'MPasteMcpBridge.exe') 'Legacy helper fixture. Never execute.'
     New-Package $packageB 'B'
     $packageABaseline = @(Get-TreeFiles $packageA)
     $packageBBaseline = @(Get-TreeFiles $packageB)
@@ -415,6 +416,18 @@ try {
     } else { Add-Skip 'upgrade B' 'Initial A installation failed.' }
     $rolledA = $false
     if ($upgradedB) {
+        $null = Invoke-Case 'clipboard-only upgrade retains locked legacy helper and both entry points' {
+            Assert-Contract (-not [IO.File]::Exists((Join-Path $script:versionB 'MPasteMcpBridge.exe'))) 'New version inherited a legacy helper.'
+            $beforeCurrent = Get-Snapshot $currentPath
+            $beforeLink = Get-Snapshot $linkPath
+            $handle = [IO.File]::Open((Join-Path $script:versionA 'MPasteMcpBridge.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+            try {
+                Invoke-Installer @{ Action = 'Uninstall'; InstallRoot = $installRoot; ShortcutDirectory = $shortcutRoot } -ExpectFailure | Out-Null
+                Assert-Snapshot $currentPath $beforeCurrent
+                Assert-Snapshot $linkPath $beforeLink
+            } finally { $handle.Dispose() }
+            Assert-TreeFiles $packageA $packageABaseline
+        }
         $null = Invoke-Case 'rollback rejects a changed predecessor executable before switching entries' {
             $predecessor = Join-Path $script:versionA 'MPaste.exe'
             $originalBytes = [IO.File]::ReadAllBytes($predecessor)

@@ -1,5 +1,42 @@
 # P02应用与Quick契约
 
+`tst_clipboardSettings.qml` 在 240×200 DIP 窗口内验证 Tab 到保留期限入口后按 Space，检查编号、清除、OCR 操作均不越过滚动条，使用合成宿主按 Space 启动、鼠标点击停止识别。`historyRetentionSharedHostsAndCaptureContracts` 覆盖中英文表单、明暗主题、独立窗口焦点、双入口、缩短确认、未保存草稿及宿主销毁。以滚动视口而非外层对话框的矩形检查控件，防止保存按钮被滚动条遮住。
+
+`tst_mainMotion.qml` 检查两行短文、富文本换行、变窄重排、100 行长文滚动、320×200 工作区和重新打开。`quickFloatingSurfacesFitWorkAreaAndCloseWithPanel` 检查浅深主题的独立短文预览，`quickSpaceOpensReadOnlyPreviewAndRestoresCardFocus` 检查长文窗口上限、滚动范围、Esc 与焦点恢复。`tst_itemEditorFocus.qml` 和 `tst_toolbarFocus.qml` 检查提示中断、反转、长标题及焦点保持。
+
+`quickLocatedResultKeepsIdentityAcrossDeferredChanges` 使用真实 `Ctrl+G` 覆盖搜索框、结果卡片、当前看板和独立菜单。不同看板有同 ID 的条目，验证清空条件后的正文、看板、稳定 ID 和卡片焦点，并检查输入法预编辑与多选保护。`quickSelectionRangesFollowStableDisplayedIdentities` 等首个窗口收起和探针取得焦点后再发送一次全选和回车。`quickPanelReordersCustomBoardsAndPreservesArchivedEntries` 等待重排后的按钮生成再开菜单。
+
+`quickPanelStaysVisibleWhileTrayContextMenuIsOpen` 使用测试构建的 `MPASTE_TEST_ENABLE_QUICK_TRAY=1`，在系统剪贴板关闭的独立 `--test-profile` 中创建真实 `QSystemTrayIcon` 上下文菜单，打开动效子菜单并切换样式。用失焦状态覆盖确认菜单打开时面板仍可见、菜单关闭后自动补做收起检查；仅在该定向契约内创建托盘，不启用应用级集成或热键。offscreen 与 Windows 平台契约都运行，但 Windows 仍由代码弹出菜单，不模拟 Explorer 托盘图标的物理右键/悬停。`quickPanelActivationAndInactiveHideContracts` 和 `quickPanelKeyboardFocusAndHorizontalSelectionContracts` 分别覆盖展示代次门禁与搜索框 Down 后左右移动卡片。
+`quickPanelTrayHoverKeepsMenuAndPanelAlive` 通过 `QMenu::windowHandle()` 的 `QWindow*` 鼠标事件覆盖父菜单进入、动效子菜单进入/离开/重开和样式动作点击，检查菜单树关闭前面板存活、关闭后收起，避免 `QWidget*` 重载移动真实光标；仍不宣称覆盖 Explorer 托盘图标的物理悬停。
+
+`tst_clipboardSettings.qml` 用 240×200 DIP 和空白合成宿主检查设置及确认窗宽度、两键可见范围与文字、默认取消焦点、Tab、Esc 和鼠标取消。普通浅深色检查按压缩放，两套合成高对比配色检查描边和立即反馈。Windows 下用 `FontLoader` 加载本机 `msyh.ttc`，不复制字体。没有这份字体时明确跳过。设置 `QT_QPA_PLATFORM=offscreen`、`QT_QUICK_BACKEND=software`、`QML_DISABLE_DISK_CACHE=1`，将 `QT_QPA_FONTDIR` 指向空目录，在独立工作目录用 `qmltestrunner.exe -input <测试文件绝对路径>` 运行。检查标准错误中是否有初始化绑定循环，四张 `confirmation-*.png` 保存到工作目录。
+
+`settingsButtonsSupportKeyboardFocus` 对浅深色设置窗检查关闭按钮的无障碍名称、矢量叉号四臂和鼠标关闭。取样使用整窗图像和 DPR 映射后的控件坐标，避免透明按钮单独抓图导致背景与成像不符。`quickClipboardPreferencesAndFloatingQueue` 还检查取消和清除按钮的文字颜色、圆角与默认焦点。真实清除结果与保护范围由 `quickHostClearsOnlyEligibleHistoryWithCheckedResults` 覆盖。
+
+`quickClipboardPreferencesAndFloatingQueue` 检查剪贴板设置与清理确认使用共享 form 表面/圆角，并验证浮动 Stack 的共享表面/圆角和标题字重；`quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 还检查动效设置表面。各弹层内距通过角色 token 声明并在 QML 中使用，Stack 对话框的对应表面由 Paste Stack 菜单契约检查。
+
+2026-12-15 交互验证中，`tst_toolbarSearchWidth.qml` 在普通浅/深色及高对比浅/深色为 46/0/0。`cardsMatchLightReferenceGeometryAndContent` 抓取基准帧前检查五张卡片实际选中描边的宽度与颜色已到达目标值，渐隐区外仍须零变化。编辑看板的契约在首次表单完全显示后才输入，保留两次鼠标操作、单次触发、目标身份、保存失败和恢复检查。私有桌面 D3D11/basic、关闭垂直同步的两组复跑为 37/0/0 和 8/0/0。默认渲染设置在私有桌面曾出现动画超时，真实桌面及动画中立即提交重开仍待验证。
+
+菜单的 Space 与搜索回跳均使用真实键盘事件。`restoreOffscreenPopupFocus` 仅在 `offscreen` 平台仍将焦点留给刚关闭的不可见弹窗、所属窗口可见时请求激活所属窗口。Space 等父菜单取得窗口焦点后仅按一次，搜索定位始终检查卡片活动焦点。Windows 原生路径不执行此辅助激活。1200×1000 软件离屏应用契约为 286 通过、0 失败、7 跳过。环境、独立 OCR 结果与最初失败证据见[交互验证](../../docs/verification/motion-desktop-release-2026-12-13.md)。
+
+契约测试会复用命令行传入的隔离 profile，但每个可重复运行的用例必须自行隔离数据。清空历史契约在开始和结束时仅清理其专属的 `Clipboard`、`Stared` 看板目录；编辑契约为 history 与 favorites 使用唯一类别后缀，避免前一轮的条目、指纹或撤销状态影响当前断言。该清理不触及日常 `.MPaste` 数据。
+
+卡片几何契约把 `clipListViewport` 的选中描边外扩与横向滚动条 12 DIP 预留作为布局的一部分，卡片尺寸按实际列表高度核对方形关系；主题契约区分通用 `surface` 与主面板 `mainPanelSurface`，高对比恢复同时覆盖主面板角色。高对比夹具保留工作区纠偏后的可见卡片，不用缩小窗口制造过时的固定宽度断言。
+
+剪贴板增强可用独立 `--test-profile` 运行 `quickClipboardPreferencesAndFloatingQueue`、`focusedSearchRoutesShiftEnterToPlainTextCommand`、`quickDragUsesOriginalBoardMimeInIsolatedProfile`、`quickGlobalSearchKeepsDuplicateItemIdsScopedToTheirBoards`、`quickLinkMenuPublishesDerivedTextAndKeepsSource` 和 `quickSearchCombinesTypeSourceAndLocalCopyDate`。`quickHostClearsOnlyEligibleHistoryWithCheckedResults` 同时验证取消、收藏加载期间拒绝删除、固定/收藏保护及部分删除失败。覆盖偏好落盘、浮窗关闭、快捷编号与反转、透明 PNG、多链接正文和日期边界。`tst_linkPreview.qml` 仅使用合成链接和本地图片。`windowsTiltedOcrPersistsAndReopens` 在同一隔离目录分 `prepare` 和 `restore` 两次运行，检查历史补识别、索引及重开后跳过缓存。
+
+Windows Quick 的 `quickFloatingStackConfirmsEachConsumption` 用合成条目和内存发布器检查拒绝、模拟前台变化、仅复制成功、消费撤销和批量发送受阻。使用空白 `--test-profile`，禁用系统剪贴板与桌面集成。offscreen 仅跑业务和浮窗交互。使用 `windows` 插件时，启动器须在独立的 `MyPaste-Focus-<唯一标识>` 桌面创建测试进程，把不含窗口站的桌面名写入其 `MPASTE_FOCUS_TEST_DESKTOP` 环境变量。未指定时跳过，名字与线程桌面不符时失败。测试以同线程输入框检查 `GetActiveWindow` 和 `GetFocus`，不模拟物理鼠标或外部应用接收。
+
+`quickClipboardPreferencesAndFloatingQueue` 等待设置和确认框的表面尺寸与可见按钮就绪，保存 `clipboard-settings.png`、`clear-history-confirmation.png` 后实际点击取消。不要仅依据 `opened` 和透明度抓图，离屏窗口的 Overlay 可能稍后才取得尺寸。上述 Stack 契约另存 `floating-stack.png`。三张图均位于独立配置的 `artifacts/`，详见[焦点与消费验证](../../docs/verification/paste-stack-focus-2026-12-14.md)。
+
+`tst_mainMotion.qml` 使用合成队列核对入口悬停时的计数、焦点、移出收起以及按下拖柄时隐藏提示，不启动原生拖放。`tst_itemEditorFocus.qml` 逐一悬停四个富文本格式按钮，检查文字、延时、字体、正文选区、焦点和草稿。
+
+`tst_mainMotion.qml` 验证淡入淡出、轻滑和缩放、反向唤起、减少动画、弹层同步关闭与重开、独立交互开关、预览中断和保存失败。`panelAnimationOffPreferenceDisablesHostMotion` 用独立配置核对三项动效偏好、非法值和关闭终态。`quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 强制启用动效，覆盖看板菜单到队列、动效设置与看板编辑器的焦点交接。离屏运行时把工作目录设为临时输出目录，并向 `qmltestrunner` 传入绝对测试路径，避免合成 PNG 落入仓库根目录。
+
+`tst_mainMotion.qml` 的定位组使用合成条目和真实 `ListView`，验证两向完整远跳、搜索回车、定位回显、Shift 键盘与鼠标范围延伸、前插/移动后按双键保持重复 ID 目标、删除与重置取消、列表间隙拖动/双向滚轮/键盘/滚动条接管及关闭交互动效的立即终态。拖动先记录动画进行中的位置，再从可见相邻卡片间隙启动并校验后续用户位移，避免将动画自身进度计作拖动。夹具先装入模型、归零视口再显示，避免整套执行时创建视口委托的时序竞争；不访问系统剪贴板或日常历史。隔离宿主契约 `quickLocatedResultKeepsIdentityAcrossDeferredChanges` 另覆盖 C++ 宿主的 Ctrl+G 延迟期间板/历史插入、重排、删除及重复身份。
+
+`tst_mainMotion.qml` 另用多条真实 `ClipboardCard` 委托核对插入和重排中的映射显示坐标、连续插入打断淡入、移除中的横移与释放。关闭面板或交互动效后检查同步终态、后续中间帧、再次开启和超过原时长的稳定性。长列表滚动并删除视口前条目后核对非零 `originX` 不被重排覆盖。缓存用例对照单纯滚动与离屏后再次前置插入，滚回时核对同一委托的身份、实际显示位置和透明度。`tst_floatingStackMotion.qml` 覆盖浮窗进入/退场中关闭动效时的终态、退场反转、非激活窗口、减号隐藏保留队列及原生关闭清空队列。窗口 opacity 的真实系统合成不由 offscreen/software 插件模拟。
+
 P04ar 的 `quickItemMenuKeepsIconAndLabelColumns` 通过真实合成富文本卡右键打开独立菜单窗，在浅深主题检查图标和文字列对齐、文字可见宽度、子菜单箭头留位及六行图标实际绘制的像素，并保存两张菜单截图；结果见[菜单列记录](../../docs/verification/p04ar-card-menu-columns.md)。P04as 在此基础上验证 Space 原生激活，并由 `quickEditKeysUseStableItemTargets` 覆盖 F2、Ctrl+E、Ctrl+Z、多选右键目标、富文本/重命名/撤销及焦点恢复。两个定向契约最终 4 PASS / 0 FAIL / 0 SKIP。富文本样例会先持久化，避免编辑模式检查读取不存在的文件；快捷键契约使用 `Qt::Key` 防止 QTest 将按键枚举误选为字符重载。构建、日志与范围边界见[菜单快捷键验证记录](../../docs/verification/p04as-menu-shortcuts-handoff.md)。
 
 P04aq 在 `tst_itemEditorFocus.qml` 中核对常规 32 DIP、Compact 28 DIP 的编辑头栏，以及映射到气泡背景后的正文起点和有效滚动区高度；覆盖新建、纯文本、富文本和重命名可见性。宿主 `quickFloatingSurfacesFitWorkAreaAndCloseWithPanel` 同时检查普通及短工作区的头栏数值，继续覆盖分窗焦点与关闭行为，结果与浅深截图见[头栏几何记录](../../docs/verification/p04aq-rich-text-editor-header.md)。
@@ -128,11 +165,13 @@ resident 行使用已驻留的文本、HTML 与含 NUL 的自定义二进制 MIM
 
 P06f 新增单组 `quickLocatedResultKeepsIdentityAcrossDeferredChanges`，使用真实 `QuickPanelHost` 初始化并显示面板，以 GUID 分类的三条历史和三条收藏合成数据形成全局查询。两个看板含相同 `shared` ID 的不同正文，收藏另有不同 ID 的历史内容副本。正常 `showSearchResultInBoard` 或按指纹解析的 `showSearchResultInHistory` 返回后，同步调用真实 `revealLocatedItem`，在其 `Qt.callLater` 执行前通过正常 `addOneItem` 插入或模型移动改变目标行，检查最新 current 和 lead 的完整双键、实际 currentItem 的双键、正文及列表焦点。
 
-18 个数据行覆盖两个入口的插入、重排、目标删除、切到含同名 ID 的另一板、切板往返、查询改后清空、筛选条件往返、全局范围往返、隐藏重显、合成 IME 预编辑开始后取消、第二次成功或失败定位、主动 toggle/全选及编辑弹窗门禁。第二次成功定位额外核对延后队列仅产生一次 lead 变化，取消场景保持原 sentinel 卡片和预期 lead/焦点。两行通过实际全局结果卡片右键打开菜单，核对菜单双键与全局上下文、目标动作可见启用及其所属菜单。来源动作直接获取真实焦点，历史动作使用最多 menu.count 次真实 Down 导航，让菜单内部列表滚动到初始视口外的目标。动作聚焦后检查 activeFocusItem、所属菜单和经过祖先 clipping 的可见范围，确认导航期间零次 triggered，再发送 Return，等待真实 triggered 恰为一次与菜单自然关闭，随后检查完整定位身份、正文及列表焦点。测试复用正常选择修剪排空延后队列，断言不读取定位代次，scope guard 负责隐藏宿主。
+18 个数据行覆盖两个入口的插入、重排、目标删除、切到含同名 ID 的另一板、切板往返、查询改后清空、筛选条件往返、全局范围往返、隐藏重显、合成 IME 预编辑开始后取消、第二次成功或失败定位、主动 toggle/全选及编辑弹窗门禁。第二次成功定位额外核对延后队列仅产生一次 lead 变化，取消场景保持原 sentinel 卡片和预期 lead/焦点。两行通过实际全局结果卡片右键打开菜单，核对菜单双键与全局上下文、目标动作可见启用及其所属菜单。来源动作直接获取真实焦点，历史动作使用最多 menu.count 次真实 Down 导航，让菜单内部列表滚动到初始视口外的目标。动作焦点与 `activeFocusItem` 从 `action->window()` 所属的独立 `Popup.Window` 检查，真实 Down/Return 也派发到该菜单窗口；不读取主窗口的 `activeFocusItem` 作为菜单焦点。确认导航期间零次 triggered，再发送 Return，等待真实 triggered 恰为一次与菜单自然关闭，随后检查完整定位身份、正文及列表焦点。测试复用正常选择修剪排空延后队列，断言不读取定位代次，scope guard 负责隐藏宿主。
 
 首轮执行为 19 PASS / 2 FAIL，两条失败均为原鼠标点击菜单夹具。日志显示动作几何在点击辅助函数 polish 时变化，其中历史动作的可见范围归零，原夹具缺少 triggered 观测。第二轮使用 Return 激活后为 3 PASS / 1 FAIL，来源菜单行通过，历史行在获取焦点前的视口可见断言失败。第三轮将历史行的视口检查放在真实 Down 导航之后，保留最终可见及完整定位断言，仅复验该行为 3 PASS / 0 FAIL / 0 SKIP，147 ms。18 个新增数据行的完整通过记录分属三轮，最终二进制仅复验历史菜单行。两轮失败及证据分析见 `build/p06f/menu-failure-analysis.md`，鼠标点击菜单定位仍待验证。
 
 精确筛选为 `MPASTE_APPLICATION_CONTRACTS_FILTER=quickLocatedResultKeepsIdentityAcrossDeferredChanges,quickJumpToHistoryRequiresMatchingContentAndKeepsFailedSearch`。本分区仅交付契约源码与指定文件 `git diff --check`，构建及独立 profile 的 hidden/offscreen/software 执行结果由主流程登记。系统剪贴板、原生输入、物理 IME、真实桌面和实体目标应用接收仍待相应验收。
+
+2026-12-15 复核：最初 offscreen 菜单定位失败是测试拿主窗口的焦点项与 Popup.Window action 比较，并将 Down/Return 派发给主窗口；切到 action 所属菜单窗口后，合成目标身份及真实菜单输入在原生私有 Win32 桌面通过。offscreen 在 Popup.Window 关闭后若没有 `QGuiApplication::focusWindow()`，无法表达系统窗口焦点归还；此条件只跳过菜单分支的宿主卡片焦点结论，不跳过真实 action、菜单双键、触发次数、菜单关闭、搜索定位和正文断言。原生 Windows 私有桌面仍强制断言菜单 action 与定位后的卡片焦点。结果与证据位置由本轮交接更新。
 
 P03f 新增单组 `quickHighContrastPaletteMapsAndRestores`，通过正常 `QuickPanelHost` 与 Main 的实际 `presentationTokens`，只向 token 的 `contrastPalette` 写入完整合成 map。普通文本、微信来源文本、浅色颜色与图片样本均带共同 `HC` 别名，正常搜索后在真实搜索框全选该文本。两套非默认浅底深字与深底浅字色板分别覆盖浅深主题，核对面板、普通与微信卡片的实际背景和文字像素、类型/时间/来源文字可见，以及搜索选择的 `palette.highlightedText`、`selectedTextColor` 和实际选择文字/背景像素。选中导航仅检查背景、边框颜色与宽度属性，并记录裁剪后的实际几何，导航边框像素归属与标题可见性仍待独立核对。颜色样本保留原色及黑色文字，稳定 ID、来源看板与原始 MIME 字节逐项保持。
 
@@ -250,7 +289,7 @@ P07k 在同一方法的 P04y 四阶段后补充颜色单选契约。首色 Space
 
 P07a键盘回归还覆盖裁切视口外的长标题自定义板块：点击搜索后焦点必须落在搜索框，单次Tab必须让目标按钮立即获得焦点，随后焦点揭示将按钮滚入视口且不改变选中板块。失败诊断记录activeFocusItem、委托实例、ListView宽度/内容宽度/滚动位置；测试不重发按键或用延长超时掩盖焦点链缺口。
 
-P07b的 `quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 使用真实Quick导航按钮和隔离元数据文件，验证内建板块右键不显示菜单、自定义板块右键打开编辑表单、中文名称及调色板颜色更新、当前选择/会话/规范UUID保留、重名和原子保存失败不改磁盘与导航、失败保留输入且恢复路径后重试成功，以及新宿主重新读取已保存值。该用例的Quick ON offscreen定向契约日志为3 passed/0 failed；此证据不覆盖EmEditor、日常窗口或系统剪贴板。完整边界见[P07b验证](../../docs/verification/p07b-edit-pinboard.md)。
+P07b 的 `quickPanelEditsCustomBoardTitleAndColorFromContextMenu` 使用真实 Quick 导航按钮和隔离元数据文件。内建板块右键显示新建文本、Stack 和设置等通用操作，隐藏自定义看板的编辑与归档。自定义板块右键可打开编辑表单。契约检查中文名称及调色板颜色更新、当前选择/会话/规范 UUID 保留、重名和原子保存失败不改磁盘与导航、失败保留输入且恢复路径后重试成功，以及新宿主重新读取已保存值。早期 Quick ON offscreen 定向契约为 3 passed/0 failed，未覆盖 EmEditor、日常窗口或系统剪贴板。原始记录见 [P07b 验证](../../docs/verification/p07b-edit-pinboard.md)。
 
 P02f6的`sourceApplicationCardsUseStableAccessibleBrandTint`使用真实QML卡片与合成图标，验证微信/WeChat/Weixin名称在不同图标下同色、深浅主题文字对比、未知来源类型色回退，以及颜色卡保留真实色值；离屏图片保存于独立测试profile，不打开桌面窗口。
 
@@ -334,7 +373,7 @@ P14j 新增独立 Qt Quick Test 文件 `tst_cardMotion.qml`，通过相对导入
 
 在 Qt 与匹配 MinGW 的 `bin` 已加入 PATH 后，从仓库根运行 `qmltestrunner.exe -input tests/quick/tst_cardMotion.qml -o build/p14j/qt-results.txt,txt`。使用 `QT_QPA_PLATFORM=offscreen`、显式平台插件路径、`QT_QUICK_BACKEND=software` 与 `QML_DISABLE_DISK_CACHE=1`，通过 Hidden 进程运行并等待退出。该入口独立于 C++ `ApplicationContracts` 和应用资源包，完整 PowerShell 命令、红绿证据与边界见 [P14j 报告](../../docs/verification/p14j-card-motion-preference.md)。
 
-P14d 的 `quickScrollFadesFollowMotionPreference` 使用实际 PanelScrollBar/PanelScrollIndicator 合成对象，读取真实 contentItem.opacity，检查默认关闭、active 显示、关闭时即时隐藏、开启时先暂停再淡出、暂停及淡出中关闭偏好、重新开启后保持终态，以及淡出中重新激活后的持续可见。滚动条额外检查交互/非交互宽度、size ≥ 1、AlwaysOn 及后续策略变化，指示器检查 size ≥ 1 时内容不可见。契约再创建合成历史和真实 Main.qml，检查卡片、主列表、五处 ScrollView 的双向滚动条及三个筛选下拉指示器全部实时接收窗口偏好，并在暂停中关闭时同步到终态。五处 ScrollView 的水平 AlwaysOff 策略也由同一契约检查。执行结果由本切片统一验证记录提供。
+P14d 的 `quickScrollFadesFollowMotionPreference` 使用实际 PanelScrollBar/PanelScrollIndicator 合成对象，读取真实 contentItem.opacity，检查默认关闭、active 显示、关闭时即时隐藏、开启时先暂停再淡出、暂停及淡出中关闭偏好、重新开启后保持终态，以及淡出中重新激活后的持续可见。滚动条额外检查交互/非交互宽度、size ≥ 1、AlwaysOn 及后续策略变化，指示器检查 size ≥ 1 时内容不可见。契约再创建合成历史和真实 Main.qml，检查卡片、主列表、预览、正文编辑、颜色编辑和 OCR 结果的滚动条及统一筛选浮层的滚动指示器全部实时接收窗口偏好，并在暂停中关闭时同步到终态。四处 ScrollView 的水平 AlwaysOff 策略也由同一契约检查。执行结果由本切片统一验证记录提供。
 
 P11c 的 `quickContentSaveExportsOriginalsAndPreservesFailedTargets` 使用临时目录验证 UTF-8 文本、原始 HTML 和带小缩略图的磁盘轻量条目导出完整图片，覆盖未知图片后缀失败时既有目标文件字节保留、共享默认名称与后缀策略，以及 Quick 两个看板中同 ID 条目和缺失 ID 的导出定位。该契约通过宿主直接导出接口写入合成文件，文件选择器的覆盖确认留待桌面验收。
 
@@ -356,7 +395,9 @@ P04n 的 `widgetsPreviewActionsSupportKeyboardFocus` 使用浅深主题的文本
 
 P04o 新增 `widgetsPreviewLongHeadersStayWithinScreen`，浅深主题各覆盖长别名、长来源标题回退及短别名搭配长来源三个数据行。真实 `showItem()` 后检查屏幕限宽、完整窗口与头部操作区几何、两个标签的完整 PlainText 与 tooltip 解码原文，并以相同样式的原生 QLabel 核对实际右省略帧。随后在同一对话框打开短名称，检查恢复限宽、原文和 tooltip。使用精确 FILTER、独立 profile 和 hidden/offscreen/software，正式结果见 [P04o 报告](../../docs/verification/p04o-preview-header-width.md)。
 
-P14k 新增独立 Qt Quick Test 文件 `tst_mainMotion.qml`，通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖入场中关闭的透明度/位移两行即时终态、开启动效的双向过渡、收起中关闭的完成回调、收起反向唤起及关闭动效后的即时显隐。Windows 保持圆角表面与原生裁切区域对齐，测试预期位移为 0 DIP；其他平台继续验证 8 DIP 位移动效。软件后端沿既有 C++ 动效契约显式覆写 motionEnabled，使用生产 140 ms 时长，稳定断言再等待 180 ms。合成宿主只提供展示输入与隐藏回调，真实 QuickPanelHost 的计时与唤起由既有 entranceMotionNeverDelaysHideAndCanBeDisabled 与 dismissalMotionCanReverseBeforeNativeHide 集成契约覆盖。
+`tst_mainMotion.qml` 通过相对导入直接加载真实 Main.qml，以空模型与合成宿主覆盖淡出到 0、Fade/Slide/Scale 三种显隐轨迹、各轨迹中断后即时关闭、关闭过程中反向唤起及 Off 的同步终态。Windows 保持圆角表面与原生裁切区域对齐，不做整层位移；其他平台的 Soft slide 使用 8 DIP。测试显式覆写软件渲染下的动效偏好，并使用生产 180 ms 时长。真实 QuickPanelHost 的延迟隐藏计时与唤起由 `entranceMotionNeverDelaysHideAndCanBeDisabled`、`dismissalMotionCanReverseBeforeNativeHide` 集成契约覆盖；工具栏反馈和减少动态效果由 `tst_toolbarFocus.qml` 覆盖。
+
+同一测试的定位组向真实 Main.qml 注入 28 项合成双键身份，覆盖双向远距离选择定位与搜索回车、动画中目标前插入和移动、目标删除及 reset、左右键/两轴滚轮/滚动条接管，以及关闭交互动效时同步落到身份目标。动画中间帧和完整目标可见范围均断言；测试不加载日常 profile 或访问真实剪贴板。
 
 运行 `qmltestrunner.exe -input tests/quick/tst_mainMotion.qml -o build/p14k/qt-results.txt,txt`，沿 P14j 相同的 Hidden/offscreen/software、显式插件路径及禁用 QML 磁盘缓存配置。红绿结果与完整应用集成边界见 [P14k 报告](../../docs/verification/p14k-main-entry-motion.md)。
 

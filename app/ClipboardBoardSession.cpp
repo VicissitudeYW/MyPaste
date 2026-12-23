@@ -1,5 +1,5 @@
 // input: Board service events and stable item identities.
-// output: Checked board copies/deletion, revision-guarded text drafts and byte-exact MIME undo.
+// output: Checked copies, deletion and indexed renaming, revision-guarded drafts and byte-exact MIME undo.
 // pos: Application board session, GUI-thread only; disk work stays with existing service.
 // update: Keep app/README.md in sync.
 #include "ClipboardBoardSession.h"
@@ -370,11 +370,11 @@ bool ClipboardBoardSession::renameItem(const QString &itemId, const QString &ali
     if (errorMessage) errorMessage->clear();
     ClipboardBoardService::IndexedSourceSnapshot source;
     const auto status = service_->snapshotIndexedItem(itemId, &source);
-    if (status != ClipboardBoardService::ExternalAccessStatus::Ok) {
+    if (status != ClipboardBoardService::IndexedItemStatus::Ok) {
         if (errorMessage) {
-            if (status == ClipboardBoardService::ExternalAccessStatus::ItemSaving)
+            if (status == ClipboardBoardService::IndexedItemStatus::ItemSaving)
                 *errorMessage = tr("The item is still being saved. Please try again.");
-            else if (status == ClipboardBoardService::ExternalAccessStatus::IndexNotReady)
+            else if (status == ClipboardBoardService::IndexedItemStatus::IndexNotReady)
                 *errorMessage = tr("History is still loading. Please try again.");
             else *errorMessage = tr("The item is no longer available.");
         }

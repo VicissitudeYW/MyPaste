@@ -1294,6 +1294,30 @@
         QCOMPARE(mime->data("application/x-mypaste-drag"), QByteArray("original-format"));
         QVERIFY(!host.nativeItemDragMimeData("missing", "same-id"));
         QVERIFY(!host.startNativeItemDrag("favorites", "same-id"));
+        QImage pixels(246, 137, QImage::Format_ARGB32);
+        pixels.fill(QColor(255, 0, 0, 128));
+        pixels.setPixelColor(44, 28, Qt::transparent);
+        QMimeData screenshot;
+        screenshot.setImageData(pixels);
+        ClipboardItem imageItem(QPixmap(), &screenshot);
+        imageItem.setName("drag-image");
+        QVERIFY(history.appendLoaded(imageItem));
+        auto exported = host.nativeItemDragMimeData("history", "drag-image");
+        QVERIFY(exported && exported->hasImage() && exported->hasUrls());
+        QCOMPARE(exported->urls().size(), 1);
+        const QString fileName = exported->urls().constFirst().toLocalFile();
+        QVERIFY(fileName.startsWith(RuntimeProfile::rootDir()));
+        const QImage decoded(fileName);
+        QCOMPARE(decoded.size(), pixels.size());
+        QCOMPARE(decoded.pixelColor(0, 0), pixels.pixelColor(0, 0));
+        QCOMPARE(decoded.pixelColor(44, 28).alpha(), 0);
+        const auto repeated = host.nativeItemDragMimeData("history", "drag-image");
+        QVERIFY(repeated && repeated->hasUrls());
+        QVERIFY(QFileInfo(repeated->urls().constFirst().toLocalFile()).fileName() != QFileInfo(fileName).fileName());
+        exported.reset();
+        QVERIFY(!QFileInfo::exists(fileName));
+        QVERIFY(!QFileInfo::exists(QFileInfo(fileName).absolutePath()));
+        QVERIFY(!history.resolve("drag-image").getMimeData()->hasUrls());
     }
 
 #endif
@@ -1312,6 +1336,20 @@
         host.setSearch(keyword);
         QCOMPARE(host.displayModel()->rowCount(), 1);
         host.setGlobalSearchEnabled(true);
+        host.setSearchBoards({"favorites"});
+        QVERIFY(!host.globalSearchEnabled());
+        QCOMPARE(host.searchBoards(), QStringList{"favorites"});
+        QCOMPARE(host.displayModel()->rowCount(), 1);
+        QCOMPARE(host.resultBoardId(0), QString("favorites"));
+        QVERIFY(!host.setCustomSearchDateRange("2026-02-29", "2026-03-01"));
+        QVERIFY(!host.setCustomSearchDateRange("2026-03-02", "2026-03-01"));
+        QVERIFY(host.setCustomSearchDateRange("2024-02-29", "2024-02-29"));
+        QCOMPARE(host.searchStartDate(), QString("2024-02-29"));
+        QCOMPARE(host.searchEndDate(), QString("2024-02-29"));
+        host.setGlobalSearchEnabled(true);
+        QVERIFY(host.searchBoards().isEmpty());
+        host.clearSearchFilters();
+        QVERIFY(host.searchStartDate().isEmpty() && host.searchEndDate().isEmpty());
         QTRY_COMPARE(host.displayModel()->rowCount(), 2);
         const int favoritesRow = host.resultBoardId(0) == "favorites" ? 0 : 1;
         const int historyRow = 1 - favoritesRow;
@@ -1395,6 +1433,7 @@
         QCOMPARE(host.selectedBoard(), historyId);
         QVERIFY(!host.hasSearchCriteria());
         QVERIFY(!host.globalSearchEnabled());
+
         QCOMPARE(host.resultItemId(1), QStringLiteral("actual-history-id"));
         QCOMPARE(host.showSearchResultInHistory(pinboardId, "different-pinboard-id"), 1);
         QCOMPARE(host.showSearchResultInHistory(favoritesId, "actual-history-id"), 1);
@@ -1412,7 +1451,8 @@
                                   "switch-board", "board-roundtrip", "query-roundtrip",
                                   "filters-roundtrip", "scope-roundtrip", "hide-roundtrip",
                                   "composition-roundtrip", "second-location", "failed-location",
-                                  "toggle-selection", "select-all", "popup", "menu-board", "menu-history"})
+                                  "toggle-selection", "select-all", "popup", "menu-board", "menu-history",
+                                  "shortcut-search", "shortcut-cards", "shortcut-local", "menu-shortcut"})
             QTest::newRow(change) << QString::fromLatin1(change);
     }
 
@@ -1476,7 +1516,44 @@
         QString expectedId = "shared";
         bool expectedLead = true;
         bool expectedCardFocus = true;
-        if (change.startsWith("menu-")) {
+        if (change.startsWith("shortcut-")) {
+            if (change == "shortcut-local") {
+                host.setGlobalSearchEnabled(false);
+                QTRY_COMPARE(host.selectionEntries().size(), 2);
+                expectedBoard = favoritesId;
+            }
+            const auto entries = host.selectionEntries();
+            int sourceRow = -1;
+            for (int row = 0; row < entries.size(); ++row) {
+                const auto entry = entries.at(row).toMap();
+                if (entry.value("boardId") == expectedBoard && entry.value("itemId") == expectedId)
+                    sourceRow = row;
+            }
+            QVERIFY(sourceRow >= 0);
+            cards->forceActiveFocus();
+            QTRY_VERIFY(cards->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            QVERIFY(window->property("selectedItemIds").value<QJSValue>().toVariant().toList().size() > 1);
+            QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
+            QCOMPARE(host.filterText(), QStringLiteral("located"));
+            QVERIFY(QMetaObject::invokeMethod(window, "clearSelectedItems"));
+            QVERIFY(cards->setProperty("currentIndex", sourceRow));
+            if (change == "shortcut-search") {
+                search->forceActiveFocus();
+                QTRY_VERIFY(search->hasActiveFocus());
+                QInputMethodEvent composing(QStringLiteral("定"), {});
+                QCoreApplication::sendEvent(search, &composing);
+                QVERIFY(toolbar->property("selectionInputPending").toBool());
+                QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
+                QCOMPARE(host.filterText(), QStringLiteral("located"));
+                QInputMethodEvent cancel;
+                QCoreApplication::sendEvent(search, &cancel);
+                QTRY_VERIFY(!toolbar->property("selectionInputPending").toBool());
+            }
+            QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
+            QTRY_VERIFY(host.filterText().isEmpty() && !host.globalSearchEnabled());
+            QCOMPARE(host.selectedBoard(), expectedBoard);
+        } else if (change.startsWith("menu-")) {
             // A real menu activation must close the popup before the normal deferred location runs.
             const QString sourceId = change == "menu-history" ? "history-copy" : "shared";
             const auto entries = host.selectionEntries();
@@ -1503,6 +1580,8 @@
             auto *action = window->findChild<QQuickItem *>(change == "menu-history"
                 ? "showSearchResultInHistory" : "showSearchResultInBoard");
             QVERIFY(action && action->isVisible() && action->isEnabled());
+            auto *menuWindow = action->window();
+            QVERIFY(menuWindow && menuWindow != window);
             auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
             QVERIFY(menuContent && menuContent->isAncestorOf(action));
             QSignalSpy actionTriggered(action, SIGNAL(triggered()));
@@ -1514,9 +1593,9 @@
                 QTRY_VERIFY(menu->property("activeFocus").toBool());
                 QCoreApplication::processEvents();
                 for (int step = 0; step < maxSteps && !action->hasActiveFocus(); ++step) {
-                    QTest::keyClick(window, Qt::Key_Down);
+                    QTest::keyClick(menuWindow, Qt::Key_Down);
                     QCoreApplication::processEvents();
-                    auto *focused = window->activeFocusItem();
+                    auto *focused = menuWindow->activeFocusItem();
                     qInfo() << "P06f history menu Down" << step + 1
                             << menu->property("currentIndex")
                             << (focused ? focused->objectName() : QString());
@@ -1526,14 +1605,27 @@
                 action->forceActiveFocus(Qt::TabFocusReason);
             }
             QTRY_VERIFY(action->hasActiveFocus());
-            QCOMPARE(window->activeFocusItem(), action);
+            QCOMPARE(menuWindow->activeFocusItem(), action);
             QVERIFY(menuContent->isAncestorOf(action));
             QTRY_VERIFY(visibleSceneRect(action).width() > 1 && visibleSceneRect(action).height() > 1);
             QCOMPARE(actionTriggered.count(), 0);
-            QTest::keyClick(window, Qt::Key_Return);
-            QTRY_COMPARE(actionTriggered.count(), 1);
+            const QPointer<QQuickWindow> closingMenuWindow = menuWindow;
+            if (change == "menu-shortcut") {
+                QCOMPARE(action->property("shortcutHint").toString(), QStringLiteral("Ctrl+G"));
+                auto *shortcut = action->findChild<QObject *>("menuItemShortcut");
+                QVERIFY(shortcut && shortcut->property("enabled").toBool());
+                QSignalSpy activated(shortcut, SIGNAL(activated()));
+                QVERIFY(activated.isValid());
+                QTest::keyClick(menuWindow, Qt::Key_G, Qt::ControlModifier);
+                QTRY_COMPARE(activated.count(), 1);
+                QTRY_VERIFY(host.filterText().isEmpty());
+            } else {
+                QTest::keyClick(menuWindow, Qt::Key_Return);
+                QTRY_COMPARE(actionTriggered.count(), 1);
+            }
             QTRY_VERIFY(!menu->property("visible").toBool());
-            if (change == "menu-board") expectedBoard = favoritesId;
+            restoreOffscreenPopupFocus(window, closingMenuWindow);
+            if (change != "menu-history") expectedBoard = favoritesId;
         } else {
             const int row = change == "history-insert"
                 ? host.showSearchResultInHistory(favoritesId, "history-copy")
@@ -1626,7 +1718,7 @@
         auto *board = expectedBoard == historyId ? &history : &favorites;
         QCOMPARE(text->property("text").toString(), board->resolve(expectedId).getNormalizedText());
         QVERIFY(currentCard->property("current").toBool());
-        QCOMPARE(cards->hasActiveFocus(), expectedCardFocus);
+        QTRY_COMPARE(cards->hasActiveFocus(), expectedCardFocus);
         if (expectedLead && expectedId == "shared") {
             QVERIFY(window->property("selectedItemIds").value<QJSValue>().toVariant().toList().isEmpty());
             QVERIFY(window->property("selectionAnchor").value<QJSValue>().toVariant().toMap().isEmpty());
@@ -1940,7 +2032,9 @@
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))
     void ApplicationContracts::quickTextEditorPersistsTheSelectedBoardAndCompleteText() {
-        ClipboardBoardSession history("P10a-history"), favorites("P10a-favorites");
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        ClipboardBoardSession history(QStringLiteral("P10a-history-") + token),
+            favorites(QStringLiteral("P10a-favorites-") + token);
         history.service()->startAsyncLoad(1, 0);
         favorites.service()->startAsyncLoad(1, 0);
         QTRY_VERIFY(history.service()->isIndexReady());
@@ -2316,6 +2410,17 @@
         QTRY_VERIFY(!host.property("linkActionPending").toBool());
         QVERIFY(!host.window()->isVisible());
         QCOMPARE(publisher->payload->text(), QStringLiteral("A[B]\\C"));
+        QVERIFY(host.openBoardExpandedPreview("favorites", itemId));
+        QCOMPARE(host.expandedPreview().value("linkDomain").toString(), QString("example.test"));
+        QMimeData multipleUrls;
+        multipleUrls.setUrls({QUrl("https://one.example.test"), QUrl("https://two.example.test")});
+        ClipboardItem multiple(QPixmap(), &multipleUrls);
+        multiple.setName("multiple-link-preview");
+        QCOMPARE(multiple.getContentType(), Link);
+        QVERIFY(history.appendLoaded(multiple));
+        QVERIFY(host.openBoardExpandedPreview("history", multiple.getName()));
+        QVERIFY(!host.expandedPreview().contains("linkUrl"));
+        QVERIFY(host.expandedPreview().value("body").toString().contains("two.example.test"));
         for (int index = 0; index < paths.size(); ++index) {
             const auto original = saver.loadFromRawData(originalFiles.at(index));
             const auto current = saver.loadFromFile(paths.at(index));
@@ -3146,6 +3251,30 @@
         QVERIFY(!host.searchFiltersActive());
         QVERIFY(!host.hasSearchCriteria());
         QVERIFY(!host.globalSearchEnabled());
+
+        QuickBoardSearchFilter filter(nullptr);
+        ClipboardQuickModel historyModel(&history), favoritesModel(&favorites);
+        filter.watchBoard("history", &history, &historyModel);
+        filter.watchBoard("favorites", &favorites, &favoritesModel);
+        filter.setBoard("history");
+        filter.setActiveBoards({"history", "favorites"});
+        filter.setKeyword("garden");
+        filter.setSearchBoards({"favorites"});
+        QCOMPARE(filter.rowCount(), 0);
+        QVERIFY(favorites.appendLoaded(sample("garden-favorite", "garden from favorite")));
+        QTRY_COMPARE(filter.rowCount(), 1);
+        QCOMPARE(filter.data(filter.index(0, 0), QuickBoardSearchFilter::ResultBoardIdRole).toString(),
+                 QStringLiteral("favorites"));
+        const auto yesterday = today.addDays(-1);
+        QVERIFY(filter.setCustomDateRange(yesterday, today));
+        QCOMPARE(filter.rowCount(), 1);
+        QVERIFY(!filter.setCustomDateRange(today, yesterday));
+        QCOMPARE(filter.rowCount(), 1);
+        filter.setSearchBoards({});
+        QCOMPARE(filter.rowCount(), 3);
+        filter.setFilters(All, {}, QuickBoardSearchFilter::Yesterday);
+        QVERIFY(filter.setCustomDateRange(yesterday, yesterday));
+        QCOMPARE(filter.rowCount(), 0);
     }
 
 #endif

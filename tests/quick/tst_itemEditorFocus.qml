@@ -1,5 +1,5 @@
 // input: Synthetic creation, plain/rich drafts and the real source item editor.
-// output: Header geometry, bidirectional Tab navigation, draft preservation and Return/submit behavior.
+// output: Header geometry, format tooltips, Tab navigation, draft preservation and Return/submit behavior.
 // pos: Standalone hidden/offscreen contract for the Quick item editor.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -10,8 +10,6 @@ Control {
     id: fixture
     width: 640
     height: 480
-    font.family: fixtureFont.name
-    font.pixelSize: tokens.bodySize
     palette.windowText: tokens.ink
     palette.text: tokens.ink
     palette.buttonText: tokens.ink
@@ -28,7 +26,7 @@ Control {
     readonly property string richRevision: "synthetic-rich-revision"
 
     FontLoader { id: fixtureFont; source: "file:///C:/Windows/Fonts/segoeui.ttf" }
-    Panel.PanelTokens { id: tokens; uiFontFamily: fixtureFont.name; dark: false; motionEnabled: false }
+    Panel.PanelTokens { id: tokens; uiFontFamily: fixtureFont.name; dark: false; regularLayout: true; motionEnabled: false }
     QtObject {
         id: fakeHost
         property string status: ""
@@ -67,8 +65,6 @@ Control {
         tokens: tokens
         panelWidth: fixture.width
         panelHeight: fixture.height
-        font.family: fixtureFont.name
-        font.pixelSize: tokens.bodySize
     }
     TestCase {
         name: "ItemEditorFocus"
@@ -86,6 +82,11 @@ Control {
             editor.close()
             tryCompare(editor, "visible", false)
             tryCompare(editor, "sourceBoardId", "")
+            fixture.height = 480
+            tokens.dark = false
+            tokens.regularLayout = true
+            tokens.contrastPalette = ({})
+            tokens.motionEnabled = false
         }
         function rows() {
             return [
@@ -104,6 +105,8 @@ Control {
             tryCompare(editor, "opened", true)
             const body = findChild(editor, "itemEditorBodyField")
             verify(body !== null)
+            compare(editor.font.family, tokens.uiFontFamily)
+            compare(editor.font.pixelSize, tokens.bodySize)
             tryCompare(body, "activeFocus", true)
             compare(editor.operation, operation)
             compare(editor.sourceBoardId, fixture.boardId)
@@ -141,6 +144,68 @@ Control {
                 "editor body starts at " + bodyTop)
             verify(scrollView.height > 0)
         }
+        function verifyBodySurface(referenceStyle) {
+            const scrollView = findChild(editor, "itemEditorScrollView")
+            verify(scrollView !== null)
+            const expectedBody = referenceStyle ? tokens.richTextEditorBody : tokens.card
+            const expectedBorder = referenceStyle
+                ? tokens.richTextEditorBodyBorder : tokens.cardBorder
+            verify(Qt.colorEqual(scrollView.background.color, expectedBody),
+                "editor body color was " + scrollView.background.color)
+            verify(Qt.colorEqual(scrollView.background.border.color, expectedBorder),
+                "editor body border was " + scrollView.background.border.color)
+        }
+        function test_editorBodySurfaceUsesLightReferenceStyle_data() { return rows() }
+        function test_editorBodySurfaceUsesLightReferenceStyle(data) {
+            const body = openDraft(data.operation)
+            verifyBodySurface(true)
+            const original = draftState(body)
+            body.select(0, 2)
+            compare(body.selectedText, body.getText(0, 2))
+            verify(Qt.colorEqual(body.selectionColor, "#c2e2ff"))
+            verify(Qt.colorEqual(body.selectedTextColor, tokens.ink))
+            const cursor = visualItem(body, "itemEditorBodyCursor")
+            verify(cursor !== null)
+            verify(Qt.colorEqual(cursor.color, "#0088ff"))
+            verify(cursor.width > 0 && cursor.height > 0)
+            compareDraft(body, original)
+        }
+        function test_editorBodySurfaceFallsBackOutsideLightReferenceStyle_data() {
+            return [
+                {tag: "dark", dark: true, compact: false},
+                {tag: "compact", dark: false, compact: true},
+                {tag: "high-contrast", dark: false, compact: false, highContrast: true}
+            ]
+        }
+        function test_editorBodySurfaceFallsBackOutsideLightReferenceStyle(data) {
+            tokens.dark = data.dark
+            if (data.highContrast) {
+                tokens.contrastPalette = {active: true, window: "#000000", windowText: "#ffffff",
+                    highlight: "#ffff00", highlightedText: "#000000"}
+            }
+            fixture.height = data.compact ? 220 : 480
+            const body = openDraft("text")
+            compare(editor.compact, data.compact)
+            verifyBodySurface(false)
+            verifyDefaultSelection(body)
+        }
+        function verifyDefaultSelection(field) {
+            verify(Qt.colorEqual(field.selectionColor, field.palette.highlight))
+            verify(Qt.colorEqual(field.selectedTextColor, field.palette.highlightedText))
+            compare(field.cursorDelegate, null)
+        }
+        function test_themeChangePreservesSelectionAndRestoresCursor() {
+            const body = openDraft("richText")
+            body.select(1, 4)
+            const selection = body.selectedText
+            tokens.dark = true
+            verifyDefaultSelection(body)
+            compare(body.selectedText, selection)
+            tokens.dark = false
+            verify(Qt.colorEqual(body.selectionColor, "#c2e2ff"))
+            verify(visualItem(body, "itemEditorBodyCursor") !== null)
+            compare(body.selectedText, selection)
+        }
         function visualItem(item, name) {
             if (item.objectName === name) return item
             for (const child of item.children) {
@@ -160,6 +225,72 @@ Control {
             compare(actual.plainText, expected.plainText)
             compare(actual.formattedText, expected.formattedText)
             compare(fakeHost.totalCalls, 0)
+        }
+        function test_formatTipsPreserveSelectionAndFocus_data() {
+            return [
+                {tag: "light", dark: false, highContrast: false},
+                {tag: "dark", dark: true, highContrast: false},
+                {tag: "high-contrast", dark: false, highContrast: true}
+            ]
+        }
+        function test_formatTipsPreserveSelectionAndFocus(data) {
+            tokens.dark = data.dark
+            if (data.highContrast) {
+                tokens.contrastPalette = {active: true, window: "#000000", windowText: "#ffffff",
+                    highlight: "#ffff00", highlightedText: "#000000"}
+            }
+            tokens.motionEnabled = true
+            const body = openDraft("richText")
+            body.select(1, 4)
+            const selection = body.selectedText
+            const original = draftState(body)
+            for (const [name, label] of [["Bold", "粗体"], ["Italic", "斜体"],
+                                          ["Underline", "下划线"], ["Strikeout", "删除线"]]) {
+                const button = visualItem(editor.contentItem, "itemEditor" + name + "Button")
+                verify(button !== null && button.visible)
+                const tip = findChild(button, button.objectName + "Tip")
+                verify(tip !== null)
+                compare(tip.delay, 0)
+                compare(tip.text, label)
+                compare(tip.font.family, tokens.uiFontFamily)
+                verify(Qt.colorEqual(tip.background.color, tokens.tooltipSurface))
+                verify(Qt.colorEqual(tip.background.border.color, tokens.tooltipBorder))
+                verify(Qt.colorEqual(tip.contentItem.color, tokens.tooltipInk))
+                compare(tip.motionEnabled, !data.highContrast)
+                mouseMove(button, button.width / 2, button.height / 2)
+                tryCompare(tip, "visible", true)
+                if (data.highContrast) {
+                    compare(tip.opacity, 1)
+                } else {
+                    tryVerify(function() { return tip.opacity > 0 && tip.opacity < 1 }, 115)
+                    if (name === "Bold") {
+                        tokens.motionEnabled = false
+                        compare(tip.opacity, 1)
+                        tokens.motionEnabled = true
+                    }
+                    tryCompare(tip, "opacity", 1, 250)
+                }
+                verify(body.activeFocus)
+                mouseMove(body, 8, 8)
+                if (!data.highContrast) {
+                    tryVerify(function() { return tip.opacity > 0 && tip.opacity < 1 }, 85)
+                    if (name === "Bold") {
+                        const interrupted = tip.opacity
+                        mouseMove(button, button.width / 2, button.height / 2)
+                        verify(tip.opacity > 0 && tip.opacity < 1)
+                        verify(Math.abs(tip.opacity - interrupted) < 0.2)
+                        tryCompare(tip, "opacity", 1, 250)
+                        mouseMove(body, 8, 8)
+                        tokens.motionEnabled = false
+                        compare(tip.visible, false)
+                        tokens.motionEnabled = true
+                    }
+                }
+                tryCompare(tip, "visible", false, 200)
+                verify(body.activeFocus)
+                compare(body.selectedText, selection)
+                compareDraft(body, original)
+            }
         }
         function test_tabNavigationPreservesDraft_data() { return rows() }
         function test_tabNavigationPreservesDraft(data) {
@@ -206,6 +337,7 @@ Control {
             const cancel = findChild(editor, "cancelItemEditorButton")
             const save = findChild(editor, "saveItemEditorButton")
             verify(title !== null && title.activeFocus)
+            verifyDefaultSelection(title)
             verify(title.visible && title.width > 0 && title.height > 0)
             verify(cancel !== null && cancel.visible && cancel.height > 0)
             verify(save !== null && save.visible && save.height > 0)

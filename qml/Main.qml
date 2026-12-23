@@ -1,5 +1,5 @@
 // input: Safe display roles, a shared text fallback icon and stable-ID commands from QuickPanelHost.
-// output: Bottom-panel cards, one tinted surface outline, and identity-stable actions with icon/menu-label columns.
+// output: Reversible panel and cache-safe card motion with identity-stable icon/menu-label actions.
 // pos: Quick presentation only; original clipboard payloads remain in C++.
 // update: Keep qml/README.md and quick/README.md in sync.
 import QtQuick
@@ -23,8 +23,10 @@ ApplicationWindow {
     font.family: tokens.uiFontFamily
     font.pixelSize: tokens.bodySize
     font.weight: Font.Medium
-    property bool motionEnabled: !tokens.highContrast && panel.animationsEnabled
-        && GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property bool motionSupported: !tokens.highContrast && GraphicsInfo.api !== GraphicsInfo.Software
+        && (typeof panel.systemMotionEnabled === "undefined" || panel.systemMotionEnabled)
+    property bool motionEnabled: motionSupported && panel.animationsEnabled && panel.panelAnimationStyle !== 0
+    readonly property int panelAnimationStyle: motionEnabled ? panel.panelAnimationStyle : 0
     readonly property bool shortPanel: height < 240
     readonly property bool compactContentLayout: shortPanel
     readonly property bool presentationVisible: panel.presentationVisible
@@ -35,27 +37,29 @@ ApplicationWindow {
             Math.max(1, area.width), Math.max(1, area.height))
     }
     property real displayTimeMs: Date.now()
-    readonly property bool entering: motionEnabled && presentationVisible
-        && (panelLayer.opacity < 0.999 || entranceOffset.y > 0.1)
-    readonly property real dismissedOpacity: 0.9
-    // Keep the native clipping region and painted surface stationary together.
-    // Windows retains the fade without moving QML outside the native rounded mask.
-    readonly property real dismissedOffset: Qt.platform.os === "windows" ? 0 : 8
+    readonly property bool entering: motionEnabled && presentationVisible && panelLayer.opacity < 0.999
     readonly property bool popupOpen: itemContextMenu.visible || otherPopupOpen
     readonly property bool otherPopupOpen: createBoardDialog.visible || archivedBoardsDialog.visible
         || boardContextMenu.visible || pasteStackDialog.visible
         || expandedPreviewDialog.visible || itemEditorDialog.visible || colorEditorDialog.visible
-        || ocrResultDialog.visible || writingResultDialog.visible || relatedItemsDialog.visible
-        || toolbar.searchFiltersPopupOpen
+        || ocrResultDialog.visible
+        || toolbar.searchFiltersPopupOpen || motionSettings.visible || clipboardSettings.visible
+    readonly property var clipboardOptions: panel.clipboardPreferences || ({})
+    readonly property int numberModifier: clipboardOptions.control ? Qt.ControlModifier : Qt.AltModifier
+    readonly property int numberKey: clipboardOptions.control ? Qt.Key_Control : Qt.Key_Alt
+    property bool numberHints: false
+    onActiveChanged: if (!active) numberHints = false
+    onPopupOpenChanged: if (popupOpen) numberHints = false
+    onNumberKeyChanged: numberHints = false
     property var selectedItemIds: []
     property var selectionAnchor: null
     property var selectionLead: null
     property bool selectionPruneScheduled: false
     property int locatedItemGeneration: 0
-    property var pendingLocalInferenceDialog: null
+    property var programmaticLocationIdentity: null
     readonly property bool searchFiltersAvailable: !!panel.searchTypeOptions
     readonly property bool hasSearchCriteria: panel.searchQuery.length > 0 || !!panel.searchFiltersActive
-    readonly property bool showingGlobalResults: !!panel.globalSearchEnabled && hasSearchCriteria
+    readonly property bool showingGlobalResults: (!!panel.globalSearchEnabled || !!(panel.searchBoards || []).length) && hasSearchCriteria
     function resultAt(index) {
         return {
             boardId: showingGlobalResults ? panel.resultBoardId(index) : panel.selectedBoard,
@@ -77,27 +81,9 @@ ApplicationWindow {
             const entries = panel.selectionEntries()
             const currentRow = selectionRow(entries, identity)
             if (currentRow < 0) return
-            setSelectionCurrent(entries, currentRow)
+            setSelectionCurrent(entries, currentRow, true)
             cards.forceActiveFocus()
         })
-    }
-    function openLocalInferenceDialog(related, boardId, itemId, previousFocus) {
-        pendingLocalInferenceDialog = {
-            related: related, boardId: boardId, itemId: itemId, previousFocus: previousFocus
-        }
-        if (writingResultDialog.visible) writingResultDialog.close()
-        else if (relatedItemsDialog.visible) relatedItemsDialog.close()
-        else openPendingLocalInferenceDialog()
-    }
-    function openPendingLocalInferenceDialog() {
-        if (!pendingLocalInferenceDialog || writingResultDialog.visible || relatedItemsDialog.visible) return
-        const request = pendingLocalInferenceDialog
-        pendingLocalInferenceDialog = null
-        if (!root.visible || !root.presentationVisible) return
-        if (request.related)
-            relatedItemsDialog.openForItem(request.boardId, request.itemId, request.previousFocus)
-        else
-            writingResultDialog.openForItem(request.boardId, request.itemId, request.previousFocus)
     }
     function selectionIndex(boardId, itemId) {
         return selectedItemIds.findIndex(function(entry) {
@@ -106,6 +92,7 @@ ApplicationWindow {
     }
     function pasteEntry(entry, plainText) {
         if (!entry.itemId) return
+        plainText = !!clipboardOptions.plain !== !!plainText
         if (showingGlobalResults) panel.pasteBoardItem(entry.boardId, entry.itemId, plainText)
         else panel.pasteItem(entry.itemId, plainText)
     }
@@ -168,8 +155,8 @@ ApplicationWindow {
                 toolbar.forceSearchFocus()
         })
     }
-    function keyboardEditTarget() {
-        if (!canChangeSelection(true) || selectedItemIds.length > 1) return null
+    function keyboardItemTarget(requireListFocus) {
+        if (!canChangeSelection(requireListFocus) || selectedItemIds.length > 1) return null
         const entries = panel.selectionEntries()
         const row = selectedItemIds.length === 1
             ? selectionRow(entries, selectedItemIds[0]) : cards.currentIndex
@@ -230,14 +217,68 @@ ApplicationWindow {
         selectionPruneScheduled = true
         Qt.callLater(function() {
             selectionPruneScheduled = false
-            pruneSelection(panel.selectionEntries())
+            const entries = panel.selectionEntries()
+            pruneSelection(entries)
+            const identity = root.programmaticLocationIdentity
+            if (!identity) return
+            if (selectionRow(entries, identity) < 0) {
+                cancelProgrammaticLocation()
+                return
+            }
+            if (locationAnimation.running) requestProgrammaticLocation(identity, true)
         })
     }
-    function setSelectionCurrent(entries, row) {
-        ++locatedItemGeneration
-        selectionLead = selectionIdentity(entries[row])
+    function cancelProgrammaticLocation() {
+        locationAnimation.stop()
+        programmaticLocationIdentity = null
+    }
+    function completeProgrammaticLocation() {
+        const identity = programmaticLocationIdentity
+        cancelProgrammaticLocation()
+        if (!identity) return
+        const entries = panel.selectionEntries()
+        const row = selectionRow(entries, identity)
+        if (row < 0) return
         cards.currentIndex = row
         cards.positionViewAtIndex(row, ListView.Contain)
+    }
+    function requestProgrammaticLocation(identity, animate) {
+        locationAnimation.stop()
+        programmaticLocationIdentity = null
+        const entries = panel.selectionEntries()
+        const row = selectionRow(entries, identity)
+        if (row < 0) return
+        const startX = cards.contentX
+        cards.currentIndex = row
+        if (!animate || !motionEnabled || !panel.interactionMotion) {
+            cards.positionViewAtIndex(row, ListView.Contain)
+            return
+        }
+        cards.positionViewAtIndex(row, ListView.Contain)
+        cards.forceLayout()
+        const destinationX = cards.contentX
+        cards.contentX = startX
+        cards.forceLayout()
+        if (Math.abs(destinationX - startX) < 1) return
+        programmaticLocationIdentity = identity
+        locationAnimation.from = startX
+        locationAnimation.to = destinationX
+        locationAnimation.duration = Math.min(900, Math.max(1, panel.motionDuration)
+            + Math.round(Math.min(720, Math.abs(destinationX - startX) * 0.06)))
+        locationAnimation.start()
+    }
+    function scrollToRow(row, animate) {
+        const entries = panel.selectionEntries()
+        if (row < 0 || row >= entries.length) {
+            cancelProgrammaticLocation()
+            return
+        }
+        requestProgrammaticLocation(selectionIdentity(entries[row]), animate)
+    }
+    function setSelectionCurrent(entries, row, animateLocation) {
+        ++locatedItemGeneration
+        selectionLead = selectionIdentity(entries[row])
+        requestProgrammaticLocation(selectionLead, animateLocation === true)
     }
     function chooseSelectionItem(boardId, itemId) {
         if (!canChangeSelection(false)) return
@@ -268,7 +309,7 @@ ApplicationWindow {
         pruneSelection(entries)
         cards.forceActiveFocus()
     }
-    function selectRangeTo(entries, targetRow) {
+    function selectRangeTo(entries, targetRow, animateLocation) {
         if (targetRow < 0 || targetRow >= entries.length) return
         let anchorRow = selectionRow(entries, selectionAnchor)
         if (anchorRow < 0) {
@@ -279,13 +320,13 @@ ApplicationWindow {
         const first = Math.min(anchorRow, targetRow)
         const last = Math.max(anchorRow, targetRow)
         selectedItemIds = entries.slice(first, last + 1).filter(selectionEligible).map(selectionIdentity)
-        setSelectionCurrent(entries, targetRow)
+        setSelectionCurrent(entries, targetRow, animateLocation === true)
     }
     function selectRangeItem(boardId, itemId) {
         if (!canChangeSelection(false)) return
         const entries = panel.selectionEntries()
         pruneSelection(entries)
-        selectRangeTo(entries, selectionRow(entries, {boardId: boardId, itemId: itemId}))
+        selectRangeTo(entries, selectionRow(entries, {boardId: boardId, itemId: itemId}), true)
         cards.forceActiveFocus()
     }
     function moveSelection(direction, extend) {
@@ -298,10 +339,10 @@ ApplicationWindow {
         const targetRow = currentRow >= 0 && currentRow < entries.length
             ? Math.max(0, Math.min(entries.length - 1, currentRow + direction)) : 0
         if (extend) {
-            selectRangeTo(entries, targetRow)
+            selectRangeTo(entries, targetRow, true)
         } else {
             clearSelectedItems()
-            setSelectionCurrent(entries, targetRow)
+            setSelectionCurrent(entries, targetRow, false)
             selectionAnchor = selectionLead
         }
     }
@@ -335,7 +376,7 @@ ApplicationWindow {
         dark: panel.dark
         contrastPalette: typeof panel.contrastPalette === "undefined" ? ({}) : panel.contrastPalette
         uiFontFamily: panel.uiFontFamily
-        motionEnabled: root.motionEnabled
+        motionEnabled: root.motionEnabled && panel.interactionMotion !== false
         regularLayout: root.height >= 320 && !root.compactContentLayout
         compactLayout: root.height < 320
     }
@@ -378,14 +419,53 @@ ApplicationWindow {
         restoreMode: Binding.RestoreBindingOrValue
     }
     onClosing: function(close) { close.accepted = false; panel.hidePanel() }
+    function showClipboardSettings() {
+        if (!root.presentationVisible || !root.visible || root.popupOpen) return
+        clipboardSettings.returnFocusItem = root.activeFocusItem
+        clipboardSettings.open()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+,"
+        autoRepeat: false
+        enabled: root.presentationVisible && !root.popupOpen && !toolbar.selectionInputPending
+        onActivated: root.showClipboardSettings()
+    }
+    PanelClipboardSettings {
+        id: clipboardSettings
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        onRestoreFocusRequested: function(previousFocus) { root.restoreFloatingSurfaceFocus(previousFocus) }
+    }
+    FloatingPasteStack {
+        id: floatingStack
+        host: panel
+        tokens: root.presentationTokens
+    }
+    function showMotionSettings() {
+        if (!root.presentationVisible || !root.visible || root.popupOpen) return
+        motionSettings.returnFocusItem = root.activeFocusItem
+        motionSettings.open()
+    }
+    Shortcut {
+        sequence: "Ctrl+,"
+        autoRepeat: false
+        enabled: root.presentationVisible && !root.popupOpen && !toolbar.selectionInputPending
+        onActivated: root.showMotionSettings()
+    }
+    PanelMotionSettings {
+        id: motionSettings
+        parent: Overlay.overlay
+        host: panel
+        tokens: root.presentationTokens
+        motionSupported: root.motionSupported
+        onRestoreFocusRequested: function(previousFocus) { root.restoreFloatingSurfaceFocus(previousFocus) }
+    }
     onVisibleChanged: {
         if (!visible) clearSelectedItems()
-        if (!visible) pendingLocalInferenceDialog = null
         if (!visible && expandedPreviewDialog.visible) expandedPreviewDialog.close()
         if (!visible && itemEditorDialog.visible) itemEditorDialog.close()
         if (!visible && ocrResultDialog.visible) ocrResultDialog.close()
-        if (!visible && writingResultDialog.visible) writingResultDialog.close()
-        if (!visible && relatedItemsDialog.visible) relatedItemsDialog.close()
         if (!visible && colorEditorDialog.visible) colorEditorDialog.close()
     }
     Timer {
@@ -397,9 +477,30 @@ ApplicationWindow {
         onTriggered: root.displayTimeMs = Date.now()
     }
     Shortcut {
+        sequence: "Ctrl+F"
+        enabled: root.visible && root.presentationVisible && !root.popupOpen && !toolbar.selectionInputPending
+        onActivated: {
+            toolbar.searchRequested = true
+            toolbar.forceSearchFocus()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+G"
+        autoRepeat: false
+        enabled: root.hasSearchCriteria && root.canChangeSelection(false)
+            && (cards.activeFocus || toolbar.searchFocused) && root.selectedItemIds.length < 2
+        onActivated: {
+            const target = root.keyboardItemTarget(false)
+            if (target) root.revealLocatedItem(panel.showSearchResultInBoard(target.boardId, target.itemId))
+        }
+    }
+    Shortcut {
         sequence: "Escape"
-        enabled: !root.popupOpen
-        onActivated: panel.hidePanel()
+        enabled: !root.popupOpen && !toolbar.selectionInputPending
+        onActivated: {
+            if (toolbar.clearSearchForEscape()) return
+            panel.hidePanel()
+        }
     }
     Shortcut {
         sequence: "Ctrl+N"
@@ -457,51 +558,11 @@ ApplicationWindow {
             })
         }
     }
-    PanelWritingResultDialog {
-        id: writingResultDialog
-        parent: Overlay.overlay
-        host: panel
-        tokens: root.presentationTokens
-        panelWidth: root.width
-        panelHeight: root.height
-        onRestoreFocusRequested: function(previousFocus) {
-            Qt.callLater(function() {
-                if (!root.visible || !root.presentationVisible || root.popupOpen) return
-                if (previousFocus && previousFocus.visible && previousFocus.enabled)
-                    previousFocus.forceActiveFocus()
-                else
-                    toolbar.forceSearchFocus()
-            })
-        }
-    }
-    PanelRelatedItemsDialog {
-        id: relatedItemsDialog
-        parent: Overlay.overlay
-        host: panel
-        tokens: root.presentationTokens
-        panelWidth: root.width
-        panelHeight: root.height
-        onItemLocated: function(row) { root.revealLocatedItem(row) }
-        onRestoreFocusRequested: function(previousFocus) {
-            Qt.callLater(function() {
-                if (!root.visible || !root.presentationVisible || root.popupOpen) return
-                if (previousFocus && previousFocus.visible && previousFocus.enabled)
-                    previousFocus.forceActiveFocus()
-                else
-                    toolbar.forceSearchFocus()
-            })
-        }
-    }
-    Connections {
-        target: writingResultDialog
-        function onClosed() { Qt.callLater(root.openPendingLocalInferenceDialog) }
-    }
-    Connections {
-        target: relatedItemsDialog
-        function onClosed() { Qt.callLater(root.openPendingLocalInferenceDialog) }
-    }
-    Dialog {
+    PanelMotion.AnimatedDialog {
         id: createBoardDialog
+        motionEnabled: tokens.motionEnabled
+        font.family: tokens.uiFontFamily
+        font.pixelSize: tokens.bodySize
         objectName: "createBoardDialog"
         parent: Overlay.overlay
         x: Math.max(8, Math.min(root.width - width - 8,
@@ -510,7 +571,7 @@ ApplicationWindow {
             toolbar.mapToItem(parent, 0, toolbar.height).y + 4))
         width: Math.min(340, root.width - 16)
         height: Math.min(implicitHeight, root.height - 16)
-        padding: root.shortPanel ? 8 : 14
+        padding: root.shortPanel ? tokens.formCompactPadding : tokens.formPadding
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape
@@ -542,7 +603,12 @@ ApplicationWindow {
             boardTitle.forceActiveFocus()
         }
         onClosed: { editingBoardId = ""; toolbar.forceSearchFocus() }
-        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        background: Rectangle {
+            objectName: "createBoardSurface"
+            color: tokens.formSurface
+            radius: tokens.formRadius
+            border.color: tokens.formSurfaceBorder
+        }
         contentItem: ColumnLayout {
             spacing: root.shortPanel ? 4 : 10
             Label {
@@ -563,7 +629,10 @@ ApplicationWindow {
                 Accessible.name: qsTr("看板名称")
                 color: tokens.ink
                 placeholderTextColor: tokens.muted
-                background: Rectangle { radius: 6; color: tokens.searchBackground; border.width: 1; border.color: boardTitle.activeFocus ? tokens.accent : tokens.cardBorder }
+                background: PanelMotion.Field {
+                    paletteTokens: tokens
+                    focused: boardTitle.activeFocus
+                }
                 Keys.onReturnPressed: function(event) { event.accepted = true; createBoardDialog.submit() }
                 Keys.onEnterPressed: function(event) { event.accepted = true; createBoardDialog.submit() }
             }
@@ -583,10 +652,12 @@ ApplicationWindow {
                         autoExclusive: true
                         checked: createBoardDialog.selectedColor === modelData
                         Accessible.name: qsTr("看板颜色 %1").arg(modelData)
-                        background: Rectangle {
+                        background: PanelMotion.Surface {
+                            paletteTokens: tokens
+                            pressed: swatch.down
                             radius: 12
-                            color: swatch.modelData
-                            border.width: swatch.checked || swatch.visualFocus ? 2 : 0
+                            fillColor: swatch.modelData
+                            outlineWidth: swatch.checked || swatch.visualFocus ? 2 : 0
                             border.color: tokens.ink
                             Rectangle {
                                 objectName: "boardColorKeyboardFocusRing:" + swatch.index
@@ -624,7 +695,8 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 Accessible.role: Accessible.StaticText
             }
-            Button {
+            PanelMotion.Action {
+                paletteTokens: tokens
                 objectName: "openArchivedBoardsButton"
                 Layout.fillWidth: true
                 visible: !createBoardDialog.editing && panel.archivedBoards.length > 0
@@ -634,13 +706,15 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Button {
+                PanelMotion.Action {
+                    paletteTokens: tokens
                     objectName: "cancelCreateBoardButton"
                     text: qsTr("取消")
                     Layout.preferredHeight: 28
                     onClicked: createBoardDialog.close()
                 }
-                Button {
+                PanelMotion.Action {
+                    paletteTokens: tokens
                     objectName: "confirmCreateBoardButton"
                     text: createBoardDialog.editing ? qsTr("保存") : qsTr("创建")
                     Layout.preferredHeight: 28
@@ -665,6 +739,7 @@ ApplicationWindow {
         implicitWidth: Math.max(actionColumns ? 248 : 236,
             implicitContentWidth + leftPadding + rightPadding)
         implicitHeight: tokens.menuRowHeight
+        hoverEnabled: true
         leftPadding: 12
         rightPadding: 12
         topPadding: 5
@@ -681,8 +756,8 @@ ApplicationWindow {
                 && menuItem.menu && menuItem.menu.visible
                 && menuItem.menu.objectName === "itemContextMenu"
             onActivated: {
-                if (menuItem.menu && menuItem.menu.triggerEditShortcut)
-                    menuItem.menu.triggerEditShortcut(menuItem.shortcutAction)
+                if (menuItem.menu && menuItem.menu.triggerItemShortcut)
+                    menuItem.menu.triggerItemShortcut(menuItem.shortcutAction)
             }
         }
         indicator: Item {
@@ -759,10 +834,13 @@ ApplicationWindow {
                 horizontalAlignment: Text.AlignRight
             }
         }
-        background: Rectangle {
+        background: PanelMotion.Surface {
+            paletteTokens: tokens
+            pressed: menuItem.down
             radius: tokens.menuRadius - tokens.menuPadding
-            color: menuItem.selectedSurface ? tokens.accent : "transparent"
-            border.width: tokens.highContrast && menuItem.visualFocus ? 1 : 0
+            fillColor: menuItem.down && !tokens.highContrast ? Qt.darker(tokens.accent, 1.12)
+                : menuItem.selectedSurface ? tokens.accent : "transparent"
+            outlineWidth: tokens.highContrast && menuItem.visualFocus ? 1 : 0
             border.color: tokens.ink
         }
     }
@@ -778,8 +856,10 @@ ApplicationWindow {
             color: tokens.cardBorder
         }
     }
-    component StyledMenu: Menu {
+    component StyledMenu: PanelMotion.AnimatedMenu {
+        id: styledMenu
         property bool actionColumns: false
+        motionEnabled: tokens.motionEnabled
         popupType: Popup.Window
         padding: tokens.menuPadding
         overlap: -2
@@ -818,6 +898,16 @@ ApplicationWindow {
             objectName: "openPasteStackMenuItem"
             text: qsTr("Paste Stack（%1 项）").arg(panel.pasteStackCount)
             onTriggered: pasteStackDialog.open()
+        }
+        StyledMenuItem {
+            objectName: "openClipboardSettingsMenuItem"
+            text: qsTr("剪贴板设置…")
+            onTriggered: Qt.callLater(root.showClipboardSettings)
+        }
+        StyledMenuItem {
+            objectName: "openMotionSettingsMenuItem"
+            text: qsTr("动效设置…")
+            onTriggered: Qt.callLater(root.showMotionSettings)
         }
         StyledMenuSeparator { visible: boardContextMenu.customBoard }
         StyledMenuItem {
@@ -898,11 +988,15 @@ ApplicationWindow {
                     previousFocus.forceActiveFocus()
             })
         }
-        function triggerEditShortcut(action) {
+        function triggerItemShortcut(action) {
             if (!visible || !itemId.length) return
             const target = {boardId: sourceBoardId, itemId: itemId}
             const previousFocus = returnFocusItem
             close()
+            if (action === "locate") {
+                root.revealLocatedItem(panel.showSearchResultInBoard(target.boardId, target.itemId))
+                return
+            }
             root.requestItemEdit(action, target, previousFocus, false)
         }
         function transformImage(operation) {
@@ -955,38 +1049,6 @@ ApplicationWindow {
             onTriggered: root.requestItemEdit("text", {
                 boardId: itemContextMenu.sourceBoardId, itemId: itemContextMenu.itemId
             }, itemContextMenu.returnFocusItem, false)
-        }
-        StyledMenuItem {
-            objectName: "polishItemTextMenuItem"
-            menuIcon: "sparkles"
-            text: qsTr("本地润色")
-            visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
-            height: visible ? implicitHeight : 0
-            enabled: itemContextMenu.itemId.length > 0
-            onTriggered: {
-                const boardId = itemContextMenu.sourceBoardId
-                const itemId = itemContextMenu.itemId
-                const previousFocus = itemContextMenu.returnFocusItem
-                Qt.callLater(function() {
-                    root.openLocalInferenceDialog(false, boardId, itemId, previousFocus)
-                })
-            }
-        }
-        StyledMenuItem {
-            objectName: "findRelatedItemsMenuItem"
-            menuIcon: "search"
-            text: qsTr("查找相关条目")
-            visible: itemContextMenu.contentType === 1 && itemContextMenu.itemIds.length === 1
-            height: visible ? implicitHeight : 0
-            enabled: itemContextMenu.itemId.length > 0
-            onTriggered: {
-                const boardId = itemContextMenu.sourceBoardId
-                const itemId = itemContextMenu.itemId
-                const previousFocus = itemContextMenu.returnFocusItem
-                Qt.callLater(function() {
-                    root.openLocalInferenceDialog(true, boardId, itemId, previousFocus)
-                })
-            }
         }
         StyledMenuItem {
             objectName: "editItemColorMenuItem"
@@ -1152,8 +1214,10 @@ ApplicationWindow {
         StyledMenuItem {
             objectName: "showSearchResultInBoard"
             menuIcon: "pin"
+            shortcutHint: "Ctrl+G"
+            shortcutAction: "locate"
             text: qsTr("前往来源看板")
-            visible: itemContextMenu.globalResult
+            visible: root.hasSearchCriteria
             height: visible ? implicitHeight : 0
             onTriggered: {
                 root.revealLocatedItem(panel.showSearchResultInBoard(
@@ -1208,8 +1272,9 @@ ApplicationWindow {
             }
         }
     }
-    Popup {
+    PanelMotion.AnimatedPopup {
         id: expandedPreviewDialog
+        motionEnabled: tokens.motionEnabled
         objectName: "expandedPreviewDialog"
         parent: Overlay.overlay
         popupType: Popup.Window
@@ -1217,13 +1282,18 @@ ApplicationWindow {
         readonly property rect workArea: root.localAvailableWorkArea
         readonly property real edgeMargin: Math.min(tokens.floatingMargin,
             Math.max(0, (workArea.width - 1) / 2), Math.max(0, (workArea.height - 1) / 2))
-        readonly property bool compact: height < 340 || width < 360
+        readonly property real heightLimit: Math.max(1, Math.min(560, workArea.height - edgeMargin * 2))
+        readonly property bool compact: heightLimit < 340 || width < 360
+        readonly property int bodyInset: compact ? 10 : 16
+        readonly property bool fitText: (kind === 1 || kind === 4) && !hasImage
         readonly property bool pasteReferenceStyle: tokens.lightReferenceLayout && !compact
         property point anchorPoint: Qt.point(0, 0)
-        implicitWidth: 820
-        implicitHeight: 560
-        width: Math.max(1, Math.min(implicitWidth, workArea.width - edgeMargin * 2))
-        height: Math.max(1, Math.min(implicitHeight, workArea.height - edgeMargin * 2))
+        implicitWidth: Math.max(1, Math.min(820, workArea.width - edgeMargin * 2))
+        implicitHeight: fitText ? Math.min(heightLimit, Math.ceil(topPadding + bottomPadding + previewHeader.implicitHeight
+            + previewMetadata.implicitHeight + 2 * previewLayout.spacing + 2 * bodyInset
+            + Math.max(3 * expandedPreviewBody.font.pixelSize, expandedPreviewBody.contentHeight))) : heightLimit
+        width: implicitWidth
+        height: implicitHeight
         x: Math.max(workArea.x + edgeMargin, Math.min(workArea.x + workArea.width - edgeMargin - width,
             anchorPoint.x - width / 2))
         y: Math.max(workArea.y + edgeMargin, Math.min(workArea.y + workArea.height - edgeMargin - height,
@@ -1239,8 +1309,9 @@ ApplicationWindow {
         readonly property string typeName: kind === 2 ? qsTr("链接") : kind === 3 ? qsTr("图片")
             : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
             : kind === 4 ? qsTr("富文本") : qsTr("文本")
-        readonly property bool hasImage: !!details.imageUrl || !!details.originalImageUrl
-            || !!details.imageLoading || !!details.imageError || kind === 3
+        readonly property bool isLink: kind === 2 && !!details.linkUrl
+        readonly property bool hasImage: !isLink && (!!details.imageUrl || !!details.originalImageUrl
+            || !!details.imageLoading || !!details.imageError || kind === 3)
         readonly property bool hasBody: expandedPreviewBody.text.length > 0
 
         function openForItem(boardId, itemId, previousFocus) {
@@ -1261,7 +1332,7 @@ ApplicationWindow {
             root.restoreFloatingSurfaceFocus(previousFocus)
         }
         onOpened: {
-            if (hasImage) closeExpandedPreviewButton.forceActiveFocus()
+            if (hasImage || isLink) closeExpandedPreviewButton.forceActiveFocus()
             else expandedPreviewBody.forceActiveFocus()
         }
         onClosed: {
@@ -1280,8 +1351,10 @@ ApplicationWindow {
         }
 
         contentItem: ColumnLayout {
+            id: previewLayout
             spacing: expandedPreviewDialog.compact ? 6 : 10
             RowLayout {
+                id: previewHeader
                 Layout.fillWidth: true
                 Rectangle {
                     objectName: "expandedPreviewSwatch"
@@ -1303,8 +1376,9 @@ ApplicationWindow {
                     font.weight: Font.Medium
                     leftPadding: 8
                 }
-                Button {
+                PanelMotion.Action {
                     id: closeExpandedPreviewButton
+                    paletteTokens: tokens
                     objectName: "closeExpandedPreviewButton"
                     text: qsTr("关闭")
                     Layout.preferredHeight: expandedPreviewDialog.compact ? 28 : 34
@@ -1317,17 +1391,20 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    background: Rectangle {
+                    background: PanelMotion.Surface {
+                        paletteTokens: tokens
+                        pressed: closeExpandedPreviewButton.down
                         radius: height / 2
-                        color: closeExpandedPreviewButton.down ? tokens.toolbarPressed
+                        fillColor: closeExpandedPreviewButton.down ? tokens.toolbarPressed
                             : closeExpandedPreviewButton.hovered ? tokens.toolbarHover : tokens.control
-                        border.width: closeExpandedPreviewButton.visualFocus || tokens.highContrast ? 1 : 0
+                        outlineWidth: closeExpandedPreviewButton.visualFocus || tokens.highContrast ? 1 : 0
                         border.color: tokens.ink
                     }
                     onClicked: expandedPreviewDialog.close()
                 }
             }
             Label {
+                id: previewMetadata
                 objectName: "expandedPreviewMetadata"
                 Layout.fillWidth: true
                 visible: !expandedPreviewDialog.hasImage || !expandedPreviewDialog.compact
@@ -1341,6 +1418,30 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 color: tokens.muted
                 font.pixelSize: tokens.smallSize
+            }
+            PanelScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                visible: expandedPreviewDialog.isLink
+                motionEnabled: tokens.motionEnabled
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                PanelLinkPreview {
+                    width: parent.width
+                    tokens: root.presentationTokens
+                    url: expandedPreviewDialog.details.linkUrl || ""
+                    domain: expandedPreviewDialog.details.linkDomain || ""
+                    title: expandedPreviewDialog.details.linkTitle || ""
+                    faviconUrl: expandedPreviewDialog.details.linkFaviconUrl || ""
+                    coverUrl: expandedPreviewDialog.isLink ? expandedPreviewDialog.details.imageUrl || "" : ""
+                    enabled: !panel.linkActionPending
+                    onActionRequested: function(action) {
+                        const entry = expandedPreviewDialog.details
+                        if (panel.performItemLinkAction(entry.boardId, entry.itemId, action)) expandedPreviewDialog.close()
+                    }
+                }
             }
             PanelImagePreview {
                 id: expandedPreviewImageViewer
@@ -1368,7 +1469,7 @@ ApplicationWindow {
                 Layout.preferredHeight: expandedPreviewDialog.availableHeight
                     * (expandedPreviewDialog.hasImage ? 0.28 : 1)
                 Layout.minimumHeight: 0
-                visible: !expandedPreviewDialog.hasImage || expandedPreviewDialog.hasBody
+                visible: !expandedPreviewDialog.isLink && (!expandedPreviewDialog.hasImage || expandedPreviewDialog.hasBody)
                 radius: tokens.floatingInnerRadius
                 color: expandedPreviewDialog.pasteReferenceStyle
                     ? tokens.expandedPreviewBody : tokens.card
@@ -1378,7 +1479,7 @@ ApplicationWindow {
                 PanelScrollView {
                     objectName: "expandedPreviewScrollView"
                     anchors.fill: parent
-                    anchors.margins: Math.min(expandedPreviewDialog.compact ? 10 : 16,
+                    anchors.margins: Math.min(expandedPreviewDialog.bodyInset,
                         parent.width / 4, parent.height / 4)
                     motionEnabled: tokens.motionEnabled
                     clip: true
@@ -1405,20 +1506,28 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    PanelMotion.AnimatedDialog {
         id: pasteStackDialog
+        motionEnabled: tokens.motionEnabled
         objectName: "pasteStackDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(520, root.width - 24)
         height: Math.min(430, root.height - 24)
-        padding: root.shortPanel || narrow ? 8 : 14
+        padding: root.shortPanel || narrow ? tokens.stackCompactPadding : tokens.stackPadding
         modal: true
         focus: true
         closePolicy: nativeEntryDragInProgress ? Popup.NoAutoClose
                                                 : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         readonly property bool narrow: width < 290
         property bool preserveQueueOnClose: false
+        function detach() {
+            preserveQueueOnClose = true
+            close()
+            panel.hidePanel()
+            floatingStack.present()
+        }
+        onAboutToShow: floatingStack.dismiss()
         property bool nativeEntryDragInProgress: false
         function startEntryDrag(entryId, handle) {
             nativeEntryDragInProgress = true
@@ -1433,9 +1542,15 @@ ApplicationWindow {
             preserveQueueOnClose = false
             toolbar.forceSearchFocus()
         }
-        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        background: Rectangle {
+            objectName: "pasteStackDialogSurface"
+            color: tokens.stackSurface
+            radius: tokens.stackRadius
+            border.color: tokens.stackSurfaceBorder
+        }
 
-        component StackButton: Button {
+        component StackButton: PanelMotion.Action {
+            paletteTokens: tokens
             implicitWidth: Math.max(32, implicitContentWidth + leftPadding + rightPadding)
             implicitHeight: Math.max(28, implicitContentHeight + topPadding + bottomPadding)
             padding: 4
@@ -1479,17 +1594,19 @@ ApplicationWindow {
                         if (panel.pasteStackCollecting) {
                             panel.setPasteStackCollecting(false)
                         } else if (panel.setPasteStackCollecting(true)) {
-                            pasteStackDialog.preserveQueueOnClose = true
-                            pasteStackDialog.close()
-                            panel.hidePanel()
+                            pasteStackDialog.detach()
                         }
                     }
                 }
-                Label {
-                    visible: panel.pasteStackCollecting
-                    Layout.fillWidth: true
-                    text: qsTr("收集中")
-                    color: tokens.ink
+                StackButton {
+                    objectName: "stackTextModeButton"
+                    text: [qsTr("跟随设置"), qsTr("纯文本"), qsTr("原格式")][panel.stackTextMode || 0]
+                    onClicked: panel.stackTextMode = (panel.stackTextMode + 1) % 3
+                }
+                StackButton {
+                    objectName: "detachStackButton"
+                    text: qsTr("悬浮")
+                    onClicked: pasteStackDialog.detach()
                 }
             }
             ListView {
@@ -1508,7 +1625,7 @@ ApplicationWindow {
                     required property string previewText
                     width: pasteStackList.width
                     height: Math.max(48, rowLayout.implicitHeight + 8)
-                    radius: 8
+                    radius: tokens.stackRowRadius
                     color: index === pasteStackList.currentIndex ? tokens.navigationSelected : tokens.control
                     border.width: tokens.highContrast && index === pasteStackList.currentIndex ? 2 : 1
                     border.color: tokens.highContrast && index === pasteStackList.currentIndex
@@ -1526,10 +1643,15 @@ ApplicationWindow {
                             border.width: tokens.highContrast
                                 ? (stackDragHandle.pressed ? 2 : stackDragHandle.containsMouse ? 1 : 0) : 0
                             border.color: tokens.accent
-                            Accessible.name: ToolTip.text
-                            ToolTip.visible: stackDragHandle.containsMouse && !stackDragHandle.pressed
-                            ToolTip.delay: 600
-                            ToolTip.text: qsTr("拖动条目到其他应用")
+                            Accessible.name: stackDragTip.text
+                            PanelMotion.Hint {
+                                id: stackDragTip
+                                objectName: "pasteStackDragTip:" + entryId
+                                paletteTokens: tokens
+                                requested: stackDragHandle.containsMouse && !stackDragHandle.pressed
+                                delay: 600
+                                text: qsTr("拖动条目到其他应用")
+                            }
                             Text {
                                 anchors.centerIn: parent
                                 text: "⋮⋮"
@@ -1661,14 +1783,17 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    PanelMotion.AnimatedDialog {
         id: archivedBoardsDialog
+        motionEnabled: tokens.motionEnabled
+        font.family: tokens.uiFontFamily
+        font.pixelSize: tokens.bodySize
         objectName: "archivedBoardsDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(360, root.width - 16)
         height: Math.min(implicitHeight, root.height - 16)
-        padding: 14
+        padding: tokens.formPadding
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -1678,7 +1803,12 @@ ApplicationWindow {
             if (createBoardDialog.visible) boardTitle.forceActiveFocus()
             else toolbar.forceSearchFocus()
         }
-        background: Rectangle { color: tokens.card; radius: 14; border.color: tokens.cardBorder }
+        background: Rectangle {
+            objectName: "archivedBoardsSurface"
+            color: tokens.formSurface
+            radius: tokens.formRadius
+            border.color: tokens.formSurfaceBorder
+        }
         contentItem: ColumnLayout {
             spacing: 10
             Label {
@@ -1716,7 +1846,8 @@ ApplicationWindow {
                         color: tokens.ink
                         elide: Text.ElideRight
                     }
-                    Button {
+                    PanelMotion.Action {
+                        paletteTokens: tokens
                         objectName: "restoreBoard:" + modelData.boardId
                         text: qsTr("恢复")
                         Layout.preferredHeight: 28
@@ -1749,12 +1880,16 @@ ApplicationWindow {
         }
     }
     onMotionEnabledChanged: {
+        if (!motionEnabled) completeProgrammaticLocation()
         if (panelLayer) panelLayer.updateMotion(motionEnabled)
         if (!motionEnabled && !presentationVisible) panel.completeAnimatedHide()
     }
     onPresentationVisibleChanged: {
         if (panelLayer) panelLayer.updateMotion(motionEnabled)
         if (!presentationVisible) {
+            numberHints = false
+            if (clipboardSettings && clipboardSettings.visible) clipboardSettings.close()
+            if (motionSettings && motionSettings.visible) motionSettings.close()
             if (itemEditorDialog && itemEditorDialog.visible) itemEditorDialog.close()
             if (expandedPreviewDialog && expandedPreviewDialog.visible) expandedPreviewDialog.close()
         }
@@ -1775,11 +1910,16 @@ ApplicationWindow {
     Connections {
         target: panel
         ignoreUnknownSignals: true
+        function onMotionSettingsRequested() { root.showMotionSettings() }
+        function onClipboardSettingsRequested() { root.showClipboardSettings() }
+        function onInteractionMotionChanged() {
+            if (!panel.interactionMotion) root.completeProgrammaticLocation()
+        }
+        function onFloatingStackRequested() {
+            if (pasteStackDialog.visible) pasteStackDialog.detach()
+            else floatingStack.present()
+        }
         function onBoardChanged() {
-            root.pendingLocalInferenceDialog = null
-            if (writingResultDialog.visible) writingResultDialog.close()
-            if (relatedItemsDialog.visible && !relatedItemsDialog.navigationInProgress)
-                relatedItemsDialog.close()
             root.clearSelectedItems()
             toolbar.refreshSourceOptions()
         }
@@ -1799,9 +1939,6 @@ ApplicationWindow {
         }
         function onPresentationVisibilityChanged() {
             if (!panel.presentationVisible) {
-                root.pendingLocalInferenceDialog = null
-                if (writingResultDialog.visible) writingResultDialog.close()
-                if (relatedItemsDialog.visible) relatedItemsDialog.close()
                 root.clearSelectedItems()
             }
         }
@@ -1811,35 +1948,24 @@ ApplicationWindow {
     objectName: "panelLayer"
     anchors.fill: parent
     enabled: root.presentationVisible
+    scale: root.panelAnimationStyle === 3 ? 0.96 + 0.04 * opacity : 1
+    transformOrigin: Item.Bottom
     function updateMotion(animate) {
-        if (!opacityAnimation || !offsetAnimation) return
+        if (!opacityAnimation) return
         opacityAnimation.stop()
-        offsetAnimation.stop()
-        opacityAnimation.to = !root.motionEnabled || root.presentationVisible ? 1 : root.dismissedOpacity
-        offsetAnimation.to = !root.motionEnabled || root.presentationVisible ? 0 : root.dismissedOffset
-        if (animate && (root.visible || root.presentationVisible)) {
+        opacityAnimation.to = !root.motionEnabled || root.presentationVisible ? 1 : 0
+        if (animate && opacity !== opacityAnimation.to && (root.visible || root.presentationVisible))
             opacityAnimation.start()
-            offsetAnimation.start()
-        } else {
-            opacity = opacityAnimation.to
-            entranceOffset.y = offsetAnimation.to
-        }
+        else opacity = opacityAnimation.to
     }
     Component.onCompleted: updateMotion(false)
-    transform: Translate { id: entranceOffset }
     NumberAnimation {
         id: opacityAnimation
         target: panelLayer
         property: "opacity"
         duration: panel.motionDuration
         easing.type: Easing.OutCubic
-    }
-    NumberAnimation {
-        id: offsetAnimation
-        target: entranceOffset
-        property: "y"
-        duration: panel.motionDuration
-        easing.type: Easing.OutCubic
+        onFinished: if (!root.presentationVisible && panelLayer.opacity === 0) panel.completeAnimatedHide()
     }
     Loader {
         anchors.fill: panelSurface
@@ -1900,11 +2026,23 @@ ApplicationWindow {
         width: Math.min(32, panelSurface.width)
         height: Math.min(3, Math.max(0, panelContent.y - panelSurface.y))
         radius: height / 2
-        color: resizeHandle.pressed ? tokens.accent : tokens.muted
-        visible: resizeHandle.containsMouse || resizeHandle.pressed
+        color: gripTint.value
+        opacity: gripReveal.value
+        PanelMotion.Tint {
+            id: gripTint
+            motionEnabled: tokens.motionEnabled
+            destination: resizeHandle.pressed ? tokens.accent : tokens.muted
+        }
+        PanelMotion.Amount {
+            id: gripReveal
+            motionEnabled: tokens.motionEnabled
+            destination: resizeHandle.containsMouse || resizeHandle.pressed ? 1 : 0
+        }
     }
     ColumnLayout {
         id: panelContent
+        objectName: "panelContent"
+        transform: Translate { y: root.panelAnimationStyle === 2 ? 8 * (1 - panelLayer.opacity) : 0 }
         anchors.fill: panelSurface
         anchors.margins: Math.min(root.compactContentLayout ? 10 : tokens.panelPadding, panelSurface.width / 8, panelSurface.height / 8)
         anchors.topMargin: Math.min(root.compactContentLayout ? 10 : tokens.panelTopPadding, panelSurface.width / 8, panelSurface.height / 8)
@@ -1921,6 +2059,10 @@ ApplicationWindow {
             searchFiltersAvailable: root.searchFiltersAvailable
             typeOptions: panel.searchTypeOptions || []
             periodOptions: panel.searchPeriodOptions || []
+            boardOptions: panel.searchBoardOptions || []
+            searchBoards: panel.searchBoards || []
+            searchStartDate: panel.searchStartDate || ""
+            searchEndDate: panel.searchEndDate || ""
             contentType: panel.searchType || 0
             sourceApp: panel.searchSourceApp || ""
             period: panel.searchPeriod || 0
@@ -1930,14 +2072,49 @@ ApplicationWindow {
             onSelectionInputPendingChanged: ++root.locatedItemGeneration
             onBoardSelected: function(boardId) {
                 root.clearSelectedItems()
+                if ((panel.searchBoards || []).length) panel.setSearchBoards([])
                 if (panel.globalSearchEnabled) panel.setGlobalSearchEnabled(false)
                 panel.selectBoard(boardId)
             }
             onSearchCommitted: function(text) { panel.setSearch(text) }
             onFiltersChanged: function(type, app, period) { panel.setSearchFilters(type, app, period) }
+            onBoardFiltersChanged: function(boards) { panel.setSearchBoards(boards) }
+            onDateRangeChanged: function(start, end) {
+                panel.setCustomSearchDateRange(start, end)
+            }
             onClearSearchFiltersRequested: panel.clearSearchFilters()
             onSourceOptionsRequested: function() { toolbar.sourceOptions = panel.searchSourceOptions() }
-            onGlobalSearchRequested: function(enabled) { panel.setGlobalSearchEnabled(enabled) }
+            onGlobalSearchRequested: function(enabled) {
+                if ((panel.searchBoards || []).length) panel.setSearchBoards([])
+                panel.setGlobalSearchEnabled(enabled)
+            }
+            PanelMotion.Action {
+                id: queueShortcut
+                objectName: "openStackShortcut"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: toolbar.pillHeight
+                height: width
+                visible: toolbar.width - toolbar.rowWidth >= 2 * (width + 8)
+                paletteTokens: root.presentationTokens
+                Accessible.name: qsTr("粘贴队列")
+                PanelMotion.Hint {
+                    objectName: "openStackTip"
+                    paletteTokens: tokens
+                    requested: queueShortcut.hovered && !queueShortcut.down
+                    delay: 550
+                    text: qsTr("粘贴队列（%1 项）").arg(panel.pasteStackCount || 0)
+                }
+                padding: Math.max(4, (width - toolbar.iconSize) / 2)
+                contentItem: PanelIcon { name: "stack"; color: panel.pasteStackCollecting ? tokens.accent : tokens.muted }
+                background: PanelMotion.Surface {
+                    paletteTokens: root.presentationTokens
+                    pressed: queueShortcut.down
+                    radius: height / 2
+                    fillColor: queueShortcut.hovered ? tokens.toolbarHover : "transparent"
+                }
+                onClicked: pasteStackDialog.open()
+            }
             onSearchExpansionRequested: toolbar.searchRequested = true
             onSearchReturnRequested: function(text) {
                 // An IME commit can reach the field before its deferred search update.
@@ -1950,11 +2127,16 @@ ApplicationWindow {
                 if (cards.count === 0) return
                 if (cards.currentIndex < 0 || cards.currentIndex >= cards.count)
                     cards.currentIndex = 0
-                cards.positionViewAtIndex(cards.currentIndex, ListView.Contain)
+                root.scrollToRow(cards.currentIndex, true)
                 cards.forceActiveFocus()
             }
             onPasteRequested: function(plainText) { root.pasteSelectedOrCurrent(plainText) }
             onMoveToCards: cards.forceActiveFocus()
+            onHorizontalNavigateRequested: function(delta, extendSelection) {
+                if (root.popupOpen) return
+                cards.forceActiveFocus()
+                root.moveSelection(delta, extendSelection)
+            }
             onCreateBoardRequested: createBoardDialog.open()
             onEditBoardRequested: function(boardId,position) {
                 boardContextMenu.boardId=boardId
@@ -1997,7 +2179,97 @@ ApplicationWindow {
                     clip: false
                     model: panel.itemModel
                     currentIndex: count > 0 ? 0 : -1
+                    highlightFollowsCurrentItem: false
                     boundsBehavior: Flickable.StopAtBounds
+                    onDraggingChanged: if (dragging) root.cancelProgrammaticLocation()
+                    TapHandler {
+                        acceptedButtons: Qt.AllButtons
+                        onPressedChanged: if (pressed) root.cancelProgrammaticLocation()
+                    }
+                    WheelHandler {
+                        target: null
+                        blocking: false
+                        onWheel: function(event) {
+                            root.cancelProgrammaticLocation()
+                            event.accepted = false
+                        }
+                    }
+                    WheelHandler {
+                        orientation: Qt.Horizontal
+                        target: null
+                        blocking: false
+                        onWheel: function(event) {
+                            root.cancelProgrammaticLocation()
+                            event.accepted = false
+                        }
+                    }
+                    NumberAnimation {
+                        id: locationAnimation
+                        objectName: "cardLocationAnimation"
+                        target: cards
+                        property: "contentX"
+                        easing.type: Easing.OutCubic
+                        onFinished: root.programmaticLocationIdentity = null
+                    }
+                    add: Transition {
+                        enabled: tokens.motionEnabled
+                        PropertyAction { property: "showTransition"; value: true }
+                        NumberAnimation {
+                            property: "transitionOpacity"
+                            from: 0
+                            to: 1
+                            duration: panel.motionDuration
+                            easing.type: Easing.OutCubic
+                        }
+                        NumberAnimation {
+                            property: "transitionOffset"
+                            from: 18
+                            to: 0
+                            duration: panel.motionDuration
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    remove: Transition {
+                        id: cardRemoveTransition
+                        enabled: tokens.motionEnabled
+                        PropertyAction { property: "showTransition"; value: true }
+                        PropertyAction { property: "leaving"; value: true }
+                        NumberAnimation {
+                            property: "transitionOpacity"
+                            from: cardRemoveTransition.ViewTransition.item.opacity
+                            to: 0
+                            duration: panel.motionDuration
+                            easing.type: Easing.InCubic
+                        }
+                        NumberAnimation {
+                            property: "transitionOffset"
+                            from: cardRemoveTransition.ViewTransition.item.visibleOffset
+                            to: cardRemoveTransition.ViewTransition.item.visibleOffset - 18
+                            duration: panel.motionDuration
+                            easing.type: Easing.InCubic
+                        }
+                    }
+                    displaced: Transition {
+                        id: cardDisplacedTransition
+                        enabled: tokens.motionEnabled
+                        PropertyAction { property: "showTransition"; value: true }
+                        NumberAnimation {
+                            property: "transitionOffset"
+                            from: cardDisplacedTransition.ViewTransition.item.x
+                                + cardDisplacedTransition.ViewTransition.item.visibleOffset
+                                - cardDisplacedTransition.ViewTransition.destination.x
+                            to: 0
+                            duration: panel.motionDuration
+                            easing.type: Easing.OutCubic
+                        }
+                        NumberAnimation {
+                            property: "transitionOpacity"
+                            from: cardDisplacedTransition.ViewTransition.item.opacity
+                            to: 1
+                            duration: panel.motionDuration
+                            easing.type: Easing.OutCubic
+                        }
+                    }
                     ScrollBar.horizontal: PanelScrollBar {
                         id: horizontalBar
                         objectName: "clipListHorizontalScrollBar"
@@ -2008,6 +2280,7 @@ ApplicationWindow {
                         height: 8
                         policy: ScrollBar.AsNeeded
                         motionEnabled: tokens.motionEnabled
+                        onPressedChanged: if (pressed) root.cancelProgrammaticLocation()
                     }
                     function pasteFromKey(event) {
                         if (toolbar.inputMethodComposing || (root.selectedItemIds.length === 0 && count === 0))
@@ -2020,14 +2293,40 @@ ApplicationWindow {
                     }
                     Keys.onReturnPressed: function(event) { pasteFromKey(event) }
                     Keys.onEnterPressed: function(event) { pasteFromKey(event) }
+                    onActiveFocusChanged: if (!activeFocus) root.numberHints = false
+                    Keys.onReleased: function(event) {
+                        if (event.key === root.numberKey && !event.isAutoRepeat) root.numberHints = false
+                    }
                     Keys.onPressed: function(event) {
+                        if (activeFocus && (event.key === Qt.Key_Home || event.key === Qt.Key_End
+                        || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)) {
+                            root.cancelProgrammaticLocation()
+                            if (event.key === Qt.Key_Home) currentIndex = 0
+                            else if (event.key === Qt.Key_End) currentIndex = count - 1
+                            else {
+                                const currentCard = itemAtIndex(currentIndex)
+                                const pageSize = currentCard
+                                    ? Math.max(1, Math.floor(width / Math.max(1, currentCard.width + spacing)) - 1) : 1
+                                currentIndex = event.key === Qt.Key_PageUp
+                                    ? Math.max(0, currentIndex - pageSize)
+                                    : Math.min(count - 1, currentIndex + pageSize)
+                            }
+                            root.setSelectionCurrent(panel.selectionEntries(), currentIndex)
+                            event.accepted = true
+                            return
+                        }
+                        if (event.key === root.numberKey && activeFocus && !toolbar.selectionInputPending && !root.popupOpen) {
+                            root.numberHints = true
+                            event.accepted = true
+                            return
+                        }
                         const editAction = event.key === Qt.Key_F2 && event.modifiers === Qt.NoModifier ? "rename"
                         : event.key === Qt.Key_E && event.modifiers === Qt.ControlModifier ? "text"
                         : event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier ? "undo" : ""
                         if (editAction) {
                             event.accepted = true
                             if (!event.isAutoRepeat)
-                            root.requestItemEdit(editAction, root.keyboardEditTarget(), root.activeFocusItem, true)
+                            root.requestItemEdit(editAction, root.keyboardItemTarget(true), root.activeFocusItem, true)
                             return
                         }
                         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
@@ -2052,18 +2351,52 @@ ApplicationWindow {
                             }
                             return
                         }
-                        if (!(event.modifiers & Qt.AltModifier)
-                        || (event.modifiers & ~(Qt.AltModifier | Qt.ShiftModifier)))
+                        if (toolbar.selectionInputPending || !(event.modifiers & root.numberModifier)
+                        || (event.modifiers & ~(root.numberModifier | Qt.ShiftModifier)))
                         return
                         const index = event.key - Qt.Key_1
-                        if (index < 0 || index > 8) return
+                        if (index < 0 || index > 8 || index >= count) return
                         event.accepted = true
-                        root.pasteEntry(root.resultAt(index), (event.modifiers & Qt.ShiftModifier) !== 0)
+                        if (!event.isAutoRepeat) root.pasteEntry(root.resultAt(index), (event.modifiers & Qt.ShiftModifier) !== 0)
                     }
                     delegate: ClipboardCard {
+                        id: cardDelegate
                         required property var model
                         required property int index
                         entry: model
+                        property bool showTransition: false
+                        property bool leaving: false
+                        property real transitionOffset: 0
+                        property real transitionOpacity: 1
+                        readonly property real visibleOffset: showTransition ? transitionOffset : 0
+                        transform: Translate { x: cardDelegate.visibleOffset }
+                        opacity: showTransition ? transitionOpacity : leaving ? 0 : 1
+                        enabled: !leaving
+                        onMotionEnabledChanged: if (!motionEnabled) showTransition = false
+                        onIndexChanged: {
+                            if (!showTransition || leaving || index < 0) return
+                            const left = cards.contentX - clipListViewport.selectionOutset
+                            const right = cards.contentX + cards.width + clipListViewport.selectionOutset
+                            if (x + Math.max(0, visibleOffset) + width <= left
+                                || x + Math.min(0, visibleOffset) >= right)
+                                showTransition = false
+                        }
+                        Rectangle {
+                            objectName: "pasteNumberHint:" + index
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 10
+                            z: 50
+                            width: 26
+                            height: 26
+                            radius: 8
+                            color: tokens.accent
+                            border.color: tokens.highlightedText
+                            visible: opacity > 0
+                            opacity: root.numberHints && index < 9 && cards.activeFocus && !root.popupOpen && !toolbar.selectionInputPending ? 1 : 0
+                            Behavior on opacity { enabled: tokens.motionEnabled; NumberAnimation { duration: 100 } }
+                            Text { anchors.centerIn: parent; text: index + 1; color: tokens.highlightedText; font.weight: Font.DemiBold }
+                        }
                         textFallbackIconUrl: root.textFallbackIconUrl
                         textFallbackIconAccent: root.textFallbackIconAccent
                         displayTimeMs: root.displayTimeMs

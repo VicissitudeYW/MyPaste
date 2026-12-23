@@ -54,7 +54,7 @@ public:
 
     /// Run OCR on \a image asynchronously.  The result is delivered via
     /// the \c ocrFinished signal, tagged with the opaque \a requestId.
-    void requestOcr(const QString &requestId, const QImage &image);
+    void requestOcr(const QString &requestId, const QImage &image, bool localOnly = false);
 
     // ---- sidecar file helpers ----
 

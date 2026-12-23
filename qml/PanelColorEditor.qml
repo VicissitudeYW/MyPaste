@@ -6,8 +6,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Dialog {
+PanelMotion.AnimatedDialog {
     id: editor
+    motionEnabled: editor.tokens.motionEnabled
     objectName: "colorEditorDialog"
     required property var host
     required property var tokens
@@ -38,11 +39,13 @@ Dialog {
         : !rgbValid ? qsTr("请输入六位 HEX 色值")
         : !alphaValid ? qsTr("Alpha 必须为 0 到 255 的整数") : ""
     signal restoreFocusRequested(var previousFocus)
+    font.family: tokens.uiFontFamily
+    font.pixelSize: tokens.bodySize
 
     anchors.centerIn: parent
     width: Math.max(1, Math.min(360, panelWidth - 16))
     height: Math.max(1, Math.min(nativeColor ? 290 : 240, panelHeight - 16))
-    padding: compact || width < 290 ? 8 : 14
+    padding: compact || width < 290 ? tokens.formCompactPadding : tokens.formPadding
     modal: true
     focus: true
     closePolicy: inputMethodComposing ? Popup.NoAutoClose : Popup.CloseOnEscape
@@ -109,9 +112,10 @@ Dialog {
         restoreFocusRequested(previousFocus)
     }
     background: Rectangle {
-        color: editor.tokens.card
-        radius: 14
-        border.color: editor.tokens.cardBorder
+        objectName: "colorEditorSurface"
+        color: editor.tokens.formSurface
+        radius: editor.tokens.formRadius
+        border.color: editor.tokens.formSurfaceBorder
     }
     contentItem: ColumnLayout {
         spacing: editor.compact ? 4 : 8
@@ -169,10 +173,9 @@ Dialog {
                     Accessible.name: qsTr("HEX 色值")
                     color: editor.tokens.ink
                     placeholderTextColor: editor.tokens.muted
-                    background: Rectangle {
-                        radius: 6
-                        color: editor.tokens.searchBackground
-                        border.color: hexField.activeFocus ? editor.tokens.accent : editor.tokens.cardBorder
+                    background: PanelMotion.Field {
+                        paletteTokens: editor.tokens
+                        focused: hexField.activeFocus
                     }
                     onTextChanged: editor.errorText = ""
                     onActiveFocusChanged: if (activeFocus) Qt.callLater(editor.revealFocusedField)
@@ -199,10 +202,9 @@ Dialog {
                         readOnly: !editor.editingAllowed
                         Accessible.name: qsTr("Alpha")
                         color: editor.tokens.ink
-                        background: Rectangle {
-                            radius: 6
-                            color: editor.tokens.searchBackground
-                            border.color: alphaField.activeFocus ? editor.tokens.accent : editor.tokens.cardBorder
+                        background: PanelMotion.Field {
+                            paletteTokens: editor.tokens
+                            focused: alphaField.activeFocus
                         }
                         onTextChanged: editor.errorText = ""
                         onActiveFocusChanged: if (activeFocus) Qt.callLater(editor.revealFocusedField)
@@ -228,16 +230,18 @@ Dialog {
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight
-            Button {
+            PanelMotion.Action {
                 id: cancelButton
+                paletteTokens: editor.tokens
                 objectName: "cancelColorEditorButton"
                 text: qsTr("取消")
                 Layout.preferredHeight: 28
                 KeyNavigation.backtab: editor.nativeColor ? alphaField : hexField
                 onClicked: editor.close()
             }
-            Button {
+            PanelMotion.Action {
                 id: saveButton
+                paletteTokens: editor.tokens
                 objectName: "saveColorEditorButton"
                 text: qsTr("保存")
                 Layout.preferredHeight: 28
