@@ -1,5 +1,8 @@
 # Active Tasks
 
+- [x] COLOR-UNIFY-1｜统一 QuickPasteStack 与普通卡片的颜色文本识别（复用 ColorCardBody::colorFromText 支持 hex 与 rgb/rgba），Red→Green 契约测试与 CTest 5/5 全绿。
+- [ ] QUICK-IMAGE-PASTE-FILE-1｜Quick 图片右键新增「作为文件粘贴」与「作为文件复制」，复用 QuickNativeDrag 临时 PNG 导出与 24h 自动清理及代次保护发布链路。
+- [ ] QUICK-MOTION-POLISH-1｜优化 Quick 横向列表滚轮平滑阻尼映射（支持垂直/水平滚轮、遵守 motionEnabled 与减少动态效果）与卡片/弹层微动效一致性。
 - [x] QUICK-INTERACTION-FOCUS-1｜已完成折叠搜索框 `Left/Right` 直达卡片选择（`PanelToolbar.qml:handleHorizontalKey` → `Main.qml:onHorizontalNavigateRequested`，展开态显式 `event.accepted = false`），并补齐 `QuickPanelHost.cpp:showPanel` Windows 冷启动前台激活（非 `offscreen` 调 `PlatformRelated::activateWindow(winId())`，`singleShot(0)` 仅在 `ApplicationInactive` 重试避免抢子窗焦点）；全量 CTest 5/5（298/0/7）、`git diff --check`、两轮独立复审（**Approve**）与 2026-12-23 真机桌面验收均通过。
 - [x] QUICK-INTERACTION-CARD-1｜按用户确认的备选方案，在 `ClipboardCard.qml`（`viewport` 内外与 `Ctrl/Shift` 同构去重）补齐无修饰符左键单击 `chosen()`（`tapCount === 1`，设为当前卡片并显示选择态）与双击 `activated()`（粘贴），保留卡头拖出与自定义看板内拖拽排序边界。Red→Green、全量 CTest 5/5（298/0/7）、`git diff --check`、独立上下文复审（**Approve**）与 2026-12-23 真机桌面验收均通过。源码：`qml/ClipboardCard.qml:565-571,967-981`、`qml/Main.qml:2427,2432`。
 
@@ -25,7 +28,7 @@
 
 - 定时暂停采集（5/15/30/60 分钟/手动恢复及倒计时）、恢复后跳过旧剪贴板；看板与日期范围组合筛选；可配置默认纯文本（初值 `false`）；搜索元数据优先/正文异步，`Ctrl+F` 聚焦，`Esc` 先清词再收起，`Ctrl+G` 回所属看板。
 - OCR 仅图片像素文字识别（自动 OCR 默认关闭，sidecar 缓存入索引）；快速粘贴数字提示、链接元数据预览/复制、图片 PNG 拖出、Stack 连续收集与最近消费撤销已实现，物理键盘/IME、目标接收与跨进程 Stack 焦点仍待验收。
-- Stack 文本当前只识别十六进制颜色，普通卡片另识别 `rgb()/rgba()`；是否统一待产品决定。
+- Stack 与普通卡片现已统一复用 `ColorCardBody::colorFromText` 识别 hex 与 `rgb()/rgba()` 颜色文本。
 
 ## 验证与环境
 
@@ -38,6 +41,7 @@
 
 > L1 只保留关键词与可回指入口；完整契约、日志和旧版记忆仍在 Git/L2。
 
+- [2026-12-23] `COLOR-UNIFY-1`：QuickPasteStack 颜色文本识别统一复用 `ColorCardBody::colorFromText`（支持 hex 与 `rgb()/rgba()`） → `widget/QuickPasteStack.cpp:swatchColorForText`、`tests/quick/ApplicationContractsCards.cpp:quickPasteStackRecognizesHexAndRgbColorText`。
 - [2026-12-23] 降熵 `DE-06`：`WindowBlurHelper.*` 迁至 `utils/`，从 `QuickPanelHost.cpp` 抽出 `QuickPanelAcrylicBackdrop.*`（-250 行），移除 `MPasteWidget.cpp` 死 `enableBlurBehind` → `utils/WindowBlurHelper.*`、`quick/QuickPanelAcrylicBackdrop.*`。
 - [2026-12-23] 降熵第 1–2 轮：移除死编译 C++（`OleClipboardDataObject`、`MTextBrowser`，536 行）、9 个未引用 QRC 资源、孤立 `images/`（2.95 MB）、`MPasteWidget.moc` AutoMoc 警告，收敛 QML 43 处 `ContentType` 魔法数字与 `contentTypeName()` 至 `qml/PanelTokens.qml`，精简 `utils/README.md`（157→35 行） → commit `eaa860f` + 本轮提交。
 - [2026-12-22] 卡片普通左键单击选中与双击粘贴 → `qml/ClipboardCard.qml:chosen,activated`。

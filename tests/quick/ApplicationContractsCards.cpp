@@ -2272,4 +2272,15 @@ namespace {
         }
     }
 
+#include "widget/QuickPasteStack.h"
+
+void ApplicationContracts::quickPasteStackRecognizesHexAndRgbColorText() {
+    QCOMPARE(QuickPasteStack::swatchColorForText(QStringLiteral("#4A90E2")), QColor(QStringLiteral("#4A90E2")));
+    QCOMPARE(QuickPasteStack::swatchColorForText(QStringLiteral("#f0a")), QColor(QStringLiteral("#ff00aa")));
+    QCOMPARE(QuickPasteStack::swatchColorForText(QStringLiteral("rgb(255, 128, 0)")), QColor(255, 128, 0));
+    QCOMPARE(QuickPasteStack::swatchColorForText(QStringLiteral("rgba(10, 20, 30, 0.5)")), QColor(10, 20, 30));
+    QVERIFY(!QuickPasteStack::swatchColorForText(QStringLiteral("rgb(999, 0, 0)")).isValid());
+    QVERIFY(!QuickPasteStack::swatchColorForText(QStringLiteral("not a color")).isValid());
+}
+
 #endif

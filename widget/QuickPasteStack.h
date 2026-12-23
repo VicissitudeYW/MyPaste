@@ -22,6 +22,7 @@ public:
 
     // Reloads the most recent items and shows the stack beside the caret.
     void popup();
+    static QColor swatchColorForText(const QString &text);
 
 signals:
     void pasteRequested(const ClipboardItem &item, bool plainText);

@@ -118,6 +118,7 @@ private slots:
     void quickPanelKeyboardFocusAndHorizontalSelectionContracts();
 #endif
     void legacyHistoryVersionsReadAndRewriteToVersionSeven();
+    void quickPasteStackRecognizesHexAndRgbColorText();
     void startupPreservesEveryCopyWhileHistoryIndexBuilds();
     void syntheticRenderHasReadableLatinAndChineseGlyphs();
     void hostSelectionRejectsUnavailableInvalidAndDuplicate();

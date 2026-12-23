@@ -13,7 +13,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QRegularExpression>
 #include <QScreen>
 #include <QTimer>
 #include <QWindow>
@@ -22,6 +21,7 @@
 #include "SurfacePainter.h"
 #include "utils/WindowBlurHelper.h"
 #include "cardrenderer/CardBodyRenderer.h"
+#include "cardrenderer/ColorCardBody.h"
 #include "utils/ClipboardBoardService.h"
 #include "utils/PlatformRelated.h"
 #include "utils/ThemeManager.h"
@@ -80,13 +80,6 @@ QString relativeTime(const QDateTime &time) {
     if (time.date() == now.date().addDays(-1))
         return zhOr("Yesterday", QStringLiteral("昨天")) + QLatin1Char(' ') + clock;
     return QLocale().toString(time.date(), QLocale::ShortFormat) + QLatin1Char(' ') + clock;
-}
-
-// "#4A90E2" copied as text is still a colour.
-QColor colorFromText(const QString &text) {
-    static const QRegularExpression hex(QStringLiteral("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"));
-    const QString trimmed = text.trimmed();
-    return hex.match(trimmed).hasMatch() ? QColor(trimmed) : QColor();
 }
 
 // Only pictures make a readable 30 px tile; a rendered text preview does not.
@@ -150,6 +143,10 @@ QuickPasteStack::QuickPasteStack(ClipboardBoardService *service, QWidget *parent
     }
 }
 
+QColor QuickPasteStack::swatchColorForText(const QString &text) {
+    return ColorCardBody::colorFromText(text);
+}
+
 void QuickPasteStack::popup() {
     dark_ = ThemeManager::instance()->isDark();
     reload();
@@ -197,7 +194,7 @@ void QuickPasteStack::reload() {
         const ClipboardItem &item = entry.item;
         const QString text = item.getNormalizedText();
         const QList<QUrl> urls = item.getNormalizedUrls();
-        entry.swatch = colorFromText(text);
+        entry.swatch = item.getColor().isValid() ? item.getColor() : swatchColorForText(text);
         if (!item.getAlias().isEmpty()) entry.title = item.getAlias();
         else if (item.getContentType() == File) entry.title = fileTitle(urls);
         else if (item.getContentType() == Link) entry.title = !item.getTitle().isEmpty() ? item.getTitle()
