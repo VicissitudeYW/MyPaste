@@ -3427,4 +3427,76 @@
         QCOMPARE(object.value("rows").toInt(),3);
     }
 
+    void ApplicationContracts::quickImagePasteAndCopyAsFileContracts() {
+        struct Publisher final : ClipboardPasteController::PublicationBackend {
+            bool allowed = true;
+            bool confirm = true;
+            quint32 sequence = 1;
+            std::unique_ptr<QMimeData> payload;
+            bool enabled() const override { return allowed; }
+            WId foreground() const override { return WId(111); }
+            WindowsPasteSession::Target identify(WId window) const override { return {quintptr(window), 71U, 8U}; }
+            quint32 clipboardSequence() const override { return sequence; }
+            bool escapePressed() const override { return false; }
+            bool publish(QMimeData *data) override {
+                payload.reset(data);
+                if (!confirm) { payload.reset(); return false; }
+                ++sequence;
+                return true;
+            }
+        };
+        ClipboardBoardSession history("P02-img-file");
+        QImage img(16, 12, QImage::Format_ARGB32);
+        img.fill(QColor(0x22, 0x88, 0xdd));
+        QMimeData imgMime; imgMime.setImageData(img);
+        ClipboardItem imgItem(QPixmap(), &imgMime); imgItem.setName("img-1");
+        QVERIFY(history.appendLoaded(imgItem));
+
+        QMimeData textMime; textMime.setText("plain-text");
+        ClipboardItem textItem(QPixmap(), &textMime); textItem.setName("txt-1");
+        QVERIFY(history.appendLoaded(textItem));
+
+        auto backend = std::make_unique<Publisher>();
+        auto *publisher = backend.get();
+        ClipboardApplication application({{"Clipboard", &history}}, &history, nullptr,
+            nullptr, nullptr, std::move(backend));
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.showPanel(); QCoreApplication::processEvents();
+
+        QVERIFY(!host.copyImageAsFile("Clipboard", "txt-1"));
+        QVERIFY(!host.pasteImageAsFile("Clipboard", "txt-1"));
+
+        publisher->confirm = false;
+        QVERIFY(host.copyImageAsFile("Clipboard", "img-1"));
+        QTRY_VERIFY(host.property("linkActionPending").toBool());
+        publisher->confirm = true;
+        QTRY_VERIFY(!host.property("linkActionPending").toBool());
+        QVERIFY(publisher->payload && publisher->payload->hasUrls() && publisher->payload->urls().size() == 1);
+        const QString localPath = publisher->payload->urls().first().toLocalFile();
+        QVERIFY(QFileInfo::exists(localPath));
+        QCOMPARE(QImage(localPath).size(), QSize(16, 12));
+
+        publisher->allowed = false;
+        QVERIFY(host.copyImageAsFile("Clipboard", "img-1"));
+        QTRY_VERIFY(!host.property("linkActionPending").toBool());
+        QVERIFY(!host.status().isEmpty());
+
+        auto *menu = host.window()->findChild<QObject*>(QStringLiteral("itemContextMenu"));
+        QVERIFY(menu);
+        QVERIFY(menu->setProperty("contentType", int(Image)));
+        QVERIFY(QMetaObject::invokeMethod(menu, "open", Qt::DirectConnection));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *pasteFileItem = host.window()->findChild<QObject*>(QStringLiteral("pasteImageAsFileMenuItem"));
+        auto *copyFileItem = host.window()->findChild<QObject*>(QStringLiteral("copyImageAsFileMenuItem"));
+        QVERIFY(pasteFileItem && copyFileItem);
+        QVERIFY(pasteFileItem->property("visible").toBool());
+        QVERIFY(copyFileItem->property("visible").toBool());
+        QVERIFY(menu->setProperty("contentType", int(Text)));
+        QVERIFY(!pasteFileItem->property("visible").toBool());
+        QVERIFY(!copyFileItem->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close", Qt::DirectConnection));
+        host.hidePanel();
+    }
+
 #endif

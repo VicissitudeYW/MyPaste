@@ -178,6 +178,8 @@ public:
     Q_INVOKABLE bool undoBoardItemEdit(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool startNativeItemDrag(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool startNativePasteStackEntryDrag(const QString &entryId, QQuickItem *handle);
+    Q_INVOKABLE bool pasteImageAsFile(const QString &boardId, const QString &itemId);
+    Q_INVOKABLE bool copyImageAsFile(const QString &boardId, const QString &itemId);
     Q_INVOKABLE bool moveItemWithinBoard(const QString &boardId,const QString &itemId,
         const QString &targetItemId,bool before);
     Q_INVOKABLE QString itemIdAtFilteredIndex(int index) const;

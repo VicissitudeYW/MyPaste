@@ -12,6 +12,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMimeData>
+#include <QScopedValueRollback>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
@@ -177,4 +178,111 @@ Qt::DropAction QuickPanelHost::executeNativeCopyDrag(QObject *source, std::uniqu
     }
     if (host) host->nativeDragInProgress_ = false;
     return action;
+}
+
+bool QuickPanelHost::pasteImageAsFile(const QString &boardId, const QString &itemId) {
+    if (!application_ || !window_ || !window_->isVisible() || !presentationVisible_ || linkActionPending_)
+        return false;
+    if (!activeBoard(boardId)) {
+        setStatus(tr("看板已不可用"));
+        return false;
+    }
+    const ClipboardItem item = application_->resolveItem(boardId, itemId);
+    if (item.getName().isEmpty() || item.getContentType() != Image) {
+        setStatus(tr("仅支持将图片条目作为文件粘贴"));
+        return false;
+    }
+    std::unique_ptr<QMimeData> sourceMime(ClipboardExportService::buildMimeData(item));
+    if (!sourceMime || !addPngFileUrl(sourceMime.get())) {
+        setStatus(tr("无法导出图片文件"));
+        return false;
+    }
+    const auto temporary = sourceMime->property("mypasteExport").value<std::shared_ptr<DragExport>>();
+    if (temporary) temporary->accepted = true;
+
+    const bool autoPaste = autoPasteEnabled();
+    const WId target = autoPaste ? target_ : WId(0);
+    if (autoPaste && !target) {
+        if (temporary) removeDragExport(temporary->directory);
+        setStatus(tr("未找到可粘贴的目标窗口，请重新唤起面板"));
+        return false;
+    }
+    QMimeData fileMime;
+    fileMime.setUrls(sourceMime->urls());
+    invalidateLinkAction();
+    application_->cancelPublication();
+    const quint64 generation = linkActionGeneration_;
+    linkActionPending_ = true;
+    emit linkActionPendingChanged();
+    application_->requestClipboard(ClipboardItem(QPixmap(), &fileMime), false, target, this,
+        [this, generation, boardId, itemId, target, autoPaste] {
+            if (generation != linkActionGeneration_ || !application_) return;
+            invalidateLinkAction();
+            setStatus({});
+            const QScopedValueRollback<bool> publishing(publicationHide_, true);
+            hidePanel();
+            if (autoPaste) application_->pasteToTarget(target);
+            if (auto *board = application_->board(boardId)) board->moveItemByNameToFirst(itemId);
+        },
+        [this, generation, temporary] {
+            if (temporary) removeDragExport(temporary->directory);
+            if (generation != linkActionGeneration_) return;
+            invalidateLinkAction();
+            setStatus(tr("图片文件粘贴已取消，请重试"));
+        },
+        [this, generation, temporary] {
+            if (temporary) removeDragExport(temporary->directory);
+            if (generation != linkActionGeneration_) return;
+            invalidateLinkAction();
+            setStatus(tr("剪贴板暂时不可用，请重试"));
+        });
+    return true;
+}
+
+bool QuickPanelHost::copyImageAsFile(const QString &boardId, const QString &itemId) {
+    if (!application_ || !window_ || !window_->isVisible() || !presentationVisible_ || linkActionPending_)
+        return false;
+    if (!activeBoard(boardId)) {
+        setStatus(tr("看板已不可用"));
+        return false;
+    }
+    const ClipboardItem item = application_->resolveItem(boardId, itemId);
+    if (item.getName().isEmpty() || item.getContentType() != Image) {
+        setStatus(tr("仅支持将图片条目作为文件复制"));
+        return false;
+    }
+    std::unique_ptr<QMimeData> sourceMime(ClipboardExportService::buildMimeData(item));
+    if (!sourceMime || !addPngFileUrl(sourceMime.get())) {
+        setStatus(tr("无法导出图片文件"));
+        return false;
+    }
+    const auto temporary = sourceMime->property("mypasteExport").value<std::shared_ptr<DragExport>>();
+    if (temporary) temporary->accepted = true;
+
+    QMimeData fileMime;
+    fileMime.setUrls(sourceMime->urls());
+    invalidateLinkAction();
+    application_->cancelPublication();
+    const quint64 generation = linkActionGeneration_;
+    linkActionPending_ = true;
+    emit linkActionPendingChanged();
+    application_->requestClipboard(ClipboardItem(QPixmap(), &fileMime), false, WId(0), this,
+        [this, generation] {
+            if (generation != linkActionGeneration_ || !application_) return;
+            invalidateLinkAction();
+            setStatus({});
+        },
+        [this, generation, temporary] {
+            if (temporary) removeDragExport(temporary->directory);
+            if (generation != linkActionGeneration_) return;
+            invalidateLinkAction();
+            setStatus(tr("图片文件复制已取消，请重试"));
+        },
+        [this, generation, temporary] {
+            if (temporary) removeDragExport(temporary->directory);
+            if (generation != linkActionGeneration_) return;
+            invalidateLinkAction();
+            setStatus(tr("剪贴板暂时不可用，请重试"));
+        });
+    return true;
 }

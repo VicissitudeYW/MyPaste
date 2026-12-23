@@ -119,6 +119,7 @@ private slots:
 #endif
     void legacyHistoryVersionsReadAndRewriteToVersionSeven();
     void quickPasteStackRecognizesHexAndRgbColorText();
+    void quickImagePasteAndCopyAsFileContracts();
     void startupPreservesEveryCopyWhileHistoryIndexBuilds();
     void syntheticRenderHasReadableLatinAndChineseGlyphs();
     void hostSelectionRejectsUnavailableInvalidAndDuplicate();

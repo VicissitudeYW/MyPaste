@@ -1101,6 +1101,24 @@ ApplicationWindow {
             onTriggered: itemContextMenu.performLinkAction("pasteMarkdown")
         }
         StyledMenuItem {
+            objectName: "pasteImageAsFileMenuItem"
+            menuIcon: "clipboard"
+            text: qsTr("作为文件粘贴")
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0 && !panel.linkActionPending
+            onTriggered: panel.pasteImageAsFile(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
+        }
+        StyledMenuItem {
+            objectName: "copyImageAsFileMenuItem"
+            menuIcon: "copy"
+            text: qsTr("作为文件复制")
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
+            height: visible ? implicitHeight : 0
+            enabled: itemContextMenu.itemId.length > 0 && !panel.linkActionPending
+            onTriggered: panel.copyImageAsFile(itemContextMenu.sourceBoardId, itemContextMenu.itemId)
+        }
+        StyledMenuItem {
             objectName: "rotateImageClockwiseMenuItem"
             menuIcon: "rotateRight"
             text: qsTr("顺时针旋转 90°")
