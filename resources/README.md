@@ -7,15 +7,12 @@ update: 修改本目录文件时，同步更新本 README。
 
 # resources
 
-`panel-shadow-exterior.svg` 是 Windows 普通浅色面板的九宫格投影：只画圆角外侧，中心透明，避免压暗 Acrylic 表面。
-
-> `resources` 目录存放应用打包进程序的静态资源，包括图标、音效、翻译产物和样式子目录。
+> `resources` 目录存放应用打包进程序的静态资源，包括图标、音效和样式子目录。
 
 ## 目录职责
 
 - 提供界面图标、菜单图标和状态图标等 SVG / PNG 资源。
-- 提供应用提示音等资源。
-- 承载编译后的翻译资源与样式目录入口。
+- 提供应用提示音与 QSS 样式表入口。
 
 ## 文件说明
 
@@ -24,7 +21,6 @@ update: 修改本目录文件时，同步更新本 README。
 - `mpaste.png`：由 SVG 渲染的 512×512 透明图标，保持背景色块、纸张留白和简洁粘贴标记。
 - `mpaste.ico` / `mpaste.rc`：Windows 程序图标，包含 16/20/24/32/40/48/64/128/256 像素九个尺寸；CMake 显式追踪 ICO 依赖，替换后会重新编译 RC。
 - `sound.wav`：复制提示音（16 位 PCM WAV，由系统直接播放，不经解码器）。
-- `app_zh.qm`：中文翻译编译产物。
 - `style/`：QSS 样式目录。
 - `README.md`：当前目录说明文档。
 
@@ -39,8 +35,6 @@ update: 修改本目录文件时，同步更新本 README。
 
 - 新增了深色主题下使用的 `*_light.svg` 亮色图标变体，用于提升图标对比度。
 - `resources/style/darkStyle.qss` 现在承载深色主题的额外样式覆盖。
-- 新增了 `menu_more.svg`、`settings.svg`、`info.svg` 和 `quit.svg`，用于主窗口溢出菜单与图标按钮。
+- 新增了 `settings.svg`、`info.svg` 和 `quit.svg`，用于主窗口与托盘菜单按钮。
 - Added rename icon variants (`rename.svg`, `rename_light.svg`) for context menu actions.
-- Added `page_chevron.svg` and `page_chevron_light.svg` for pagination controls.
-
 - `save_black_light.svg` supplies a readable save icon for dark context menus.
