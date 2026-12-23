@@ -118,8 +118,8 @@ ApplicationWindow {
         })
     }
     function selectionEligible(entry) {
-        return entry && (entry.contentType === 1 || entry.contentType === 2
-            || entry.contentType === 4 || entry.contentType === 5)
+        return entry && (entry.contentType === tokens.contentTypeText || entry.contentType === tokens.contentTypeLink
+            || entry.contentType === tokens.contentTypeRichText || entry.contentType === tokens.contentTypeFile)
     }
     function canChangeSelection(requireListFocus) {
         return root.visible && root.presentationVisible && !root.popupOpen
@@ -163,13 +163,13 @@ ApplicationWindow {
         return row >= 0 && row < entries.length ? entries[row] : null
     }
     function textEditAvailable(entry) {
-        return entry && (entry.contentType === 1 || entry.contentType === 2
-            || entry.contentType === 4 || entry.contentType === 6)
+        return entry && (entry.contentType === tokens.contentTypeText || entry.contentType === tokens.contentTypeLink
+            || entry.contentType === tokens.contentTypeRichText || entry.contentType === tokens.contentTypeColor)
     }
     function itemEditUndoAvailable(entry) {
-        return entry && (textEditAvailable(entry) || entry.contentType === 3)
+        return entry && (textEditAvailable(entry) || entry.contentType === tokens.contentTypeImage)
             && panel.canUndoBoardItemEdit(entry.boardId, entry.itemId)
-            && (entry.contentType !== 3 || !panel.boardItemImageTransformBusy(entry.boardId))
+            && (entry.contentType !== tokens.contentTypeImage || !panel.boardItemImageTransformBusy(entry.boardId))
     }
     function requestItemEdit(action, entry, previousFocus, requireListFocus) {
         const identity = selectionIdentity(entry)
@@ -961,7 +961,7 @@ ApplicationWindow {
         property Item returnFocusItem: null
         property bool imageTransformBusy: false
         property var linkCapabilities: ({})
-        readonly property bool canTransformImage: contentType === 3 && itemId.length > 0
+        readonly property bool canTransformImage: contentType === tokens.contentTypeImage && itemId.length > 0
             && !imageTransformBusy
         function refreshEditUndo() {
             undoItemEditMenuItem.enabled = root.itemEditUndoAvailable({
@@ -973,7 +973,7 @@ ApplicationWindow {
             refreshEditUndo()
         }
         function refreshLinkActions() {
-            linkCapabilities = contentType === 2 && itemId.length > 0 && panel.itemLinkActionDetails
+            linkCapabilities = contentType === tokens.contentTypeLink && itemId.length > 0 && panel.itemLinkActionDetails
                 ? panel.itemLinkActionDetails(sourceBoardId, itemId) : ({})
         }
         function performLinkAction(action) {
@@ -1054,7 +1054,7 @@ ApplicationWindow {
             objectName: "editItemColorMenuItem"
             menuIcon: "swatch"
             text: qsTranslate("PanelColorEditor", "编辑颜色")
-            visible: itemContextMenu.contentType === 6
+            visible: itemContextMenu.contentType === tokens.contentTypeColor
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: {
@@ -1068,7 +1068,7 @@ ApplicationWindow {
             objectName: "copyCleanLinkMenuItem"
             menuIcon: "link"
             text: qsTr("复制干净链接")
-            visible: itemContextMenu.contentType === 2
+            visible: itemContextMenu.contentType === tokens.contentTypeLink
             height: visible ? implicitHeight : 0
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyClean
             onTriggered: itemContextMenu.performLinkAction("copyClean")
@@ -1077,7 +1077,7 @@ ApplicationWindow {
             objectName: "copyLinkMarkdownMenuItem"
             menuIcon: "copy"
             text: qsTr("复制为 Markdown")
-            visible: itemContextMenu.contentType === 2
+            visible: itemContextMenu.contentType === tokens.contentTypeLink
             height: visible ? implicitHeight : 0
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyMarkdown
             onTriggered: itemContextMenu.performLinkAction("copyMarkdown")
@@ -1086,7 +1086,7 @@ ApplicationWindow {
             objectName: "copyLinkTitleMenuItem"
             menuIcon: "text"
             text: qsTr("复制标题")
-            visible: itemContextMenu.contentType === 2
+            visible: itemContextMenu.contentType === tokens.contentTypeLink
             height: visible ? implicitHeight : 0
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canCopyTitle
             onTriggered: itemContextMenu.performLinkAction("copyTitle")
@@ -1095,7 +1095,7 @@ ApplicationWindow {
             objectName: "pasteLinkMarkdownMenuItem"
             menuIcon: "clipboard"
             text: qsTr("粘贴为 Markdown")
-            visible: itemContextMenu.contentType === 2
+            visible: itemContextMenu.contentType === tokens.contentTypeLink
             height: visible ? implicitHeight : 0
             enabled: !panel.linkActionPending && !!itemContextMenu.linkCapabilities.canPasteMarkdown
             onTriggered: itemContextMenu.performLinkAction("pasteMarkdown")
@@ -1104,7 +1104,7 @@ ApplicationWindow {
             objectName: "rotateImageClockwiseMenuItem"
             menuIcon: "rotateRight"
             text: qsTr("顺时针旋转 90°")
-            visible: itemContextMenu.contentType === 3
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("rotateClockwise")
@@ -1113,7 +1113,7 @@ ApplicationWindow {
             objectName: "rotateImageCounterclockwiseMenuItem"
             menuIcon: "rotateLeft"
             text: qsTr("逆时针旋转 90°")
-            visible: itemContextMenu.contentType === 3
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("rotateCounterclockwise")
@@ -1122,7 +1122,7 @@ ApplicationWindow {
             objectName: "flipImageHorizontalMenuItem"
             menuIcon: "flipHorizontal"
             text: qsTr("水平翻转")
-            visible: itemContextMenu.contentType === 3
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("flipHorizontal")
@@ -1131,7 +1131,7 @@ ApplicationWindow {
             objectName: "flipImageVerticalMenuItem"
             menuIcon: "flipVertical"
             text: qsTr("垂直翻转")
-            visible: itemContextMenu.contentType === 3
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.canTransformImage
             onTriggered: itemContextMenu.transformImage("flipVertical")
@@ -1142,11 +1142,10 @@ ApplicationWindow {
             menuIcon: "undo"
             shortcutHint: "Ctrl+Z"
             shortcutAction: "undo"
-            text: itemContextMenu.contentType === 3 ? qsTr("撤销图片编辑")
-                : itemContextMenu.contentType === 6 ? qsTr("撤销颜色编辑") : qsTr("撤销正文编辑")
-            visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 2
-                || itemContextMenu.contentType === 3 || itemContextMenu.contentType === 4
-                || itemContextMenu.contentType === 6
+            text: itemContextMenu.contentType === tokens.contentTypeImage ? qsTr("撤销图片编辑")
+                : itemContextMenu.contentType === tokens.contentTypeColor ? qsTr("撤销颜色编辑") : qsTr("撤销正文编辑")
+            visible: root.textEditAvailable({contentType: itemContextMenu.contentType})
+                || itemContextMenu.contentType === tokens.contentTypeImage
             height: visible ? implicitHeight : 0
             enabled: false
             onTriggered: root.requestItemEdit("undo", {
@@ -1157,8 +1156,9 @@ ApplicationWindow {
             objectName: "saveItemToFileMenuItem"
             menuIcon: "save"
             text: qsTr("保存到文件")
-            visible: itemContextMenu.contentType === 1 || itemContextMenu.contentType === 3
-                || itemContextMenu.contentType === 4
+            visible: itemContextMenu.contentType === tokens.contentTypeText
+                || itemContextMenu.contentType === tokens.contentTypeImage
+                || itemContextMenu.contentType === tokens.contentTypeRichText
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: {
@@ -1175,7 +1175,7 @@ ApplicationWindow {
             objectName: "recognizeImageTextMenuItem"
             menuIcon: "scanText"
             text: qsTr("识别图片文字")
-            visible: itemContextMenu.contentType === 3
+            visible: itemContextMenu.contentType === tokens.contentTypeImage
             height: visible ? implicitHeight : 0
             enabled: itemContextMenu.itemId.length > 0
             onTriggered: {
@@ -1285,7 +1285,7 @@ ApplicationWindow {
         readonly property real heightLimit: Math.max(1, Math.min(560, workArea.height - edgeMargin * 2))
         readonly property bool compact: heightLimit < 340 || width < 360
         readonly property int bodyInset: compact ? 10 : 16
-        readonly property bool fitText: (kind === 1 || kind === 4) && !hasImage
+        readonly property bool fitText: (kind === tokens.contentTypeText || kind === tokens.contentTypeRichText) && !hasImage
         readonly property bool pasteReferenceStyle: tokens.lightReferenceLayout && !compact
         property point anchorPoint: Qt.point(0, 0)
         implicitWidth: Math.max(1, Math.min(820, workArea.width - edgeMargin * 2))
@@ -1306,12 +1306,10 @@ ApplicationWindow {
         property Item returnFocusItem: null
         readonly property var details: panel.expandedPreview || ({})
         readonly property int kind: details.contentType || 0
-        readonly property string typeName: kind === 2 ? qsTr("链接") : kind === 3 ? qsTr("图片")
-            : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
-            : kind === 4 ? qsTr("富文本") : qsTr("文本")
-        readonly property bool isLink: kind === 2 && !!details.linkUrl
+        readonly property string typeName: tokens.contentTypeName(kind)
+        readonly property bool isLink: kind === tokens.contentTypeLink && !!details.linkUrl
         readonly property bool hasImage: !isLink && (!!details.imageUrl || !!details.originalImageUrl
-            || !!details.imageLoading || !!details.imageError || kind === 3)
+            || !!details.imageLoading || !!details.imageError || kind === tokens.contentTypeImage)
         readonly property bool hasBody: expandedPreviewBody.text.length > 0
 
         function openForItem(boardId, itemId, previousFocus) {
@@ -1360,7 +1358,7 @@ ApplicationWindow {
                     objectName: "expandedPreviewSwatch"
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
-                    visible: expandedPreviewDialog.kind === 6
+                    visible: expandedPreviewDialog.kind === tokens.contentTypeColor
                     radius: 5
                     color: expandedPreviewDialog.details.itemColor || "transparent"
                     border.color: tokens.cardBorder

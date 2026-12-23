@@ -5,6 +5,26 @@
 import QtQuick
 
 QtObject {
+    // Mirrors data/ContentType.h enum values (keep in sync with on-disk order).
+    readonly property int contentTypeAll: 0
+    readonly property int contentTypeText: 1
+    readonly property int contentTypeLink: 2
+    readonly property int contentTypeImage: 3
+    readonly property int contentTypeRichText: 4
+    readonly property int contentTypeFile: 5
+    readonly property int contentTypeColor: 6
+    readonly property int contentTypeOffice: 7
+
+    function contentTypeName(kind) {
+        if (kind === contentTypeLink) return qsTr("链接")
+        if (kind === contentTypeImage) return qsTr("图片")
+        if (kind === contentTypeFile) return qsTr("文件")
+        if (kind === contentTypeColor) return qsTr("颜色")
+        if (kind === contentTypeOffice) return qsTr("文档")
+        if (kind === contentTypeRichText) return qsTr("富文本")
+        return qsTr("文本")
+    }
+
     property bool dark: false
     property var contrastPalette: ({})
     readonly property bool highContrast: !!contrastPalette.active

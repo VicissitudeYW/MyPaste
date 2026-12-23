@@ -1181,5 +1181,3 @@ void MPasteWidget::showOcrResultDialog(const QString &text) {
     dialog->raise();
     dialog->activateWindow();
 }
-
-#include "MPasteWidget.moc"

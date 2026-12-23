@@ -39,14 +39,15 @@ Rectangle {
     readonly property string contentFontFamily: regularTextLayout ? tokens.cardContentFontFamily : tokens.uiFontFamily
     readonly property string stableId: entry.itemId
     readonly property int kind: entry.contentType
-    readonly property bool supportsMultiSelect: kind === 1 || kind === 2 || kind === 4 || kind === 5
-    readonly property bool textContent: kind === 1 || kind === 4
+    readonly property bool supportsMultiSelect: kind === tokens.contentTypeText || kind === tokens.contentTypeLink
+        || kind === tokens.contentTypeRichText || kind === tokens.contentTypeFile
+    readonly property bool textContent: kind === tokens.contentTypeText || kind === tokens.contentTypeRichText
     readonly property int characterCount: typeof entry.characterCount === "number" && isFinite(entry.characterCount)
         ? Math.max(0, Math.floor(entry.characterCount)) : -1
-    readonly property bool photo: kind === 3
-    readonly property bool link: kind === 2
-    readonly property bool file: kind === 5 || kind === 7
-    readonly property bool swatch: kind === 6
+    readonly property bool photo: kind === tokens.contentTypeImage
+    readonly property bool link: kind === tokens.contentTypeLink
+    readonly property bool file: kind === tokens.contentTypeFile || kind === tokens.contentTypeOffice
+    readonly property bool swatch: kind === tokens.contentTypeColor
     readonly property bool hasImage: entry.imageUrl.length > 0
     readonly property bool imageAvailable: hasImage && previewImage.status === Image.Ready
     readonly property bool photoReady: photo && imageAvailable
@@ -126,7 +127,7 @@ Rectangle {
         if (photo) return "#ff3c49"
         if (link) return "#078bfa"
         if (file) return "#728ba0"
-        return kind === 4 ? "#9561bf" : "#f2b600"
+        return kind === tokens.contentTypeRichText ? "#9561bf" : "#f2b600"
     }
     signal chosen()
     signal selectionToggleRequested(string itemId)
@@ -141,7 +142,8 @@ Rectangle {
     clip: false
     color: swatch ? displaySwatch : photoReady ? previewWellColor
         : compact && wechatSource ? tokens.wechatCard
-        : compact && kind === 1 ? tokens.note : compact && kind === 4 ? tokens.richNote : cardBaseColor
+        : compact && kind === tokens.contentTypeText ? tokens.note
+        : compact && kind === tokens.contentTypeRichText ? tokens.richNote : cardBaseColor
     readonly property bool motionEnabled: tokens.motionEnabled
     readonly property bool outerSelectionEnabled: lightReferenceLayout && (current || multiSelected)
     readonly property real selectionBorderWidth: current ? 3 : multiSelected ? 2 : 1
@@ -236,9 +238,7 @@ Rectangle {
         if (seconds < 604800) return qsTr("%1 天").arg(Math.floor(seconds / 86400))
         return Qt.formatDateTime(stamp, "MM-dd")
     }
-    readonly property string typeName: kind === 2 ? qsTr("链接") : kind === 3 ? qsTr("图片")
-        : kind === 5 ? qsTr("文件") : kind === 6 ? qsTr("颜色") : kind === 7 ? qsTr("文档")
-        : kind === 4 ? qsTr("富文本") : qsTr("文本")
+    readonly property string typeName: tokens.contentTypeName(kind)
 
     Item {
         id: cardSurface
@@ -864,7 +864,7 @@ Rectangle {
                     visible: !fallbackIcon.hasAppIcon
                     anchors.fill: parent
                     Accessible.ignored: true
-                    name: card.textContent ? (card.kind === 4 ? "richText" : "text")
+                    name: card.textContent ? (card.kind === tokens.contentTypeRichText ? "richText" : "text")
                         : card.photo ? "image" : card.link ? "link" : card.file ? "file"
                         : card.swatch ? "swatch" : "clipboard"
                     size: fallbackIcon.size
