@@ -3602,6 +3602,48 @@
         host.hidePanel();
     }
 
+    void ApplicationContracts::quickWheelScrollsHorizontallyWithReducedMotionSupport() {
+        ClipboardBoardSession history("P02-wheel-scroll");
+        for (int i = 0; i < 8; ++i) {
+            QMimeData mime;
+            mime.setText(QStringLiteral("wheel-card-%1").arg(i));
+            ClipboardItem item(QPixmap(), &mime);
+            item.setName(QStringLiteral("wheel-%1").arg(i));
+            QVERIFY(history.appendLoaded(item));
+        }
+        ClipboardApplication application({{"Clipboard", &history}}, &history, nullptr);
+        QuickPanelHost host(&application); QString error;
+        QVERIFY2(host.initialize(&error), qPrintable(error));
+        host.showPanel(); QCoreApplication::processEvents();
+
+        auto *cards = visualItem(host.window()->contentItem(), QStringLiteral("clipList"));
+        QVERIFY(cards);
+        QTRY_VERIFY(cards->property("contentWidth").toReal() > cards->property("width").toReal());
+        const qreal originX = cards->property("originX").toReal();
+        const qreal maxX = originX + cards->property("contentWidth").toReal() - cards->property("width").toReal();
+
+        QVariant handled;
+        QVERIFY(QMetaObject::invokeMethod(cards, "scrollCardsByWheel", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, handled), Q_ARG(QVariant, QPoint(0, 0)), Q_ARG(QVariant, QPoint(0, -120))));
+        QVERIFY(handled.toBool());
+        QTRY_VERIFY(cards->property("contentX").toReal() > originX);
+
+        for (int i = 0; i < 20; ++i) {
+            QVERIFY(QMetaObject::invokeMethod(cards, "scrollCardsByWheel", Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, handled), Q_ARG(QVariant, QPoint(0, 0)), Q_ARG(QVariant, QPoint(0, -120))));
+        }
+        QTRY_COMPARE(cards->property("contentX").toReal(), maxX);
+
+        const auto restoreMotion = qScopeGuard([&] {
+            host.setPanelMotion(1, 180, true);
+        });
+        QVERIFY(host.setPanelMotion(0, 180, false));
+        QVERIFY(QMetaObject::invokeMethod(cards, "scrollCardsByWheel", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, handled), Q_ARG(QVariant, QPoint(0, 0)), Q_ARG(QVariant, QPoint(0, 12000))));
+        QCOMPARE(cards->property("contentX").toReal(), originX);
+        host.hidePanel();
+    }
+
 #endif
 
 #if (defined(MPASTE_ENABLE_QUICK_UI))

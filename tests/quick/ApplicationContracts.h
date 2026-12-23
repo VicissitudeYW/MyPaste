@@ -120,6 +120,7 @@ private slots:
     void legacyHistoryVersionsReadAndRewriteToVersionSeven();
     void quickPasteStackRecognizesHexAndRgbColorText();
     void quickImagePasteAndCopyAsFileContracts();
+    void quickWheelScrollsHorizontallyWithReducedMotionSupport();
     void startupPreservesEveryCopyWhileHistoryIndexBuilds();
     void syntheticRenderHasReadableLatinAndChineseGlyphs();
     void hostSelectionRejectsUnavailableInvalidAndDuplicate();

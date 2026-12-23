@@ -2,7 +2,7 @@
 
 - [x] COLOR-UNIFY-1｜统一 QuickPasteStack 与普通卡片的颜色文本识别（复用 ColorCardBody::colorFromText 支持 hex 与 rgb/rgba），Red→Green 契约测试与 CTest 5/5 全绿。
 - [x] QUICK-IMAGE-PASTE-FILE-1｜Quick 图片右键新增「作为文件粘贴」与「作为文件复制」，复用 QuickNativeDrag 临时 PNG 导出与 24h 自动清理及代次保护发布链路；契约测试、独立审查（**Approve**）与 CTest 5/5 全绿。
-- [ ] QUICK-MOTION-POLISH-1｜优化 Quick 横向列表滚轮平滑阻尼映射（支持垂直/水平滚轮、遵守 motionEnabled 与减少动态效果）与卡片/弹层微动效一致性。
+- [x] QUICK-MOTION-POLISH-1｜优化 Quick 横向列表滚轮平滑阻尼映射（支持垂直/水平滚轮、遵守 motionEnabled 与减少动态效果）与拖动/定位打断；契约测试、独立审查（**Approve**）与 CTest 5/5 全绿。
 - [x] QUICK-INTERACTION-FOCUS-1｜已完成折叠搜索框 `Left/Right` 直达卡片选择（`PanelToolbar.qml:handleHorizontalKey` → `Main.qml:onHorizontalNavigateRequested`，展开态显式 `event.accepted = false`），并补齐 `QuickPanelHost.cpp:showPanel` Windows 冷启动前台激活（非 `offscreen` 调 `PlatformRelated::activateWindow(winId())`，`singleShot(0)` 仅在 `ApplicationInactive` 重试避免抢子窗焦点）；全量 CTest 5/5（298/0/7）、`git diff --check`、两轮独立复审（**Approve**）与 2026-12-23 真机桌面验收均通过。
 - [x] QUICK-INTERACTION-CARD-1｜按用户确认的备选方案，在 `ClipboardCard.qml`（`viewport` 内外与 `Ctrl/Shift` 同构去重）补齐无修饰符左键单击 `chosen()`（`tapCount === 1`，设为当前卡片并显示选择态）与双击 `activated()`（粘贴），保留卡头拖出与自定义看板内拖拽排序边界。Red→Green、全量 CTest 5/5（298/0/7）、`git diff --check`、独立上下文复审（**Approve**）与 2026-12-23 真机桌面验收均通过。源码：`qml/ClipboardCard.qml:565-571,967-981`、`qml/Main.qml:2427,2432`。
 
@@ -41,6 +41,7 @@
 
 > L1 只保留关键词与可回指入口；完整契约、日志和旧版记忆仍在 Git/L2。
 
+- [2026-12-23] `QUICK-MOTION-POLISH-1`：Quick 横向列表鼠标滚轮平滑阻尼映射（支持垂直/水平滚轮、触控板与减少动态效果） → `qml/Main.qml:scrollCardsByWheel`、`tests/quick/ApplicationContractsPanel.cpp:quickWheelScrollsHorizontallyWithReducedMotionSupport`。
 - [2026-12-23] `QUICK-IMAGE-PASTE-FILE-1`：Quick 图片右键新增「作为文件粘贴/复制」，复用 `QuickNativeDrag` 临时 PNG 导出与代次保护发布链路 → `quick/QuickNativeDrag.cpp:pasteImageAsFile,copyImageAsFile`、`qml/Main.qml:pasteImageAsFileMenuItem,copyImageAsFileMenuItem`。
 - [2026-12-23] `COLOR-UNIFY-1`：QuickPasteStack 颜色文本识别统一复用 `ColorCardBody::colorFromText`（支持 hex 与 `rgb()/rgba()`） → `widget/QuickPasteStack.cpp:swatchColorForText`、`tests/quick/ApplicationContractsCards.cpp:quickPasteStackRecognizesHexAndRgbColorText`。
 - [2026-12-23] 降熵 `DE-06`：`WindowBlurHelper.*` 迁至 `utils/`，从 `QuickPanelHost.cpp` 抽出 `QuickPanelAcrylicBackdrop.*`（-250 行），移除 `MPasteWidget.cpp` 死 `enableBlurBehind` → `utils/WindowBlurHelper.*`、`quick/QuickPanelAcrylicBackdrop.*`。

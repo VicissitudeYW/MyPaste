@@ -243,6 +243,7 @@ ApplicationWindow {
         cards.positionViewAtIndex(row, ListView.Contain)
     }
     function requestProgrammaticLocation(identity, animate) {
+        wheelScrollAnimation.stop()
         locationAnimation.stop()
         programmaticLocationIdentity = null
         const entries = panel.selectionEntries()
@@ -2197,17 +2198,58 @@ ApplicationWindow {
                     currentIndex: count > 0 ? 0 : -1
                     highlightFollowsCurrentItem: false
                     boundsBehavior: Flickable.StopAtBounds
-                    onDraggingChanged: if (dragging) root.cancelProgrammaticLocation()
+                    flickDeceleration: 2400
+                    maximumFlickVelocity: 3200
+                    property real wheelTargetX: 0
+                    function scrollCardsByWheel(pixelDelta, angleDelta) {
+                        const maxX = Math.max(cards.originX, cards.originX + cards.contentWidth - cards.width)
+                        if (maxX <= cards.originX) return false
+                        const hasPixel = pixelDelta && (pixelDelta.x !== 0 || pixelDelta.y !== 0)
+                        let delta = 0
+                        if (hasPixel) {
+                            const raw = pixelDelta.x !== 0 ? pixelDelta.x : pixelDelta.y
+                            delta = -raw
+                        } else if (angleDelta && (angleDelta.x !== 0 || angleDelta.y !== 0)) {
+                            const raw = angleDelta.x !== 0 ? angleDelta.x : angleDelta.y
+                            const step = Math.max(120, Math.round(cards.width * 0.28))
+                            delta = -(raw / 120.0) * step
+                        } else {
+                            return false
+                        }
+                        const base = wheelScrollAnimation.running ? cards.wheelTargetX : cards.contentX
+                        const next = Math.max(cards.originX, Math.min(maxX, base + delta))
+                        root.cancelProgrammaticLocation()
+                        if (tokens.motionEnabled && !hasPixel) {
+                            cards.wheelTargetX = next
+                            wheelScrollAnimation.stop()
+                            wheelScrollAnimation.to = next
+                            wheelScrollAnimation.start()
+                        } else {
+                            wheelScrollAnimation.stop()
+                            cards.wheelTargetX = next
+                            cards.contentX = next
+                        }
+                        return true
+                    }
+                    onDraggingChanged: if (dragging) {
+                        wheelScrollAnimation.stop()
+                        root.cancelProgrammaticLocation()
+                    }
                     TapHandler {
                         acceptedButtons: Qt.AllButtons
-                        onPressedChanged: if (pressed) root.cancelProgrammaticLocation()
+                        onPressedChanged: if (pressed) {
+                            wheelScrollAnimation.stop()
+                            root.cancelProgrammaticLocation()
+                        }
                     }
                     WheelHandler {
                         target: null
                         blocking: false
                         onWheel: function(event) {
-                            root.cancelProgrammaticLocation()
-                            event.accepted = false
+                            if (cards.scrollCardsByWheel(event.pixelDelta, event.angleDelta))
+                                event.accepted = true
+                            else
+                                event.accepted = false
                         }
                     }
                     WheelHandler {
@@ -2215,9 +2257,19 @@ ApplicationWindow {
                         target: null
                         blocking: false
                         onWheel: function(event) {
-                            root.cancelProgrammaticLocation()
-                            event.accepted = false
+                            if (cards.scrollCardsByWheel(event.pixelDelta, event.angleDelta))
+                                event.accepted = true
+                            else
+                                event.accepted = false
                         }
+                    }
+                    NumberAnimation {
+                        id: wheelScrollAnimation
+                        objectName: "cardWheelScrollAnimation"
+                        target: cards
+                        property: "contentX"
+                        duration: 140
+                        easing.type: Easing.OutCubic
                     }
                     NumberAnimation {
                         id: locationAnimation
