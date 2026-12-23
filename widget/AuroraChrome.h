@@ -15,7 +15,7 @@
 #include <QToolButton>
 #include <QTransform>
 
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 
 namespace AuroraChrome {
 

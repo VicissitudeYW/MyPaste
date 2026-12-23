@@ -21,7 +21,7 @@
 #include <QHBoxLayout>
 #include <QDesktopServices>
 
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "AuroraChrome.h"
 #include "BoardInternalHelpers.h"
 #include "utils/ThemeManager.h"

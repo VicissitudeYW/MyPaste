@@ -16,7 +16,7 @@
 
 #include "data/ClipboardItem.h"
 #include "utils/ThemeManager.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 
 namespace BoardHelpers {
 

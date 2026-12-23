@@ -11,7 +11,7 @@
 #include <QWheelEvent>
 #include <QCursor>
 
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "SurfacePainter.h"
 
 class GlassPagePopup final : public QWidget {

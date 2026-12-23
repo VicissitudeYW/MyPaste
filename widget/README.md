@@ -16,7 +16,7 @@ P12d 的 ActionService 先按现有模型匹配、再按已有指纹索引解析
 
 共享应用层的历史 OCR 进度按条目计数，涵盖图片与 Office 条目中的图像。批量补识别和清除历史的设置入口在 Quick 面板中，Widgets 的单张识别入口和后端选择保持原样。
 
-P04ah 为 `WindowBlurHelper` 的 QWindow 入口增加可选原生外沿控制。Quick 主面板自行绘制外沿时关闭 DWM 圆角及边线，Widgets 和其他调用方保持默认原生外沿行为。
+P04ah 为 `utils/WindowBlurHelper` 的 QWindow 入口增加可选原生外沿控制。Quick 主面板自行绘制外沿时关闭 DWM 圆角及边线，Widgets 和其他调用方保持默认原生外沿行为。
 
 P04ai 让 Windows Quick panelSurface 铺满 QML 宿主，并由同一圆角 HWND region 裁切；P04ak 将 Acrylic 从 Quick 的 alpha/D3D HWND 分离到独立非 layered、无 owner、不可激活的原生背景窗。背景窗复制 Quick 的实际 GetWindowRgn 与物理 GetWindowRect，置于其后，并跟随窗口区域、移动、尺寸、屏幕及 DPI 变化更新；Quick 内容窗关闭 Accent。P04al 背景窗启用 Acrylic Accent 时不再请求整窗扩展玻璃；隔离测试构建可隐藏背景窗作对照。`ACCENT_POLICY` 来自 `SetWindowCompositionAttribute` 非公开接口，原生区域契约不能代替对 DWM 最终合成效果的桌面目视确认。其他平台保留原 shadow inset。
 

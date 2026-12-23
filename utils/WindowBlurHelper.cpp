@@ -1,7 +1,7 @@
 // input: Native Windows acrylic or optional Wayland background-effect protocol.
 // output: Native blur with rounded popup regions, shaped backdrops for self-painted
 //         windows (no acrylic on Windows), native-handle Acrylic and surface lifecycle cleanup.
-// pos: Shared window/menu blur backend; update widget/README.md with behavior changes.
+// pos: Shared window/menu blur backend; update utils/README.md with behavior changes.
 #include "WindowBlurHelper.h"
 
 #ifdef Q_OS_WIN

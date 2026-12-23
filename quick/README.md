@@ -20,7 +20,7 @@ P04ar 为卡片菜单和加入看板子菜单启用线图标与对齐的操作�
 
 P04at 起，Windows Quick 常规路径只显示圆角 QML 面板，不创建独立 Acrylic 背景 HWND；用户已决定暂停当前 DWM 材质路线。普通浅色表面仍保留原有暖色 alpha，其他平台保留 QML 外侧投影。普通浅色面板的透色与投影历史对照见 [P03n 材质记录](../docs/verification/p03n-panel-material.md)。
 
-P04ad 关闭 Quick 内容窗的 DWM 扩展帧，让 QML 负责面板外沿；P04ak 曾把 Acrylic 移到独立、无 owner、不可激活且非 layered 的原生窗，并按 Quick HWND 的实际矩形和 GetWindowRgn 复制裁剪。P04at 后，此材质窗仅在测试构建、隔离 profile 和显式 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 下供历史诊断使用，常规 Quick 不创建该窗；区域契约仍用于验证圆角 QML 表面。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP。
+P04ad 关闭 Quick 内容窗的 DWM 扩展帧，让 QML 负责面板外沿；P04ak 曾把 Acrylic 移到独立、无 owner、不可激活且非 layered 的原生窗（现位于 `QuickPanelAcrylicBackdrop.*`），并按 Quick HWND 的实际矩形和 GetWindowRgn 复制裁剪。P04at 后，此材质窗仅在测试构建、隔离 profile 和显式 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 下供历史诊断使用，常规 Quick 不创建该窗；区域契约仍用于验证圆角 QML 表面。横向滚动条通过 attached property 继续同步真实 ListView 状态，但置于卡片下方的独立底栏，卡片视口固定预留 12 DIP。
 
 P04am 增加仅供测试构建使用的探针：显式启用 Acrylic 诊断后，在 Accent 初始化后重新提交已复制的原生区域。它只在隔离测试 profile 中由 `MPASTE_TEST_ENABLE_QUICK_ACRYLIC=1` 与 `MPASTE_TEST_REAPPLY_QUICK_ACRYLIC_REGION=1` 共同启用；桌面对照入口为 `tools/windows/preview-panel-material.ps1 -ShowNative -ReapplyRegionAfterAcrylic`。
 

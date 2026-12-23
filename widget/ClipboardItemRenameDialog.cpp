@@ -4,7 +4,7 @@
 // update: If I change, update this header block and my folder README.md.
 // note: Rename dialog now explicitly activates and focuses the input field.
 #include "ClipboardItemRenameDialog.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include <QPainter>
 #include "ClipboardCardDelegate.h"
 #include "AuroraChrome.h"

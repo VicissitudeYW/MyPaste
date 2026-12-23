@@ -23,7 +23,7 @@
 #include "ScrollItemsWidget.h"
 #include "ClipboardItemPreviewDialog.h"
 #include "ClipboardAppController.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "BoardInternalHelpers.h"
 #include "GlassPagePopup.h"
 

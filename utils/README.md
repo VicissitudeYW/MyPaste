@@ -17,7 +17,7 @@ update: 修改本目录文件或职责边界时，同步更新本 README。
 - `ThumbnailBuilder.*`：受控缩略图构建、富文本换行与颜色对比度适配。
 - `MPasteSettings.*`：运行配置持久化（热键、隐私/忽略应用/捕获排除、保留策略、面板动效、粘贴偏好、OCR 与默认纯文本等）；保留历史 `localWriting/*` 键兼容不破坏旧配置。
 - `RuntimeProfile.*`：隔离 `--test-profile`、系统剪贴板许可（`--test-system-clipboard`）及退役模式（MCP/写作）入口拒绝。
-- `PlatformRelated.*` / `WindowsPasteSession.*` / `WindowCaptureExclusion.*`：Windows/Linux 前台追踪、原生按键粘贴会话（固定目标 HWND/PID/TID、15ms 轮询/1.5s 超时、无任意前台回退）、来源应用图标/名称解析、文件管理器定位与窗口捕获排除。
+- `PlatformRelated.*` / `WindowsPasteSession.*` / `WindowCaptureExclusion.*` / `WindowBlurHelper.*`：Windows/Linux 前台追踪、原生按键粘贴会话（固定目标 HWND/PID/TID、15ms 轮询/1.5s 超时、无任意前台回退）、来源应用图标/名称解析、文件管理器定位、窗口捕获排除与原生窗口模糊后端。
 - `HotKeyManager.*` / `GnomeBridge.*` / `SingleApplication.*`：全局热键注册（Windows 虚拟键码、X11 与 GNOME 51 Wayland DBus 伴侣扩展桥接）与单实例控制。
 - `CopySoundPlayer.*` / `SyncWatcher.*`：由共享 `ClipboardApplication` 拥有的系统服务，分别负责提示音播放与带去抖和内部写入代次检测的本地目录监听。
 - `OcrService.*` / `OcrModelDownloader.*`：文字识别（Windows.Media.Ocr、Linux `mpaste-ocr` PaddleOCR / tesseract 与可选百度后端）、v3 几何侧车原子读写及 Linux 精确模型校验下载。

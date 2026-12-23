@@ -5,7 +5,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRectF>
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 
 // Shared rounded popup surfaces for settings, previews, About and OCR.
 // Native blur uses a readable translucent tint; unsupported compositors get a solid body.

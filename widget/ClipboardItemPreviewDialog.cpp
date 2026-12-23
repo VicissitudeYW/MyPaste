@@ -53,7 +53,7 @@
 #include "data/LocalSaver.h"
 #include "data/MathMLRenderer.h"
 #include "utils/ThemeManager.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "utils/ThumbnailBuilder.h"
 #include "utils/MxGraphRenderer.h"
 #include "utils/ThemeManager.h"

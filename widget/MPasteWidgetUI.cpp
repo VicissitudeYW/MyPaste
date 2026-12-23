@@ -32,7 +32,7 @@
 #include "utils/ThemeManager.h"
 #include "utils/IconResolver.h"
 #include "BoardInternalHelpers.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "ScrollItemsWidget.h"
 #include "ClipboardAppController.h"
 

@@ -20,7 +20,7 @@
 
 #include "BoardInternalHelpers.h"
 #include "SurfacePainter.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "cardrenderer/CardBodyRenderer.h"
 #include "utils/ClipboardBoardService.h"
 #include "utils/PlatformRelated.h"

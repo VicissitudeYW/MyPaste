@@ -9,7 +9,7 @@
 #include "ui_MPasteSettingsWidget.h"
 #include "utils/MPasteSettings.h"
 #include "utils/ThemeManager.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "BoardInternalHelpers.h"
 #include "SurfacePainter.h"
 #include "ToggleSwitch.h"

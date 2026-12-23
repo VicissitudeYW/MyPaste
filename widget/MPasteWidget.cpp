@@ -43,7 +43,7 @@
 #include <QRadialGradient>
 #include <QPixmap>
 #include "utils/ThemeManager.h"
-#include "WindowBlurHelper.h"
+#include "utils/WindowBlurHelper.h"
 #include "utils/IconResolver.h"
 #include "MPasteWidget.h"
 #include <QMimeData>
@@ -99,72 +99,6 @@ namespace {
 // Helper functions moved to ClipboardAppController.cpp:
 // rehydrateClipboardItem, hasUsableMimeData, elideClipboardLogText, widgetItemSummary
 }
-
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <dwmapi.h>
-
-// Undocumented but stable blur-behind API
-enum ACCENT_STATE {
-    ACCENT_DISABLED = 0,
-    ACCENT_ENABLE_BLURBEHIND = 3,
-    ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
-};
-
-struct ACCENT_POLICY {
-    ACCENT_STATE AccentState;
-    DWORD AccentFlags;
-    DWORD GradientColor; // AABBGGRR
-    DWORD AnimationId;
-};
-
-enum WINDOWCOMPOSITIONATTRIB {
-    WCA_ACCENT_POLICY = 19
-};
-
-struct WINDOWCOMPOSITIONATTRIBDATA {
-    WINDOWCOMPOSITIONATTRIB Attrib;
-    PVOID pvData;
-    SIZE_T cbData;
-};
-
-typedef BOOL (WINAPI *pfnSetWindowCompositionAttribute)(HWND, WINDOWCOMPOSITIONATTRIBDATA*);
-
-static DWORD accentColorFromArgb(const QColor &color) {
-    return (static_cast<DWORD>(color.alpha()) << 24)
-        | (static_cast<DWORD>(color.blue()) << 16)
-        | (static_cast<DWORD>(color.green()) << 8)
-        | static_cast<DWORD>(color.red());
-}
-
-static void enableBlurBehind(HWND hwnd, const QColor &tintColor) {
-    MARGINS margins = {-1, -1, -1, -1};
-    DwmExtendFrameIntoClientArea(hwnd, &margins);
-
-    DWORD preference = 2; // DWMWCP_ROUND
-    DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(preference));
-
-    // Acrylic blur via SetWindowCompositionAttribute (instant, no flicker)
-    auto user32 = GetModuleHandleW(L"user32.dll");
-    if (!user32) return;
-    auto setWCA = reinterpret_cast<pfnSetWindowCompositionAttribute>(
-        GetProcAddress(user32, "SetWindowCompositionAttribute"));
-    if (!setWCA) return;
-
-    DWORD tint = accentColorFromArgb(tintColor);
-
-    ACCENT_POLICY accent{};
-    accent.AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND;
-    accent.AccentFlags = 2;
-    accent.GradientColor = tint;
-
-    WINDOWCOMPOSITIONATTRIBDATA data{};
-    data.Attrib = WCA_ACCENT_POLICY;
-    data.pvData = &accent;
-    data.cbData = sizeof(accent);
-    setWCA(hwnd, &data);
-}
-#endif
 
 MPasteWidget::MPasteWidget(QWidget *parent) :
     QWidget(parent)

@@ -38,6 +38,7 @@
 
 > L1 只保留关键词与可回指入口；完整契约、日志和旧版记忆仍在 Git/L2。
 
+- [2026-12-23] 降熵 `DE-06`：`WindowBlurHelper.*` 迁至 `utils/`，从 `QuickPanelHost.cpp` 抽出 `QuickPanelAcrylicBackdrop.*`（-250 行），移除 `MPasteWidget.cpp` 死 `enableBlurBehind` → `utils/WindowBlurHelper.*`、`quick/QuickPanelAcrylicBackdrop.*`。
 - [2026-12-23] 降熵第 1–2 轮：移除死编译 C++（`OleClipboardDataObject`、`MTextBrowser`，536 行）、9 个未引用 QRC 资源、孤立 `images/`（2.95 MB）、`MPasteWidget.moc` AutoMoc 警告，收敛 QML 43 处 `ContentType` 魔法数字与 `contentTypeName()` 至 `qml/PanelTokens.qml`，精简 `utils/README.md`（157→35 行） → commit `eaa860f` + 本轮提交。
 - [2026-12-22] 卡片普通左键单击选中与双击粘贴 → `qml/ClipboardCard.qml:chosen,activated`。
 - [2026-12-22] Quick 冷启动 Windows 前台激活补齐与子窗焦点保护 → `quick/QuickPanelHost.cpp:showPanel`。
@@ -69,7 +70,6 @@
   - `DE-10`：`docs/verification/` 下 215 份历史阶段日志与截图（1.96 MB）。
 - **后续可选结构降熵（Tier B，按切片推进）**：
   - `DE-05`：将 `qml/Main.qml` 内联的 5 个弹层（~1,310 行）按每次 1 个弹层抽成独立 QML 组件。
-  - `DE-06`：将 `widget/WindowBlurHelper.*` 迁入 `utils/`，并把 `QuickPanelAcrylicBackdrop`（~244 行）从 `quick/QuickPanelHost.cpp` 抽出以解除 `quick/ → widget/` 依赖。
 
 ## 当前待用户验收
 
