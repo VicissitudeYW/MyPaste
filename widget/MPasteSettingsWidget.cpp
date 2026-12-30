@@ -1474,9 +1474,8 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         aboutLayout->addSpacing(20);
 
         auto *authorLabel = new QLabel(
-            QStringLiteral("Author: SeptemberHX<br>"
-                           "Github: <a href=\"https://github.com/SeptemberHX/MPaste\">SeptemberHX/MPaste</a><br>"
-                           "Email: <a href=\"mailto:september_hx@outlook.com\">september_hx@outlook.com</a>"),
+            QStringLiteral("GitHub: <a href=\"https://github.com/VicissitudeYW/MyPaste\">VicissitudeYW/MyPaste</a><br>"
+                           "Based on <a href=\"https://github.com/SeptemberHX/MPaste\">SeptemberHX/MPaste</a> (Author: SeptemberHX, GPL-3.0)"),
             aboutPage);
         authorLabel->setAlignment(Qt::AlignCenter);
         authorLabel->setOpenExternalLinks(true);

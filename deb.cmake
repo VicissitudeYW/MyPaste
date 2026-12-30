@@ -31,7 +31,7 @@ set(CPACK_STRIP_FILES ON)
 
 set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/SeptemberHX/MPaste")
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/VicissitudeYW/MyPaste")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Clipboard history with cards, search and quick paste")
 # One string: separate quoted parts would make a CMake list, joined with ';'.
 set(CPACK_PACKAGE_DESCRIPTION "MPaste keeps what you copy - text, rich text, images, links and files - as \

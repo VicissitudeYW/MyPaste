@@ -110,7 +110,7 @@ The stack opens below the caret (above or beside it when there is no room). On G
 - X11 build/runtime integration depends on X11, `xcb-keysyms`, and `xdo` / `xdotool`; GNOME Wayland integration uses Qt DBus.
 - On GNOME Wayland, install the companion after building: `python3 tools/install_gnome_wayland.py --autostart`, then log out and log back in. See [Wayland setup](extensions/README.md). Source-app icons are resolved through GNOME (unknown apps use a fallback); other Wayland desktops are not supported by this bridge.
 - On GNOME, [Focus My Window](https://extensions.gnome.org/extension/1005/focus-my-window/) can improve focus restoration after the global hotkey.
-- The `.deb` (from [Releases](https://github.com/SeptemberHX/MPaste/releases), or built as below) installs MPaste for every user, starts it at login and ships the GNOME companion; each user enables the companion once with `gnome-extensions enable mpaste@mpaste.local` and logs in again.
+- The `.deb` (from [Releases](https://github.com/VicissitudeYW/MyPaste/releases), or built as below) installs MPaste for every user, starts it at login and ships the GNOME companion; each user enables the companion once with `gnome-extensions enable mpaste@mpaste.local` and logs in again.
 
 ## Configuration
 
@@ -158,8 +158,8 @@ Package names vary by distro. Install the Qt 6 development packages plus the lib
 ### Linux
 
 ```sh
-git clone https://github.com/SeptemberHX/MPaste
-cd MPaste
+git clone https://github.com/VicissitudeYW/MyPaste
+cd MyPaste
 cmake -B build
 cmake --build build -j8
 ```
@@ -199,40 +199,7 @@ autostart entry (`/etc/xdg/autostart`) and the companion under
 
 ### Windows
 
-For a current-source portable package with the optional Quick host, prepare the
-Windows toolchain with Quick support and run `./tools/windows/package.ps1` in
-PowerShell 7. Each run uses a new repository-local build directory and records
-the source revision, dirty state and packaged binary/ZIP SHA-256 values in
-`package-result.json`. Extract the complete ZIP, then run
-`MPaste.exe --ui=quick --show` for Quick or `MPaste.exe --show` for the default
-Widgets host. The package includes relative Qt paths, runtime
-dependencies, application translations, GPL license and upstream credits. Every
-Windows CMake `package` invocation also collects available original Qt 6.11.2
-SBOM, complete `include/QtZlib/zlib.h` and `include/QtPng/png.h` headers, and
-MinGW 13.1.0 license materials before creating the ZIP. It also copies three
-checked-in QtBase GPLv2, GPLv3 and LGPLv3 originals and five libjpeg-turbo 3.2.0
-license, copyright and attribution originals under `licenses/qt/qtbase-6.11.2/`.
-The package additionally collects 83 QtBase originals for Core, Gui, Network
-and Windows plugin dependencies, including HarfBuzz, FreeType, PCRE2/SLJIT,
-compression, image and graphics component materials. Three additional
-copyright-bearing originals cover the HarfBuzz configuration and COLRv1 code
-and the smooth-scaling source file. The adjacent `SOURCES.tsv`
-records the fixed official source commit, URLs, byte lengths and SHA-256 values
-for all 94 originals and is checked against available files. Another 11
-QtDeclarative and three QtSvg originals cover masm, Yoga and XSVG, including
-license texts, attribution, REUSE mappings and selected copyright-bearing
-headers and the masm YarrErrorCode.cpp notice. Their module-specific directories
-and source records under
-`licenses/qt/` retain their own fixed official commits. Collection and package
-verification check 108 originals and three source records offline. The headers retain the
-directly observed zlib 1.3.2 and libpng 1.6.58 versions and original copyright
-and permission text under `licenses/qt/include/`. The package
-includes source/package SHA-256 material indexes and an actual payload index.
-Collection status remains `partial`, with unavailable sources and open Qt
-license text, embedded notices, resource provenance and corresponding source
-obligations recorded in `licenses/STATUS.md`. Original SBOM checksum differences
-remain unresolved. See [third-party notices](THIRD_PARTY_NOTICES.md).
-See [Windows development tools](tools/windows/README.md).
+For a portable Windows package with the optional Qt Quick host, prepare the Windows toolchain and run `./tools/windows/package.ps1` in PowerShell 7. Extract the resulting ZIP and launch `MPaste.exe --ui=quick --show` (Quick UI) or `MPaste.exe --show` (Widgets UI). Third-party license notices and Qt corresponding-source materials are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [tools/windows/README.md](tools/windows/README.md).
 
 ```sh
 cmake -B build -DMPASTE_QT_ROOT=C:/Qt/6.11.2/mingw_64

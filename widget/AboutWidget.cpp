@@ -81,15 +81,15 @@ AboutWidget::AboutWidget(QWidget *parent) :
         connect(button, &QPushButton::clicked, this, [url]() { QDesktopServices::openUrl(QUrl(url)); });
         links->addWidget(button);
     };
-    addLink(QStringLiteral("GitHub"), QStringLiteral("https://github.com/SeptemberHX/MPaste"));
+    addLink(QStringLiteral("GitHub"), QStringLiteral("https://github.com/VicissitudeYW/MyPaste"));
     addLink(zh ? QStringLiteral("更新日志") : QStringLiteral("Releases"),
-            QStringLiteral("https://github.com/SeptemberHX/MPaste/releases"));
+            QStringLiteral("https://github.com/VicissitudeYW/MyPaste/releases"));
     links->addStretch(1);
     layout->addLayout(links);
     layout->addSpacing(10);
 
     auto *credits = new QLabel(QStringLiteral(
-        "SeptemberHX · september_hx@outlook.com<br>"
+        "MyPaste · Based on <a href=\"https://github.com/SeptemberHX/MPaste\">SeptemberHX/MPaste</a> (GPL-3.0)<br>"
         "Icons by Pixel perfect from <a href=\"https://www.flaticon.com\">flaticon.com</a> · "
         "sound from <a href=\"https://www.zapsplat.com\">zapsplat.com</a>"), this);
     credits->setObjectName(QStringLiteral("auroraHint"));

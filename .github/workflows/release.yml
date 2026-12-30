@@ -55,7 +55,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $toolchainRoot = Join-Path $env:RUNNER_TEMP 'mypaste-toolchains'
-          $buildDirectory = 'build/p15c-ci-windows-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT
+          $buildDirectory = 'build/ci-windows-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT
           & ./tools/windows/package.ps1 -ToolchainRoot $toolchainRoot -BuildDirectory $buildDirectory
 
           $resultJson = Get-Content -LiteralPath (Join-Path $buildDirectory 'package-result.json') -Raw
@@ -156,13 +156,13 @@ jobs:
         with:
           name: MPaste-${{ needs.version.outputs.version }}-win64
           path: |
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-win64.zip
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source.zip
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source-binding.json
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-qt-6.11.2-source.zip
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/source-files.json
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/qt-source-files.json
-            build/p15c-ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/release-delivery.json
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-win64.zip
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source.zip
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-${{ needs.version.outputs.version }}-source-binding.json
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/MPaste-qt-6.11.2-source.zip
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/source-files.json
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/qt-source-files.json
+            build/ci-windows-${{ github.run_id }}-${{ github.run_attempt }}/release-delivery.json
           if-no-files-found: error
 
   ubuntu:
