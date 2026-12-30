@@ -1089,7 +1089,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
             brand->setContentsMargins(14, 0, 0, 20);
             brand->setSpacing(10);
             auto *mark = new QLabel(sideWidget);
-            mark->setPixmap(QIcon(QStringLiteral(":/resources/resources/mpaste.svg")).pixmap(QSize(28, 28), devicePixelRatioF()));
+            mark->setPixmap(QIcon(QStringLiteral(":/resources/resources/mpaste.png")).pixmap(QSize(28, 28), devicePixelRatioF()));
             brand->addWidget(mark);
             auto *brandTitle = new QLabel(uiText("MPaste Settings", QStringLiteral("MPaste 设置")), sideWidget);
             brandTitle->setObjectName(QStringLiteral("auroraTitle"));
@@ -1459,7 +1459,7 @@ MPasteSettingsWidget::MPasteSettingsWidget(QWidget *parent)
         aboutLayout->addStretch(1);
 
         auto *logoLabel = new QLabel(aboutPage);
-        logoLabel->setPixmap(QPixmap(QStringLiteral(":/resources/resources/mpaste.svg")).scaled(
+        logoLabel->setPixmap(QPixmap(QStringLiteral(":/resources/resources/mpaste.png")).scaled(
             64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         logoLabel->setAlignment(Qt::AlignCenter);
         aboutLayout->addWidget(logoLabel);

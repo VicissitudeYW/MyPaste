@@ -975,7 +975,7 @@ bool QuickPanelHost::initialize(QString *error) {
                 trayContextMenuActive_ = !trayVisibleMenus_.isEmpty();
             });
         };
-        auto *tray=new QSystemTrayIcon(QIcon(":/resources/resources/mpaste.svg"),this);
+        auto *tray=new QSystemTrayIcon(QIcon(":/resources/resources/mpaste.png"),this);
         auto *menu=new QMenu;
         menu->setObjectName(QStringLiteral("quickTrayMenu"));
         trackTrayMenu(menu);

@@ -70,7 +70,7 @@ HICON makeNativeIcon(const QImage &source) {
 
 QPixmap fixtureApplicationIcon(const QString &sourceApp) {
     if (sourceApp == QStringLiteral("MyPaste"))
-        return QIcon(QStringLiteral(":/resources/resources/mpaste.svg")).pixmap(48, 48);
+        return QIcon(QStringLiteral(":/resources/resources/mpaste.png")).pixmap(48, 48);
 
 #ifdef Q_OS_WIN
     const QString windowsRoot = qEnvironmentVariable("WINDIR", "C:/Windows");

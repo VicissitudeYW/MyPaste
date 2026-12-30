@@ -44,7 +44,7 @@ AboutWidget::AboutWidget(QWidget *parent) :
 
     auto *mark = new QLabel(this);
     mark->setAlignment(Qt::AlignCenter);
-    mark->setPixmap(QIcon(QStringLiteral(":/resources/resources/mpaste.svg")).pixmap(QSize(64, 64), devicePixelRatioF()));
+    mark->setPixmap(QIcon(QStringLiteral(":/resources/resources/mpaste.png")).pixmap(QSize(64, 64), devicePixelRatioF()));
     layout->addWidget(mark);
     layout->addSpacing(6);
 

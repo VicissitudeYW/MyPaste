@@ -302,7 +302,7 @@ OnboardingDialog::OnboardingDialog(bool needsExtension, QWidget *parent)
     // Top: the name, and a way out.
     auto *top = new QHBoxLayout;
     auto *logo = new QLabel(this);
-    logo->setPixmap(QIcon(QStringLiteral(":/resources/resources/mpaste.svg")).pixmap(QSize(26, 26), devicePixelRatioF()));
+    logo->setPixmap(QIcon(QStringLiteral(":/resources/resources/mpaste.png")).pixmap(QSize(26, 26), devicePixelRatioF()));
     top->addWidget(logo);
     auto *name = new QLabel(QStringLiteral("MPaste"), this);
     name->setObjectName(QStringLiteral("guideName"));

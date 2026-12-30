@@ -355,7 +355,7 @@ int main(int argc, char* argv[]) {
 
     if (singleApp.isPrimaryInstance()) {
         app.setApplicationName("MPaste");
-        app.setWindowIcon(QIcon(":/resources/resources/mpaste.svg"));
+        app.setWindowIcon(QIcon(":/resources/resources/mpaste.png"));
         QNetworkProxyFactory::setUseSystemConfiguration(true);
 
         // Load translations

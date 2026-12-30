@@ -409,7 +409,7 @@ void MPasteWidget::initMenu() {
 
 void MPasteWidget::initSystemTray() {
     ui_.trayIcon = new QSystemTrayIcon(this);
-    ui_.trayIcon->setIcon(QIcon(":/resources/resources/mpaste.svg"));
+    ui_.trayIcon->setIcon(QIcon(":/resources/resources/mpaste.png"));
     ui_.trayIcon->setContextMenu(ui_.trayMenu ? ui_.trayMenu : ui_.menu);
     if (controller_) {
         auto *pauseAction = new QAction(this);
