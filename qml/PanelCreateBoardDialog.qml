@@ -34,6 +34,8 @@ PanelMotion.AnimatedDialog {
     property string editingBoardId: ""
     readonly property bool editing: editingBoardId.length > 0
 
+    function focusTitleField() { boardTitle.forceActiveFocus() }
+
     function openForBoard(boardId) {
         const board = panelBridge.navigationBoards.find(function(value) { return value.boardId === boardId })
         if (!board || board.kind !== "board") return
