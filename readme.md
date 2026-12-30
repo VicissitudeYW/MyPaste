@@ -1,33 +1,8 @@
-<!-- input: Local clipboard features, build options and the current Paste scope.
-     output: Project introduction and the Windows desktop feature roadmap.
-     update: Keep feature descriptions aligned with their owning directory documentation. -->
-# MPaste
-
-[Windows 面板材质对照](docs/verification/p03n-panel-material.md)包含同一组卡片在明暗背景上的预览，以及只使用合成历史的本机观察入口。
-
-共享业务在 [app/](app/README.md)，系统能力在 [utils/](utils/README.md)，Widgets 与 Quick 宿主分别在 `widget/`、`quick/`。共享层的直接依赖由 [构建检查](cmake/README.md) 自动守卫；本轮重构与验证记录见 [de-entropy](docs/verification/de-entropy.md)。
-
-当前版本专注于剪贴板历史、搜索、收藏、编辑和粘贴。已移除本地写作、相关条目推荐和 MCP 服务，保留旧配置供回滚。Windows 打包会拒绝含旧桥接程序的暂存目录。
-
-早期功能规划见[切片清单](docs/superpowers/plans/2026-12-06-paste-remaining-slices.md)。2026-12-06 起取消 P18 跨设备同步与共享。
-
-Windows 包的 Qt 材料收集包含三模块的七份供应商构建配置。独立源码归档入口 `tools/windows/collect-qt-sources.ps1 -OutputRoot 'build/qt-source-6.11.2'` 保存经过固定 SHA-256 校验的 QtBase、QtDeclarative、QtSvg 6.11.2 完整源码归档、供应商配置与原始 SBOM，并生成伴随源码 ZIP 和逐项清单。命令、目录结构及当前交付范围见[Windows 开发工具](tools/windows/README.md)。
-
-P02 adds an optional independent Qt Quick host (MPASTE_ENABLE_QUICK_UI=ON, --ui=quick) backed by the same C++ sessions/application as the default Widgets UI. Build with -WithTests -WithQuick in build/p02-qml-build; --ui=widgets selects the fallback. Real Quick desktop acceptance and Paste visual parity remain pending. See [P02 verification](docs/verification/p02-qml-adapter.md) and tools/windows/p02.ps1 -PrepareOnly for synthetic comparison.
-
-Windows test builds also support `tools/windows/verify.ps1 -NativeClipboard` for opt-in cross-process text, HTML, plain-text and image export checks through the available hosts and a repeated synthetic profile. The check replaces the shared clipboard with synthetic content and retains readback reports. Physical hotkeys and foreground paste acceptance remain separate checks.
+# MyPaste (MPaste)
 
 A modern clipboard manager for Windows and Linux, inspired by [Paste](https://pasteapp.io/) for macOS.
 
-> MPaste has no affiliation with Paste for Mac. It is a Qt implementation inspired by that workflow and visual style.
-
-Windows parity work is tracked in [the approved design](docs/superpowers/specs/2026-11-28-paste-windows-design.md). For a separate source build and synthetic regression environment, see [Windows development tools](tools/windows/README.md). Test builds support an explicit `--test-profile <absolute-directory>` with independent settings, history, logs and instance identity; system clipboard access requires the additional `--test-system-clipboard` flag. Daily startup retains its existing data and settings paths. The opt-in CMake `MPASTE_BUILD_TESTS` option enables profile tests, Windows paste-session and receiver-handshake tests, the synthetic fixture runner and a separate controlled paste receiver. The system test requires clicking **开始验证** inside that receiver and confirming native foreground before its ten paste rounds; diagnostics and profiles are retained.
-
-GNU MinGW test builds split the Quick application contracts into responsibility-focused translation units while keeping one `ApplicationContracts` QTest registration; the split Debug build no longer needs `-Wa,-mbig-obj`.
-
-Windows readback diagnostics correlate unique synthetic text with each run/round/request, observe key and MIME consumption stages, and keep bounded metadata journals. Negative protocol and local Qt editor tests run in the existing receiver test target without injecting system input; clipboard observation there is metadata only. A controller enqueue result never substitutes for exact receiver text.
-
-For manual Windows acceptance, run `./tools/windows/manual.ps1` from PowerShell 7 after building with `-WithTests`. It creates four synthetic samples and isolated settings/history/logs, enables **Win+Alt+V** and a test tray exit, and replaces the shared clipboard with a synthetic startup value before capture begins. `-PrepareOnly` prepares files offscreen without desktop integration or system clipboard access. The extra `--test-interactive` permission is available only in Windows test builds; automatic profiles keep desktop integration disabled. See the [manual steps and acceptance limits](docs/verification/p01e-publication-recovery.md).
+> This repository is an independently evolved fork of [SeptemberHX/MPaste](https://github.com/SeptemberHX/MPaste) (GPL-3.0), with enhanced Windows desktop support, an optional Qt Quick panel host (`--ui=quick`), local OCR, refined card styles, and privacy controls. MyPaste has no affiliation with Paste for Mac.
 
 ![MPaste on GNOME, dark theme, Still cards](./screenshot/panel-still-dark.png)
 
@@ -58,7 +33,7 @@ For manual Windows acceptance, run `./tools/windows/manual.ps1` from PowerShell 
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/SeptemberHX/MPaste/releases):
+Get the latest build from [Releases](https://github.com/VicissitudeYW/MyPaste/releases):
 
 - **Windows** — `MPaste-<version>-win64.zip`: unzip and run `MPaste.exe`.
 - **Ubuntu 26.10** — `mpaste_<version>_amd64.deb`: `sudo apt install ./mpaste_<version>_amd64.deb`. On GNOME Wayland,
@@ -300,6 +275,7 @@ You can control the OpenGL backend with the `MPASTE_OPENGL_BACKEND` environment 
 
 ## Credits
 
+- Upstream project: [SeptemberHX/MPaste](https://github.com/SeptemberHX/MPaste)
 - [KDSingleApplication](https://github.com/KDAB/KDSingleApplication)
 - Sound effects from [Zapsplat](https://www.zapsplat.com/)
 - Icons by [Pixel Perfect](https://www.flaticon.com/authors/pixel-perfect) from [Flaticon](https://www.flaticon.com/)
@@ -311,18 +287,3 @@ You can control the OpenGL backend with the `MPASTE_OPENGL_BACKEND` environment 
 On GNOME Wayland, hotkeys also work for the XWayland preview: if the companion is not loaded, MPaste registers a GNOME custom shortcut that invokes `--toggle`. The companion takes over when available. This fallback only opens/closes MPaste; background clipboard capture and native automatic paste still require the companion. Shortcut changes are applied after editing finishes, and failed registrations restore the previous setting.
 
 Context menus use consistent logical row/font sizing on GNOME and theme-aware action icons.
-
-### Native menu backdrop blur
-
-On GNOME 51 Wayland, the main panel, menus and dialogs use `ext-background-effect-v1` for real background blur with a translucent tint. This works directly through the compositor and does not need a new Shell extension session. Building this optional backend requires Qt 6.11+, `qt6-base-private-dev`, `libwayland-dev`, `libwayland-bin` and `wayland-protocols` containing the staging background-effect XML. Without these build dependencies or compositor support, menus use a translucent tint fallback.
-
-Card hover tools blur the underlying card content locally because they share its Qt surface. The desktop backend applies blur only behind independent windows; it never blurs foreground text or controls.
-
-On GNOME Wayland, each panel opening uses the pointer's monitor work-area width, including when switching between differently sized monitors. Qt leaves the width resizable so the compositor can apply the correct bounds before painting.
-
-
-### P13d1 history retention settings
-
-Widgets settings and the Quick tray share a dedicated retention editor with days, weeks, calendar months, calendar years and forever. Finite values range from 1 to 9999. Explicit saves confirm shorter periods, retain drafts on failure and apply through the next normal capture of a new history item. Pinned items are protected.
-
-New profiles default to one calendar month. Complete valid legacy settings retain their saved period, including 30 days. Existing malformed settings conservatively keep history forever until explicitly corrected. Older executables read a finite projection capped at 9999 months, so permanent and large year values have limited fallback compatibility. An older Widgets UI can change the legacy keys while loading or re-saving. The new version detects edits when the legacy values differ from the projection, while edits that produce the same four scalar values remain indistinguishable.
