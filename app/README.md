@@ -1,69 +1,13 @@
-<!--
-input: 各宿主共享的看板、应用服务和本地持久化状态。
-output: 共享模型、发布状态机、checked 操作及应用编排的职责与依赖边界。
-pos: application 目录职责与接口维护入口。
-update: 修改共享应用接口时同步本目录 README。
--->
+# app/
 
-# 共享应用层
+共享应用层，负责剪贴板业务逻辑、看板与历史会话管理、Paste Stack 会话以及不依赖具体 UI 框架（Widgets / Qt Quick）的抽象契约。
 
-`ClipboardApplication` 统一处理手动与定时暂停，恢复后只接受新复制。跨启动保护只保存状态和截止时间，不保存被忽略的内容。暂停会停止队列收集，恢复后需主动重开收集。
+## 核心职责
+- `ClipboardApplication`：应用生命周期、全局快捷键、面板显隐与跨界面协调。
+- `ClipboardBoardSession`：看板/历史条目增删改查、异步复制与持久化协调、过期清理与保留策略。
+- `ClipboardBoardActionService`：条目导出、编辑、颜色/图片处理、链接预览与 OCR 调度。
+- `PasteStackSession`：顺序粘贴队列、消费与最近一次消费撤销。
+- `ClipboardPresentation`：面向 UI 宿主的只读模型与交互契约。
 
-历史补识别按索引快照串行处理图片和 Office 条目中的图像，逐条检查名称和指纹，跳过已识别或正在处理的条目。进度按条目计数，只把源条目识别结果成功落盘计入完成数。自动和批量识别强制本机后端，单张手动操作沿用用户原有设置。队列格式决策只影响输出副本。
-
-共享看板模型 `ClipboardBoardModel`、checked 看板操作 `ClipboardBoardActionService` 和发布/粘贴状态机 `ClipboardPasteController` 在本目录各保留一份实现，供 Widgets 与 Quick 共同调用。`ClipboardBoardSession` 拥有模型，`ClipboardApplication` 拥有发布控制器以及 `utils/` 的声音、目录监听服务。宿主只消费这些接口；原 `widget/` 文件已迁移删除，无兼容转发头。
-
-直接依赖由 [构建守卫](../cmake/CheckApplicationBoundary.cmake) 在配置及每次构建时检查。原始 MIME、稳定身份、checked 提交、QObject 生命周期与主线程模型更新语义保持不变。
-
-P10h 的纯文本详情从精确磁盘来源读取原始正文和完整 MIME 版本，核对模型指纹及原始载荷后返回 `editRevision`。带版本的 `updateItemText` 重载在无变化判断前比较打开版本、当前磁盘版本及可见模型，冲突保留文件和此前有效撤销。实际保存采用最新磁盘元信息，继续使用 checked save 与完整 MIME 单步撤销。旧签名在调用时读取当前版本并立即进入同一校验路径。读取与提交之间的外部并发沿用现有保存边界。
-
-P07h 的 `ClipboardBoardSession::copyItemAsync` 在完整索引就绪后预留内容指纹和目标名称，返回 Started、AlreadyPresent、Pending 或 Rejected。目标已有名称、文件或处理中身份时分配独立 UUID，Windows 名称预留按大小写不敏感比较。checked 后台保存成功后才加入模型，失败释放预留供重试，session 销毁后丢弃回调。新建、正文编辑和撤销的内容去重同时检查复制预留。普通采集的 `addAndSaveItem` 入口继续消费既有异步回补信号。
-
-2026-12-06 移除 P18 快照共享服务及专用导入/关联更新接口。普通编辑与撤销的完整 MIME 版本摘要由 `ClipboardBoardSession::itemMimeRevision` 本地计算，继续使用按格式名排序、Qt 6.0 长度前缀编码与 SHA-256。
-
-P12d 将 `ClipboardBoardSession::removeItemByContent` 和 presentation 的 remove 回调改为返回 bool 并传递错误，standalone 与 Widgets 都消费实际删除结果。Application 接受取消收藏请求的条目值副本，先删除 Favorites 的实际同内容副本，成功后清除来源、历史和 Favorites 会话的星标集合，失败或保存/读取暂缓时保留原状态供正常命令重试。
-
-P02抽出板块数据所有权和业务编排，不创建或持有QWidget。
-
-P12c 的 `ClipboardBoardSession::trimExpiredItemsChecked` 将服务的实际删除、失败、暂缓及 OCR 侧车清理失败结果传给调用者。服务通知可能同步触发 Widgets 分页模型重建，因此 session 在通知完成后重新按稳定条目名称查找并移除成功项。失败和暂缓只记录数量诊断，保留下一次正常采集清理的重试机会。置顶、收藏板与 `retainAfterHistoryExpiry` 继续由共享规则保护，旧 `trimExpiredItems` 返回实际删除路径。普通显式删除和取消收藏的删除失败一致性见上述 P12d 实施说明。
-
-- UiHostSelection：GUI/设置/IPC前校验--ui=widgets|quick，默认Widgets，缺Quick时明确拒绝。
-- ClipboardBoardSession：category的service/model所有者，通过 `service()` 暴露其唯一板服务访问器，并负责共同去重、内容升级、回补、收藏集合、重排、过期历史清理和延迟MIME合并。`combinedPlainTextForItems`按当前model顺序合并至少两条文本/链接/富文本内容。Quick自定义看板可跳过过期清理以保留已归类内容，并保留置顶与收藏板保护。
-- `ClipboardBoardSession` 的 `createTextItem`、`renameItem` 与 `updateItemText` 提供稳定条目 ID 的新建、独立别名和正文编辑。持久化成功后发布模型及 `itemEdited`，正文更新保留条目身份、复制时间、别名、置顶和来源应用。`itemEditDetails` 返回 `title`、`text` 和 `canEditText`，无法读取正文时附带 `error`。纯文本编辑直接读取完整原始 MIME 正文，保留首尾空白、换行和长文本，保存比较也使用原文。格式门槛接受 `text/plain` 与明确声明 UTF-8 charset 的变体，并严格校验 UTF-8 往返及多份文本的一致性。新建或改写后的内容命中同板其他指纹时拒绝保存，以保持现有内容去重语义。
-- `renameItem` 先精确命中完整索引并加载最新磁盘轻量元信息，支持尚未分页到模型的条目，保留最新 pinned/时间和原 MIME。checked 元信息 commit 成功后才更新存在的模型行并通知编辑。索引未完成、正在保存或来源变更时允许稍后重试，元信息重写仍沿既有同步磁盘路径。
-- `updateItemRichText` 编辑 Qt 富文本引擎支持的 HTML 语义，包括基础格式、段落、链接和表格。原条目须仅含 UTF-8 的 `text/html` 和可选 `text/plain`，同类格式的多份表示须一致。带私有正文 MIME、资源标签或资源 CSS 的条目返回拒绝原因。`itemEditDetails` 为符合条件的条目增加 `canEditRichText`、Qt 规范化后的 `html` 和十六进制 `editRevision`。提交接口接收原始 32 字节 SHA-256，版本来自磁盘中未经清理的完整 MIME 格式集合与载荷，覆盖样式、空白及 CF_HTML 头尾变化的冲突。当前模型须与磁盘原文或既有显示构造器产生的 CF_HTML 清理结果精确一致，以兼容已经物化的历史条目。
-- 富文本的 HTML 与纯文本由同一无资源 `QTextDocument` 生成，HTML 标记由 Qt 重新序列化。QML 未改草稿直接关闭，后端也比较规范化 HTML，相同内容保留原始文件字节及已有撤销。实际改写采用磁盘中的最新条目元数据，显式准备新 HTML 的缩略图，保存成功后强制刷新模型正文、预览和搜索通知。文档解析、缩略图及模型操作留在 GUI 主线程，磁盘保存复用板服务。
-- `ClipboardBoardImageEdit.cpp` 提供 `requestItemImageTransform` 和每看板 `imageTransformBusy`。四种旋转/翻转操作通过原图像素后台处理，完成后分别核对请求时的模型 MIME 版本和磁盘 raw MIME 版本，采用磁盘最新元信息原位原子保存。目标条目有待保存任务时可稍后重试，其他条目的待保存不影响请求。工作线程只接收字节和 detached QImage，session 销毁后丢弃回调并独立释放线程。
-- 图片变换输出同一份静态 PNG 的三种标准表示，并替换卡片缩略图。动图输入采用现有原图预览解码的静态帧，原全部 MIME 保存在共享单步撤销中。像素无变化及失败保留原文件和此前有效撤销。成功保存沿用 `itemEdited` 更新卡片、搜索、原图预览及导出，结束通过 `itemImageTransformFinished` 返回来源条目与结果。
-- `ClipboardBoardColorEdit.cpp` 提供 `itemColorEditDetails` 与 `updateItemColor`，接受原生颜色及通过现有六位 HEX 分类的纯文本颜色。详情返回 RGB、Alpha、来源类别及完整原始 MIME 的 SHA-256，提交校验 32 字节版本和模型来源，沿用同板去重、最新磁盘元信息、原子保存及完整 MIME 单步撤销。原生色实际修改后输出一致的颜色与大写 HEX 文本，含透明度时使用 Qt `#AARRGGBB`。纯文本色输出六位 `#RRGGBB` 且 Alpha 固定为 255。按编辑器可见的 8 位 RGBA 比较，无变化保留原文件字节与已有撤销。
-- ClipboardApplication：非拥有式引用sessions；持有monitor、既有paste controller、运行期PasteStackSession、声音、OCR、本地目录监听服务，提供稳定board/item ID命令。
-
-`requestClipboard` 按本次请求分别派发 `onPublished`、`onCancelled` 和末尾可选的 `onFailed`。失败先调用 `onFailed`，再核对应用的 `QPointer` 并发出既有 `publicationFailed`，使回调销毁应用时安全结束。Windows 下接受独占 monitor 的构造函数还可在 `parent` 之后接收独占 `ClipboardPasteController::PublicationBackend`，隔离契约借此观察正常宿主命令生成的载荷。参数为空时创建现有默认发布后端。
-
-每个 `ClipboardBoardSession` 为最近一次成功内容编辑保留单步撤销快照。`canUndoItemEdit` 和 `undoItemEdit` 按稳定条目 ID 核对模型与磁盘中的编辑后内容指纹及完整 MIME SHA-256，再原子恢复完整原始 MIME。恢复沿用磁盘中最新别名、置顶、来源、时间和图标。删除或正文、样式、MIME 集合变化使撤销失效，分页卸载可继续从磁盘核对，保存失败保留重试机会。成功撤销后清空快照，状态变化通过 `itemEditUndoChanged` 通知宿主。
-
-`requestItemOcr(boardId, itemId, forceRefresh=false, viewGeneration=0)` 与 Widgets 的识别请求共用 OCR 调度。开始、完成和失败信号携带应用映射中的 board/item ID，手动与自动工作请求都保留来源内容指纹和独立代次。过期或重复回调会被忽略，来源内容变更或删除时返回失败。应用每次接受一个手动请求，图片准备阶段也占用该请求，同一条目的自动识别尚在进行时返回忙碌错误。forceRefresh 跳过侧车命中并重新识别。
-
-`ClipboardApplication::OcrPresentation` 通过 `ocrPresentationChanged` 发布完整 Result、QImage、图片加载/错误状态和 viewGeneration。缓存先在请求返回前同步发布正文，再异步重建底图，补图过程独立于 OCR 引擎。首次与缓存均核对来源代次、内容指纹、输入尺寸和 RGBA8888 摘要后提供词框，图片失败或绑定失配仍允许读取和复制正文。Widgets 继续接收原有纯文本完成/失败信号。
-
-手动、自动与缓存统一采用磁盘图片、小图时更大的内存图片、空图时缩略图的准备顺序。文件字节读取和像素摘要在 worker 执行，`LocalSaver::loadFromRawData` 与完整 `getImage()` 解码留在 GUI 线程，保留 Windows MIME 优先级和原方向。工作线程仅捕获路径、字节、QImage 和请求代次。此边界仍有 GUI 解码耗时，内存回退的惰性加载也可能同步读取磁盘。
-
-OCR 结果只向磁盘指纹仍匹配的来源或相同内容副本写入侧车，并刷新对应搜索索引。新侧车记录内容指纹，兼容旧侧车缺少该字段的缓存。Widgets 继续使用既有识别信号和 `lastOcrItem()`，被拒绝的请求不会覆盖当前手动来源。
-
-来源或同内容副本尚未首次落盘时，应用按目标 board/item 保存完整 Result、来源指纹与请求代次，等待板服务的 `pendingItemReady` 或持久化变化后再写侧车。各目标分别完成保存，已落盘副本的成功不会取消来源的等待。写入成功、来源或目标失效、来源发起更新请求时清理对应待保存状态。完成核验允许从磁盘轻量条目找回已经移出当前分页模型的来源。
-
-窗口或测试调用者持有sessions，每个session是service/model的QObject父级。resolveItem返回当前条目值快照，缺少身份返回空；完整MIME留在C++，发布复用ClipboardPasteController，不引入第二套恢复/Windows会话。
-
-PasteStackSession在应用生命周期内持有临时队列。入队会物化独立MIME快照并使用独立entry ID；队列排序、消费与撤销不修改来源板块，进程退出后不恢复队列。
-
-开启连续收集后，应用将监控器确认的实时复制顺序追加到队列。后续 MIME 补全按采集条目标识更新对应的实时快照。粘贴、清空或关闭队列会停止收集。
-
-`isCapturePaused`、`setCapturePaused` 和 `capturePausedChanged(bool)` 向两个宿主提供同一采集开关。暂停清除等待索引的暂存采集，停止 Paste Stack 连续收集，阻断晚到的采集和 MIME 补全；恢复后不会补采暂停期间的当前内容，连续收集需主动再开启。一次暂停会作废本次启动的延迟初始采集。
-
-拖出队列条目时，应用按独立队列 ID 保留该次操作并导出 MIME。系统接受复制投放后移除条目，并可通过队列撤销恢复原位置。拖出与队列粘贴互斥。
-
-Widgets的ClipboardAppController只转接旧信号/可见性；ScrollItemsWidget绑定同一session，Presentation承接分页、选择、预览和装载策略。异步数据只由一条回补路径修改，主线程更新model，后台读写仍经service。P02 最初复用的非视觉辅助类现已迁入 app/ 与 utils/；widget/ 只保留宿主和展示逻辑。验证见[P02](../docs/verification/p02-qml-adapter.md)。
-
-application首次loadFromSaveDir在历史索引/装载完成后单次prime，重新装载不重复初始采集。索引就绪前到达的实时复制按到达顺序暂存并逐条处理，避免启动期间只留下最后一条；暂停采集会清空整批暂存内容。默认自建monitor；也可转入一个独占monitor实现，所有权归application。隔离测试只替换OS采集边界，真实应用的装载、去重和保存路径照常执行；不会开放测试profile的系统剪贴板许可。
-
-`ClipboardBoardSession::renameItem` 通过 `snapshotIndexedItem` 获取索引快照并检查 `IndexedItemStatus`，写入前用 `isIndexedSourceCurrent` 复核来源，避免将别名写到已变化的条目。
+## 依赖边界
+`app/` 不得直接依赖 `widget/`、`quick/` 或 `QtWidgets` / `QtQuick`，由 `cmake/CheckApplicationBoundary.cmake` 在构建时自动守卫。
