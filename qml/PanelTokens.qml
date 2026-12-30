@@ -88,7 +88,7 @@ QtObject {
     readonly property int bodySize: 14
     readonly property int titleSize: 16
     readonly property int brandSize: 18
-    // P03m shares P03l geometry across ordinary themes as an engineering choice.
+    // shares geometry across ordinary themes as an engineering choice.
     readonly property int toolbarHeight: regularPresentationLayout ? 30 : 36
     readonly property int toolbarPillHeight: regularPresentationLayout ? 30 : 36
     readonly property int toolbarIconSize: 20

@@ -1,6 +1,6 @@
 // input: Safe navigation metadata, selected board and shared panel tokens.
 // output: Toolbar intents and read-only search synchronization/IME state for input gates.
-// pos: P02b compact Paste-style search and navigation, no data publication.
+// pos: compact Paste-style search and navigation, no data publication.
 // update: Keep qml/README.md and tests/quick/README.md in sync.
 import QtQuick
 import QtQuick.Controls.Basic

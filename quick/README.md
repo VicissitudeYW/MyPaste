@@ -36,7 +36,7 @@ P04af 将普通浅色常规布局的主面板 QML 前景色不透明度从约 72
 
 P03u 让 Windows 来源采集在 `WM_GETICON` 大/小图标、窗口类大/小图标和 EXE 资源之间比较实际像素面积，优先保留清晰的候选。卡头 `Image.sourceSize` 按 `Screen.devicePixelRatio` 请求物理像素，`LocalSaver` 历史加载最多保留 256×256 图标；图片 provider 继续限制单请求 4096 像素，Quick 图像缓存仍为 16 MiB/512 项。离屏 DPR 契约验证请求像素，不代表所有第三方应用都提供高分辨率源图。
 
-P03x 从 Windows EXE 的 RT_GROUP_ICON 资源读取原生最大帧，无法读取时回退到现有系统图标提取。历史 64px 及以下图标只在与记事本、Edge、当前运行 Codex 或 DeepSeek Harness 的本机候选 EXE 资源低分辨率帧逐像素相同时，才在 Quick 显示缓存中换用该 EXE 中最大的原生图标帧；不会按来源名称推测，也不回写历史。MyDockFinder 的 256px Shell 缓存是实现参考，不代表 MyPaste 候选帧达到相同尺寸；候选在面板初始化时一次准备，卡片滚动不扫描进程或读应用文件。
+从 Windows EXE 的 `RT_GROUP_ICON` 资源读取原生最大帧，无法读取时回退到系统图标提取。历史 64px 及以下图标在与记事本、Edge 等系统候选 EXE 的低分辨率帧逐像素匹配时，才在 Quick 显示缓存中换用该 EXE 的最大原生图标帧，不会按来源名称推测，也不回写历史；候选在面板初始化时一次准备。
 
 P04ah 将 Windows Quick 窗口区域裁成 `panelSurface` 的圆角形状；P04ai 让 panelSurface 与宿主窗口共用同一圆角边界，消除两者间形成直角背景框的外围留边。Windows 不再绘制被原生裁切掉的面板外阴影；窗口大小及显示器改变后重算区域。原生系统区域会同步影响圆角外区域的鼠标命中；离屏契约只核对 Qt 形状，真实 DWM 材质需另作桌面目视。
 

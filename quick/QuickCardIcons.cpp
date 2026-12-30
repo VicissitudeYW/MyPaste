@@ -1,9 +1,5 @@
-// input: Detached icon pixels and, on Windows, the system copy of Notepad.
-// output: Visible header icons and one shared, in-memory text fallback URL/accent.
-// pos: Quick presentation only. Keep quick/README.md in sync.
 #include "QuickCardIcons.h"
 #include <algorithm>
-#include <array>
 #include <QDir>
 #include <QtMath>
 #ifdef Q_OS_WIN
@@ -12,7 +8,6 @@
 #include <QSet>
 #include <qt_windows.h>
 #include <shellapi.h>
-#include <tlhelp32.h>
 #include "utils/PlatformRelated.h"
 #endif
 
@@ -51,30 +46,6 @@ QStringList historicalIconCandidatePaths() {
                                 qEnvironmentVariable("LOCALAPPDATA")}) {
         if (!root.isEmpty())
             paths.append(QDir(root).filePath(QStringLiteral("Microsoft/Edge/Application/msedge.exe")));
-    }
-
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot != INVALID_HANDLE_VALUE) {
-        PROCESSENTRY32W process{};
-        process.dwSize = sizeof(process);
-        if (Process32FirstW(snapshot, &process)) {
-            do {
-                // DeepSeek Harness supplies a multi-size icon group. Include its
-                // live executable in the exact-frame upgrade set so old 32/48px
-                // history can reuse the native large frame without guessing by name.
-                const bool supported = _wcsicmp(process.szExeFile, L"Codex.exe") == 0
-                    || _wcsicmp(process.szExeFile, L"DeepSeek Harness.exe") == 0;
-                if (!supported) continue;
-                HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.th32ProcessID);
-                if (!handle) continue;
-                std::array<wchar_t, 32768> path{};
-                DWORD length = DWORD(path.size());
-                if (QueryFullProcessImageNameW(handle, 0, path.data(), &length) && length > 0)
-                    paths.append(QString::fromWCharArray(path.data(), int(length)));
-                CloseHandle(handle);
-            } while (Process32NextW(snapshot, &process));
-        }
-        CloseHandle(snapshot);
     }
 
     QStringList uniquePaths;
