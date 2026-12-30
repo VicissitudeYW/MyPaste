@@ -19,6 +19,7 @@
     <file>qml/PanelCreateBoardDialog.qml</file>
     <file>qml/PanelArchivedBoardsDialog.qml</file>
     <file>qml/PanelPasteStackDialog.qml</file>
+    <file>qml/PanelExpandedPreviewDialog.qml</file>
     <file>qml/PanelScrollBar.qml</file>
     <file>qml/PanelScrollIndicator.qml</file>
     <file>qml/PanelScrollView.qml</file>
